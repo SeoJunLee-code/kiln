@@ -36,8 +36,13 @@ import { Table } from './store.ts';
 import type { Schema } from './store.ts';
 import { World, registry } from './world.ts';
 
-/** Nodes given out ahead of the one whose turn it is, per thread, and answers kept for their turn, at most. */
-const WINDOW = 96, HELD_MOST = 8192;
+/**
+ * Nodes given out and not answered, per thread, at most; and how far ahead of the turn they are taken: a node is given
+ * out when fewer than this many a thread, given out before, come before it in the order of the search. (Until
+ * 2026-12-22 the bound was on answers kept, 8,192: where the children of a node come before most that wait, they
+ * piled up unused to that, and from then on each node was sent only at its turn and waited for, alone.)
+ */
+const WINDOW = 96;
 /** A thread with this many more nodes waiting than the least busy one gives its new ones away. */
 const MOVE_SLACK = 6;
 /** Fields per child in a thread's answer (see `expand`). */
@@ -114,14 +119,14 @@ export function pack(w: World): Packed | null {
   for (let i = 0; i < arrays.length; i++) u.set(new Uint8Array(arrays[i].buffer, arrays[i].byteOffset, arrays[i].byteLength), at[i]);
   const ids: unknown[] = [];
   for (const [k, v] of w.ids) ids.push(k, v);
-  return { m: [w.tick, w.hz, w.players, w.gx, w.gy, w.gz, w.seed, w.physics, w.origin, w.names, ids, [...w.pressed], w.pointer, [...w.overlaps], ev, tabs], b };
+  return { m: [w.tick, w.hz, w.players, w.gx, w.gy, w.gz, w.seed, w.physics, w.origin, w.names, ids, [...w.pressed], w.pointer, [...w.overlaps], ev, tabs, w.paused], b };
 }
 
 /** The world `pack` made, with the scripts of `like`. */
 export function unpack(p: Packed, like: World): World {
-  const [tick, hz, players, gx, gy, gz, seed, physics, origin, names, ids, pressed, pointer, overlaps, ev, tabs] = p.m as [number, number, number, number, number, number, number, string, string | undefined, (string | null)[], unknown[], string[], { x: number; y: number } | null, string[], unknown[], unknown[]];
+  const [tick, hz, players, gx, gy, gz, seed, physics, origin, names, ids, pressed, pointer, overlaps, ev, tabs, paused] = p.m as [number, number, number, number, number, number, number, string, string | undefined, (string | null)[], unknown[], string[], { x: number; y: number } | null, string[], unknown[], unknown[], number];
   const w = new World();
-  w.tick = tick; w.hz = hz; w.players = players; w.gx = gx; w.gy = gy; w.gz = gz; w.seed = seed; w.physics = physics; w.origin = origin;
+  w.tick = tick; w.hz = hz; w.players = players; w.gx = gx; w.gy = gy; w.gz = gz; w.seed = seed; w.physics = physics; w.origin = origin; w.paused = paused;
   w.names = names;
   for (let i = 0; i < ids.length; i += 2) w.ids.set(ids[i] as string, ids[i + 1] as number);
   w.pressed = new Set(pressed);
@@ -130,6 +135,7 @@ export function unpack(p: Packed, like: World): World {
   for (let i = 0; i < ev.length; i += 4) w.events.push({ tick: ev[i] as number, name: ev[i + 1] as string, a: ev[i + 2] as string, b: ev[i + 3] as string });
   w.pre = like.pre;
   w.post = like.post;
+  w.prefabs = like.prefabs;
   for (let i = 0; i < tabs.length; i += 8) {
     const t = new Table(tabs[i] as string, 0), spec = tabs[i + 7] as unknown[];
     t.n = tabs[i + 1] as number; t.size = tabs[i + 2] as number;
@@ -194,8 +200,11 @@ const less = (a: M, b: M): boolean => a.f < b.f || (a.f === b.f && a.seq < b.seq
  */
 export const solveThreadsFor = (): number => Math.max(1, Math.min(8, availableParallelism()));
 
-/** What a search over threads did, for the bench (bench/solvecost.ts --threads). */
-export interface ThreadProfile { threads?: number; handedAt?: { ms: number; states: number }; deep?: number; again?: boolean; waitMs: number; commitMs: number; busyMs: number[]; packMs: number[]; cpuMs: number[]; idleMs: number[]; moved: number; messages: number; fallback?: string; readyCpuMs?: number[]; gcMs?: number[]; lazy?: number; redone?: number }
+/**
+ * What a search over threads did, for the bench (bench/solvecost.ts --threads). `started`: the nodes this thread had taken
+ * when it started them; `sent`, `taken`: nodes given out to the threads, and those whose turn came.
+ */
+export interface ThreadProfile { threads?: number; handedAt?: { ms: number; states: number }; deep?: number; again?: boolean; waitMs: number; commitMs: number; busyMs: number[]; packMs: number[]; cpuMs: number[]; idleMs: number[]; moved: number; messages: number; fallback?: string; readyCpuMs?: number[]; gcMs?: number[]; lazy?: number; redone?: number; started?: number; sent?: number; taken?: number }
 
 // A thread is started with what this process was (as by default), less what only its own first script reads
 // (`node --input-type=module -e ...`, which a thread refuses).
@@ -308,6 +317,7 @@ export async function solveThreads(text: string, opts: SolveOptions & { file: st
   // How often the next node is one the last made (a search that goes deep), of late: such a search is not shared
   // out, as each node then waits for the last to come back from a thread (see DEEP).
   let deep = 0, seen = 0, lastSeq = 0, second = false;
+  const wide = (): boolean => after < 0 || (seen >= 256 && deep <= DEEP);
   const cut: Cut = {
     now(timely, heap, seq) {
       // (The second pass is a search of its own.)
@@ -317,12 +327,13 @@ export async function solveThreads(text: string, opts: SolveOptions & { file: st
       if (prof) prof.deep = deep;
       if (alone) return false;
       if (!pool) {
-        if (performance.now() - began >= after) start(timely);
+        // (A search that goes deep would not be given to them: started, they only take the cores from it.)
+        if (performance.now() - began >= after && wide()) { start(timely); if (prof) prof.started = seen; }
         return false;
       }
       // Made ready for the other pass: made ready again.
       if (pool.timely !== timely) { pool.init(text, modsText, o, timely); return false; }
-      if (Atomics.load(pool.ready, 0) < threads || (after >= 0 && (seen < 256 || deep > DEEP))) return false;
+      if (Atomics.load(pool.ready, 0) < threads || !wide()) return false;
       const added = Atomics.load(pool.ready, 1) > 0 || heap.some((n) => [...n.w.comps.values()].some((t) => t.schema.fields.length !== declared(t.schema)));
       alone = added || shifted;
       if (alone && prof) prof.fallback = added ? ADDED : WALLS;
@@ -398,7 +409,7 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
     const nums = m.nums;
     for (let at = 0; at < nums.length;) {
       const node = inflight.get(nums[at]);
-      if (node) { node.res = { a: m, at, from: i }; inflight.delete(nums[at]); out--; held++; }
+      if (node) { node.res = { a: m, at, from: i }; inflight.delete(nums[at]); out--; }
       at += 3 + nums[at + 1] * CH;
     }
     if (bad || (waitFor && waitFor.res)) wake?.();
@@ -448,12 +459,12 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
   const moves: number[][] = Array.from({ length: T }, () => []), movesTo: number[][] = Array.from({ length: T }, () => []);
   const drops: number[][] = Array.from({ length: T }, () => []);
   const load = new Array(T).fill(0);
-  // Nodes given out whose answer has not come, and answers not yet taken: a search that goes deep before wide takes
-  // few of those it was given ahead, and they wait.
-  let out = 0, held = 0, moving = true;
+  // Nodes given out whose answer has not come.
+  let out = 0, moving = true, sent = 0, taken = 0;
   const from = new Map<number, number>();
   const send = (m: M, hurry: boolean): void => {
     m.sent = true;
+    sent++;
     inflight.set(m.id, m);
     asks[m.owner].push(m.id);
     if (hurry) { hurries[m.owner].push(m.id); m.hurried = true; }
@@ -484,9 +495,11 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
     }
     flush();
   };
-  // Nodes ahead of their turn, up to WINDOW a thread.
+  // Nodes ahead of their turn, up to WINDOW a thread, and of those only the next in the order: one further on may wait
+  // for good, as children made since come before it.
   const fill = (): void => {
-    while (out < WINDOW * T && held < HELD_MOST && heap.length) {
+    const most = WINDOW * T;
+    while (out < most && heap.length && (ahead.length < most || less(heap[0], ahead[most - 1]))) {
       const m = pop();
       toAhead(m);
       if (!m.skip) send(m, false);
@@ -552,7 +565,7 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
       if (bad) throw new Fallback(bad);
       if (!n.res) { late = true; break; }
     }
-    held--;
+    taken++;
     if (n.counted) load[n.owner]--;
     const { a, at, from: owner } = n.res;
     const nums = a.nums, count = nums[at + 1], ex = nums[at + 2] >= 0 ? a.extra[nums[at + 2]] : null;
@@ -593,7 +606,7 @@ async function carry(pool: Pool, s: Cutoff, opts: SolveOptions, made: Map<string
       push(c);
     }
   }
-  if (prof) { prof.waitMs += waitMs; prof.commitMs += performance.now() - tc - waitMs; prof.busyMs = busy; prof.packMs = packMs; prof.cpuMs = cpu; prof.idleMs = idle; prof.gcMs = gcMs; prof.readyCpuMs = pool.readyCpu; prof.lazy = sum(lazy); prof.redone = sum(redone); prof.moved += moved; prof.messages += messages; }
+  if (prof) { prof.waitMs += waitMs; prof.commitMs += performance.now() - tc - waitMs; prof.busyMs = busy; prof.packMs = packMs; prof.cpuMs = cpu; prof.idleMs = idle; prof.gcMs = gcMs; prof.readyCpuMs = pool.readyCpu; prof.lazy = sum(lazy); prof.redone = sum(redone); prof.moved += moved; prof.messages += messages; prof.sent = (prof.sent ?? 0) + sent; prof.taken = (prof.taken ?? 0) + taken; }
   if (bad) throw new Fallback(bad);
 
   // The nodes the end tells of, made again from the start as one thread made them (or as it had them).

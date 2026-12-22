@@ -71,7 +71,7 @@ not about z (K352) or spinning (K353). The 3D view draws round as a disc
 and a poly as a prism.`,
   },
   platform: {
-    about: 'one-way, pause',
+    about: 'one-way, layers, pause',
     text: `A one-way platform (Godot's one_way_collision): oneway on a solid, or oneway chars=- on
 tiles (those characters, solid= or not), blocks only what comes down onto its top along
 gravity. Jumping up through it, or walking along inside it, goes free.
@@ -83,6 +83,18 @@ entity ledge
 A ctrl body standing on one-way solids alone drops through with down and up held (not off
 one that sinks). One that moves (pace) lifts what stands on it but pushes nothing aside.
 check warns of oneway on what is not solid, or on tiles with no chars (K369).
+LAYERS (Godot's collision_layer and mask, Unity's matrix): a tag is the layer, and pass lists
+who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates.
+entity gate               ghosts go through it, all others are stopped
+  pos 5 0
+  box 1 4
+  solid
+  pass #ghost,hero
+One side saying it is enough (or pass gate on the hero). To nav, what its walker passes is open
+ground: a ghost's way leads through the gate, a guard's round it. A trigger still sees both.
+Movers without solid never block each other: no pass. In a script: w.add(id, 'pass', { what: 'hero' }).
+Rigid bodies: physics=rapier only, so far; on Box2D and Box3D the run stops and says so.
+check warns of a name or #tag that nothing has (K386).
 PAUSE (Godot's tree.paused): the action pause pauses the game (or, paused, goes on); resume
 goes on. It is state: saved, hashed, replayed. Paused, the tick counts on but nothing moves
 and no trigger, timer or script runs; only buttons, when and tallies answer.
@@ -116,6 +128,7 @@ dir: heading in degrees, 0 is -z, 90 is +x.
 A race: an entity with race laps=3 gates=gate count=3 end=finish. Gates are entities tagged
 gate, in name order (gate1 is the line); a lap counts only through all of them in order.
 No car moves before Go; it emits go, lap (a: the car) and its end when the player finishes.
+Not a rival's: expect event lap of player by 1200. solve FILE --out NAME.input drives the race.
 Show values with label: {NAME.comp.field}, :1 one decimal, :th a place (1st):
 entity hud
   pin top-left 0.3 0.3
@@ -124,8 +137,7 @@ entity call
   pin center
   label {race.race.call}             3, 2, 1, Go, then nothing
 entity over
-  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}
-A title scene first? kiln.json {"start":"title.kiln"}.`,
+  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}`,
   },
   physics: {
     about: 'falling, tumbling bodies',
@@ -143,10 +155,11 @@ with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
 ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
-A ramp is a solid that stands turned: solid + quat, or solid + rot 20 axis=x. Rigid bodies
+A ramp: solid + quat, or solid + rot 20 axis=x. Rigid bodies
 roll on it as drawn, and so do movers.
-A physics scene saved as text mid-run does not continue exactly: rerun it.
-Joints (hinge, slider, rope, spring, weld; break=): guide joints.`,
+A physics scene saved as text mid-run does not go on exactly: rerun it.
+Layers (who goes through whom): pass, guide platform.
+Joints (hinge, rope, spring): guide joints.`,
   },
   joints: {
     about: 'hinges, sliders, ropes, springs',
@@ -235,6 +248,22 @@ A*3: A held three steps; >ACTION: done as a frame shows; !: once, held, then ACT
 Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=navy grow=0
 (a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
 bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
+  },
+  art: {
+    about: 'every 2D scene: a look in a line',
+    text: `entity look
+  art hills               or forest city cave sea space dusk room
+That one line gives a backdrop with depth that moves, ground with a surface, buttons, outlined
+text, and things drawn as what their glyph says, breathing and looking where they go:
+@ hero   ! foe   o coin   * gem   k key   + heart   F flag   E D door
+^ spikes ~ liquid   # crate   = plank (a big solid: ground)
+sprite ! crimson: a crimson foe. A size of your own: its box. Without a glyph: ctrl is a hero,
+pace or nav a foe, push a crate, solid ground, trigger ... despawn-self a coin.
+Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, windows, light).
+image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
+box of your own. A title (the top label of the middle column) is drawn big; font 1.3 sets it.
+It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
+is pinned; the world's look is sky (guide 3d).`,
   },
   '3d': {
     about: 'lamps, sky, characters',
@@ -336,7 +365,8 @@ solve taps buttons too, also ones a script spawns later. Check the picture with 
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
 unpinned labels and buttons are not drawn there.
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
-moves); w.on('mouse') while its button is down: hover, drag, the cell under it. Input file:
+moves); w.on('mouse') while its button is down: hover, drag, the cell under it. A quick drag is
+many cells on a tick later: take every cell between (templates/editor). Input file:
 30 pointer 4.5 2      then  31 mouse down  ...  40 mouse up
 2D sprite alpha=N: opacity in percent, which a tween eases: a black box pinned over
 the view with tween sprite.alpha 100 0.3 on=EVENT is a fade to black. sprite
@@ -417,6 +447,10 @@ entity audio
   sound coin:coin.wav,hit:hit.wav music=tune.ogg vol=0.8 mvol=0.4
 EVENT:FILE plays the file each time that event is emitted (a trigger's event, a script's
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
+No file needed: kit/NAME is made by the engine.
+  sound coin:kit/coin,hurt:kit/hit,start:kit/start,win:kit/win music=kit/happy
+sounds: coin gem jump land step hit shoot boom power door click start win lose
+music:  calm happy chase night cave
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
 After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
@@ -428,7 +462,7 @@ which also fades the scene's music in. With any of these (or fade=0), the music 
 a scene is left and the next scene's music goes on where it was if it is the same file; a
 game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
-there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
+there. kit/ music brings a button that mutes, and stops in a hidden tab. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
   },
   pad: {
@@ -472,7 +506,7 @@ nothing emits (K351).`,
 WORLD (w)
 query(...comps)  match(name or #tag)  ids.get(name)  names[id]
 get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
-spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
+spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
 rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
@@ -563,14 +597,14 @@ A scene is a text file, NAME.kiln, run headless: same scene + same input, same r
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
-world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
+world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
-prefab NAME                         components without pos, for tiles spawn= or like NAME
+prefab NAME                         components, for w.spawn, tiles spawn= or like NAME
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
-A game is its folder; with several scenes kiln.json {"start":"title.kiln"} names the first (play DIR).
+A game is its folder; kiln.json {"start":"title.kiln"} names its first scene (play DIR).
 Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.
 
 COMPONENTS
@@ -579,7 +613,7 @@ ${schemaText('').trimEnd()}
 MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c at once) before use
 ${topicIndex()}
 
-TILES  rows under the tiles line, indented 4 spaces, a character per cell, '.' empty
+TILES  rows under the tiles line, 4 spaces in, a character a cell, '.' empty
 entity map
   pos 0 0
   tiles spawn=@:hero,o:coin
@@ -588,14 +622,14 @@ entity map
     #####
 One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
 
-EXPECT  A and B are entity names or #tags; N is a tick
-expect reach A B by N    A overlaps B at some tick <= N
+EXPECT  A, B: entity names or #tags; N: a tick
+expect reach A B by N    A overlaps B by tick N
 expect never A B         A never overlaps B
-expect gone A by N       A (or all with that #tag) was despawned
-expect event NAME by N   a trigger emitted NAME
-expect count NAME OP VALUE at N   NAME events emitted by tick N
-expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
-# check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
+expect gone A by N       A (every #tag) was despawned
+expect event NAME by N   NAME emitted; NAME of WHO: by WHO
+expect count NAME OP VALUE at N   how many by tick N
+expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"
+# check 5  above expects: check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
@@ -604,7 +638,7 @@ COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
-       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
+       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs
 run    no judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
@@ -620,7 +654,7 @@ diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, test, loads, play-through
 prove  DIR checks.ts: the spec's screen checks (guide prove)
 map    what uses what; --focus NAME
-fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
+fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 try    S --at 60 --code JS: script code in that tick (guide script)
@@ -629,17 +663,17 @@ test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions)
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
-ok ... / fail ... last line of every command
+ok ... / fail ... always the last line
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...) all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
-W CODE file message (hint: ...) runs, but part of it does nothing
+W CODE file message (hint: ...) runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
-   the furthest attempt: fix the level there.
+   the furthest try: fix the level there.
 3. done.
 
 SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.

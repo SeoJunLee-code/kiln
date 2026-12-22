@@ -12,9 +12,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import '../src/rules.ts';
+import { restore, save } from '../src/net.ts';
 import { run } from '../src/run.ts';
 import { parseScene, serialize } from '../src/scene.ts';
 import { hash, parseInput, step } from '../src/sim.ts';
+import { cloneWorld } from '../src/solve.ts';
+import { pack, unpack } from '../src/solvethreads.ts';
 import type { World } from '../src/world.ts';
 
 const FX = 65536;
@@ -116,6 +119,29 @@ test('pause: saved while paused and loaded, it is still paused and goes on to th
   assert.equal(again.world.tick, 20);
   assert.equal(again.hash, hash(whole));
   assert.equal(hash(whole), 'e98db07f');
+});
+
+// A game went on (or stood still) after it was put back to a tick on the other side of a pause: online play's rollback,
+// kiln playtest's looks ahead and solve's copies all left the pause out (2026-12-22).
+test('pause: a save, a copy and a copy for another thread hold it, so a game put back goes on as it did', async () => {
+  const keys = parseInput(INPUT), ends = async (from: number, on: (w: World) => World): Promise<void> => {
+    const whole = await load(), w = await load();
+    for (let t = 0; t < 20; t++) step(whole, keys);
+    for (let t = 0; t < from; t++) step(w, keys);
+    const back = on(w);
+    for (let t = from; t < 20; t++) step(back, keys);
+    assert.equal(hash(back), hash(whole), `from ${from}`);
+  };
+  const ahead = (n: number) => (w: World): World => { const s = save(w); for (let t = 0; t < n; t++) step(w, keys); restore(w, s); return w; };
+  // Over the tick it pauses at (5), and over the one it goes on at (12).
+  await ends(3, ahead(6));
+  await ends(9, ahead(6));
+  await ends(9, cloneWorld);
+  await ends(9, (w) => unpack(pack(w)!, w));
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pause-')), file = join(dir, 'a.kiln');
+  writeFileSync(file, SCENE); writeFileSync(join(dir, 'a.input'), INPUT);
+  const r = await command('synctest', { file, ticks: 20 });
+  assert.match(r.text, /^ok synctest ticks=20 /m);
 });
 
 test('pause: an action of a trigger, a timer or a when pauses too, and only actions it knows are accepted', async () => {

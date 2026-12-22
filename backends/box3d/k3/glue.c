@@ -431,7 +431,7 @@ static b3Quat unitQuat( float x, float y, float z, float w )
 
 // type: 0 static, 1 kinematic, 2 dynamic. -1 when Box3D refuses the body (a position or speed not a number).
 K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, float qy, float qz, float qw, float vx, float vy,
-					   float vz, float wx, float wy, float wz, float damp, float spinDamp, int bullet )
+					   float vz, float wx, float wy, float wz, float damp, float spinDamp, int bullet, int walker )
 {
 	World* world = worlds + w;
 	int local;
@@ -455,9 +455,9 @@ K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, flo
 	def.linearDamping = damp;
 	def.angularDamping = spinDamp;
 	def.isBullet = bullet != 0;
-	// A mover's contacts are found afresh every step: Box3D keeps the contact of two bodies that hardly moved, and a hero that comes over the
+	// A walker's contacts are found afresh every step: Box3D keeps the contact of two bodies that hardly moved, and a hero that comes over the
 	// edge of a crate a few millimetres a tick went on being pushed off it sideways.
-	def.enableContactRecycling = type != 1;
+	def.enableContactRecycling = walker == 0;
 	def.userData = (void*)(intptr_t)( local + 1 );
 	Body* b = world->bodies + local;
 	b->id = b3CreateBody( world->id, &def );

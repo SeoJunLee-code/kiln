@@ -7,12 +7,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { encodePng } from '../src/png.ts';
 import { bc1Block, bc4Block, compress, eacBlock, etc1Block, mipmaps, vramOf } from '../src/vram.ts';
 import { addVram, loadGltf } from '../web/gltf.ts';
 import { decode, decodeBc1, decodeBc4, decodeEac, decodeEtc1 } from './blocks.ts';
 
-const ex = (f: string): string => new URL(`../examples/${f}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
 
 /** A small repeatable stream of numbers in 0..255. */
 const noise = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) >>> 0) >>> 16) & 255;

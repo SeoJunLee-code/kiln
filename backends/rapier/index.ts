@@ -6,7 +6,7 @@
 // file loads under Node and in a browser. Its types are not used here: the core has no
 // dependency to take them from, so Rapier's objects are `any`.
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
-import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 
 await (RAPIER as any).init();
 const R = RAPIER as any;
@@ -37,6 +37,10 @@ NONE.length = 0;
 const GROUND = Number.MIN_SAFE_INTEGER;
 const vec = (v: number[]): { x: number; y: number; z: number } => ({ x: v[0], y: v[1], z: v[2] });
 const quat = (q: number[]): { x: number; y: number; z: number; w: number } => ({ x: q[0], y: q[1], z: q[2], w: q[3] });
+
+/** A filter as Rapier writes it: the group a collider is in (16 bits), then those it meets. Two meet when each is in what the other meets. */
+const bits = (as: Lets): number => ((1 << (16 + as.group)) | (as.low & 0xffff)) >>> 0;
+const meet = (a: number, b: number): boolean => ((a >>> 16) & b & 0xffff) !== 0 && ((b >>> 16) & a & 0xffff) !== 0;
 
 /** A joint in Rapier's world and the keys of the two bodies it holds. */
 interface Held { handle: number; a: number; b: number }
@@ -195,12 +199,23 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       joint.setMotorMaxForce(power > 0 ? power : 0);
       body(held.a).wakeUp();
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    groups: 16,
+    filter(key: number, as: Lets): void {
+      const b = handles.has(key) ? body(key) : null;
+      if (!b) return;
+      for (let n = 0; n < b.numColliders(); n++) {
+        const c = b.collider(n);
+        world.contactPairsWith(c, (other: any) => { const o = other.parent(); if (o?.isDynamic()) o.wakeUp(); });
+        c.setCollisionGroups(bits(as));
+      }
+      if (b.isDynamic()) b.wakeUp();
+    },
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets): { dist: number; key: number } | null {
       settle();
       const shape = new R.Cuboid(half[0], half[1], half[2]);
       const from = { x: at[0], y: at[1], z: at[2] }, along = { x: dir[0], y: dir[1], z: dir[2] };
       // Not stopping at a penetration: a box that overlaps a body may still move out of it.
-      const hit = world.castShape(from, UNTURNED, along, shape, 0, max, false, R.QueryFilterFlags.ONLY_DYNAMIC);
+      const hit = world.castShape(from, UNTURNED, along, shape, 0, max, false, R.QueryFilterFlags.ONLY_DYNAMIC, as && bits(as));
       let found = hit ? { dist: hit.time_of_impact as number, key: keys.get(hit.collider.parent().handle)! } : null;
       if (!fresh.size) return found;
       // The space the box sweeps through. A fresh body too far from it to touch is not asked:
@@ -216,6 +231,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
         // The margin is far above what 32-bit floats lose at these sizes.
         const r = reachOf(key) + 0.01 + (Math.abs(c.x) + Math.abs(c.y) + Math.abs(c.z)) * 1e-5;
         if (dx * dx + dy * dy + dz * dz > r * r) continue;
+        if (as && !meet(bits(as), b.collider(0).collisionGroups())) continue;
         for (let n = 0; n < b.numColliders(); n++) {
           const h = b.collider(n).castShape(STILL, shape, from, UNTURNED, along, 0, max, false);
           if (h && (!found || h.time_of_impact < found.dist)) found = { dist: h.time_of_impact, key };

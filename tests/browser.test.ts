@@ -1185,7 +1185,13 @@ test('browser: a saved change runs the input again on the new code at the same t
     assert.match(await p.eval<string>('document.getElementById("state").textContent'), new RegExp(`reload differs first at tick ${headless.at}`));
 
     // A change to the scene itself: the guard starts elsewhere, so they differ before any step.
-    assert.equal((await save('patrol.kiln', text.replace('  pos 2 1\n', '  pos 3 1\n'))).at, 0);
+    const moved = text.replace('  pos 2 1\n', '  pos 3 1\n');
+    assert.equal((await save('patrol.kiln', moved)).at, 0);
+    // The same bytes again, as when a system gives notice of one save twice (macos-latest, run 51052206977: `at` was
+    // missing): no reload, which would hold the new code against itself, and what the save changed stays told.
+    for (const [f, t] of [['patrol.kiln', moved], ['patrol.ts', faster]]) { writeFileSync(join(game, f), t); await new Promise((r) => setTimeout(r, 150)); }
+    assert.equal((await p.eval<unknown[]>('kiln.reloads()')).length, seen);
+    assert.match(await p.eval<string>('document.getElementById("state").textContent'), /reload differs first at tick 0/);
 
     // A script that does not load leaves the game where it was, on the code it had.
     const before = await p.eval<string>('kiln.hash()');
@@ -1421,14 +1427,15 @@ test('browser: a sound saved again is the one that plays next, and the track tha
     await p.eval('kiln.runTo(60), 0');
     assert.deepEqual(await p.eval<number[][]>('began.map((b) => b.slice(0, 2))'), [[2, true], [0.1, false]]);
     writeFileSync(join(game, 'hit.wav'), wav(1600));
-    await until('kiln.reloads().length === 1');
+    // A system may tell of one save twice: what is waited for is the file, not how many times the page read one again.
+    await until("kiln.reloads().some((r) => r.files.includes('hit.wav'))");
     assert.equal(await p.eval<number>('kiln.world.tick'), 60);
     assert.equal(await p.eval<number>('began.length'), 2, 'what is saved does not play by itself');
     await p.eval('kiln.runTo(130), 0');
     assert.deepEqual(await p.eval<number[]>('began[2].slice(0, 2)'), [0.2, false]);
     await p.eval('window.clock = 1.25, 0');
     writeFileSync(join(game, 'song.wav'), wav(24000));
-    await until('kiln.reloads().length === 2');
+    await until("kiln.reloads().some((r) => r.files.includes('song.wav'))");
     assert.deepEqual(await p.eval<number[]>('began[3]'), [3, true, 1.25], 'it goes on from where it was');
     assert.deepEqual(p.errors(), []);
   } finally { await player.close(); }

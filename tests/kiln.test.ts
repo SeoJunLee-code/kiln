@@ -287,7 +287,7 @@ test('prefab: spawn characters become centred entities and the saved scene is pl
 });
 
 test('prefab: mistakes are reported once, at the line that caused them', () => {
-  const scene = 'prefab coin\n  boxx 1 1\n  pos 0 0\nprefab coin\nentity map\n  pos 0 0\n  tiles spawn=o:coin,x:nope,bad\n    oo.x\n';
+  const scene = 'prefab coin\n  boxx 1 1\n  like x\nprefab coin\nentity map\n  pos 0 0\n  tiles spawn=o:coin,x:nope,bad\n    oo.x\n';
   let fail: KilnFail | undefined;
   try { parseScene(scene, 's'); } catch (e) { fail = e as KilnFail; }
   assert.deepEqual(fail!.diags.map((d) => `${d.code}:${d.line}`), ['K109:3', 'K101:4', 'K110:7', 'K104:7', 'K102:2']);

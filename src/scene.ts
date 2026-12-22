@@ -23,6 +23,13 @@ export class KilnFail extends Error {
 
 export interface RawExpect { line: number; text: string }
 /**
+ * The words of an expect. A text value or event name with a space in it goes in quotes and is one word, its marks
+ * kept: `at 60 over.label.text == "Game Over"`, `event "game over" by 60`. No line of this shape was read before quotes
+ * were (it had a word too many), and a quoted value without a space stays what it was, quote marks and all: no expect
+ * changed its meaning (tests/expectquotes.test.ts).
+ */
+export const expectWords = (text: string): string[] => text.match(/"[^"]*\s[^"]*"|\S+/g) ?? [];
+/**
  * `at`: the line each thing was written on, keyed 'ID COMPONENT' or 'physics'. A spawned entity points at its prefab.
  * `prefabs`, `took`: each prefab's lines, and each entity that took one, by `like` or as a tiles spawn.
  * They are for lint (K343): a built game does not carry them.
@@ -276,7 +283,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
         const n = tok[1];
         if (tok.length !== 2 || !NAME.test(n)) return err('K100', line, `expected 'entity NAME' (letters, digits, _ or -)`);
         if (world.ids.has(n)) return err('K101', line, `duplicate entity '${n}'`);
-        cur = world.spawn(n);
+        cur = world.born(n);
       } else if (tok[0] === 'prefab') {
         const n = tok[1];
         if (tok.length !== 2 || !NAME.test(n)) return err('K100', line, `expected 'prefab NAME' (letters, digits, _ or -)`);
@@ -319,7 +326,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
         if (tok.length !== 2) return err('K100', line, `expected 'use PATH' (script path relative to the scene file)`);
         uses.push(tok[1]);
       } else if (tok[0] === 'expect') {
-        expects.push({ line, text: tok.slice(1).join(' ') });
+        expects.push({ line, text: expectWords(body).slice(1).join(' ') });
       } else {
         err('K108', line, `unknown directive '${tok[0]}'`,
           registry.has(tok[0]) ? 'components must be indented under an entity' : tok[0] === 'kiln' ? `'kiln N' must be the first line that is not blank or a comment` : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state', 'kiln']));
@@ -328,7 +335,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
 
     if (curPrefab) {
-      if (tok[0] === 'pos' || tok[0] === 'like') return err('K109', line, `a prefab cannot have '${tok[0]}'`, 'the tile cell that spawns it, or the entity that is like it, gives the position');
+      if (tok[0] === 'like') return err('K109', line, `a prefab cannot have 'like'`, 'write its components here, or `like` under an entity');
       prefabs.get(curPrefab)!.push({ tok, line });
       return;
     }
@@ -340,6 +347,8 @@ export function parseScene(text: string, file = 'scene'): Scene {
 
   function addComp(id: number, tok: string[], line: number): void {
     const def = registry.get(tok[0]);
+    // Godot's and Unity's words for what blocks what.
+    /*play*/if (!def && /^(collision_?)?(layers?|masks?)$|^(ignore|collide|collider|no_?clip|exclude)s?$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `a tag is the layer: 'pass #TAG' goes through what has 'tag TAG', everything else blocks (guide platform)`);/*/play*/
     if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
     // A second tween line goes after the first (src/widgets.ts, the part `chain`): read alone, then kept on the first.
     /*chain*/const was = def.name === 'tween' && checks.again && world.read(id, def.name);
@@ -471,10 +480,11 @@ export function parseScene(text: string, file = 'scene'): Scene {
       // A prefab used once keeps its plain name, so other entities can refer to it directly.
       const ename = total.get(name) === 1 ? name : `${name}${k}`;
       if (world.ids.has(ename)) { err('K101', line, `spawned entity '${ename}' duplicates an existing entity`); return '.'; }
-      const id = world.spawn(ename);
+      const id = world.born(ename);
       // For lint, a spawned entity is one more that took the prefab (the like loop above is over).
       /*play*/ likes.push([id, name, line]); /*/play*/
-      for (const l of prefabs.get(name)!) addComp(id, l.tok, l.line);
+      // Its place is its cell's, whatever the prefab says.
+      for (const l of prefabs.get(name)!) if (l.tok[0] !== 'pos') addComp(id, l.tok, l.line);
       const b: Vals | undefined = world.get(id, 'box');
       // Centred in its cell when it has a box.
       const cx = mp.x + c * size + (b ? (size - b.w) >> 1 : 0);
@@ -507,9 +517,24 @@ export function parseScene(text: string, file = 'scene'): Scene {
   const scene: Scene = { world, expects, uses, at };
   // What lint asks about prefabs. `build` drops what is between the marks, so they go around a whole statement.
   /*play*/ scene.prefabs = prefabs, scene.took = likes; /*/play*/
+  /*make*/if (prefabs.size) world.prefabs = prefabs;/*/make*/
   if (diags.length) throw new KilnFail(diags, scene);
   return scene;
 }
+
+/*make*/
+// A prefab's components, read once from its lines and copied to each entity a script makes from it.
+const READY = new WeakMap<object, World>();
+World.take = (w, id, name, lines) => {
+  let from = READY.get(lines);
+  if (!from) {
+    // Each line at its own number, so an error names it.
+    const text: string[] = [`entity ${name}`];
+    for (const l of lines) text[Math.max(1, l.line - 1)] = `  ${l.tok.join(' ')}`;
+    READY.set(lines, from = parseScene(Array.from(text, (l) => l ?? '').join('\n'), `prefab ${name}`).world);
+  }
+  for (const [comp, t] of from.comps) for (const data of t.values()) w.add(id, comp, data);
+};/*/make*/
 
 // A text value the line would split (a space), cut (a comment's #) or take for another field
 // (`text=…` in a positional place) is written in quotes with those characters as %XX: the
@@ -577,9 +602,10 @@ export function take(w: World, text: string): void {
 }
 
 /** Canonical scene text for the current state. Parsing it back gives the same world. */
-export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = []): string {
+export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = [], whole = false): string {
   const out = [...uses.map((u) => `use ${u}`),
     `world hz=${w.hz} gravity=${fmtFx(w.gx)},${fmtFx(w.gy)}${w.gz ? `,${fmtFx(w.gz)}` : ''}${w.seed ? ` seed=${w.seed}` : ''}${w.players > 1 ? ` players=${w.players}` : ''}${w.physics ? ` physics=${w.physics}` : ''}${w.tick ? ` tick=${w.tick}` : ''}`];
+  /*make*/if (whole && w.pre.length + w.post.length) for (const [name, lines] of w.prefabs ?? []) out.push(`prefab ${name}`, ...lines.map((l) => `  ${l.tok.join(' ')}`));/*/make*/
   w.names.forEach((name, id) => {
     if (name == null) return;
     out.push(`entity ${name}`);

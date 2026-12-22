@@ -30,6 +30,8 @@ export interface BodyDesc {
   spinDamp?: number;
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
+  /** A walker (a kinematic body with `body`): its contacts are found afresh every step, not kept while it hardly moves. */
+  walker?: boolean;
   /** A body of a 2D scene: it turns about z only (src/flat.ts). */
   flat?: boolean;
   /**
@@ -57,6 +59,12 @@ export interface JointDesc {
   damp: number;
 }
 
+/**
+ * Which bodies a body meets (the component `pass`): it is in `group`, and meets a body in group g where bit g % 32 of `low`
+ * (g < 32) or `high` is set and the other, asked the same way, meets it. One never given any is in group 0 and meets all.
+ */
+export interface Lets { group: number; low: number; high: number }
+
 /** One simulated world inside a backend. Bodies are named by integer keys the caller chooses. */
 export interface BackendWorld {
   addBody(key: number, body: BodyDesc): void;
@@ -73,10 +81,16 @@ export interface BackendWorld {
   /**
    * How far an unturned box (half sizes, centre `at`) can go along the unit vector `dir`, up
    * to `max`, before it touches a dynamic body, and which body; null when nothing is in the way.
-   * A box that already overlaps a body is stopped only if it is moving further in. `lift`: asked for a mover without `body`, which
-   * Box3D still tells 10 mm too much of what is round (as it did everyone): a lift that hears it right loses a capsule more often, till #382.
+   * A box that already overlaps a body is stopped only if it is moving further in.
+   * `as`: the box is of a body with this filter, and goes through what that body does.
+   * `lift`: asked for a mover without `body`, which Box3D still tells 10 mm too much of what is round (as it did everyone): a lift that
+   * hears it right loses a capsule more often, till #382.
    */
-  cast(half: number[], at: number[], dir: number[], max: number, lift?: boolean): { dist: number; key: number } | null;
+  cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift?: boolean): { dist: number; key: number } | null;
+  /** How many groups of bodies `filter` can tell apart; without the two, a rigid body cannot have `pass` or be listed by one yet (src/rigid.ts says so and stops). */
+  groups?: number;
+  /** From now on this body (one that is there, else nothing happens) meets only what its filter and the other's both let meet. What touched it is woken. */
+  filter?(key: number, as: Lets): void;
   /** Change a dynamic body's motion by an impulse through its centre of mass. */
   /** `at`: the world point it acts on; left out, the centre of mass (no turning). */
   push(key: number, impulse: number[], at?: number[]): void;
@@ -209,10 +223,19 @@ export interface Link {
   space?: unknown;
   /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */
   held: Map<number, Int32Array>;
+  /** Which bodies go through which, once something in the world has `pass` (src/rigid.ts `passSync`). */
+  pass?: Passes;
 }
+/**
+ * The names and #tags some `pass` lists (`refs`), and the groups the backend's bodies are in by them: what of a body is listed,
+ * NAME, #TAG or NAME#TAG (`groups`; group 0 is '', nothing). Neither ever shrinks, so that a body's group
+ * stays what it is. `of`: the filter of each body that was given one, and of each tile map. All of it is saved but `stamp`.
+ */
+export interface Passes { refs: Set<string>; groups: string[]; of: Map<number, Lets>; stamp: unknown[] }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
 export interface Tie { made: unknown[]; drive: unknown[]; to: number | null }
-export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie> }
+export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; pass?: Passes }
+/*pass*/const copyOf = (p: Passes | undefined): Passes | undefined => p && { refs: new Set(p.refs), groups: p.groups.slice(), of: new Map(p.of), stamp: [] };/*/pass*/
 
 function backendOf(w: World): Backend {
   const backend = loaded.get(w.physics);
@@ -225,8 +248,8 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, walker = false): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace, walker);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, id);
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
 /** The backend's exact state as 8 hex digits, or '' when the world has no physics running. */
@@ -238,11 +261,11 @@ export const physicsHash = (w: World): string => {
 export function saveLink(w: World): SavedLink | null {
   const link = w.link as Link | undefined;
   if (!link) return null;
-  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints) };
+  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints)/*pass*/, pass: copyOf(link.pass)/*/pass*/ };
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*/ } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

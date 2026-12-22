@@ -7,7 +7,7 @@
 //
 // Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
 // k3/glue.c, on Emscripten's pthreads). The hash does not change with K.
-import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -18,7 +18,7 @@ interface K3 {
   _k3_world_step(w: number, dt: number, sub: number): void;
   _k3_block_update(w: number): void; _k3_block_update_slot(w: number, slot: number): void; _k3_block_data(w: number): number; _k3_block_fixed(w: number): number; _k3_block_count(w: number): number;
   _k3_body_create(w: number, type: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number,
-    vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, damp: number, spinDamp: number, bullet: number): number;
+    vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, damp: number, spinDamp: number, bullet: number, walker: number): number;
   _k3_body_slot(h: number): number; _k3_body_destroy(h: number): void;
   _k3_shape_box(h: number, hx: number, hy: number, hz: number, density: number, friction: number, bounce: number): void;
   _k3_shape_sphere(h: number, r: number, density: number, friction: number, bounce: number): void;
@@ -154,7 +154,7 @@ function wrap(st: State): BackendWorld {
     addBody(key: number, b: BodyDesc): void {
       const type = b.kind === 'dynamic' ? 2 : b.kind === 'kinematic' ? 1 : 0;
       const made = M._k3_body_create(world, type, b.at[0], b.at[1], b.at[2], b.rot[0], b.rot[1], b.rot[2], b.rot[3],
-        b.vel[0], b.vel[1], b.vel[2], b.spin[0], b.spin[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0);
+        b.vel[0], b.vel[1], b.vel[2], b.spin[0], b.spin[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0, b.walker ? 1 : 0);
       if (made < 0) fail(`a body at (${b.at.join(', ')}) with speed (${b.vel.join(', ')}): Box3D refused it`);
       shapesOf(made, b);
       handles.set(key, made); kinds.set(key, b.kind); keyOf.set(made, key);
@@ -170,7 +170,7 @@ function wrap(st: State): BackendWorld {
       sent.delete(key); moving.delete(key);
     },
     addJoint(key: number, j: JointDesc): void {
-      if (j.b === null && st.ground === undefined) st.ground = M._k3_body_create(world, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      if (j.b === null && st.ground === undefined) st.ground = M._k3_body_create(world, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       const kind = JOINT_KIND[j.kind] ?? 0, s = f64();
       // Frame A is the other body's (or the world's), frame B the joint's own body's.
       s[S] = j.anchorB[0]; s[S + 1] = j.anchorB[1]; s[S + 2] = j.anchorB[2];
@@ -218,7 +218,7 @@ function wrap(st: State): BackendWorld {
       M._k3_body_set_target(hb, at[0], at[1], at[2], q[0], q[1], q[2], q[3], st.dt);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number, lift = false): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, _as?: Lets, lift = false): { dist: number; key: number } | null {
       // The box is cast `NEAR` smaller all round, so that what Box3D takes for touched is what touches the box: with the box as it is,
       // it met bodies that lay beside or under it a few thousandths off, and a hero on a row of crates stopped at the next one for good.
       // The face ahead then stops `NEAR - SLOP` too late (exact for a face met head on), which the way is made longer by and the answer less.
