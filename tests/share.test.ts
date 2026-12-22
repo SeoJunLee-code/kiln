@@ -120,7 +120,7 @@ test('share: most examples fit in a link', () => {
 
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
 let browser: Browser, site: string, player: string, stop: () => void;
-const reports: Record<string, any>[] = [], asked: string[] = [];
+const reports: Record<string, any>[] = [], asked: string[] = [], fails = { path: '', until: 0, ever: false };
 // Runs in the frame beside the game, as a script of the link would: plays to tick 60 and tries what it must not reach.
 const PROBE = `<script>{
   const tries = {
@@ -165,6 +165,8 @@ before(async () => {
   const server = createServer((req, res) => {
     const path = new URL(req.url!, 'http://x').pathname;
     asked.push(path);
+    // A connection that fails, and the browser's own second try at it (`fails`: until when).
+    if (path === fails.path && Date.now() < (fails.until ||= Date.now() + 250) || path === fails.path && fails.ever) return void req.socket.destroy();
     const head = { 'access-control-allow-origin': '*' };
     if (req.method === 'POST') {
       let body = '';
@@ -185,22 +187,24 @@ before(async () => {
 });
 after(async () => { if (!skip) { await browser.close(); stop(); rmSync(player, { recursive: true, force: true }); } });
 
-const until = async <T>(what: string, f: () => T | undefined | false | Promise<T | undefined | false>): Promise<T> => {
+const until = async <T>(what: string, f: () => T | undefined | false | Promise<T | undefined | false>, far?: () => Promise<string>): Promise<T> => {
   for (let i = 0; i < 400; i++) { const v = await f(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); }
-  throw new Error(`waited 20 s for ${what}`);
+  throw new Error(`waited 20 s for ${what}${far ? `: ${await far()}` : ''}`);
 };
 /** Open a link as a person does, press Play, and take what the frame reports. */
+/** How far a page came that shows no game: its own steps (web/share.ts `step`), what it says, and what was asked of the server last. */
+const far = (page: Page) => async (): Promise<string> => `${await page.eval<string>(`performance.getEntriesByType('mark').map((m) => m.name.slice(5) + ' ' + Math.round(m.startTime) + ' ms').join(', ') + '; says: ' + document.getElementById('what').textContent.slice(0, 120) + ' / ' + document.getElementById('note').textContent`).catch(String)}; errors: ${page.errors().join(' | ') || 'none'}; asked: ${asked.slice(-40).join(' ')}`;
 async function played(url: string, more?: (page: Page) => Promise<void>): Promise<Record<string, any>> {
   reports.length = 0;
   const page = await browser.open(url);
   try {
     await until('the Play button', () => page.eval<boolean>(`!document.getElementById('play').hidden`));
     // The frame is there with the engine, and has nothing of the link: neither in its address nor told.
-    assert.match(await page.eval<string>(`document.querySelector('iframe').src`), /\/frame\.html[^#]*#[\w.]{0,60}$/);
+    assert.match(await until('the frame', () => page.eval<string>(`document.querySelector('iframe')?.src ?? ''`)), /\/frame\.html[^#]*#[\w.]{0,60}$/);
     await new Promise((r) => setTimeout(r, 150));
     assert.equal(reports.length, 0, 'nothing runs before Play');
     await page.eval(`document.getElementById('play').click()`);
-    const r = await until(`a report from ${url.slice(0, 60)}`, () => reports[0]);
+    const r = await until(`a report from ${url.slice(0, 60)}`, () => reports[0], far(page));
     await more?.(page);
     return r;
   } finally { await page.close(); }
@@ -349,4 +353,24 @@ test('share browser: a script of a link sends no request to another site, whiche
     assert.equal(r.tick, 60);
     assert.deepEqual(got, []);
   } finally { out.closeAllConnections(); out.close(); }
+});
+
+test('share browser: a file of the player that did not arrive is asked for again, and the page says so when it stays away', { skip }, async () => {
+  // Windows now and then refuses a connection to this very machine, and a phone loses one: with frame.html gone the page
+  // stood there after Play and said nothing (CI, 2026-12-22, 20 s).
+  const url = shareLink(ex('patrol.kiln'), site).url.replace('#', '?paused#'), want = await headless(ex('patrol.kiln'));
+  try {
+    for (const path of ['frame.html', 'engine/web/player.js', 'engine/src/scene.js', 'engine/src/rules.js']) {
+      Object.assign(fails, { path: `/play/${path}`, until: 0 });
+      const r = await played(url);
+      assert.ok(fails.until, `${path} was refused`);
+      assert.deepEqual([r.hash, r.error], [want, ''], path);
+    }
+    Object.assign(fails, { path: '/play/frame.html', ever: true });
+    const page = await browser.open(url);
+    try {
+      assert.match(await until('the page to say so', async () => { const t = await page.eval<string>(`document.getElementById('what').textContent`); return /did not arrive|오지 않아/.test(t) && t; }, far(page)), /./);
+      assert.equal(await page.eval(`document.querySelectorAll('iframe').length`), 0);
+    } finally { await page.close(); }
+  } finally { Object.assign(fails, { path: '', ever: false }); }
 });

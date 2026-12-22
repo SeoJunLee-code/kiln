@@ -15,7 +15,7 @@ const T = ko ? {
   title: '링크로 받은 게임', what: (s: string, f: number, n: number, kb: string) => `${s} · 파일 ${f}개, 스크립트 ${n}개, ${kb} KB. 게임 전체가 링크 안에 있고, 이 페이지는 아무것도 올리지 않습니다.`,
   warn: '이 게임은 링크를 만든 사람이 쓴 것이고 Kiln이 확인하지 않았습니다. 시작하면 그 사람의 코드가 이 브라우저에서 돕니다. 이 사이트의 저장소·쿠키와 분리된 틀 안에서 돌지만, 아는 사람이 보낸 링크만 여세요. 게임 안에 비밀번호나 개인 정보를 넣지 마세요.',
   play: '시작', stop: '닫기', bar: '링크로 받은 게임 · Kiln이 확인하지 않음 · 비밀번호를 넣지 마세요', none: '이 링크로는 게임을 열 수 없습니다', about: 'Kiln이란?',
-  change: '고치기', done: '고치기 끝', again: '처음부터', copy: '새 링크 복사', copied: '복사함', file: '파일', text: '게임 글',
+  lost: '플레이어의 파일이 오지 않아 시작하지 못했습니다. 페이지를 다시 불러오세요.', change: '고치기', done: '고치기 끝', again: '처음부터', copy: '새 링크 복사', copied: '복사함', file: '파일', text: '게임 글',
   hint: '글을 고치면 게임이 바로 바뀝니다.', wait: '바꾸는 중…', ok: (n: string) => `바뀌었습니다. 이 페이지의 주소가 새 링크입니다(${n}자).`,
   bad: (why: string) => `바꾸지 못해 앞 게임이 이어집니다. ${why}`, dead: (why: string) => `게임이 멈췄습니다. 글을 고치면 다시 시작합니다. ${why}`,
   long: (n: string) => `게임은 바뀌었지만 링크가 ${n}자라서 보낼 수 없습니다(최대 ${LONGEST}자).`,
@@ -23,7 +23,7 @@ const T = ko ? {
   title: 'A game sent as a link', what: (s: string, f: number, n: number, kb: string) => `${s} · ${f} file${f === 1 ? '' : 's'}, ${n} script${n === 1 ? '' : 's'}, ${kb} KB. The whole game is in the link; this page uploads nothing.`,
   warn: 'Whoever made the link wrote this game, and Kiln has not checked it. Play runs their code in your browser. It runs in a frame kept apart from this site’s storage and cookies, but open only links from people you know, and never type a password or personal details into a game.',
   play: 'Play', stop: 'Close', bar: 'A game from a link · not checked by Kiln · never type a password', none: 'This link does not open a game', about: 'What is Kiln?',
-  change: 'Change', done: 'Done', again: 'Restart', copy: 'Copy new link', copied: 'Copied', file: 'File', text: 'The game’s text',
+  lost: 'The game could not start: a file of the player did not arrive. Load this page again.', change: 'Change', done: 'Done', again: 'Restart', copy: 'Copy new link', copied: 'Copied', file: 'File', text: 'The game’s text',
   hint: 'Change the text and the game changes.', wait: 'Changing…', ok: (n: string) => `Changed. The address of this page is the new link (${n} characters).`,
   bad: (why: string) => `Not changed, the game before goes on. ${why}`, dead: (why: string) => `The game stopped. Change its text to start it again. ${why}`,
   long: (n: string) => `The game changed, but its link would be ${n} characters, too long to send (at most ${LONGEST}).`,
@@ -47,6 +47,10 @@ const needs = (g: Packed): string => {
 let game: Packed | undefined, frame: HTMLIFrameElement | undefined;
 // Play was pressed; the frame can take a game; the game in it started; it stopped on an error.
 let playing = false, ready = false, running = false, broken = false;
+// A frame was made anew because a file of it did not arrive: that is tried once.
+let again = false;
+/** Each step from the link to the game stays in the page's own timings (`performance.getEntriesByType('mark')`): of a start that hangs they say how far it came (bench/linkplay.ts, tests/share.test.ts). */
+const step = (name: string): void => { performance.mark(`kiln ${name}`); };
 // What was typed and not tried yet, and what the frame is trying now, by file.
 let typed = new Map<string, Uint8Array>(), trying: Map<string, Uint8Array> | undefined, timer = 0;
 const send = (kiln: string, more: object = {}): void => frame?.contentWindow?.postMessage({ kiln, ...more }, '*');
@@ -74,6 +78,18 @@ const handEngine = async (to: Window): Promise<void> => {
   }
 };
 
+/** The frame or a file of the player did not arrive: another frame, and if that fails too the page says so. */
+const lost = (): void => {
+  step('lost');
+  frame?.remove();
+  // After a moment: what refused one connection refuses the next one too.
+  if (!again) { again = true; const mine = game; return void setTimeout(() => { if (mine && game === mine) makeFrame(); }, 500); }
+  document.body.classList.remove('playing', 'changing');
+  $('play').hidden = $('warn').hidden = true;
+  $('title').textContent = T.none;
+  $('what').textContent = T.lost;
+};
+
 /** A new frame, with the engine and no game. */
 const makeFrame = (): void => {
   frame?.remove();
@@ -88,6 +104,11 @@ const makeFrame = (): void => {
   const names = needs(game!);
   early(names);
   frame.src = `frame.html${location.search}#${names}`;
+  // Loaded, and it said nothing: what loaded is the browser's page about an address that did not answer. The frame says
+  // it is ready while it loads, so a second after is late even where the two come by different ways.
+  const mine = frame;
+  frame.onload = () => setTimeout(() => { if (frame === mine && !ready) lost(); }, 1000);
+  step('frame');
   $('stage').append(frame);
 };
 
@@ -127,9 +148,12 @@ addEventListener('message', (e) => {
   if (!frame || e.source !== frame.contentWindow || !game) return;
   const { kiln, error } = e.data ?? {}, why = typeof error === 'string' ? error.slice(0, 300) : undefined;
   // Also when a game goes on to its next scene: the frame loads anew.
+  if (kiln === 'ready' || kiln === 'running' || kiln === 'stopped') step(kiln);
+  if (kiln === 'lost' && !running) return lost();
   if (kiln === 'ready') { ready = true; running = false; void handEngine(frame.contentWindow!); hand(); }
   if (kiln === 'running') {
     running = true;
+    again = false;
     if (!document.body.classList.contains('changing')) frame.focus();
     if (trying) void answered();
   }
@@ -160,7 +184,7 @@ $('copy').onclick = async () => {
 };
 
 const open = async (): Promise<void> => {
-  playing = waits = false;
+  playing = waits = again = false;
   game = trying = undefined;
   typed = new Map();
   clearTimeout(timer);
@@ -187,6 +211,7 @@ const open = async (): Promise<void> => {
 };
 $('play').onclick = () => {
   playing = true;
+  step('play');
   document.body.classList.add('playing');
   hand();
 };

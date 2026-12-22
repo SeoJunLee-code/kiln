@@ -84,6 +84,8 @@ What made it slow and what was done:
 - A 3D game ran on unseen while its view was being made, and its ticks held the view back. No tick is played until the view has drawn once.
 - The first step of Rapier stood still while the browser compiled it (65 ms on a desktop). A worker steps a small world first; what it compiled, the page has too.
 
+A start that hangs: the page keeps its steps (`performance.getEntriesByType('mark')`: frame, ready, play, running, lost, stopped). A frame or a file of the player that does not arrive is asked for once more half a second later, in a new frame; after that the page says so. Until 2026-12-22 a lost `frame.html` or `page/frame.js`, and no other of the twenty files, left the page standing after Play without a word.
+
 ## What a shared game does without
 
 - `save` lasts until the page closes (no storage).

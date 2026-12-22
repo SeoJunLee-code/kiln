@@ -150,7 +150,13 @@ const run = (): void => {
   window.EventSource = class { constructor() { changes = this as typeof changes; } } as unknown as typeof EventSource;
   // web/player.ts calls it with nothing once the game has started, with an error when it could not (web/index.html).
   const lost = (window as any).kilnLost;
-  (window as any).kilnLost = (e?: Error): void => { lost?.(e); if (!e) tell('running'); };
+  // A file of the player that did not arrive (web/index.html tells it from an error of the game by the same words): the
+  // page makes this frame anew, once, where a page of its own would load again.
+  (window as any).kilnLost = (e?: Error): void => {
+    lost?.(e);
+    if (!e) tell('running');
+    else if (e instanceof TypeError && /fetch|dynamically imported|Load failed|Importing a module/.test(e.message)) tell('lost');
+  };
   addEventListener('kiln reload', (e) => { const { error } = (e as CustomEvent).detail; tell('changed', { error }); });
   addEventListener('error', (e) => { if (e instanceof ErrorEvent) tell('stopped', { error: String(e.error?.message ?? e.message).split('\n')[0] }); });
   addEventListener('message', (e) => {
