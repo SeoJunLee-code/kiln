@@ -13,6 +13,7 @@ import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
 import { checkLines, checksFile, checksIn, tagsOf } from './speccheck.ts';
+import { promised } from './proof.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
@@ -397,13 +398,13 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string, nears?: CmdArgs['nears']): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], budget?: number): Promise<{ text: string; code: number }> {
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
   if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
-  const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
-  const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
+  const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [], top: string[] = [];
+  const item = (name: string, ok: boolean, say: string, detail: string[] = [], most = 12): void => void items.push({ name, ok, say, detail: ok ? [] : detail.length > most ? [...detail.slice(0, most), `... ${detail.length - most} more lines`] : detail });
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
 
   const checked = await command('check', { file: dir, edition });
@@ -420,7 +421,9 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     const tested = await command('test', { file: dir, nears });
     const last = tested.text.trimEnd().split('\n').at(-1) ?? '';
     const lacking = scenes.filter((s) => !s.input && /^expect (reach|gone|event) /m.test(readFileSync(join(dir, s.file), 'utf8'))).map((s) => s.file);
-    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
+    // Of a promise that is not kept, `test` says the line that decides it and what makes every check hold: that is the way on.
+    const why = promised(dir) ? tested.text.split('\n').filter((l) => /^  (where|fix) /.test(l)) : [];
+    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...why, ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
   } else item('test', false, 'not run: check failed');
 
   const lost = scenes.flatMap((s) => s.loads.filter((l) => !existsSync(join(dir, l))).map((l) => `${s.file} loads ${l}, which is not there`));
@@ -446,9 +449,15 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
       [...misses, 'one done may still miss what the spec means: try each such line (a NAME.CASE.input with expects, or look); a comment counts for what the game does another way'].slice(0, 12));
   }
 
+  // Last, for it is the one that takes seconds: once the rest is in order, is the game what CHECKS.md promises?
+  if (promised(dir)) {
+    if (items.every((i) => i.ok)) { const p = await (await import('./proof.ts')).proof(dir, budget === undefined ? undefined : budget * 1000); item('proof', p.ok, p.say, p.detail, 40); top.push(...p.top.slice(0, 41)); }
+    else item('proof', false, 'not run: something above is open');
+  }
+
   const open = items.filter((i) => !i.ok);
-  const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
-  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
+  const lines = [...top, ...items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)])];
+  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first}${top.length ? ' proof=unproved' : ''} (no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
 
@@ -549,6 +558,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (!scenes.length) return out.push(`E K001 no .kiln files in ${a.file}${scenesBelow(a.file!)}`), done(2);
     if (a.set !== undefined) return out.push(`E K002 set needs one scene file, not a folder (hint: its lines name the entities of one scene)`), done(2);
     // The scene the folder starts in: a kiln.json that names none of them is an error where the game is started.
+    if (cmd === 'check' && promised(a.file)) await (await import('./proof.ts')).remember(a.file);
     const start = startScene(a.file);
     if (start.error) return out.push(`E K001 ${start.error}`, `fail scenes=${scenes.length}`), done(2);
     if (a.spec !== undefined && !existsSync(a.spec)) return out.push(`E K001 spec: ${a.spec} does not exist`), done(2);
@@ -599,6 +609,8 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       if (checks.length) out.push(...checkLines(basename(spec), checks, tags, ran));
       else if (a.spec !== undefined) out.push(`W ${spec} has no numbered checks (a table headed | # | Do | See |, or a numbered list)`);
     }
+    // A promise (CHECKS.md with the column `Is`): what is wrong is told with its line; whether the checks show anything is for `done`.
+    if (cmd === 'test' && a.spec === undefined && promised(a.file)) out.push(...worst === 1 ? await (await import('./proof.ts')).whyWrong(a.file) : worst ? [] : ['every check holds; done proves whether they would fail for a broken game']);
     // A game is its folder, so its edition is the largest any of its scenes needs.
     out.push(`${worst ? 'fail' : 'ok'} scenes=${scenes.length}${cases ? ` cases=${cases}` : ''} passed=${passed} failed=${runs - passed}${cmd === 'check' && !worst ? ` edition=${EDITIONS[edition]}` : ''}`);
     return done(worst);
@@ -615,7 +627,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.budget);
   // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
@@ -702,6 +714,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       writeFileSync(full, content);
     }
     record();
+    for (const full of next.keys()) if (basename(full) === 'CHECKS.md') await (await import('./proof.ts')).remember(dirname(full));
     const finish = (code: number) => {
       if (a.keep !== 'pass' || code === 0) return done(code);
       for (const [full, content] of before) {

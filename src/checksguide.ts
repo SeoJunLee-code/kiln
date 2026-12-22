@@ -3,9 +3,15 @@
 export const CHECKS_TOPIC = {
   about: 'spec checks as expects: what test shows alone, what a person must see',
   text: `The game's pass checks are rows of CHECKS.md in its folder (else SPEC.md there or one up):
-  | # | Do | See |
-  |---|---|---|
-  | 1 | Touch a coin. | It goes; the count is one more. |
+  > request: what was asked, word for word       > no lose: why   (or no win), when there is none
+  | # | Is | Do | See | Words |
+  |---|---|---|---|---|
+  | 1 | rule | Touch a coin. | It goes; the count is one more. | take the coins |
+Is: control, rule, thing, win or lose (control, win and lose must be there). Do: none, when nothing is
+done. Words: those of the request the row stands for, or (decided). With Is and Words done proves the
+rows in 5 s (--budget S): right; wrong: change the game, at the line it names; unproved: a row would hold
+for a broken game too, or a rule has no row: change the rows and expects. apply and check
+keep the rows as first seen (~/.kiln/promises, on this machine), and a later change shows. A table of only Do and See is not proved, only tested.
 A comment above expects says which row they show, in the scene or in a NAME.CASE.input:
   # check 1
   expect at 60 score.tally.n == 0

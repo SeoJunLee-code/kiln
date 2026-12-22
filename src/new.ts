@@ -45,21 +45,26 @@ entity map
     #o#...#E#
     #########
 
-# check 1
+# check 1, 2
 expect gone #coin by 600
-# check 2
+# check 3
 expect event win by 600
 `;
 
-const CHECKS = `# What this game must do
+/** The promise a new game starts from: nobody has told it yet. */
+export const CHECKS = `# What this game must do
 
-Each row is "do this, see that". The expect lines under a \`# check N\` comment show row N, so \`test .\`
-answers for it; \`# judge N: why\` leaves it to a person (\`guide checks\`). Change the rows with the game.
+Your promise: write it before the game. Each row is "do this, see that"; the expect lines under a \`# check N\`
+comment show row N. \`done\` proves it on broken copies of the game (\`guide checks\`).
 
-| # | Do | See |
-|---|---|---|
-| 1 | Walk over the coins. | Each disappears. |
-| 2 | Walk to the exit. | The game is won. |
+> request: walk over the coins and to the exit
+> no lose: nothing here can harm the hero
+
+| # | Is | Do | See | Words |
+|---|---|---|---|---|
+| 1 | control | press an arrow | the hero walks that way | walk |
+| 2 | rule | walk over the coins | each is gone | over the coins |
+| 3 | win | walk to the exit | it is won | to the exit |
 `;
 
 const agents = (cli: string, starter?: { name: string; start: string }, node = 'node'): string => `# Working on this game
@@ -85,8 +90,8 @@ If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the
 
 ## Loop
 
-1. Say what "working" means as \`expect\` lines in the scene, before building it. Keep the pass checks as rows of \`CHECKS.md\`,
-   and put \`# check N\` above the expects that show row N: \`test .\` then says which rows still need a person (\`guide checks\`).
+1. Say what "working" means before building it: the rows of \`CHECKS.md\`, and \`expect\` lines under \`# check N\` that show row N
+   (\`guide checks\`). \`test .\` says of a row that fails which line decides it and a change that makes every row hold.
 2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
 3. \`solve\` it, or \`apply\` with \`solve=true\`, which writes \`NAME.input\` for each scene that has goals and no input.
    If it fails, the message says which goal is still open; fix the level, not the check.
@@ -97,7 +102,8 @@ If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the
 ## Done means
 
 \`done\` passes: the folder checks, every scene has expect lines, every scene passes with its input,
-every \`load:\` names a scene that is there, and the game plays through from its first scene.
+every \`load:\` names a scene that is there, the game plays through from its first scene, and \`CHECKS.md\` is proved:
+\`wrong\` says to change the game, \`unproved\` to change \`CHECKS.md\` and its expects.
 Then look at each scene once. Stop when \`done\` passes and the pictures show what the task asks for.
 
 ## Stop rules

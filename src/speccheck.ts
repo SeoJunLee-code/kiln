@@ -18,12 +18,13 @@ export interface Ran { from: string; failed: Set<number> | null }
 /** The numbered checks of a spec: the rows of its tables headed `#` (a pass-check table); without one, its numbered list. */
 export function checksIn(text: string): SpecCheck[] {
   const out: SpecCheck[] = [], lines = text.split(/\r?\n/);
-  let table = false;
+  // Of a promise's table (`| # | Is | Do | See | Words |`) a row is still "do this, see that".
+  let table = false, skip = new Set<number>();
   for (const l of lines) {
     if (!/^\s*\|/.test(l)) { table = false; continue; }
     const cells = l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
-    if (cells[0] === '#') table = true;
-    else if (table && /^\d+$/.test(cells[0])) out.push({ n: +cells[0], text: cells.slice(1).filter(Boolean).join(' -> ') });
+    if (cells[0] === '#') { table = true; skip = new Set(cells.flatMap((c, i) => (/^(is|words)$/i.test(c) ? [i] : []))); }
+    else if (table && /^\d+$/.test(cells[0])) out.push({ n: +cells[0], text: cells.filter((c, i) => i > 0 && c && !skip.has(i)).join(' -> ') });
   }
   if (!out.length) for (const l of lines) {
     const m = /^ {0,3}(\d+)[.)]\s+(.*)$/.exec(l);
