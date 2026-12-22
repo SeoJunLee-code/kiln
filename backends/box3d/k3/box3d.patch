@@ -14,10 +14,22 @@ index 10f3b96..a280a2b 100644
  	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
  	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
 diff --git a/src/distance_joint.c b/src/distance_joint.c
-index b41aa68..470c640 100644
+index b41aa68..41aef61 100644
 --- a/src/distance_joint.c
 +++ b/src/distance_joint.c
-@@ -501,6 +501,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
+@@ -312,7 +312,10 @@ void b3PrepareDistanceJoint( b3JointSim* base, b3StepContext* context )
+ 	float k = mA + mB + b3Dot( crA, b3MulMV( iA, crA ) ) + b3Dot( crB, b3MulMV( iB, crB ) );
+ 	joint->axialMass = k > 0.0f ? 1.0f / k : 0.0f;
+ 
+-	joint->distanceSoftness = b3MakeSoft( joint->hertz, joint->dampingRatio, context->h );
++	// Kiln (box3d.patch): the frequency and the damping ratio are those of a mass of 1; what the spring moves is lighter or heavier by k, the
++	// turning of both bodies counted. So a spring pulls with its stiffness times its stretch, whatever hangs on it.
++	float rootK = sqrtf( k );
++	joint->distanceSoftness = b3MakeSoft( rootK * joint->hertz, rootK * joint->dampingRatio, context->h );
+ 
+ 	if ( context->enableWarmStarting == false )
+ 	{
+@@ -501,6 +504,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
  					impulseScale = base->constraintSoftness.impulseScale;
  				}
  
