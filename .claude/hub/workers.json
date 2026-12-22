@@ -677,7 +677,7 @@
     {
       "title": "Box2D spring joint without stiff= gives no force at all (main has it too, found in #325) while Rapier pulls the partner along: find the default, make both backends agree, test ($0; after #325)",
       "kind": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPPcvK7nyj423u8JVu"
     },
     {
@@ -868,7 +868,7 @@
       "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
       "kind": "core",
       "lane": "engine",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQbR7BRGRYYLCYrvD4"
     },
     {
@@ -1016,6 +1016,20 @@
       "lane": "build",
       "state": "active",
       "id": "session_013tULnSHeb8fg4w8PtbnZmq"
+    },
+    {
+      "title": "Physics C3: rigid bodies catch on the seams between floor tiles (a box that should slide 0.99 stops at 0.16), then w.ray at z=0 in 2D hits nothing ($0)",
+      "kind": "core",
+      "lane": "physics",
+      "state": "active",
+      "id": "session_013tULnQVTvmVrainfR5rdD7"
+    },
+    {
+      "title": "Words and pictures that stand in a 3D scene (11 Godot demos wait on them), drawn alike by both 3D renderers and known to the screen list ($0)",
+      "kind": "core",
+      "lane": "demos",
+      "state": "active",
+      "id": "session_013tULnQjKMvVA6C7Snety69"
     }
   ]
 }
