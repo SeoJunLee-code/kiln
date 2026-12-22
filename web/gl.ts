@@ -24,13 +24,19 @@ out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_shadow;
 flat out vec3 v_color;
-void main() {
+/*paved*/in float a_paved;
+out vec2 v_q;
+flat out vec3 v_seed;
+/*/paved*/void main() {
   mat3 m = mat3(a_m);
   v_world = (a_m * vec4(a_pos, 1.0)).xyz;
   v_normal = m * (a_normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
   v_shadow = u_light * vec4(v_world, 1.0);
   v_color = a_color;
-  gl_Position = u_vp * vec4(v_world, 1.0);
+  /*paved*/vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
+  v_q = side.y > 0.5 ? p.xz : side.x > 0.5 ? p.zy : p.xy;
+  v_seed = vec3(floor(side.y > 0.5 ? a_m[3].xz : side.x > 0.5 ? a_m[3].zy : a_m[3].xy), a_paved);
+/*/paved*/  gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
@@ -47,7 +53,16 @@ uniform vec3 u_sun;
 uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
 out vec4 o;
-void main() {
+/*paved*/in highp vec2 v_q;
+flat in highp vec3 v_seed;
+float paved() {
+  highp ivec2 i = ivec2(floor(v_q) + v_seed.xy);
+  highp uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  vec2 w = fwidth(v_q), l = 1.0 - smoothstep(vec2(0.02), 0.04 + w, 0.5 - abs(fract(v_q) - 0.5));
+  return 1.0 + v_seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((float(h >> 24u) / 255.0 - 0.5) * 0.16 - 0.2 * max(l.x, l.y));
+}
+/*/paved*/void main() {
   vec3 n = normalize(v_normal);
   float facing = dot(n, u_sun);
   vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
@@ -61,7 +76,7 @@ void main() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = v_color * (0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
+  vec3 c = v_color * /*paved*/paved() * /*/paved*/(0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
   float fog = clamp(distance(v_world, u_eye.xyz) / u_eye.w, 0.0, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
@@ -85,6 +100,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     }
     // Both programs share one vertex layout; the matrix takes locations 3 to 6.
     ['a_pos', 'a_normal', 'a_color', 'a_m'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
+    /*paved*/gl.bindAttribLocation(prog, 7, 'a_paved');/*/paved*/
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(prog)}`);
     return prog;
@@ -144,6 +160,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const m = (b.mesh && meshes.get(b.mesh)) || box, last = runs[runs.length - 1];
       if (runs.length > from && last[0] === m) last[2]++; else runs.push([m, n, 1]);
       data.set(b.color, n * 20);
+      /*paved*/data[n * 20 + 3] = +!!b.paved;/*/paved*/
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };
@@ -154,6 +171,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const [m, first, count] = runs[i];
       gl.bindVertexArray(m.vao);
       for (let k = 0; k < 5; k++) gl.vertexAttribPointer(2 + k, k ? 4 : 3, gl.FLOAT, false, 80, first * 80 + k * 16);
+      /*paved*/gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);/*/paved*/
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
     }
   };
