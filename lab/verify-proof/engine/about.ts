@@ -14,10 +14,10 @@ export const stem = (w: string): string => { const x = w.toLowerCase().replace(/
 const words = (s: string): string[] => (s.match(/[A-Za-z]+|[가-힣]+/g) ?? []).map(stem).filter((w) => w.length > 1);
 
 const COUNT: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, thirty: 30, twice: 2, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 서른: 30 };
-/** The numbers a row says of the game, without those it quotes (a text on the screen), a list of them, and without one: "one more" is what counting is. */
-export function numbersIn(row: string): number[] {
+/** The numbers a row says of the game, without those it quotes (a text on the screen), a list of them, and without one: "one more" is what counting is. `keys`: figures that are keys of the game. */
+export function numbersIn(row: string, keys: Set<string> = new Set()): number[] {
   const s = row.replace(/`[^`]*`|"[^"]*"|“[^”]*”/g, ' ').replace(/\d+(?:,\s*\d+)+/g, ' '), out = new Set<number>();
-  for (const m of s.matchAll(/(?<![\w.,:x×-])(\d+)(?![\w.:x×]|,\d)/g)) out.add(+m[1]);
+  for (const m of s.matchAll(/(?<![\w.,:x×-])(\d+)(?![\w.:x×]|,\d)/g)) if (!keys.has(m[1])) out.add(+m[1]);
   for (const m of s.matchAll(/[A-Za-z]+/g)) if (COUNT[m[0].toLowerCase()]) out.add(COUNT[m[0].toLowerCase()]);
   for (const m of s.matchAll(/(?<![가-힣])(두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|열|스무|서른)(?=\s*(번|개|마리|명|칸|초|판|바퀴|목숨|째|을|이|가|은|를|\s))/g)) out.add(COUNT[m[1]]);
   // "At the fifth, not at the fourth": the four only says that it is five.
@@ -37,12 +37,14 @@ function asked(asks: string[], copies: Copy[]): Set<string> {
   const names = new Set(asks.flatMap((a) => /^expect (?:at \d+ ([\w-]+)\.([\w-]+)|(?:count|event|gone|never|reach) #?([\w-]+))/.exec(a)?.slice(1).filter(Boolean) ?? []).flatMap((x) => words(x.replace(/[-_]/g, ' '))));
   for (const a of asks) for (const w of words((/ (?:==|!=) (\S+)$/.exec(a)?.[1] ?? '').replace(/_/g, ' '))) names.add(w);
   const out = new Set(names);
+  // Asked is that a scene opens: of every line that opens one.
+  if (asks.some((a) => /^expect (?:event|count) load\b/.test(a))) for (const k of copies) if (k.kind === 'rule' && k.was.includes('load:')) for (const w of touches(k)) out.add(w);
   for (const k of copies) if (k.kind === 'rule' && /^ {2}(trigger|tally|when|timer|button)\b/.test(k.was) && [...touches(k)].some((w) => names.has(w))) for (const w of touches(k)) out.add(w);
   return out;
 }
 
 /** `row`: its cells but for the number and the kind. `asks`: its expects. `plain`: it is of what is there to begin with (a thing, nothing done), not of a rule. `came`: when the events it asks of came, in seconds. */
-export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false, came: number[] = []): { list: Demand[]; names: Set<string>; lacks: number[] } {
+export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false, came: number[] = [], keys: Set<string> = new Set()): { list: Demand[]; names: Set<string>; lacks: number[] } {
   const said = new Set(words(row.replace(/`[^`]*`/g, ' ')).filter((w) => !SMALL.has(w))), must = copies.filter((k) => k.kind !== 'script' && k.kind !== 'thing');
   const about = must.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), names = new Set(about.flatMap((k) => [...touches(k)].filter((w) => said.has(w))));
   const list: Demand[] = [{ n, kind: 'any', copies, says: '' }];
@@ -51,7 +53,7 @@ export function demands(n: number, row: string, asks: string[], copies: Copy[], 
   if (about.length && ![...names].some((w) => by.has(w))) list.push({ n, kind: 'about', copies: about, says: [...names].map((x) => `'${x}'`).join(', ') });
   const lacks: number[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
   const timed = /\bseconds?\b|\bsec\b|초/i.test(row);
-  for (const v of numbersIn(row)) {
+  for (const v of numbersIn(row, keys)) {
     const numbers = must.filter((k) => k.kind === 'number'), has = numbers.filter((k) => k.value === v), akin = numbers.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), near = has.filter((k) => [...touches(k)].some((w) => said.has(w))), use = near.length ? near : names.size ? [] : has.filter((k) => k.file.endsWith('.kiln'));
     if (use.length) for (const by of [1, -1] as const) { const one = use.filter((k) => k.by === by); if (one.length) list.push({ n, kind: 'number', copies: one, says: String(v) }); }
     // The number is nowhere: neither a rule of the game nor what an expect asks for (a time is shown by when its event came).

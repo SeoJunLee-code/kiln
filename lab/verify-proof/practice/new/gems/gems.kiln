@@ -1,5 +1,10 @@
 world hz=60 gravity=0,0 seed=1
 
+entity frame
+  pos 0 0
+  box 20 12
+  sprite color=#1b2230
+
 entity player
   pos 2 6
   box 0.8 0.8
@@ -21,11 +26,6 @@ entity gem2
 entity gem3
   like gem
   pos 17 10
-
-entity frame
-  pos 0 0
-  box 20 12
-  sprite color=#1b2230
 
 entity bag
   pin top-left 0.4 0.4

@@ -12,6 +12,12 @@ import { folder } from '../../sentence-proof/folder.ts';
 export interface Looked { errors: string[]; unseen: string[]; notes: string[] }
 /** `kiln check` warns of these: a file that is not next to the scene, one that cannot be read. */
 const GONE = new Set(['K312', 'K382']);
+/** What to do about it, where the engine has a rule that is easily missed. */
+const how = (x: string): string => {
+  const key = /^the screen names ([wasdzx]), and it does nothing$/.exec(x)?.[1];
+  if (key) return `${x}: on the page ${key.toUpperCase()} is ${{ w: 'up', a: 'left', s: 'down', d: 'right', z: 'the action a', x: 'the action b' }[key]}; name another key (1 to 9, or a letter other than W A S D Z X) on the button and in the text`;
+  return /is always covered$/.test(x) ? `${x}: of things that stand still the later in the file is drawn over the earlier, so the ground comes first` : x;
+};
 /** Said of a picture that is a matter of taste or of measure, not of being there: a note. */
 const TASTE = /colour of what is around|too small|stands far|left the level|one text over/;
 
@@ -34,7 +40,7 @@ export async function look(dir: string): Promise<Looked> {
     const m = await checkMesh(new Uint8Array(readFileSync(join(dir, f))), f, async (uri) => new Uint8Array(readFileSync(join(dir, uri))));
     errors.push(...m.errors.map((d) => `E ${d.code} ${f} ${d.msg}`)); notes.push(...m.warnings.map((d) => `W ${d.code} ${f} ${d.msg}`));
   } catch (e) { errors.push(`${f}: ${(e as Error).message.split('\n')[0]}`); }
-  const s = errors.length ? [] : (await folder(dir, undefined, true)).signals.map((x) => x.replace(/^\w+ /, ''));
+  const s = errors.length ? [] : (await folder(dir, undefined, true)).signals.map((x) => how(x.replace(/^\w+ /, '')));
   // A scene that is there and that nothing opens: an end that was made and forgotten, or a load that opens another.
   const text = (f: string): string => readFileSync(join(dir, f), 'utf8'), scripts = readdirSync(dir).filter((f) => f.endsWith('.ts')).map(text).join('\n'), met = new Set([first]);
   for (const f of met) for (const x of scenes) if (!met.has(x) && (text(f).includes(`load:${x}`) || scripts.includes(x))) met.add(x);

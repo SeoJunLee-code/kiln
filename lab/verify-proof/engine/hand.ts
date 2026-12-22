@@ -28,7 +28,7 @@ import type { Case } from './plays.ts';
 /** `self`: it asks for the look of a control that the pointer is on or that is held down, where the player draws an edge of its own (web/player.ts, 'A control under the pointer'): src/screen.ts does not list that, so the state cannot say that nothing shows. */
 export interface Failed { line: number; tick: number; note: string; self?: boolean }
 /** `sig`: how the play ended, to tell whether anything changed at all. */
-export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; /** by tick, the texts on the screen then */ texts?: Record<number, string[]>; /** the scene it opened */ opened?: string; /** of the events the expects ask of: did a text on the screen change after the last of them? */ after?: Record<string, boolean>; record?: Record_ }
+export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; /** by tick, the texts on the screen then */ texts?: Record<number, string[]>; /** the scene it opened */ opened?: string; /** things that were there at its start and are not at its end */ left?: string[]; /** of the events the expects ask of: did a text on the screen change after the last of them? */ after?: Record<string, boolean>; record?: Record_ }
 /** `sigs`: how the right plays ended. `only`: of the play, just the expects of this check. `mend`: does `put` make the expect `first` hold, which others of `bad`, and then does every play hold? */
 export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look'; cases: number[]; copy?: number; put?: Copy; only?: number; /** to its end, whatever fails, with its record */ whole?: boolean; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
 export interface Reply { id: number; look?: Looked; flips?: boolean; mends?: boolean; turned?: string[]; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, Note>> }
@@ -103,7 +103,7 @@ async function modsOf(files: Map<string, string>, scene: string, changed?: strin
 /** `keys` false: the same play with nothing pressed. `stop`: at the first expect that fails, or (all) when one of every check has. */
 async function play(files: Map<string, string>, c: Case, o: { keys: boolean; stop: boolean | 'all'; mods?: Mods; changed?: string; only?: number; line?: number; all?: boolean; until?: number; whole?: boolean; sight?: boolean }): Promise<{ p: Played; late?: boolean; world?: World; expects: Expect[] }> {
   const t0 = performance.now(), out: Played = { case: c.id, failed: [], ticks: 0, sig: '', ms: 0 }, text = files.get(c.scene)!;
-  let expects: Expect[] = [], world: World | undefined, late = false, start: Places = new Map();
+  let expects: Expect[] = [], world: World | undefined, late = false, start: Places = new Map(), start0: string[] = [];
   try {
     const file = join(dir, c.scene), given = c.input === undefined ? undefined : files.get(c.input)!;
     await loadBackend(physicsOf(text), file, text, async (p) => new Uint8Array(readFileSync(join(dir, p))));
@@ -124,7 +124,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     const each = (w: World): void => {
       world = w;
       on();
-      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); told = w.events.length; marks = ticksOf(own, over); if (eyes) { asked = picked(own, c, w); if (asked.size) see = eyes(w, dir); } }
+      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); start0 = w.names.filter((n): n is string => n != null); told = w.events.length; marks = ticksOf(own, over); if (eyes) { asked = picked(own, c, w); if (asked.size) see = eyes(w, dir); } }
       if (w.tick <= over) evalTick(w, own);
       while (met.length < w.events.length) met.push([w.tick, w.events[met.length].name]);
       if (marks.has(w.tick)) at[w.tick] = fields(w);
@@ -144,6 +144,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     if (o.whole) out.whole = hash(world!);
     out.opened = world!.events.find((e) => e.name === 'load' && e.a)?.a as string | undefined;
     if (o.sight && tail) out.after = Object.fromEntries(Object.entries(ends).map(([e, t]) => [e, t !== texts(world!)]));
+    if (o.sight) out.left = start0.filter((n) => !world!.ids.has(n));
     out.record = { end: out.ticks, events: met, at };
     out.failed = expects.filter((e) => e.ok === false).map((e) => ({ line: e.line, tick: Math.min(e.kind === 'never' ? +(/tick (\d+)/.exec(e.note)?.[1] ?? out.ticks) : e.by, out.ticks), note: e.note, ...(self.has(e.line) ? { self: true } : {}) }));
     if (!out.failed.length) out.sig = seen(world!, start);
@@ -195,6 +196,8 @@ parentPort!.on('message', async (j: Job) => {
   }
   const k = j.put ?? (j.copy === undefined ? undefined : copies[j.copy]), files = k ? new Map(game.files) : game.files;
   if (k) files.set(k.file, apply(files.get(k.file)!, k));
+  // A button taken out can still be tapped on: nothing happens. (An input that taps what is no button is no input to the engine.)
+  if (k?.kind === 'rule' && k.block && /^ {2}button\b/.test(k.was)) for (const [f, t] of files) if (f.endsWith('.input')) files.set(f, t.replace(new RegExp(`^\\s*\\d+\\s+${k.block}\\s+tap\\s*$`, 'gm'), ''));
   const mods = new Map<string, Mods>();
   if (j.what === 'mend') {
     const go = async (id: number, line?: number, stop = true): Promise<Played | undefined> => {

@@ -114,7 +114,9 @@ export const SECOND: Defect[] = [
 ];
 /**
  * A third set, on four games of its own (new/), written after the prover was mended by the second: games and defects were
- * both committed before the prover was run on any of them.
+ * both committed before the prover was run on any of them. Two of the four games, thought right when written, were not:
+ * the ground lay over the gems, and the quiz asked for the key A, which the page takes for left. The prover said so; both
+ * are put right here.
  */
 export const THIRD: Defect[] = [
   d('gems', 'edge', 'two gems are enough', 'gems.kiln', ['hit=3', 'hit=2']),
@@ -133,8 +135,8 @@ export const THIRD: Defect[] = [
   d('guard', 'text', 'the jail screen says escaped', 'jail.kiln', ['label 감옥', 'label 탈출!']),
   d('quiz', 'other', 'Brick is right and Apple is wrong', 'quiz.kiln', ['apple load:right.kiln', 'apple load:wrong.kiln'], ['brick load:wrong.kiln', 'brick load:right.kiln']),
   d('quiz', 'other', 'both answers are right', 'quiz.kiln', ['brick load:wrong.kiln', 'brick load:right.kiln']),
-  d('quiz', 'control', 'B takes Apple too', 'quiz.kiln', ['button brick load:wrong.kiln key=b', 'button apple load:right.kiln key=b']),
-  d('quiz', 'text', 'the second answer is not written', 'quiz.kiln', ['  label B:_Brick\n', '']),
+  d('quiz', 'control', '2 takes Apple too', 'quiz.kiln', ['button brick load:wrong.kiln key=2', 'button apple load:right.kiln key=2']),
+  d('quiz', 'text', 'the second answer is not written', 'quiz.kiln', ['  label 2:_Brick\n', '']),
   d('quiz', 'after', 'after a wrong answer there is no way back', 'wrong.kiln', ['  button next load:quiz.kiln key=enter\n', '']),
   d('order', 'edge', 'shut at the fourth wrong key', 'order.ts', ['>= 5', '>= 4']),
   d('order', 'edge', 'shut at the sixth wrong key', 'order.ts', ['>= 5', '> 5']),

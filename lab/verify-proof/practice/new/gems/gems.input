@@ -14,8 +14,11 @@
 # check 2
 expect at 30 bag.tally.n == 0
 expect count gem == 1 at 68
+expect gone gem1 by 66
 
 # check 3
-expect count gem == 2 at 200
+expect count gem == 2 at 225
+expect count all == 0 at 225
+expect count gem == 3 at 226
 expect event all by 240
 expect event load by 240

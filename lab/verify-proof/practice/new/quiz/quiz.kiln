@@ -8,11 +8,11 @@ entity a
   pin center -4 0
   box 5 2
   sprite color=#335577
-  label A:_Apple
-  button apple load:right.kiln key=a
+  label 1:_Apple
+  button apple load:right.kiln key=1
 entity b
   pin center 4 0
   box 5 2
   sprite color=#335577
-  label B:_Brick
-  button brick load:wrong.kiln key=b
+  label 2:_Brick
+  button brick load:wrong.kiln key=2
