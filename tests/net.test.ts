@@ -355,6 +355,16 @@ entity line
   assert.ok(goodTaps(['name=안녕_🙂_é_[url=x]_%']));
 });
 
+test('net: what is for another player is not on the screen the engine works out either, by the rule the page draws by', async () => {
+  const { boundsOf, screenOf } = await import('../src/screen.ts');
+  const w = parseScene(`${TALK}entity hand2\n  pin right\n  grid\n  for 2\nentity card\n  in hand2\n  box 2 1\n  label Ace\n`).world;
+  const seen = (me?: number): string => {
+    const s = screenOf(w, boundsOf(w), { width: 640, height: 400, me });
+    return [...new Set(s.items.map((i) => w.names[i.id]!))].filter((n) => /line|card/.test(n)).sort().join();
+  };
+  assert.deepEqual([seen(1), seen(2), seen(3), seen()], ['line1', 'card,line2', 'line3', 'card,line1,line2,line3']);
+});
+
 test('net: a page and a relay, or two pages, of different versions say so instead of parting without a word', async () => {
   const server = await relay(0), at = `ws://127.0.0.1:${server.port}/relay?players=2`;
   try {
