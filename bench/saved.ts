@@ -1,9 +1,11 @@
 // How long from saving a file of a game to the new picture in a window that has the game open (`kiln play`).
-//   node bench/saved.ts [--rounds 5] [--only race,S2] [--headless]
+//   node bench/saved.ts [--rounds 5] [--only race,S2] [--headless] [--chrome "SWITCH ..."]
 // One command for any machine, about three minutes: it opens and closes a browser window a few times, plays copies of
 // games of this repository in a temporary folder that it removes, changes one line in a copy, and prints one table.
-// Nothing of the repository or of the machine is changed, nothing is sent anywhere, and nothing printed tells whose
-// machine it is: the system, the number of cores, and whether 3D is drawn by a graphics card or by the processor.
+// Nothing of the repository or of the machine is changed. The browser starts with an empty profile of its own, with its
+// calls home turned off where it has a switch for it; this script sends nothing. Nothing printed tells whose machine
+// it is: the system, the number of cores, and whether 3D is drawn by a graphics card or by the processor. Where the
+// browser has no 3D the scene is shown flat, which is quick and says nothing: those rows are left out and it is said.
 // Two times: the first picture of the new code (for a long play it is drawn on its way, at an earlier tick), and the
 // picture at the tick the game was at. A picture counts from when the browser put it out, by its own trace.
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,14 +23,15 @@ const GAMES = [
   { name: 'race', kind: '3D', dir: 'templates/race', scene: 'race.kiln', file: 'race.kiln', from: 'car top=12 road=road', to: 'car top=11 road=road', ticks: [120, 1200] },
   { name: 'S2', kind: '3D', dir: 'proof/spec-checks/S2', scene: 'race.kiln', file: 'race.kiln', from: 'laps=3', to: 'laps=2', ticks: [120, 1200] },
 ].filter((g) => !only || only.includes(g.name));
-const rows = GAMES.flatMap((g) => g.ticks.map((ticks) => ({ ...g, ticks, frame: [] as number[], first: [] as number[], there: [] as number[] })));
+const rows = GAMES.flatMap((g) => g.ticks.map((ticks) => ({ ...g, ticks, flat: false, frame: [] as number[], first: [] as number[], there: [] as number[] })));
 let card = 'not asked (no 3D game)'; const headless = args.includes('--headless') || (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY);
 
 for (let r = 0; r < rounds; r++) {
   // A window in front of which another comes goes on drawing.
-  const browser = await launch({ ...headless ? {} : { window: { width: 1280, height: 860 } }, args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
+  const browser = await launch({ ...headless ? {} : { window: { width: 1280, height: 860 } }, args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-pings', ...opt('--chrome')?.split(' ') ?? []] });
   try {
     for (const row of rows) {
+      if (row.flat) continue;
       process.stderr.write(`\r${r + 1} of ${rounds}: ${row.name} after ${row.ticks} ticks      `);
       const dir = mkdtempSync(join(tmpdir(), 'kiln-saved-'));
       cpSync(join(ROOT, row.dir), dir, { recursive: true });
@@ -47,6 +50,7 @@ for (let r = 0; r < rounds; r++) {
         // Played to its tick, then on by itself, as a window somebody watches does.
         await page.eval(`kiln.runTo(${row.ticks}), document.getElementById('pause').click(), new Promise((ok) => setTimeout(ok, 1500))`);
         row.frame.push(await page.eval<number>('(async () => { const t = performance.now(); for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame); return (performance.now() - t) / 20; })()'));
+        if (row.kind === '3D' && !(await page.eval<boolean>("!!kiln.view3 && !document.getElementById('view3d').hidden"))) { row.flat = true; card = 'nothing (this browser has no 3D)'; continue; }
         if (row.kind === '3D') {
           const by = await page.eval<string>("(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g?.getExtension('WEBGL_debug_renderer_info'); return x ? String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; })()");
           card = !by ? 'not told by the browser' : /swiftshader|llvmpipe|softpipe|basic render|software/i.test(by) ? 'the processor (no graphics card)' : 'a graphics card';
@@ -77,4 +81,4 @@ process.stderr.write('\r'.padEnd(50) + '\r');
 const two = (v: number[]): string => { const s = [...v].sort((a, b) => a - b); return `${Math.round(s[s.length >> 1])} / ${Math.round(s.at(-1)!)}`; };
 console.log(`Saved file to picture, ms, middle / slowest of ${rounds}. ${process.platform}, ${availableParallelism()} cores, ${headless ? 'no window' : 'a window'}; 3D drawn by: ${card}.\n`);
 console.log('| game | | played before (ticks) | a frame | first picture | at the same tick again |\n|---|---|---:|---:|---:|---:|');
-for (const o of rows) console.log(`| ${o.name} | ${o.kind} | ${o.ticks} | ${two(o.frame)} | ${two(o.first)} | ${two(o.there)} |`);
+for (const o of rows) console.log(o.flat ? `| ${o.name} | ${o.kind} | ${o.ticks} | not drawn in 3D here | - | - |` : `| ${o.name} | ${o.kind} | ${o.ticks} | ${two(o.frame)} | ${two(o.first)} | ${two(o.there)} |`);
