@@ -1227,6 +1227,8 @@ test('browser: clicks made while the new code catches up land where they were ma
   const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
   try {
     for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    // Until its first frame the page does not know how big a unit is, and a click would be put down in pixels (a slow machine, CI's macOS).
+    for (let i = 0; i < 500 && !(await p.eval<number>('kiln.stats().frames')); i++) await new Promise((r) => setTimeout(r, 20));
     // Clicks at places of the world: the view shows the field whole, with half a unit round it (`bounds` in web/player.ts).
     await p.eval(`(() => {
       const c = document.getElementById('view'), s = Math.min(c.clientWidth / 41, c.clientHeight / 31), left = (c.clientWidth - 41 * s) / 2, top = (c.clientHeight - 31 * s) / 2, box = c.getBoundingClientRect();
