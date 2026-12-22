@@ -46,7 +46,7 @@ export const checks: Check[] = [
       const { seen } = await shoot(s, 400, 3);
       for (let i = 0; i + 6 < seen.length; i++) {
         const w = seen.slice(i, i + 7), d = w.slice(1).map((p, j) => p.y - w[j].y);
-        if (d.every((v, j) => v > 0 && (!j || v >= d[j - 1] - 0.6)) && d[5] - d[0] > 1.2) return;
+        if (d.every((v, j) => v > 0 && (!j || v >= d[j - 1] - 0.6)) && d[5] - d[0] > 1.2 && d[5] > 5) return;
       }
       await s.step(60); if (s.bar('magenta') || !ball(s)) break;
     }
