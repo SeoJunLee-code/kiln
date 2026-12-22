@@ -123,3 +123,14 @@ test('told without an answer to compare with: a key held that does it again and 
   await folder(end('end.kiln'), async (dir) => assert.match((await told(dir, 8000)).join('\n'), /end\.kiln opens nothing but itself/));
   await folder(end('game.kiln'), async (dir) => assert.doesNotMatch((await told(dir, 8000)).join('\n'), /nothing but itself/));
 });
+
+test('a number that is not handed on to the next scene is told, though every play goes on unhurt; one that no play changes is not', async () => {
+  // Way 1 to way 2 with three lives; a pit takes one, in another play. `keep` in way 2 hands them on.
+  const way = (n: number, keep: boolean, to: string): string => `world hz=60 gravity=0,0\n\nentity hero\n  pos 1 5\n  box 1 1\n  vel\n  ctrl 6 0\nentity pit\n  pos 1 9\n  box 1 1\n  trigger hero fell reset:hero\nentity exit\n  pos 5 5\n  box 1 1\n  trigger hero out load:${to}\nentity lives\n  pin top-left 0 0\n  label Lives_%\n  tally fell 3 -1\n${keep ? '  keep tally\n' : ''}\nexpect at 1 hero.pos.x == ${n}\n`;
+  const last = 'world hz=60\n\nentity said\n  pin center\n  label Done\n\nexpect at 1 said.label.text == Done\n';
+  const game = (keep: boolean, falls = true): Record<string, string> => ({ 'kiln.json': '{"start":"way1.kiln"}', 'way1.kiln': way(1, true, 'way2.kiln'), 'way2.kiln': way(1, keep, 'last.kiln'), 'last.kiln': last, 'way1.input': '2 right down\n\nexpect event out by 60\n', 'way2.input': '2 right down\n\nexpect event out by 60\n', ...(falls ? { 'way1.fall.input': '2 down down\n\nexpect event fell by 60\n' } : {}) });
+  for (const [files, lost] of [[game(false), true], [game(true), false], [game(false, false), false]] as const) await folder(files, async (dir) => {
+    const said = (await told(dir, 8000)).join('\n');
+    if (lost) assert.match(said, /lives\.tally\.n is 3 in way2\.kiln whatever it was when way1\.kiln opened it/); else assert.doesNotMatch(said, /whatever it was/);
+  });
+});
