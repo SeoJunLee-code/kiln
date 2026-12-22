@@ -129,6 +129,11 @@ export function modelParts(bytes: Uint8Array | null): string[] {
     ...(Array.isArray(used) && used.includes('KHR_lights_punctual') && [json.extensions?.KHR_lights_punctual?.lights].flat().some((l: any) => l?.type === 'spot') ? ['spot'] : [])];
 }
 
+/** All that a model may bring: for one on another site, whose file a build cannot look into. */
+const MODEL_PARTS = ['gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'spot'];
+/** A glTF model on another site, by its address, in a scene or a script. */
+const FAR_MODEL = /\bhttps?:\/\/[^\s'"\x60,]+\.(gltf|glb)(?![\w./?-])/i;
+
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
  * per group of files, `| \`name\`, \`name\` | origin | licence |`, the licence cell optional. A
  * row without a licence takes the file's own `License: X` line. Names are paths from the game
@@ -220,8 +225,10 @@ export const MARKS = [
   'crowd',
   'dof',
   'edit',
+  'env',
   'exit',
   'fog',
+  'gltf',
   'gltfx',
   'grade',
   'hover',
@@ -270,7 +277,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Engine modules a game may do without, and the part each belongs to. A game ships a
  * part only if it uses it (docs/EDITIONS.md, rule 4):
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
- *   gltf  the glTF reader: a model file is in the game folder
+ *   gltf  the glTF reader, and what the 3D view and its WebGPU renderer do with a model (marked): a model file is in the game
+ *         folder
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
  *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
  *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a
@@ -590,6 +598,9 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     else copy(f);
     if (/\.(gltf|glb)$/i.test(f)) for (const rel of sidecars(readFileSync(path)).files) if (rel.includes('/') && existsSync(join(gameDir, rel))) copy(rel);
   }
+
+  // (Until 2026-12-22 a built game drew one as its box: `build` said the player loads it from there, and left out what reads it.)
+  if (texts.some(([f, t]) => FAR_MODEL.test(codeOf(f, t)))) for (const p of MODEL_PARTS) parts.add(p);
 
   // With levels of detail (`sky lod`) every model goes with its `.lod` (src/lod.ts), and with compressed images (`sky vram`)
   // with a `.bc` and an `.etc2` (src/vram.ts), made here: the player never simplifies or compresses.
