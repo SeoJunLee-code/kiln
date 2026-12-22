@@ -402,16 +402,21 @@ const tileKey = (m: number, n: number): number => -(n < 1048576 ? m * 1048576 + 
 /** How far a body of a tile map stays under the faces it does not make, in cells; and how many cells it goes into the wall at most. */
 const UNDER = 0.1, INTO = 4;
 /**
+ * How much blunter than drawn an edge is where no body can have it whole without a corner on a face, in cells: in 2D a corner of the outline
+ * on a backend that takes boxes alone, in 3D the rim of the two broad faces too. The least that keeps every seam smooth.
+ */
+const RIM = [0.015, 0.05];
+/**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
  * Not one for each cell. A crate that slides sinks into the floor by a hair, and there it met the side of the next cell's box, which
  * is as high as the floor: at a walk it stopped dead at one seam in a few. So each straight stretch of the outline, from corner to
  * corner, is the face of one body, and no body has a corner anywhere else on a face: the other sides of it are such stretches too, or
- * lie inside the wall, or are drawn in under the face (`UNDER`).
+ * lie inside the wall, or are drawn in under the face (`UNDER`, `RIM`).
  *
  * Each is two numbers. i * 8 + kind, for its first cell i: kinds 0 to 3 have the stretch on their top, bottom, left or right, 6 is
- * n by h cells of the inside or (`deep`, a 3D scene) with 7 of the two broad faces, the top and the bottom of a floor plan. Where such
- * a face is no rectangle two of these do meet, and a crate that crosses there can still be caught. Then (n * 65536 + h) * 64 + marks:
+ * n by h cells of the inside or (`deep`, a 3D scene) of the two broad faces, the top and the bottom of a floor plan. Where such a face
+ * is no rectangle two of these do meet, and a crate that crosses there can still be caught. Then (n * 65536 + h) * 64 + marks:
  * n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on before the stretch and after it,
  * 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall, 32 that it is a block by itself.
  */
@@ -457,7 +462,7 @@ function outline(cells: Uint8Array, wide: number, deep: boolean): { ids: Int32Ar
     while (left[i + n] === 1) n++;
     next: for (; ; h++) { for (let a = 0; a < n; a++) if (left[i + h * wide + a] !== 1) break next; }
     for (let b = 0; b < h; b++) left.fill(0, i + b * wide, i + b * wide + n);
-    for (let k = 6; k < (deep ? 8 : 7); k++) { ids.push(i * 8 + k); what.push((n * 65536 + h) * 64); }
+    ids.push(i * 8 + 6); what.push((n * 65536 + h) * 64);
   }
   return { ids: Int32Array.from(ids), what: Float64Array.from(what) };
 }
@@ -471,7 +476,7 @@ function lay(w: World, link: Link, m: number): void {
     if (row.charCodeAt(c) !== ch) { ch = row.charCodeAt(c); is = +solid.includes(row[c]); }
     cells[(r + 1) * wide + c + 1] = is;
   }
-  const { ids, what } = outline(cells, wide, deep), now = { of, wide, ids, what }, under = Math.min(UNDER * s, depth / 4);
+  const { ids, what } = outline(cells, wide, deep), now = { of, wide, ids, what }, rim = RIM[+deep], under = Math.min(rim * s, depth / 4);
   // The same grid at the same place: a body with the number and the measures of one from before is that one. Both lists go up by the
   // number, first the stretches and then the rest, so one walk along both finds what is gone and what is new.
   const same = !!had && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]), old = had?.ids ?? ids.subarray(0, 0), place = (id: number): number => ((id & 7) > 5 ? id + 2147483648 : id);
@@ -490,24 +495,26 @@ function lay(w: World, link: Link, m: number): void {
     }
     const kind = ids[q] & 7, i = ids[q] >> 3, marks = what[q] % 64, size = (what[q] - marks) / 64, h = size % 65536, n = (size - h) / 65536;
     // Along the stretch from a0 to a1, and into the wall from b0 to b1, in cells; where the wall goes on, for half a cell with it.
-    const down = kind === 2 || kind === 3, on0 = marks & 1, on1 = (marks >> 1) & 1, a0 = (down ? (i / wide) | 0 : i % wide) - on0 / 2, a1 = a0 + on0 / 2 + n + on1 / 2;
+    const down = kind === 2 || kind === 3, on0 = marks & 1, on1 = (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
+    let a0 = first - on0 / 2, a1 = first + n + on1 / 2;
     let b0 = down ? i % wide : (i / wide) | 0, b1 = b0 + h;
     const back = kind > 5 || marks & 16 ? 0 : UNDER;
     if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
+    if (kind > 5) { if (deep) { a0 += rim; a1 -= rim; b0 += rim; b1 -= rim; } } else if (world.boxes) {
+      if (!(marks & 5)) a0 += rim;
+      if (!(marks & 10)) a1 -= rim;
+    }
     // Half its size, and its middle from the map's corner: along x and along the rows' way, in units; `z`, half its depth.
     const u = ((down ? b1 - b0 : a1 - a0) / 2) * s, v = ((down ? a1 - a0 : b1 - b0) / 2) * s, x = ((down ? b0 + b1 : a0 + a1) / 2 - 1) * s, y = ((down ? a0 + a1 : b0 + b1) / 2 - 1) * s;
     const z = depth / 2 - (deep && kind < 6 && !(marks & 32) ? under : 0);
     pts.length = 0;
-    if (kind < 4 && !(marks & 5 && marks & 10)) {
+    if (kind < 4 && !world.boxes && !(marks & 5 && marks & 10)) {
       // The far side is shorter by what is drawn in at a corner of the outline.
       const e = UNDER * s, f = kind & 1 ? -1 : 1, to = down ? v : u, o = f * (down ? u : v), l = marks & 5 ? to : to - e, g = marks & 10 ? to : to - e;
       for (let d = -z; d <= z; d += 2 * z) {
         if (down) { corner(-o, -to, d); corner(-o, to, d); corner(o, -l, d); corner(o, g, d); } else { corner(-to, -o, d); corner(to, -o, d); corner(-l, o, d); corner(g, o, d); }
         if (world.planar) break;
       }
-    } else if (kind > 5 && deep) {
-      const e = kind > 6 ? z : -z, f = kind > 6 ? under - z : z - under, g = 0.4 * s;
-      for (let a = -1; a < 2; a += 2) for (let b = -1; b < 2; b += 2) { corner(a * u, b * v, e); corner(a * (u - g), b * (v - g), f); }
     }
     half[0] = u; half[1] = flat ? z : v; half[2] = flat ? v : z;
     at[0] = X0 + x; at[1] = flat ? Y0 + depth / 2 : Y0 + y; at[2] = flat ? Z0 + y : Z0 + depth / 2;
