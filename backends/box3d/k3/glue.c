@@ -455,6 +455,9 @@ K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, flo
 	def.linearDamping = damp;
 	def.angularDamping = spinDamp;
 	def.isBullet = bullet != 0;
+	// A mover's contacts are found afresh every step: Box3D keeps the contact of two bodies that hardly moved, and a hero that comes over the
+	// edge of a crate a few millimetres a tick went on being pushed off it sideways.
+	def.enableContactRecycling = type != 1;
 	def.userData = (void*)(intptr_t)( local + 1 );
 	Body* b = world->bodies + local;
 	b->id = b3CreateBody( world->id, &def );

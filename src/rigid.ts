@@ -402,6 +402,23 @@ const LEEWAY = 1 / 256;
 /** How near, in units, a mover's straight path may pass a rigid body before the backend has them touch. */
 const REACH = 1 / 64;
 
+/** Whether a walker (centre `was`, half sizes `half`) that went `go` along axis `a`, and `b` and `c` along the two others, passed a body within a contact's reach. */
+function grazes(world: Link['world'], go: number, a: number, b: number, c: number, was: ArrayLike<number>, half: number[]): boolean {
+  if (!go) return false;
+  const k = a ? 0 : 1, m = a === 2 ? 1 : 2, wide = world.near! + REACH, sign = go > 0 ? 1 : -1;
+  WIDE[a] = half[a] - REACH / 2; VEC[a] = was[a] - sign * REACH / 2;
+  WIDE[k] = half[k] + wide + Math.abs(b) / 2; VEC[k] = was[k] + b / 2;
+  WIDE[m] = half[m] + wide + Math.abs(c) / 2; VEC[m] = was[m] + c / 2;
+  DIR[0] = DIR[1] = DIR[2] = 0; DIR[a] = sign;
+  const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH);
+  if (!by) return false;
+  if (by.dist <= go * sign) return true;
+  // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
+  WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
+  const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH);
+  return !met || met.dist > dist + LEEWAY;
+}
+
 /**
  * Whether body `key` is beside the mover (centre `at`, half sizes `half`) rather than ahead of it
  * along axis `a`: level with it along `a` (sharing more than `LEEWAY`) and against one of its sides
@@ -494,18 +511,18 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       }
       /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+      if (len > 0 && world.near && w.has(id, 'body')) {
+        // A walker that goes by a body closer than a contact reaches, or by one that is in its way by less than the backend's cast sees: driven
+        // on, it would strike that corner or sliver, though its sweep found nothing ahead. The next crate of a row that it walks along took
+        // it for a blow and flew up, or pushed it back as far as it had come; a crate between it and a wall was shot at it. Asked along
+        // each axis it went, by a box as wide as contacts reach and all the way the other axes took it, whose face starts a reach behind its own.
+        put = grazes(world, dx, 0, dy, dz, was, half) || grazes(world, dy, 1, dx, dz, was, half) || grazes(world, dz, 2, dx, dy, was, half);
+      } else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
         put = !!world.cast(WIDE, VEC, DIR, len, !w.has(id, 'body'));
-      } else if (len > 0 && world.near && w.has(id, 'body')) {
-        // A walker on one leg went by a body that reaches into its way by less than the backend's cast sees: driven on, it would strike
-        // that sliver head on, and a crate held between it and a wall was shot back at it.
-        VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
-        for (let k = 0; k < 3; k++) if (DIR[k]) { WIDE[k] = half[k] - REACH / 2; VEC[k] -= DIR[k] * REACH / 2; } else WIDE[k] = half[k] + world.near + (k === 1 ? 0 : REACH);
-        put = !!world.cast(WIDE, VEC, DIR, len);
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
@@ -929,9 +946,10 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
     let moved = false;
     for (let a = 0; a < 3; a++) {
       let j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], out = 0;
-      // What a wall presses into the body that it holds against a walker is no blow of the body's: the backend drives a mover as if
-      // nothing could stop it, and the wall answers for all of that. It moves the walker out of the body, and no more.
-      if (held && !(a === 0 ? w.gx : a === 1 ? w.gy : w.gz) && held[a] * j > 0) {
+      // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
+      // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
+      // of the body, and no more. (Given back to the ball as a blow it shot up through the walker at 20 units a second.)
+      if (held && held[a] * j > 0) {
         const wall = Math.abs(held[a]) < Math.abs(j) ? held[a] : j, most = toFx(APART / w.hz);
         out = Math.max(-most, Math.min(most, toFx(wall / (mine + its) / w.hz)));
         j -= wall;
