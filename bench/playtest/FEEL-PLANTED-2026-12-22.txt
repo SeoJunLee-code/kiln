@@ -73,7 +73,7 @@ late rise: 9/12, of those it took hold in 9/9
 late spot: 8/12, of those it took hold in 8/9
 safe gap: 6/8
 still: 12/12
-# the three scenes with rigid bodies (one was not finished)
+# the three scenes with rigid bodies (standard/game/level2 was not finished)
 ok   still       0.07 -> 0.45 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
 MISS safe gap    0.42 -> 0.51 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln
 MISS early spot  0.00 -> 1.00 proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln

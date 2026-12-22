@@ -110,21 +110,23 @@ export function sceneOf(text: string, file: string, mods: Mods, scripts: string,
   if (!moves.length) return undefined;
   const w = begin({ text, file, mods }), one = (c: string, ok: (id: number) => boolean = () => true): string | undefined => { const id = w.query(c).find(ok); return id === undefined ? undefined : w.names[id]!; };
   const s: Scene = { text, file, mods, moves, hero: '', start: w.tick, hz: w.hz, steer: [], rare: [] };
-  const hero = one('ctrl', (id) => ((w.get(id, 'ctrl')!.player as number) || 1) === 1) ?? one('drive') ?? one('car', (id) => !w.get(id, 'car')!.path) ?? moved(s, input ?? '10 enter down\n12 enter up\n');
+  // Without a play to look at, one that gets past a title: on the title a key that pauses the game does nothing yet.
+  const play = input ?? '10 enter down\n12 enter up\n';
+  s.moves = moves.filter((m) => !halts(s, m, play));
+  const hero = one('ctrl', (id) => ((w.get(id, 'ctrl')!.player as number) || 1) === 1) ?? one('drive') ?? one('car', (id) => !w.get(id, 'car')!.path) ?? moved(s, play);
   if (w.physics) freeLink(w);
   if (hero === undefined) return undefined;
   s.hero = hero;
-  s.moves = moves.filter((m) => !halts(s, m, input));
-  s.steer = steers(s, input);
+  s.steer = steers(s, play);
   s.rare = rareOf(s, input);
   if (input !== undefined) { const way = wayOf(s, input); if (!idle(s, way)) s.way = way; }
   return s;
 }
 
 /** Does this key stop the game (a pause)? Then no player presses it in passing. */
-function halts(s: Scene, m: string[], input?: string): boolean {
+function halts(s: Scene, m: string[], input: string): boolean {
   if (!m.length) return false;
-  const w = begin(s), script = input === undefined ? undefined : parseInput(splitInput(input).input);
+  const w = begin(s), script = parseInput(splitInput(input).input);
   try {
     for (const until of [30, 120]) {
       while (w.tick - s.start < until) step(w, script);
@@ -137,8 +139,8 @@ function halts(s: Scene, m: string[], input?: string): boolean {
 }
 
 /** One of the moves for each way they take the hero, looked at in three places of the play. */
-function steers(s: Scene, input?: string): string[][] {
-  const w = begin(s), script = input === undefined ? undefined : parseInput(splitInput(input).input), way = s.moves.map(() => '');
+function steers(s: Scene, input: string): string[][] {
+  const w = begin(s), script = parseInput(splitInput(input).input), way = s.moves.map(() => '');
   try {
     for (const until of [5, 60, 200]) {
       while (w.tick - s.start < until) step(w, script);
