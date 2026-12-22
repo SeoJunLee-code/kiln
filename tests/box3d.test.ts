@@ -177,6 +177,17 @@ test('box3d: a cast gives the distance to contact, and misses a body just beyond
   const hit = world.cast([0.5, 0.5, 0.5], [0, 0.5, 0.5], [1, 0, 0], 3);
   assert.ok(hit && Math.abs(hit.dist - 1.5) < 1e-4, `dist ${hit?.dist}`);
   assert.equal(world.cast([0.5, 0.5, 0.5], [0, 0.5, 0.5], [1, 0, 0], 1.497), null);
+  // From so near that Box3D takes it for touched, and touching.
+  for (const gap of [0.004, 0.0009, 0]) {
+    const near = world.cast([0.5, 0.5, 0.5], [1.5 - gap, 0.5, 0.5], [1, 0, 0], 0.1);
+    assert.ok(near && Math.abs(near.dist - gap) < 1e-4, `gap ${gap}: ${near?.dist}`);
+  }
+  // Going along the body's top (y = 0; the box is over it) or its underside, or away from it, however near: nothing is ahead.
+  for (const gap of [0.0002, 0.001, 0.004]) {
+    assert.equal(world.cast([0.5, 0.5, 0.5], [1.2, -0.5 - gap, 0.5], [1, 0, 0], 3), null, `over it by ${gap}`);
+    assert.equal(world.cast([0.5, 0.5, 0.5], [1.2, 1.5 + gap, 0.5], [1, 0, 0], 3), null, `under it by ${gap}`);
+    assert.equal(world.cast([0.5, 0.5, 0.5], [1.5 - gap, 0.5, 0.5], [-1, 0, 0], 3), null, `away from it, ${gap}`);
+  }
   freeLink(r.world);
 });
 
