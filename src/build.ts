@@ -132,7 +132,7 @@ export function modelParts(bytes: Uint8Array | null): string[] {
 /** All that a model may bring: for one on another site, whose file a build cannot look into. */
 const MODEL_PARTS = ['gltf', 'meshopt', 'tint', 'lines', 'gltfx', 'spot'];
 /** A glTF model on another site, by its address, in a scene or a script. */
-const FAR_MODEL = /\bhttps?:\/\/[^\s'"`,]+\.(gltf|glb)(?![\w./?-])/i;
+const FAR_MODEL = /\bhttps?:\/\/[^\s'"\x60,]+\.(gltf|glb)(?![\w./?-])/i;
 
 /** What a game folder's ASSETS.md says of where each file came from (ROADMAP N4): one table row
  * per group of files, `| \`name\`, \`name\` | origin | licence |`, the licence cell optional. A
