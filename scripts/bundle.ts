@@ -4,7 +4,7 @@
 //   DIR/node/node scripts/bundle.ts --check DIR [--engine] [--runs 3]
 //
 // --check runs the unpacked bundle the way a player would, with no Node on PATH (it stops if
-// one is found): `kiln new`, `kiln solve` (the starter's input), `kiln test`, a starter template, the MCP server's answer to initialize, and with
+// one is found): the licences of what is inside, `kiln new`, `kiln solve` (the starter's input), `kiln test`, a starter template, the MCP server's answer to initialize, and with
 // --engine `kiln look` (drawn by the bundle's Electron) against the headless hash. It imports
 // nothing of Kiln, so the Kiln checked is the bundle's. Times are wall-clock ms, every run and
 // the median, as one JSON line at the end.
@@ -36,6 +36,19 @@ async function check(dir: string, engine: boolean, runs: number): Promise<void> 
   if (process.execPath !== resolve(dir, 'node', win ? 'node.exe' : 'node')) fail(`run this with the bundle's own node, not ${process.execPath}`);
   const launcher = join(dir, win ? 'kiln.cmd' : 'kiln');
   if (!existsSync(launcher)) fail(`no ${launcher}`);
+  // A public download carries the notices of everything in it: each file, and names it must hold.
+  const notices: [string, string[]][] = [
+    ['lib/LICENSE-MIT', ['Permission is hereby granted']], ['lib/LICENSE-APACHE', ['Apache License']], ['lib/THIRD-PARTY.md', ['Box2D', 'Box3D', 'Emscripten', 'Node.js', 'Electron']],
+    ['node/LICENSE', ['Node.js is licensed', 'OpenSSL', 'V8']],
+    ['lib/backends/box2d/LICENSE', ['Erin Catto', 'Alexey Tourbin', 'Jackson L. Allan']],
+    ['lib/backends/box3d/LICENSE', ['Erin Catto', 'Alexey Tourbin', 'Jackson L. Allan', 'Nicolas De Carli', 'Emscripten authors', 'Rich Felker']],
+    ...(engine ? [['engine/LICENSE', ['Electron contributors']], ['engine/LICENSES.chromium.html', ['Chromium', 'FFmpeg']]] as [string, string[]][] : []),
+  ];
+  for (const [f, names] of notices) {
+    const text = existsSync(join(dir, f)) ? readFileSync(join(dir, f), 'utf8') : fail(`no licence file ${f}`);
+    for (const n of names) if (!text.toLowerCase().includes(n.toLowerCase())) fail(`${f} does not name '${n}'`);
+  }
+  console.log(`ok licences ${notices.map(([f]) => f).join(' ')}`);
   const work = mkdtempSync(join(tmpdir(), 'kiln-bundlecheck-'));
   // The launcher is what a player runs. A .cmd starts only through cmd.exe.
   const kiln = (...a: string[]): { out: string; code: number; ms: number } => {

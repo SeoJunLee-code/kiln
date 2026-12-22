@@ -1,0 +1,52 @@
+name: bundle check
+description: >
+  Unpack two per-OS zips (scripts/bundle.ts) with the OS's own tool and run each with no Node on
+  PATH: kiln new, solve, test, the MCP server, the licences inside and, for the engine edition,
+  kiln look at the headless hash. Used by ci.yml and release.yml, so a released zip has passed
+  the check every pull request passes.
+inputs:
+  base:
+    description: The zip with Node
+    required: true
+  engine:
+    description: The zip with Node and Electron
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: unpack and check (unzip, ditto)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        ENGINE: ${{ inputs.engine }}
+      run: |
+        for e in base engine; do
+          zip=$BASE; extra=; if [ $e = engine ]; then zip=$ENGINE; extra=--engine; fi
+          to="$RUNNER_TEMP/unpacked-$e"; mkdir -p "$to"
+          if [ "$RUNNER_OS" = macOS ]; then ditto -x -k "$zip" "$to"; else unzip -q "$zip" -d "$to"; fi
+          echo "$e unpacked bytes: $(du -sk "$to" | cut -f1)k"
+          d=$(ls -d "$to"/kiln-*)
+          env -i HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" PATH=/usr/bin:/bin "$d/node/node" scripts/bundle.ts --check "$d" $extra
+        done
+    - name: unpack and check (Expand-Archive)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        BASE: ${{ inputs.base }}
+        ENGINE: ${{ inputs.engine }}
+      run: |
+        $zips = @{ base = $env:BASE; engine = $env:ENGINE }
+        foreach ($e in 'base', 'engine') {
+          $to = "$env:RUNNER_TEMP\unpacked-$e"
+          Expand-Archive $zips[$e] $to -ErrorAction Stop
+          $n = (Get-ChildItem -Recurse -File $to | Measure-Object -Sum Length).Sum
+          "$e unpacked bytes: $n"
+        }
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+        foreach ($e in 'base', 'engine') {
+          $d = (Get-ChildItem -Directory "$env:RUNNER_TEMP\unpacked-$e")[0].FullName
+          $extra = if ($e -eq 'engine') { '--engine' } else { '' }
+          & "$d\node\node.exe" scripts\bundle.ts --check $d $extra
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+        }
