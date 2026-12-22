@@ -659,7 +659,7 @@
     {
       "title": "Box2D contact impulse reads only the last of 4 substeps (found in #325, main has it too): a resting crate reads 0.125 where Rapier gives 0.5, and a thrown crate does not push a standing hero; check break= joints too; sum over the substeps, compare with Rapier, state moved hashes ($0; after #325)",
       "kind": "core",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Kiln hub 18",
@@ -814,7 +814,7 @@
       "title": "Sentence review: 20 sealed sentences and the clock, by someone who makes neither the game nor the checks ($0)",
       "kind": "verify",
       "lane": "sentence",
-      "state": "paused",
+      "state": "active",
       "id": "session_013tULnPnnhFGqNMfqFDi8pH"
     },
     {
@@ -917,7 +917,7 @@
       "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
       "kind": "verify",
       "lane": "physics",
-      "state": "paused",
+      "state": "active",
       "id": "session_013tULnPko9KqVTdgXNFK9H6"
     },
     {
@@ -936,7 +936,7 @@
       "title": "Physics against Godot and Unity: feature table from their docs and one harness for quality and speed scenes (Godot 2D/3D, Jolt, PhysX); no engine code ($0)",
       "kind": "research",
       "lane": "physics",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnPe469sV8RFTX54s4y"
     },
     {
@@ -978,13 +978,13 @@
       "title": "expect takes a text value with a blank in it (race wheel time: check 10 is still a judge check) ($0)",
       "kind": "feature",
       "lane": "expect",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Solve race: seeds from pilot first (docs/SOLVE-RACE-2026-12-22.ko.md), one search against another on the same clock ($0)",
       "kind": "core",
       "lane": "solve",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Solve and expect: drive the race with the engine own pilot as seed, whose lap it was, blanks in a value, then the next measured making cost ($0)",
