@@ -1,0 +1,24 @@
+name: exphang
+# An experiment, not to be merged: the part of the Windows tests that hung in run 51046780875, until it hangs again.
+on:
+  push:
+    branches: [claude/exp-win-hang]
+permissions:
+  contents: read
+jobs:
+  again:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+      - run: node bench/chromestart.ts --warm
+      - run: node lab/x/again.mjs 30
