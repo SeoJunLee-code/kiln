@@ -223,6 +223,8 @@ export interface Link {
   space?: unknown;
   /** Each kinematic body's corner and size when it was last sent, in fixed-point: unchanged, it is held where it is. Not saved. */
   held: Map<number, Int32Array>;
+  /** The body that stopped a walker's way along an axis this tick, by 4 times its id and the axis (src/rigid.ts `sweep`, `grazes`). Not saved. */
+  stopped?: Map<number, number>;
   /** Which bodies go through which, once something in the world has `pass` (src/rigid.ts `passSync`). */
   pass?: Passes;
 }

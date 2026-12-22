@@ -259,6 +259,7 @@ export function sync(w: World, backend: Backend | null): void {
     w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
+  link.stopped?.clear();
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
   // in a built page: Box2D is chosen from the scene's text, and a pre script can make it 3D before the first tick; the page
   // then stops as run and test do, instead of stepping a 3D scene on the plane.
@@ -451,7 +452,7 @@ const LEEWAY = 1 / 256;
 const REACH = 1 / 64;
 
 /** Whether a walker (centre `was`, half sizes `half`) that went `go` along axis `a`, and `b` and `c` along the two others, passed a body within a contact's reach. */
-function grazes(world: Link['world'], go: number, a: number, b: number, c: number, was: ArrayLike<number>, half: number[], as?: Lets): boolean {
+function grazes(world: Link['world'], go: number, a: number, b: number, c: number, was: ArrayLike<number>, half: number[], stopped: number | undefined, as?: Lets): boolean {
   if (!go) return false;
   const k = a ? 0 : 1, m = a === 2 ? 1 : 2, wide = world.near! + REACH, sign = go > 0 ? 1 : -1;
   WIDE[a] = half[a] - REACH / 2; VEC[a] = was[a] - sign * REACH / 2;
@@ -461,6 +462,8 @@ function grazes(world: Link['world'], go: number, a: number, b: number, c: numbe
   const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
   if (!by) return false;
   if (by.dist <= go * sign) return true;
+  // The sweep met it already.
+  if (by.key === stopped) return false;
   // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
   WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
   const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
@@ -512,6 +515,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   // (into a wall, say) and spring back; a mover that followed it all the way would end up inside it.
   const go = Math.max(0, Math.floor(hit.dist * ONE) - SKIN);
   if (go >= want * sign) return null;
+  if (world.near && !lift) ((w.link as Link).stopped ??= new Map()).set(4 * id + a, hit.key);
   world.read(hit.key, out);
   const closing = ((pace * w.hz) / ONE - out[7 + a]) * sign;
   // A mover that is only being moved aside (pace 0) does not strike what it comes up against.
@@ -564,8 +568,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
         // on, it would strike that corner or sliver, though its sweep found nothing ahead. The next crate of a row that it walks along took
         // it for a blow and flew up, or pushed it back as far as it had come; a crate between it and a wall was shot at it. Asked along
         // each axis it went, by a box as wide as contacts reach and all the way the other axes took it, whose face starts a reach behind its own.
-        const as = link.pass?.of.get(id);
-        put = grazes(world, dx, 0, dy, dz, was, half, as) || grazes(world, dy, 1, dx, dz, was, half, as) || grazes(world, dz, 2, dx, dy, was, half, as);
+        const as = link.pass?.of.get(id), s = link.stopped;
+        put = grazes(world, dx, 0, dy, dz, was, half, s?.get(4 * id), as) || grazes(world, dy, 1, dx, dz, was, half, s?.get(4 * id + 1), as) || grazes(world, dz, 2, dx, dy, was, half, s?.get(4 * id + 2), as);
       } else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
