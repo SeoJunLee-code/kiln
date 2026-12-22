@@ -1,11 +1,11 @@
 // What is on the other side of a `load`. A play ends there, and the expects of the next scene are read of it by itself,
 // so nobody looks at what it shows when it is opened by the game. It is said as it is: right or wrong is not known here.
 // (Of 31 defects that no expect noticed 9 could be read there. lab/verify-proof/LIMIT.ko.md, PR #356.)
+import { played as run } from '../owned.ts';
 import { labelText } from '../sim.ts';
 import type { World } from '../world.ts';
 import { fields } from './again.ts';
 import type { Left, Leg } from './again.ts';
-import { played as run } from './plays.ts';
 
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
 /** `NAME.comp` of what a scene hands on. */

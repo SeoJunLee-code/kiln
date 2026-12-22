@@ -1000,6 +1000,12 @@
       "lane": "core",
       "state": "active",
       "id": "session_013tULnR7QQPTKqCTUbyWn2p"
+    },
+    {
+      "title": "Physics: ragdolls that never fall asleep on box3d (33 of 150 on main still tremble after 20 s): find what keeps them awake; no forced sleep ($0; after #399 and #409)",
+      "kind": "core",
+      "lane": "physics",
+      "state": "queued"
     }
   ]
 }

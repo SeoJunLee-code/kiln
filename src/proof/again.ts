@@ -9,12 +9,12 @@
 //   within  a key after which most of what a play had changed is back as at the start: what is not back with it
 // What is another one is told, and is not called a fault: a best score stays on purpose. (First made and measured in
 // lab/verify-proof, PR #356.)
+import { played as run } from '../owned.ts';
 import type { Mods } from '../run.ts';
 import type { World } from '../world.ts';
 import { labelText, tileRows } from '../sim.ts';
 import { fmtFx } from '../fx.ts';
 import { registry } from '../world.ts';
-import { played as run } from './plays.ts';
 
 /** What is not said of a game by its numbers: how it is made, and what the engine keeps for itself. */
 const NOT = new Set(['box', 'vel', 'solid', 'tag', 'trigger', 'when', 'button', 'push', 'ctrl', 'pin', 'camera', 'eye', 'sound', 'parent', 'body', 'keep', 'font', 'wrap', 'theme', 'menu', 'focus', 'friction', 'bounce', 'rot', 'quat', 'rigid', 'pace', 'nav', 'light', 'tiles', 'like', 'round', 'poly', 'anim', 'timer']);

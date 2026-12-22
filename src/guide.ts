@@ -178,7 +178,9 @@ The load is what holds the body up: its mass times (change of speed - gravity) l
 pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
-is emitted once, for when/tally.`,
+is emitted once, for when/tally.
+Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
+the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',
@@ -263,7 +265,7 @@ Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, window
 image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
 box of your own. A title (the top label of the middle column) is drawn big; font 1.3 sets it.
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
-is pinned; the world's look is sky (guide 3d).`,
+is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
   '3d': {
     about: 'lamps, sky, characters',
@@ -556,7 +558,16 @@ A laser                        const hit = w.ray([x, y, z], [x + k.fx(20), y, z]
 A camera kept before walls     const h = w.ray(hero, [cx, cy, cz]); if (h) put it at h.x h.y h.z
 In k.system(fn) it sees where the last tick left everything (and what scripts moved since); in
 k.system(fn, 'post') where this tick did, rigid bodies too.
-A rigid hull or mesh in its way stops the run (K142), for now: name it in pass.`,
+Cast all rays, then move things: after a pos is written the next ray sorts every solid anew.
+A rigid hull or mesh in its way stops the run (K142), for now: name it in pass.
+BLOCKED (Godot's is_on_wall, get_slide_collision): the word blocked on a mover (vel, box, not solid).
+Each tick the engine writes who stopped it on each side: left right up down (y) back (-z) front (+z).
+  expect at 60 hero.blocked.right == wall      of tiles, the map's name; of several, the lowest id's
+  expect at 90 hero.blocked.right == none      nothing stops it there
+  if (w.get(hero, 'blocked').left) ...         '' while nothing stops that side
+A side counts only in a tick the mover goes that way: beside a wall, not walking into it, left and
+right are empty; gravity keeps down filled on the ground. A crate it pushes counts, and a rigid body that
+stops it does; blocked on a rigid body itself stops the run (K143), for now.`,
   },
   import: {
     about: 'a project from another engine (Godot 4), a 3D part',
@@ -605,7 +616,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray' : '');
+    const named = `${name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray ' : ''}${comps}`;
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
@@ -680,7 +691,7 @@ map    what uses what; --focus NAME
 fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
-try    S --at 60 --code JS: script code in that tick (guide script)
+try    S --at 60 --code JS: script code in that tick
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them

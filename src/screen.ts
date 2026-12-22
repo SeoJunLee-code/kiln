@@ -282,6 +282,8 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
   };
   for (const id of world.query('pos', 'box')) {
     const b = world.get(id, 'box')!, sp = world.get(id, 'sprite'), color = (sp?.color as string) ?? 'white';
+    // A trigger without a sprite is not seen (web/view3.ts): the pit under a level is no floor.
+    if (!sp && world.has(id, 'trigger')) continue;
     const q = world.get(id, 'quat'), r = world.get(id, 'rot');
     let quat: number[] | undefined;
     if (q) quat = [u(q.x), u(q.y), u(q.z), u(q.w)];

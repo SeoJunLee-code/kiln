@@ -15,7 +15,7 @@ import { expectsOf, starterOf } from '../src/new.ts';
 import { apply } from '../src/proof/mends.ts';
 import { copiesOf } from '../src/proof/lines.ts';
 import { open, usesOf } from '../src/proof/plays.ts';
-import { run as play } from '../src/run.ts';
+import { played as play } from '../src/owned.ts';
 import { labelText } from '../src/sim.ts';
 import { s1, s4 } from './blackbox.ts';
 import { BUILD, claudeArgs, ledgerEntry, rng, runClaude, setup } from './ttvg.ts';
