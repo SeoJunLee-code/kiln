@@ -687,6 +687,9 @@ function solids(w: World): SolidIndex {
   return (lastIndex = index);
 }
 
+/** The solids' index as the solids stand now, for whoever asks between two ticks or from a script (src/ray.ts). */
+/*ray*/export const solidsOf = solids;/*/ray*/
+
 /** A solid was put somewhere else in the middle of a tick (what it had caught stopped it): the tick's index is told where it now is. */
 export function reindex(w: World): void { current(w, SOLID, now.index); }
 

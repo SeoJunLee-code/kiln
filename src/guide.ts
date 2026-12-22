@@ -509,11 +509,12 @@ query(...comps)  match(name or #tag)  ids.get(name)  names[id]
 get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
 spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
+ray(from, to) what is between: guide rays
 on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
 rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
-RULES  no floats, no Math.random or Date; keep state in components, not in variables.
+RULES  no floats, Math.random or Date; state in components, not variables.
 console.log shows in the reply.
 IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
 export default (k) => {
@@ -534,8 +535,26 @@ export default (k) => {
   });
 };
 UNITS  Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
-w.rand() % 6: 0 to 5.
 TRY  kiln try S --at 60 --code JS runs code in tick 60: its value, what it changed, the expects after.`,
+  },
+  rays: {
+    about: 'what is between',
+    text: `w.ray(from, to, { pass, also }) in a script: the nearest thing that blocks between two places,
+or null. from, to: an entity's id (its middle) or [x, y, z] in fixed-point.
+Solids, solid tiles and rigid bodies block, by their outline as it stands turned. Movers do not:
+  also: '#foe'       meets these besides (names, #tags, joined by commas)
+  pass: '#glass,me'  goes through these, as the component pass (guide platform)
+Never met: from and to themselves, what from has pass for, a thing the ray begins in.
+It gives { id, x, y, z, nx, ny, nz, dist }, fixed-point: what (of tiles, the map), where, which
+way its side faces there (1 long), how far. As near: the lower id.
+A guard sees the hero          if (!w.ray(guard, hero)) ...
+A ledge ahead (feet at y, front at x)   if (!w.ray([x, y, z], [x, y + k.fx(1), z])) turn round
+A laser                        const hit = w.ray([x, y, z], [x + k.fx(20), y, z], { also: '#foe' });
+                               if (hit && w.match('#foe').includes(hit.id)) w.despawn(hit.id)
+A camera kept before walls     const h = w.ray(hero, [cx, cy, cz]); if (h) put it at h.x h.y h.z
+In k.system(fn) it sees where the last tick left everything (and what scripts moved since); in
+k.system(fn, 'post') where this tick did, rigid bodies too.
+A rigid hull or mesh in its way stops the run (K142), for now: name it in pass.`,
   },
   import: {
     about: 'a project from another engine (Godot 4), a 3D part',
@@ -583,7 +602,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : '');
+    const named = comps || (name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray' : '');
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
