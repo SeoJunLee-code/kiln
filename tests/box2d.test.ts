@@ -8,10 +8,12 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../src/build.ts';
+import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsHash, restoreLink, saveLink } from '../src/physics.ts';
 import type { Link } from '../src/physics.ts';
 import { run } from '../src/run.ts';
+import { played } from '../src/proof/plays.ts';
 import { KilnFail, parseScene } from '../src/scene.ts';
 import { hash, probe, step } from '../src/sim.ts';
 import { cloneWorld } from '../src/solve.ts';
@@ -179,4 +181,19 @@ test('box2d: a 3D scene asking for it is told it is 2D only', { skip }, () => {
   const w = parseScene('world gravity=0,-10,0 physics=box2d\nentity eye\n  pos 0 2 8\n  eye 0 3 0\nentity crate\n  pos 0 3 0\n  box 1 1 1\n  rigid\n').world;
   assert.throws(() => step(w), (e: unknown) => e instanceof KilnFail && e.diags[0].code === 'K104' && /2D only/.test(e.diags[0].msg));
   freeLink(w);
+});
+
+test('box2d: a process that answers many calls lets go of each one’s world, and so does what done plays', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-worlds-')), file = join(dir, 'a.kiln');
+  writeFileSync(file, 'world hz=60 physics=box2d\n\nentity floor\n  pos 0 8\n  box 20 1\n  solid\nentity ball\n  pos 2 1\n  box 1 1\n  rigid box\n\nexpect at 20 ball.pos.y > 0\n');
+  // Box2D has room for 128 worlds in a thread: past it a body stayed where it was, or fell otherwise, and nobody was told.
+  const first = await command('test', { file });
+  assert.match(first.text, /hash=/);
+  for (let i = 0; i < 135; i++) assert.equal((await command('test', { file })).text, first.text, `call ${i + 2}`);
+  const text = readFileSync(file, 'utf8'), r = played(text, { file, ticks: 5 });
+  assert.equal(r.world.link, undefined);
+  assert.equal(r.world.tick, 5, 'what the world itself holds is still there to be read');
+  let seen: World | undefined;
+  assert.throws(() => played(text, { file, ticks: 5, each: (w) => { seen = w; if (w.tick === 2) throw new Error('stop'); } }), /stop/);
+  assert.equal(seen!.link, undefined);
 });

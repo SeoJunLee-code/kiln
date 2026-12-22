@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -19,7 +20,7 @@ import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
-import { observe, read, run, splitInput, view } from './run.ts';
+import { observe, ran, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
@@ -513,8 +514,21 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
   return found.map((n) => ({ ...n, line: lineOf(n.expect) }));
 }
 
+/** The worlds a call of `command` has run: their physics is let go as it ends. A server answers many calls in one process, and a backend has room for 128 worlds: the 129th `test` of a Box2D scene answered otherwise than the first. */
+const worlds = new AsyncLocalStorage<World[]>();
+ran.tell = (w) => {
+  const mine = worlds.getStore();
+  if (!mine) return;
+  // A search runs thousands and lets go of its own: those are not kept here.
+  if (mine.length > 99) mine.splice(0, mine.length, ...mine.filter((x) => x.link || !x.tick));
+  mine.push(w);
+};
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
+  const mine: World[] = [];
+  try { return await worlds.run(mine, () => answer(cmd, a)); } finally { mine.forEach(freeLink); }
+}
+async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [], began = performance.now();
   /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
   const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {
