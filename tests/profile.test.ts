@@ -115,9 +115,14 @@ test('profile: the game\'s functions by time, and the functions that make bytes,
   const r = await command('profile', { file: join(dir, 'a.kiln'), ticks: 300 });
   assert.equal(r.code, 0, r.text);
   const scripts = /^scripts ms\/tick [^:]*: (.*)$/m.exec(r.text)![1];
-  // busy (with slowSum, which V8 may fold into it) takes the time; hoard is too quick to be sure of a sample.
-  const [, total, self] = /^busy game\.ts:4 ([\d.e-]+) \(([\d.e-]+)\)/.exec(scripts) ?? [];
-  assert.ok(+total > 0 && +self <= +total, scripts);
+  // busy and slowSum, which it calls, take the time; V8 may fold slowSum into busy, so either can be
+  // first and slowSum can be missing. hoard is too quick to be sure of a sample: below them, if there.
+  const rows = [...scripts.matchAll(/(\w+) (game\.ts:\d+) ([\d.e-]+) \(([\d.e-]+)\)/g)].map((m) => ({ at: `${m[1]} ${m[2]}`, total: +m[3], self: +m[4] }));
+  const place = (at: string): number => rows.findIndex((x) => x.at === at), heavy = ['busy game.ts:4', 'slowSum game.ts:3'];
+  assert.ok(heavy.includes(rows[0]?.at) && scripts.startsWith(rows[0].at), scripts);
+  const busy = rows[place('busy game.ts:4')];
+  assert.ok(busy && busy.total > 0 && busy.self <= busy.total, scripts);
+  if (place('hoard game.ts:5') >= 0) for (const h of heavy) assert.ok(place(h) < place('hoard game.ts:5'), scripts);
   assert.match(scripts, /; \d+% of the run$/);
   const memory = /^memory: heap [\d.]+ MB in use after the run; bytes\/tick made by: (.*) \(sampled\)$/m.exec(r.text)![1];
   // 64 numbers and the array the map makes: some hundreds of bytes a tick, from hoard's line.
