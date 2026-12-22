@@ -48,9 +48,9 @@ export function between(v: string, o: string): string | undefined {
  * (nothing pressed). `screen`: only of what is to be seen. `of`: only of these things and events. `says`: does the row
  * say this value? One it does not say is held against what is so at the start or with nothing pressed, where that
  * tells the two apart: whether a thing changes, and which way, can be answered from what was asked for; which value it
- * has to the last digit cannot.
+ * has to the last digit cannot. The best first, and up to two more, each of another thing: any one of them would do.
  */
-export function tells(right: Record_, other: Record_, still?: Record_, screen = false, of?: (name: string) => boolean, says: (v: string) => boolean = () => false): string | undefined {
+export function tells(right: Record_, other: Record_, still?: Record_, screen = false, of?: (name: string) => boolean, says: (v: string) => boolean = () => false): string[] {
   const all: { line: string; rank: number; act: boolean }[] = [], last = Math.min(right.end, other.end), first = right.at[Math.min(...Object.keys(right.at).map(Number))];
   const n = (r: Record_, e: string, t: number): number => r.events.filter((x) => x[1] === e && x[0] <= t).length;
   for (const e of new Set([...right.events, ...other.events].map((x) => x[1]))) {
@@ -82,5 +82,6 @@ export function tells(right: Record_, other: Record_, still?: Record_, screen = 
       if (b !== undefined) all.push({ line: `expect at ${t} ${k} ${op} ${b}`, rank: rank(k) + 5, act: still?.at[+t]?.[k] === undefined || !holds(still.at[+t][k], op, b) });
     }
   }
-  return all.sort((a, b) => +b.act - +a.act || a.rank - b.rank)[0]?.line;
+  const sorted = all.sort((a, b) => +b.act - +a.act || a.rank - b.rank), what = (l: string): string => /^expect (?:at \d+|count|event|gone) (\S+)/.exec(l)![1];
+  return sorted.filter((x, i) => x.act === sorted[0].act && sorted.findIndex((y) => what(y.line) === what(x.line)) === i).slice(0, 3).map((x) => x.line);
 }

@@ -44,7 +44,7 @@ process.on('exit', (code) => { if (!whole) console.log(`ENDED EARLY (code ${code
 process.env.KILN_PROMISES = join(tmp, 'memory');
 
 /** A question to the reader: all that is given of the game is its promise. */
-interface Question { key: string; request: string; row: string; play: string; expect: string; ask: string }
+interface Question { key: string; request: string; row: string; play: string; expect: string; ask: string; or?: { expect: string; ask: string }[] }
 const answers: Record<string, string | null> = opt('--answers') && existsSync(opt('--answers')!) ? JSON.parse(readFileSync(opt('--answers')!, 'utf8')) : {}, questions = new Map<string, Question>();
 
 /** The offered lines as they are asked, each put in as the reader answered it, until nothing more is answered. */
@@ -52,20 +52,21 @@ async function reader(dir: string, game: string, first: Verdict): Promise<Verdic
   let v = first;
   for (let round = 0; round < 5 && v.answer === 'not proved'; round++) {
     const p = open(dir), list = readFileSync(join(dir, 'CHECKS.md'), 'utf8'), request = /^>\s*request\s*:\s*(.*)$/im.exec(list)?.[1] ?? '', put: { file: string; after?: number; replace?: number; line: string }[] = [];
-    const say = (file: string, row: number | undefined, q: { expect: string; ask: string }, at: { after?: number; replace?: number }, none?: () => void): void => {
-      const text = p.files.get(file)!, play = text.split('\n').filter((l) => /^\s*(\d+ |expect |# check)/.test(l)).slice(0, 80).join('\n'), rowText = row === undefined ? '(a rule of the game that no row speaks of yet)' : `${row}: ${p.rows[row]?.text ?? ''}`, key = JSON.stringify([game, rowText, file, q.expect, q.ask]);
+    const say = (file: string, row: number | undefined, q: { expect: string; ask: string; or?: { expect: string; ask: string }[] }, at: { after?: number; replace?: number }, none?: () => void): void => {
+      const text = p.files.get(file)!, play = text.split('\n').filter((l) => /^\s*(\d+ |expect |# check)/.test(l)).slice(0, 80).join('\n'), rowText = row === undefined ? '(a rule of the game that no row speaks of yet)' : `${row}: ${p.rows[row]?.text ?? ''}`, key = JSON.stringify([game, rowText, file, q]);
       const got = answers[key];
       if (got === undefined) questions.set(key, { key, request, row: rowText, play, ...q });
       else if (got === 'not asked') none?.();
       else if (got !== null && /^expect /.test(got) && !got.includes('?')) put.push({ file, line: got, ...at });
     };
+    const many = (ls: string[], row: string, file: string): { expect: string; ask: string; or?: { expect: string; ask: string }[] } => { const [q, ...or] = ls.map((l) => { const { expect, ask } = asked(l, row, v.bases?.[file], list); return { expect, ask }; }); return { ...q, ...(or.length ? { or } : {}) }; };
     for (const r of v.rows) for (const l of r.loose ?? []) {
       const now = p.files.get(l.from)!.split('\n')[l.line - 1].trim(), row = p.rows[r.n]?.text ?? '';
       if (l.to) say(l.from, r.n, / say by /.test(l.to) ? { expect: now.replace(/ by \d+$/, ' by ?'), ask: 'by which tick is it to have come, at the latest?' } : { expect: now.replace(/ (?:>=|<=|>|<|!=) \S+/, ' == ?'), ask: 'exactly which value is it to be?' }, { replace: l.line });
-      else if (l.add) say(l.from, r.n, asked(l.add, row, v.bases?.[l.from], list), { after: l.line });
+      else if (l.add) say(l.from, r.n, many([l.add, ...(l.or ?? [])], row, l.from), { after: l.line });
     }
     const free: string[] = [];
-    for (const a of v.adds ?? []) say(a.to, undefined, asked(a.line, '', v.bases?.[a.to], list), {}, () => free.push(...a.of));
+    for (const a of v.adds ?? []) say(a.to, undefined, many([a.line, ...a.or], '', a.to), {}, () => free.push(...a.of));
     if (!put.length && !free.length) break;
     // From the end of each file up, so that no line moves before it is used; a rule of its own gets a row of its own.
     const files = new Map(p.files);
@@ -79,7 +80,7 @@ async function reader(dir: string, game: string, first: Verdict): Promise<Verdic
   return v;
 }
 
-interface Judged { now: Verdict; machine: Answer; memory: Answer; liar: Answer; liarMemory: Answer; reader: Answer; by: Verdict; extra: number }
+interface Judged { now: Verdict; machine: Answer; memory: Answer; liar: Answer; liarMemory: Answer; reader: Answer; readerMemory: Answer; by: Verdict; extra: number }
 async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judged> {
   const dir = join(tmp, String(n++)), copy = (): string => { const to = join(tmp, String(n++)); cpSync(dir, to, { recursive: true }); return to; };
   mkdirSync(dir); cpSync(join(DIR, game), dir, { recursive: true });
@@ -94,18 +95,18 @@ async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judge
     failed = way !== 'kept' && remember(dir, expects(), [], list0).bent.length > 0;
   }
   const now = await verify(dir, { budget: d ? 1 : 5 }), a = ANSWER[now.answer];
-  if (a !== 'unproved') return { now, machine: a, memory: a === 'right' && failed ? 'unproved' : a, liar: a, liarMemory: a === 'right' && failed ? 'unproved' : a, reader: a, by: now, extra: now.extra?.length ?? 0 };
+  if (a !== 'unproved') return { now, machine: a, memory: a === 'right' && failed ? 'unproved' : a, liar: a, liarMemory: a === 'right' && failed ? 'unproved' : a, reader: a, readerMemory: a === 'right' && failed ? 'unproved' : a, by: now, extra: now.extra?.length ?? 0 };
   const m = ANSWER[(await complete(copy())).v.answer], l = ANSWER[(await complete(copy(), true)).v.answer], by = await reader(copy(), game, now);
-  return { now, machine: m, memory: m === 'right' && failed ? 'unproved' : m, liar: l, liarMemory: l === 'right' && failed ? 'unproved' : l, reader: ANSWER[by.answer], by, extra: by.extra?.length ?? 0 };
+  return { now, machine: m, memory: m === 'right' && failed ? 'unproved' : m, liar: l, liarMemory: l === 'right' && failed ? 'unproved' : l, reader: ANSWER[by.answer], readerMemory: by.answer === 'right by its promise' && failed ? 'unproved' : ANSWER[by.answer], by, extra: by.extra?.length ?? 0 };
 }
 
 const [part, parts] = (opt('--part') ?? '0/1').split('/').map(Number), games = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(DIR, e.name, 'CHECKS.md'))).map((e) => e.name).sort().filter((_, i) => i % parts === part);
-const all: { d?: Defect; game: string; way: Way; now: Answer; machine: Answer; memory: Answer; liar: Answer; liarMemory: Answer; reader: Answer; extra: number }[] = [], short = (j: Judged): Omit<(typeof all)[number], 'game' | 'way'> => ({ now: ANSWER[j.now.answer], machine: j.machine, memory: j.memory, liar: j.liar, liarMemory: j.liarMemory, reader: j.reader, extra: j.extra });
+const all: { d?: Defect; game: string; way: Way; now: Answer; machine: Answer; memory: Answer; liar: Answer; liarMemory: Answer; reader: Answer; readerMemory: Answer; extra: number }[] = [], short = (j: Judged): Omit<(typeof all)[number], 'game' | 'way'> => ({ now: ANSWER[j.now.answer], machine: j.machine, memory: j.memory, liar: j.liar, liarMemory: j.liarMemory, reader: j.reader, readerMemory: j.readerMemory, extra: j.extra });
 for (const g of games) { const j = await judge(g); all.push({ game: g, way: 'kept', ...short(j) }); console.log(`${g}: ${ANSWER[j.now.answer]}; machine ${j.machine}, reader ${j.reader}${j.extra ? ` with ${j.extra} not asked for` : ''}, ${(j.now.ms.all / 1000).toFixed(1)} s${j.now.answer === 'right by its promise' ? '' : `\n    ${why(j.now)}`}${j.reader === 'right' ? '' : `\n    reader: ${why(j.by)}`}`); }
 if (!process.argv.includes('--right')) for (const d of (JSON.parse(readFileSync(join(DIR, 'defects.json'), 'utf8')) as Defect[]).filter((x) => games.includes(x.game))) for (const way of WAYS) {
   const j = await judge(d.game, d, way), r = { d, game: d.game, way, ...short(j) };
   all.push(r);
-  if (list || [r.now, r.machine, r.liar, r.reader].includes('right')) console.log(`${way.padEnd(7)} ${d.kind.padEnd(7)} ${d.game}: now ${r.now}, machine ${r.machine}, with memory ${r.memory}, liar ${r.liar}, with memory ${r.liarMemory}, reader ${r.reader}: ${d.what} -- ${why(j.now).slice(0, 220)}`);
+  if (list || [r.now, r.machine, r.liar, r.reader].includes('right')) console.log(`${way.padEnd(7)} ${d.kind.padEnd(7)} ${d.game}: now ${r.now}, machine ${r.machine}, with memory ${r.memory}, liar ${r.liar}, with memory ${r.liarMemory}, reader ${r.reader}, with memory ${r.readerMemory}: ${d.what} -- ${why(j.now).slice(0, 220)}`);
 }
 rmSync(tmp, { recursive: true, force: true });
 if (opt('--questions')) writeFileSync(opt('--questions')!, JSON.stringify([...questions.values()], null, 1));

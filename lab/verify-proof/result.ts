@@ -33,6 +33,8 @@ export interface Loose { why: Why; at: Spot; before?: string; to?: string; paste
 /** A line of the promise that would show it: with the right value it fails on the copy that was missed. */
 export interface Paste {
   file: string;
+  /** Other questions: an answer to any one of them, or to the first, is enough. */
+  or?: { expect: string; ask: string; from?: string }[];
   /** With a `?` where a value belongs: the prover does not say what the game does now, it asks what was asked for. */
   expect: string;
   /** The question the `?` stands for, to be answered from the request. */

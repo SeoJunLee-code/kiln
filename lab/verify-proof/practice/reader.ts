@@ -5,7 +5,7 @@
 //   node lab/verify-proof/practice/reader.ts in ANSWERS.json OUTDIR                  adds OUTDIR/answers-N.json to ANSWERS.json
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-interface Question { key: string; request: string; row: string; play: string; expect: string; ask: string }
+interface Question { key: string; request: string; row: string; play: string; expect: string; ask: string; or?: { expect: string; ask: string }[] }
 const [what, a, b, ...files] = process.argv.slice(2), json = (f: string): any => JSON.parse(readFileSync(f, 'utf8'));
 if (what === 'out') {
   const all = new Map((files.flatMap(json) as Question[]).map((q) => [q.key, q])), hands: Question[][] = Array.from({ length: +b }, () => []), seen = new Map<string, number>();

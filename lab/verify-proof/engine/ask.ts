@@ -31,7 +31,7 @@ export function asked(line: string, row: string, bases: Bases = {}, said = row):
   if (from) return { expect: line, ask: `'${from}' in the row: is that what ${key} is to be ${when(t)}?`, from };
   // Held against what it is anyway: told is that, and not what it is now.
   const base = bases.idle?.[+t]?.[key] === v ? `with nothing pressed ${key} is ${v} ${when(t)}` : bases.start?.[key] === v ? `at the start of this play ${key} is ${v}` : undefined;
-  if (base) return { expect: `expect at ${t} ${key} ? ${v}`, ask: `${base}; is it to be the same (==), another (!=)${/^-?\d+(\.\d+)?$/.test(v) ? ', more (>) or less (<)' : ''} ${bases.idle?.[+t]?.[key] === v ? 'in this play' : when(t)}?` };
+  if (base) return { expect: `expect at ${t} ${key} ? ${v}`, ask: `${base}; is it to be the same (==)${/^-?\d+(\.\d+)?$/.test(v) ? ', more (>) or less (<)' : ' or another (!=)'} ${bases.idle?.[+t]?.[key] === v ? 'in this play' : when(t)}?` };
   if (op !== '==') return { expect: `expect at ${t} ${key} ? ${v}`, ask: `is ${key} to be more (>) or less (<) than ${v} ${when(t)}?` };
   // The words around a number are shown when the promise says them; words it does not say are the game's own.
   if (/\.label\.text$/.test(key)) { const known = /\d/.test(v) && (v.match(/\p{L}+/gu) ?? []).every((w) => said.toLowerCase().includes(w.toLowerCase())); return { expect: `expect at ${t} ${key} == ${known ? v.replace(/\d+/g, '?') : '?'}`, ask: `what is ${key.split('.')[0]} to read ${when(t)} (a space is written _)?` }; }
