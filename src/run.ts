@@ -11,6 +11,7 @@ import './nav.ts';
 import './pose.ts';
 import './round.ts';
 import './rules.ts';
+import './ray.ts';
 import './car.ts';
 import './clips.ts';
 import './ui.ts';
