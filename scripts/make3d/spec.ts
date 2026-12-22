@@ -171,6 +171,15 @@ function numbers(spec: Spec, bad: (field: string, why: string) => void): void {
       if (w.word === 'corners' && p.count < 4) bad(`${at}.count`, `${p.count} cannot be at all four corners (place[${k}]: corners): it must be 4 or more`);
     }
     if (big) return;
+    // Inside one other part: no larger than it, one by one or in a line.
+    for (const w of p.place) if (w.word === 'inside') {
+      const q = spec.parts.find((o) => o.role === w.of)!, j = spec.parts.indexOf(q);
+      if (q.count === 1) for (const [a, d] of DIMS.entries()) {
+        const key = s[d] !== undefined ? d : 'thick', room = q.size[d], many = p.place.some((v) => v.word === 'row' && AXES.indexOf(v.along) === a) ? p.count : 1;
+        if (s[key] === undefined || room === undefined || !over(s[key]! * many, room)) continue;
+        return bad(`${at}.size.${key}`, `${many > 1 ? `${many} in a line, ${m(s[key]!)} m each, are` : `${m(s[key]!)} m is`} more than the ${d} of what it is inside, ${m(room)} m (parts[${j}].size.${d})`);
+      }
+    }
     // Side by side along an axis: how many there are in a line, times the least one can take there.
     const line = new Map<number, number>();
     for (const w of p.place) {

@@ -239,7 +239,7 @@ class Model {
     });
     items.forEach((it, i) => {
       const { s, m, off } = this.vars[i], p = it.part, n = p.count, pat = cfg.patterns[i], size = p.size, tiny = size.thick !== undefined || size.long !== undefined;
-      const least = bare ? 1e-4 : size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : LEAST * grain;
+      const least = bare ? 1e-4 : (size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : LEAST) * grain;
       // Thin both ways across, as a wire is: long enough that its surface still counts.
       const free = [0, 1, 2].filter((a) => size[DIMS[a]] === undefined), skin = 2 * (est[0] * est[1] + est[1] * est[2] + est[0] * est[2]);
       const [across, round] = free.length === 1 ? [0, 1, 2].filter((a) => a !== free[0]).reduce(([x, y], a) => [x * size[DIMS[a]]! / long, y + size[DIMS[a]]! / long], [1, 0]) : [0, 0];
