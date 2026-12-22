@@ -284,7 +284,7 @@ export function tint(g: CanvasRenderingContext2D, w: World, id: number, s: numbe
 const faces = new Map<string, boolean>();
 const font = (g: CanvasRenderingContext2D, w: World, id: number, u: number): number => {
   const px = Math.max(11, u * 0.42 * big(w, id)), file = w.get(id, 'font')?.file as string;
-  if (file && !faces.has(file)) {
+  if (file && !faces.has(file) && g.canvas) {
     faces.set(file, false);
     new FontFace(file, `url(${new URL(file, new URL('game/', location.href))})`).load().then((f) => { document.fonts.add(f); faces.set(file, true); }, () => {});
   }

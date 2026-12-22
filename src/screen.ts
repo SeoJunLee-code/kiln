@@ -5,23 +5,28 @@
 // is held to the real picture: tests/screen.test.ts draws sample frames in the player (look) and
 // compares them with what this file says is at each place.
 //
-// It follows web/player.ts `draw` (2D canvas: the fitted or camera view, tiles, boxes in layer
-// order, glyphs, labels, the pinned screen layer, the cells of a grid, a control under the pointer) and web/view3.ts with web/mesh.ts `frameOf`
-// (3D: the eye's offset and turn, a perspective camera, y flipped). When either of those
-// changes how something is placed, this file changes with it; the picture test is what says so.
+// Where a 2D thing goes, what is over what and how large its words are is not written here: those rules are in src/view2.ts,
+// which web/player.ts draws by. What the parts draw for themselves (src/ui.ts, src/widgets.ts: wrapped and rich text, a
+// slider's place, a field's text, tabs, lists) is their own drawing, run on a canvas that only keeps what it is told (Pen).
+// 3D follows web/view3.ts with web/mesh.ts `frameOf` (the eye's offset and turn, a perspective camera, y flipped): when
+// either changes how something is placed, this file changes with it; the picture test is what says so.
 //
-// Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has
-// the colour it was given, not the shade it is lit to), animation frames of a sheet.
-import { artOf, titleOf } from './art.ts';
+// Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has the colour it was given, not
+// the shade it is lit to), a 3D model's own shape and colours (it is its box), the backdrop and shading of `art`.
+// bench/screenagree.ts says how far the list is from the picture over any number of scenes.
+import { artOf, seenAs, titleOf } from './art.ts';
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
-import { labelText, tileRows } from './sim.ts';
-import { LH, layout, linesOf } from './ui.ts';
+import { frameOf, labelText, tileRows } from './sim.ts';
+import { label as uiLabel, layout, over as uiOver, plain, tint } from './ui.ts';
+import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, placed, placeOf, rectOf, wordsOf } from './view2.ts';
+import type { Bounds, View2 } from './view2.ts';
+import { over as widgetsOver, rich } from './widgets.ts';
 import type { World } from './world.ts';
 
 export interface View { width: number; height: number }
-/** What the player fits the 2D view to when a scene starts (player.ts `reset`). */
-export interface Bounds { x: number; y: number; w: number; h: number }
+export { boundsOf };
+export type { Bounds };
 
 export type Kind = 'box' | 'round' | 'poly' | 'image' | 'tile' | 'text';
 /** One thing drawn. Pixels, origin at the top left of the game view. */
@@ -34,6 +39,8 @@ export interface Item {
   color: string;
   /** For text: what it reads, as drawn. */
   text?: string;
+  /** For text: its font's size in pixels (y and h are of its lines, an em each, not of its ink). */
+  size?: number;
   /** A click inside it is input (the player sends a tap). */
   button?: boolean;
   /** For an image: which picture it is (opaque: the same picture, the same number). Its colour is the picture's own (see ImageLook). */
@@ -46,10 +53,12 @@ export interface Item {
   edge?: 'light' | 'dark';
   /** 3D: distance from the eye to the item's middle. */
   depth?: number;
-  /** 2D: its sprite's opacity (0..1) when not whole (`sprite alpha=`); one at 0 is not listed. */
+  /** 2D: its opacity (0..1) when not whole (`sprite alpha=`, or a colour with its own: #rrggbbaa); one at 0 is not listed. */
   alpha?: number;
-  /** Turned (2D, degrees about its middle); x, y, w, h are then its unturned box. */
+  /** Turned (2D, degrees about its middle); x, y, w, h are then its unturned box (of a poly: the box round its corners as they are drawn). */
   turn?: number;
+  /** For a poly: its corners as drawn, x and y by turns, in pixels. */
+  corners?: number[];
   /** 2D: the item's place in the draw order (later covers earlier). */
   order: number;
 }
@@ -78,27 +87,11 @@ export interface Screen {
   fog?: number;
 }
 
-interface Box3 { id: number; c: number[]; half: number[]; q?: number[]; color: string }
+/** `rim`: something round or a poly with no model of its own is a prism (src/round.ts `mesh`), this its outline, x and y from the middle. */
+interface Box3 { id: number; c: number[]; half: number[]; q?: number[]; color: string; rim?: number[] }
 
 const BG = '#14161a';
 const u = (n: unknown): number => ((n as number) ?? 0) / ONE;
-
-/** The view a 2D scene is fitted to, worked out at the start as the player does. */
-export function boundsOf(world: World): Bounds {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const id of world.query('pos', 'box')) {
-    const p = world.get(id, 'pos')!, b = world.get(id, 'box')!;
-    x0 = Math.min(x0, p.x as number); y0 = Math.min(y0, p.y as number);
-    x1 = Math.max(x1, (p.x as number) + (b.w as number)); y1 = Math.max(y1, (p.y as number) + (b.h as number));
-  }
-  for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
-    const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!, rows = tileRows(t);
-    x0 = Math.min(x0, p.x as number); y0 = Math.min(y0, p.y as number);
-    x1 = Math.max(x1, (p.x as number) + Math.max(...rows.map((r) => r.length)) * (t.size as number));
-    y1 = Math.max(y1, (p.y as number) + rows.length * (t.size as number));
-  }
-  return x0 <= x1 ? { x: x0 / ONE - 0.5, y: y0 / ONE - 0.5, w: (x1 - x0) / ONE + 1, h: (y1 - y0) / ONE + 1 } : { x: 0, y: 0, w: 1, h: 1 };
-}
 
 /** The tone the player plays for an event of this kind (player.ts `beep`), in hertz, rounded. */
 export function toneOf(name: string): number {
@@ -112,8 +105,10 @@ export function toneOf(name: string): number {
  * start (boundsOf on the starting world). `heardFrom`: index into world.events of the first
  * event of this tick's step.
  */
-/** What a picture looks like from afar: its main colour (an SVG's widest fill, a PNG's mean), or undefined when it cannot be read. */
-export type ImageLook = (path: string) => { color: string; grid?: string[] } | undefined;
+/** One frame of a sheet of `cols` by `rows`, read left to right and then down. */
+export interface ImagePart { at: number; cols: number; rows: number }
+/** What a picture looks like from afar (src/imagelook.ts): its main colour, and its colours on a grid ('transparent': a hole), or undefined when it cannot be read. */
+export type ImageLook = (path: string, part?: ImagePart) => { color: string; grid?: string[] } | undefined;
 const pictureOf = (path: string): number => { let h = 0x811c9dc5; for (let i = 0; i < path.length; i++) h = Math.imul(h ^ path.charCodeAt(i), 0x01000193); return h >>> 0; };
 
 export function screenOf(world: World, bounds: Bounds, view: View = { width: 960, height: 600 }, heardFrom = world.events.length, look?: ImageLook, pointer?: Pointer): Screen {
@@ -135,118 +130,123 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
   if (use3) three(world, eyeId, view, scr);
   if (use3 && !hud) return scr;
 
-  let scale = 1, ox = 0, oy = 0, px = 0, py = 0;
-  if (!hud) {
-    let vw = bounds.w, vh = bounds.h, vx = bounds.x, vy = bounds.y;
-    const cam = world.query('camera', 'pos')[0];
-    if (cam !== undefined) {
-      const c = world.get(cam, 'camera')!, cb = world.get(cam, 'box'), p = world.get(cam, 'pos')!;
-      vw = u(c.w); vh = u(c.h);
-      vx = u(p.x) + u(cb?.w) / 2 - vw / 2;
-      vy = u(p.y) + u(cb?.h) / 2 - vh / 2;
-      // Held inside the level (player.ts, the part `limit`).
-      if (c.limit) {
-        const [l, t, r, b] = c.limit == 1 ? [bounds.x + 0.5, bounds.y + 0.5, bounds.x + bounds.w - 0.5, bounds.y + bounds.h - 0.5] : String(c.limit).split(',').map(Number);
-        vx = Math.max(l, Math.min(vx, r - vw));
-        vy = Math.max(t, Math.min(vy, b - vh));
-      }
-    }
-    px = vx; py = vy;
-    scale = Math.min(cw / vw, ch / vh);
-    ox = (cw - vw * scale) / 2 - vx * scale;
-    oy = (ch - vh * scale) / 2 - vy * scale;
-    scr.layout = { scale, ox, oy };
-    let m = 0;
-    for (const id of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
+  const place = (id: number): number[] => placeOf(world, id), area = cw * ch;
+  const v2: View2 = hud ? { cw, ch, scale: 1, ox: 0, oy: 0, px: 0, py: 0, place, hud } : fit(world, bounds, cw, ch, place), { scale, ox, oy } = v2;
+  if (world.query('grid').length) v2.cells = layout(world);
+  const rect = (id: number): number[] => rectOf(world, id, v2), cells = v2.cells;
+  if (!hud) scr.layout = { scale, ox, oy };
+  const add = (it: Omit<Item, 'order'>): void => { items.push({ ...it, order: items.length }); };
+  let tiles = (): void => {
+    if (!hud) maps(world).forEach((id, m) => {
       const t = world.get(id, 'tiles')!, p = world.get(id, 'pos')!, size = u(t.size) * scale, paint = paintOf(t.paint as string);
       tileRows(t).forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
-          const how = paint.get(row[c]);
-          if (row[c] === '.' && !how) continue;
-          const x = u(p.x) * scale + ox + c * size, y = u(p.y) * scale + oy + r * size;
-          const pic = how?.[1] ? look?.(how[1]) : undefined;
-          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(how?.[0] || ((t.solid as string).includes(row[c]) ? art?.land ?? '#3a404b' : '#59616e')), order: items.length, ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
+          const how = paint.get(row[c]), solid = (t.solid as string).includes(row[c]);
+          // In a style a cell nothing stands against and that has no colour is not drawn.
+          if ((row[c] === '.' && !how) || (art && !solid && !how?.[0] && !how?.[1])) continue;
+          const pic = how?.[1] ? look?.(how[1]) : undefined, color = how?.[0] || (solid ? art?.land ?? '#3a404b' : '#59616e'), a = how?.[1] ? 1 : alphaOf(color);
+          if (a > 0) add({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x: u(p.x) * scale + ox + c * size, y: u(p.y) * scale + oy + r * size, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(color), ...(a < 1 ? { alpha: a } : {}), ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
         }
       });
-      m++;
-    }
-  }
-  // A cell is where its grid puts it, and as big as its column and row (src/ui.ts, web/player.ts `rect`).
-  const cells = world.query('grid').length ? layout(world) : new Map<number, number[]>();
-  const rect = (id: number): number[] => {
-    const cell = cells.get(id);
-    if (cell && cell[5] !== id) { const r = rect(cell[5]); return cell.length ? [r[0] + cell[0] * r[4], r[1] + cell[1] * r[4], cell[2] * r[4], cell[3] * r[4], r[4]] : [0, 0, 0, 0, 1]; }
-    const where = world.get(id, 'pin')?.where as string | undefined, p = world.get(id, 'pos'), b = cell ? { w: cell[2] * ONE, h: cell[3] * ONE } : world.get(id, 'box');
-    // A sprite's parallax moves it by a share of where the view's top left is (player.ts, the part `parallax`).
-    const k = 1 - ((world.get(id, 'sprite')?.parallax as number) ?? 100) / 100;
-    if (where === undefined) return [(u(p?.x) + k * px) * scale + ox, (u(p?.y) + k * py) * scale + oy, u(b?.w) * scale, u(b?.h) * scale, scale];
-    const un = Math.min(cw, ch) / 12, w = u(b?.w) * un, h = u(b?.h) * un, pin = world.get(id, 'pin')!;
-    const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
-    return [(cw - w) * side('left', 'right') + u(pin.dx) * un, (ch - h) * side('top', 'bottom') + u(pin.dy) * un, w, h, un];
+    });
   };
-  // A pause menu (`menu`) shows only while the game is paused.
-  const placed = (id: number): boolean => !(world.has(id, 'menu') && !world.paused) && (cells.has(id) ? cells.get(id)!.length > 0 : world.has(id, 'pin') || (!hud && world.has(id, 'pos')));
-  const layer = (id: number): number => (cells.has(id) ? 3 + cells.get(id)![4] : world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
   // Pinned, or a cell of a grid that is.
-  const pinned = (id: number): boolean => world.has(id, 'pin') || (cells.get(id)?.length ? world.has(cells.get(id)![5], 'pin') : false);
+  const pinned = (id: number): boolean => world.has(id, 'pin') || (cells?.get(id)?.length ? world.has(cells.get(id)![5], 'pin') : false);
   // 1 with the pointer over it, 2 held down by it, by its key, or by enter with the focus (web/player.ts `stateOf`).
   const stateOf = (id: number, [x, y, w, h]: number[]): number => {
     if (!pointer || !['button', 'slider', 'field'].some((c) => world.has(id, c))) return 0;
     const over = w > 0 && pointer.x >= x && pointer.x < x + w && pointer.y >= y && pointer.y < y + h, k = world.get(id, 'button')?.key as string;
     return (over && pointer.down) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +over;
   };
-  for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
-    const sp = world.get(id, 'sprite'), [x, y, w, h, un] = rect(id), r = world.get(id, 'rot'), alpha = ((sp?.alpha as number) ?? 100) / 100;
+  const pen = new Pen(!!art), g = pen as unknown as CanvasRenderingContext2D;
+  for (const [far, id] of inOrder(world, v2)) {
+    // The level's tiles go over a far layer and under everything else.
+    if (far >= 0) { tiles(); tiles = () => {}; }
+    const sp = world.get(id, 'sprite'), [x, y, w, h, un, turn] = rect(id), image = sp?.image as string | undefined, seen = art && !image ? seenAs(world, id, art, w, h, un, area) : undefined;
+    const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button'), state = stateOf(id, [x, y, w, h]), themed = state ? (world.get(id, 'theme')?.[state > 1 ? 'press' : 'hover'] as string) || '' : '';
+    pen.fillStyle = color === 'white' ? (world.has(id, 'solid') || button ? art?.land ?? '#3a404b' : '#d7dbe2') : color;
+    tint(g, world, id, state);
+    const fill = color === 'white' && !themed && seen?.color ? seen.color : pen.fillStyle, alpha = (((sp?.alpha as number) ?? 100) / 100) * (image ? 1 : alphaOf(fill)) * (seen?.alpha ?? 1);
     if (alpha <= 0) continue;
-    const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button');
-    const state = stateOf(id, [x, y, w, h]), themed = state ? (world.get(id, 'theme')?.[state > 1 ? 'press' : 'hover'] as string) || '' : '';
-    const plain = world.has(id, 'slider') || world.has(id, 'field') ? '#3a404b' : world.has(id, 'solid') || button ? art?.land ?? '#3a404b' : '#d7dbe2', fill = themed || (color === 'white' ? plain : color);
-    const turn = r && r.axis === 'z' ? u(r.angle) : 0;
-    const pts = String(world.get(id, 'poly')?.pts).split(',').map(Number), n = pts.length;
-    const kind: Kind = sp?.image ? 'image' : world.has(id, 'round') ? 'round' : n > 5 && !(n % 2) && !pts.some(isNaN) ? 'poly' : 'box';
-    const pic = sp?.image ? look?.(sp.image as string) : undefined;
+    const pts = image || world.has(id, 'round') || !world.has(id, 'poly') ? [] : cornersOf(world, id), kind: Kind = image ? 'image' : world.has(id, 'round') ? 'round' : pts.length ? 'poly' : 'box';
+    // A sheet of frames shows one of them, mirrored when the entity looks left.
+    const an = image ? world.get(id, 'anim') : undefined, all = Math.max(1, (an?.frames as number) ?? 1), cols = Math.min(all, (an?.cols as number) || all);
+    const pic = image ? look?.(image, an && all > 1 ? { at: frameOf(world, id), cols, rows: Math.ceil(all / cols) } : undefined) : undefined, grid = pic?.grid && an?.face === -1 ? pic.grid.map((_, i) => pic.grid![(i | 15) - (i & 15)]) : pic?.grid;
     const it: Item = { id, kind, x, y, w, h, color: pic?.color ?? css(fill), order: items.length };
-    if (pic?.grid) it.grid = pic.grid;
-    if (sp?.image) it.picture = pictureOf(sp.image as string);
+    if (grid) it.grid = grid;
+    if (image) it.picture = pictureOf(image);
     if (button) it.button = true;
     if (state && !themed) it.edge = state > 1 ? 'dark' : 'light';
     if (pinned(id)) it.pinned = true;
     if (turn) it.turn = turn;
     if (alpha < 1) it.alpha = alpha;
-    if (kind === 'poly') {
-      // Its corners are from its pos, in its units; the item is their bounding box.
-      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
-      for (let i = 0; i < n; i += 2) { a = Math.min(a, pts[i]); c = Math.max(c, pts[i]); b = Math.min(b, pts[i + 1]); d = Math.max(d, pts[i + 1]); }
-      Object.assign(it, { x: x + a * un, y: y + b * un, w: (c - a) * un, h: (d - b) * un });
+    // Everything of a thing turns about its box's middle.
+    const about = (px: number, py: number): number[] => { if (!turn) return [px, py]; const a = (turn * Math.PI) / 180, dx = px - x - w / 2, dy = py - y - h / 2; return [x + w / 2 + dx * Math.cos(a) - dy * Math.sin(a), y + h / 2 + dx * Math.sin(a) + dy * Math.cos(a)]; };
+    if (pts.length) {
+      const c = (it.corners = pts.flatMap((_, i) => (i % 2 ? [] : about(x + pts[i] * un, y + pts[i + 1] * un)))), xs = c.filter((_, i) => !(i % 2)), ys = c.filter((_, i) => i % 2);
+      it.x = Math.min(...xs); it.y = Math.min(...ys); it.w = Math.max(...xs) - it.x; it.h = Math.max(...ys) - it.y;
     }
     items.push(it);
-    if (sp?.glyph && !sp.image) {
-      const size = Math.min(w, h) * 0.7, s = sp.glyph as string;
-      items.push({ id, kind: 'text', text: s, color: BG, ...textBox(s, size, x + w / 2, y + h / 2, 'center', 'middle'), order: items.length, ...(it.pinned ? { pinned: true } : {}) });
+    if (sp?.glyph && !image && (!seen || seen.letter)) {
+      const px = seen?.letter || Math.min(w, h) * 0.7, s = sp.glyph as string, [gx, gy] = pts.length ? middleOf(pts, x, y, un) : [x + w / 2, y + h / 2], [mx, my] = about(gx, gy);
+      add({ id, kind: 'text', text: s, color: BG, ...textBox(s, px, mx, my, 'center', 'middle', !!art), ...(turn ? { turn } : {}), ...(it.pinned ? { pinned: true } : {}) });
     }
   }
+  tiles();
   const title = art && titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));
-  for (const id of world.query('label').filter(placed)) {
-    const l = world.get(id, 'label')!, [x, y, w, h, un] = rect(id);
-    const cell = cells.has(id), where = cell || world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '';
-    // One the part `ui` draws (in a cell, wrapped, with a font) is in the middle of its box; others are above it, but on a button.
-    const own = cell || world.has(id, 'wrap') || world.has(id, 'font'), mid = where || world.has(id, 'button') || (own && (cell || world.has(id, 'box')));
-    const size = id === title?.id ? title.size * un : Math.max(11, un * 0.42 * (((world.get(id, 'font')?.size as number) ?? 27525) / 27525)), rows = own ? linesOf(world, id) : [];
-    const align = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
-    const base = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
-    const text = labelText(world, id);
-    const it: Item = { id, kind: 'text', text, color: css(l.color === 'white' ? '#d7dbe2' : (l.color as string)), ...textBox(rows.reduce((a, b) => (b.length > a.length ? b : a), rows[0] ?? text), size, x + w / 2, mid ? y + h / 2 : y - 3, align, base, rows.length), order: items.length };
-    if (pinned(id)) it.pinned = true;
-    if (world.has(id, 'button')) it.button = true;
-    items.push(it);
+  // What a part drew, as items: its boxes each their own thing, by the entity and which of them it is.
+  const put = (id: number): void => { pen.boxes.forEach((b, k) => add({ id: -1e12 - id * 64 - k, kind: 'box', ...b, ...(pinned(id) ? { pinned: true } : {}) })); pen.boxes = []; };
+  for (const id of world.query('label')) if (placed(world, id, v2)) {
+    const l = world.get(id, 'label')!, r = rect(id), cell = !!cells?.has(id), more = { ...(pinned(id) ? { pinned: true } : {}), ...(world.has(id, 'button') ? { button: true } : {}) }, text = labelText(world, id);
+    pen.words = [];
+    if (rich(g, world, id, r, cell) || uiLabel(g, world, id, r, cell)) {
+      put(id);
+      // Its lines (or runs of one look) are one text; a field that holds a text has no label.
+      const q = pen.words, x = Math.min(...q.map((t) => t.x)), y = Math.min(...q.map((t) => t.y));
+      if (q.length) add({ id, kind: 'text', text: world.has(id, 'rich') ? plain(text) : text, color: q[0].color, size: q[0].size, x, y, w: Math.max(...q.map((t) => t.x + t.w)) - x, h: Math.max(...q.map((t) => t.y + t.h)) - y, ...(q[0].alpha !== undefined ? { alpha: q[0].alpha } : {}), ...more });
+      continue;
+    }
+    put(id);
+    const q = wordsOf(world, id, r), color = l.color === 'white' ? '#d7dbe2' : (l.color as string), a = alphaOf(color);
+    if (a > 0) add({ id, kind: 'text', text, color: css(color), ...textBox(text, id === title?.id ? title.size * r[4] : q.px, q.x, q.y, q.align, q.base, !!art), ...(a < 1 ? { alpha: a } : {}), ...more });
   }
+  // Over the rest: a slider's place, a field's text, a meter, a grid's bar; tabs and lists.
+  pen.words = [];
+  let of = 0;
+  const after = (draw: typeof uiOver): void => draw(g, world, (id) => { flush(); of = id; return rect(id); });
+  const flush = (): void => { put(of); for (const t of pen.words) add({ id: of, kind: 'text', ...t, ...(pinned(of) ? { pinned: true } : {}) }); pen.words = []; };
+  if (['slider', 'field', 'meter', 'grid'].some((c) => world.query(c).length)) after(uiOver);
+  if (['tabs', 'list'].some((c) => world.query(c).length)) after(widgetsOver);
+  flush();
   return scr;
 }
 
-/** The box monospace text takes, `s` the longest of its lines: a character is about 0.6 of the font size wide, a line LH / 0.42 of it high. */
-function textBox(s: string, size: number, x: number, y: number, align: string, base: string, lines = 1): { x: number; y: number; w: number; h: number } {
-  const w = s.length * size * 0.6, h = size * (1 + (Math.max(1, lines) - 1) * (LH / 0.42));
-  return { x: align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y: base === 'top' ? y : base === 'bottom' ? y - h : y - h / 2, w, h };
+/** How wide text is, of its font's size: the player's face is monospaced; `art` writes in a round bold one, whose letters are not alike. */
+function widthOf(s: string, size: number, sans: boolean): number {
+  if (!sans) return s.length * size * 0.6;
+  let w = 0;
+  for (const c of s) w += /[ijlI.,:;'!|]/.test(c) ? 0.28 : /[ ft()\[\]\-r/]/.test(c) ? 0.34 : /[mwMW@%]/.test(c) ? 0.87 : /[A-Z]/.test(c) ? 0.7 : 0.57;
+  return w * size;
+}
+/** The box of one line of text written at x, y. */
+function textBox(s: string, size: number, x: number, y: number, align: string, base: string, sans: boolean): { x: number; y: number; w: number; h: number; size: number } {
+  const w = widthOf(s, size, sans);
+  return { x: align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y: base === 'top' ? y : base === 'bottom' ? y - size : y - size / 2, w, h: size, size };
+}
+
+/** Stands in for the 2D canvas where a part draws for itself: the boxes it fills and the words it writes are kept, in pixels. */
+class Pen {
+  fillStyle = '#000'; strokeStyle = '#000'; globalAlpha = 1; font = ''; textAlign = 'left'; textBaseline = 'middle'; lineWidth = 1;
+  boxes: { x: number; y: number; w: number; h: number; color: string; alpha?: number }[] = [];
+  words: { text: string; x: number; y: number; w: number; h: number; size: number; color: string; alpha?: number }[] = [];
+  sans: boolean;
+  constructor(sans: boolean) { this.sans = sans; }
+  private get size(): number { return parseFloat(/([\d.]+)px/.exec(this.font)?.[1] ?? '10'); }
+  private look(): { color: string; alpha?: number } | undefined { const a = this.globalAlpha * alphaOf(this.fillStyle); return a > 0 ? { color: css(this.fillStyle), ...(a < 1 ? { alpha: a } : {}) } : undefined; }
+  fillRect(x: number, y: number, w: number, h: number): void { const l = this.look(); if (l && w > 0 && h > 0) this.boxes.push({ x, y, w, h, ...l }); }
+  fillText(s: string, x: number, y: number): void { const l = this.look(); if (l && s.trim()) this.words.push({ text: s, ...textBox(s, this.size, x, y, this.textAlign, this.textBaseline, this.sans), ...l }); }
+  measureText(s: string): { width: number } { return { width: widthOf(s, this.size, this.sans) }; }
+  strokeRect(): void {}
 }
 
 function soundsOf(c: Record<string, unknown>): Map<string, number> {
@@ -288,7 +288,9 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
     let quat: number[] | undefined;
     if (q) quat = [u(q.x), u(q.y), u(q.z), u(q.w)];
     else if (r && u(r.angle)) { const half = (u(r.angle) * Math.PI) / 360, s = Math.sin(half), k = 'xyz'.indexOf(r.axis as string); quat = [k === 0 ? s : 0, k === 1 ? s : 0, k === 2 ? s : 0, Math.cos(half)]; }
-    solids.push({ id, c: middle(id), half: [u(b.w) / 2, u(b.h) / 2, u(b.d) / 2], ...(quat ? { q: quat } : {}), color: css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
+    const hw = u(b.w) / 2, hh = u(b.h) / 2, k = Math.min(hw, hh), pts = sp?.mesh || world.has(id, 'round') || !world.has(id, 'poly') ? [] : cornersOf(world, id);
+    const rim = sp?.mesh ? [] : world.has(id, 'round') ? Array.from({ length: 32 }, (_, i) => (i * Math.PI) / 16).flatMap((a) => [Math.sign(Math.round(Math.cos(a) * 1e6)) * (hw - k) + k * Math.cos(a), Math.sign(Math.round(Math.sin(a) * 1e6)) * (hh - k) + k * Math.sin(a)]) : pts.map((c, i) => c - (i % 2 ? hh : hw));
+    solids.push({ id, c: middle(id), half: [hw, hh, u(b.d) / 2], ...(rim.length ? { rim } : {}), ...(quat ? { q: quat } : {}), color: css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
   }
   const e = world.get(eyeId, 'eye')!, target = middle(eyeId);
   const a = ((u(e.turn) || 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
@@ -367,22 +369,48 @@ function mul4(a: number[], b: number[]): Float64Array {
   return out;
 }
 
-/** The colour of an item at a pixel inside it: an image's grid there, else its one colour. */
+/** The colour of an item at a pixel inside it: an image's grid there ('transparent' in a hole of it), else its one colour. */
 export function colorIn(it: Item, x: number, y: number): string {
-  if (!it.grid || it.turn) return it.color;
+  if (!it.grid) return it.color;
+  [x, y] = back(it, x, y);
   const i = Math.min(15, Math.max(0, Math.floor(((x - it.x) / it.w) * 16))), j = Math.min(15, Math.max(0, Math.floor(((y - it.y) / it.h) * 16)));
   return it.grid[j * 16 + i] ?? it.color;
 }
 
-/** What is seen at a pixel: the item on top there (2D), or the nearest box a ray through it hits (3D). Text does not count. */
+/** The point of an item as it was before its turn that is at a pixel now. */
+function back(it: Item, x: number, y: number): [number, number] {
+  if (!it.turn || it.corners) return [x, y];
+  const a = (-it.turn * Math.PI) / 180, cx = it.x + it.w / 2, cy = it.y + it.h / 2, dx = x - cx, dy = y - cy;
+  return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)];
+}
+
+/**
+ * What is seen at a pixel: the item on top there (2D), or the nearest box a ray through it hits (3D). Text does not count,
+ * nor a hole in a picture, nor what lets more of the thing behind it through than it shows (alpha below 0.5).
+ */
 export function at(s: Screen, x: number, y: number): Item | undefined {
   // The screen's own layer is over the world in both modes.
   for (let i = s.items.length; i--;) {
     const it = s.items[i];
-    if (it.kind === 'text' || it.depth !== undefined || it.color === 'transparent') continue;
-    if (inside(it, x, y)) return it;
+    if (it.kind === 'text' || it.depth !== undefined || it.color === 'transparent' || (it.alpha ?? 1) < 0.5) continue;
+    if (inside(it, x, y) && colorIn(it, x, y) !== 'transparent') return it;
   }
   return hit(s, x, y)?.item;
+}
+
+/** The colour seen at a pixel, text aside: what is see-through is mixed with what is behind it, down to the background. */
+export function colorAt(s: Screen, x: number, y: number): string {
+  const over: [string, number][] = [];
+  let under: string | undefined;
+  for (let i = s.items.length; i-- && !under;) {
+    const it = s.items[i];
+    if (it.kind === 'text' || it.depth !== undefined || !inside(it, x, y)) continue;
+    const c = colorIn(it, x, y);
+    if (c === 'transparent') continue;
+    if (it.alpha === undefined) under = c; else over.push([c, it.alpha]);
+  }
+  under ??= hit(s, x, y)?.item.color ?? s.background;
+  return over.reduceRight((c, [top, a]) => mixed(c, top, a), under);
 }
 
 /**
@@ -409,14 +437,19 @@ export function hit(s: Screen, x: number, y: number): { item: Item; t: number; n
   return { item, t: bestT, normal: n, lit: shade(1), shadowed: shade(0) };
 }
 
+/** Whether a point is inside an outline (`c`: its corners, x and y by turns). */
+function within(c: number[], x: number, y: number): boolean {
+  let odd = false;
+  for (let n = c.length, i = 0, j = n - 2; i < n; j = i, i += 2) if (c[i + 1] > y !== c[j + 1] > y && x < c[i] + ((y - c[i + 1]) / (c[j + 1] - c[i + 1])) * (c[j] - c[i])) odd = !odd;
+  return odd;
+}
+
 function inside(it: Item, x: number, y: number): boolean {
-  if (!it.turn) {
-    if (it.kind === 'round') { const rx = it.w / 2, ry = it.h / 2, r = Math.min(rx, ry), dx = x - (it.x + rx), dy = y - (it.y + ry); return dx * dx + dy * dy <= r * r; }
-    return x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h;
-  }
-  const a = (-it.turn * Math.PI) / 180, cx = it.x + it.w / 2, cy = it.y + it.h / 2, dx = x - cx, dy = y - cy;
-  const rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
-  return Math.abs(rx) <= it.w / 2 && Math.abs(ry) <= it.h / 2;
+  if (it.corners) return within(it.corners, x, y);
+  [x, y] = back(it, x, y);
+  // A circle, or on a box that is not square a capsule: within its shorter half of the line down its middle.
+  if (it.kind === 'round') { const r = Math.min(it.w, it.h) / 2, dx = Math.max(it.x + r - x, 0, x - it.x - it.w + r), dy = Math.max(it.y + r - y, 0, y - it.y - it.h + r); return dx * dx + dy * dy <= r * r; }
+  return x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h;
 }
 
 /** A ray from the eye through a pixel, in simulation coordinates (y down). */
@@ -434,6 +467,7 @@ function rayOf(s: Screen, x: number, y: number): [number[], number[]] {
 function hitBox(b: Box3, o: number[], d: number[]): { t: number; n: number[] } | undefined {
   let lo = sub(o, b.c), dir = d;
   if (b.q) { const inv = [-b.q[0], -b.q[1], -b.q[2], b.q[3]]; lo = rotate(inv, lo); dir = rotate(inv, d); }
+  if (b.rim) { const r = hitPrism(b.rim, b.half[2], lo, dir); return r && { t: r.t, n: b.q ? rotate(b.q, r.n) : r.n }; }
   let t0 = 0, t1 = Infinity, axis = -1, sign = 1;
   for (let i = 0; i < 3; i++) {
     if (Math.abs(dir[i]) < 1e-12) { if (Math.abs(lo[i]) > b.half[i]) return undefined; continue; }
@@ -447,6 +481,24 @@ function hitBox(b: Box3, o: number[], d: number[]): { t: number; n: number[] } |
   if (axis >= 0) n[axis] = sign;
   if (b.q) n = rotate(b.q, n);
   return { t: t0, n };
+}
+
+/** Where a ray first meets a prism along z: one of its two ends inside the outline, or one of its sides. */
+function hitPrism(rim: number[], deep: number, o: number[], d: number[]): { t: number; n: number[] } | undefined {
+  let best: { t: number; n: number[] } | undefined;
+  const n = rim.length, take = (t: number, normal: number[]): void => { if (t >= 0 && (!best || t < best.t)) best = { t, n: normal }; };
+  for (const side of [-1, 1]) if (Math.abs(d[2]) > 1e-12) {
+    const t = (side * deep - o[2]) / d[2], x = o[0] + t * d[0], y = o[1] + t * d[1];
+    if (within(rim, x, y)) take(t, [0, 0, side]);
+  }
+  for (let i = 0; i < n; i += 2) {
+    const ax = rim[i], ay = rim[i + 1], ex = rim[(i + 2) % n] - ax, ey = rim[(i + 3) % n] - ay, det = d[0] * ey - d[1] * ex;
+    if (Math.abs(det) < 1e-12) continue;
+    const t = ((ax - o[0]) * ey - (ay - o[1]) * ex) / det, k = ((ax - o[0]) * d[1] - (ay - o[1]) * d[0]) / det;
+    // The side that faces the ray, whichever way round the corners go.
+    if (k >= 0 && k <= 1 && Math.abs(o[2] + t * d[2]) <= deep) { const f = norm([ey, -ex, 0]); take(t, dot(f, d) > 0 ? f.map((v) => -v) : f); }
+  }
+  return best;
 }
 
 function invert(m: Float64Array): Float64Array {
@@ -478,15 +530,29 @@ const NAMES: Record<string, string> = {
   aliceblue: 'f0f8ff', antiquewhite: 'faebd7', aqua: '00ffff', aquamarine: '7fffd4', azure: 'f0ffff', beige: 'f5f5dc', bisque: 'ffe4c4', black: '000000', blanchedalmond: 'ffebcd', blue: '0000ff', blueviolet: '8a2be2', brown: 'a52a2a', burlywood: 'deb887', cadetblue: '5f9ea0', chartreuse: '7fff00', chocolate: 'd2691e', coral: 'ff7f50', cornflowerblue: '6495ed', cornsilk: 'fff8dc', crimson: 'dc143c', cyan: '00ffff', darkblue: '00008b', darkcyan: '008b8b', darkgoldenrod: 'b8860b', darkgray: 'a9a9a9', darkgreen: '006400', darkgrey: 'a9a9a9', darkkhaki: 'bdb76b', darkmagenta: '8b008b', darkolivegreen: '556b2f', darkorange: 'ff8c00', darkorchid: '9932cc', darkred: '8b0000', darksalmon: 'e9967a', darkseagreen: '8fbc8f', darkslateblue: '483d8b', darkslategray: '2f4f4f', darkslategrey: '2f4f4f', darkturquoise: '00ced1', darkviolet: '9400d3', deeppink: 'ff1493', deepskyblue: '00bfff', dimgray: '696969', dimgrey: '696969', dodgerblue: '1e90ff', firebrick: 'b22222', floralwhite: 'fffaf0', forestgreen: '228b22', fuchsia: 'ff00ff', gainsboro: 'dcdcdc', ghostwhite: 'f8f8ff', gold: 'ffd700', goldenrod: 'daa520', gray: '808080', green: '008000', greenyellow: 'adff2f', grey: '808080', honeydew: 'f0fff0', hotpink: 'ff69b4', indianred: 'cd5c5c', indigo: '4b0082', ivory: 'fffff0', khaki: 'f0e68c', lavender: 'e6e6fa', lavenderblush: 'fff0f5', lawngreen: '7cfc00', lemonchiffon: 'fffacd', lightblue: 'add8e6', lightcoral: 'f08080', lightcyan: 'e0ffff', lightgoldenrodyellow: 'fafad2', lightgray: 'd3d3d3', lightgreen: '90ee90', lightgrey: 'd3d3d3', lightpink: 'ffb6c1', lightsalmon: 'ffa07a', lightseagreen: '20b2aa', lightskyblue: '87cefa', lightslategray: '778899', lightslategrey: '778899', lightsteelblue: 'b0c4de', lightyellow: 'ffffe0', lime: '00ff00', limegreen: '32cd32', linen: 'faf0e6', magenta: 'ff00ff', maroon: '800000', mediumaquamarine: '66cdaa', mediumblue: '0000cd', mediumorchid: 'ba55d3', mediumpurple: '9370db', mediumseagreen: '3cb371', mediumslateblue: '7b68ee', mediumspringgreen: '00fa9a', mediumturquoise: '48d1cc', mediumvioletred: 'c71585', midnightblue: '191970', mintcream: 'f5fffa', mistyrose: 'ffe4e1', moccasin: 'ffe4b5', navajowhite: 'ffdead', navy: '000080', oldlace: 'fdf5e6', olive: '808000', olivedrab: '6b8e23', orange: 'ffa500', orangered: 'ff4500', orchid: 'da70d6', palegoldenrod: 'eee8aa', palegreen: '98fb98', paleturquoise: 'afeeee', palevioletred: 'db7093', papayawhip: 'ffefd5', peachpuff: 'ffdab9', peru: 'cd853f', pink: 'ffc0cb', plum: 'dda0dd', powderblue: 'b0e0e6', purple: '800080', rebeccapurple: '663399', red: 'ff0000', rosybrown: 'bc8f8f', royalblue: '4169e1', saddlebrown: '8b4513', salmon: 'fa8072', sandybrown: 'f4a460', seagreen: '2e8b57', seashell: 'fff5ee', sienna: 'a0522d', silver: 'c0c0c0', skyblue: '87ceeb', slateblue: '6a5acd', slategray: '708090', slategrey: '708090', snow: 'fffafa', springgreen: '00ff7f', steelblue: '4682b4', tan: 'd2b48c', teal: '008080', thistle: 'd8bfd8', tomato: 'ff6347', turquoise: '40e0d0', violet: 'ee82ee', wheat: 'f5deb3', white: 'ffffff', whitesmoke: 'f5f5f5', yellow: 'ffff00', yellowgreen: '9acd32',
 };
 
-/** A CSS colour as #rrggbb: names, #rgb, #rrggbb (#rrggbbaa keeps its first six). Anything else as written. */
+/** A CSS colour as #rrggbb: names, #rgb, #rrggbb, rgb() (how solid it is: `alphaOf`). Anything else as written. */
 export function css(c: string): string {
   const s = String(c).trim().toLowerCase();
   if (s === 'transparent' || s === 'none' || /^#[0-9a-f]{6}00$/.test(s) || /^#[0-9a-f]{3}0$/.test(s)) return 'transparent';
   if (NAMES[s]) return `#${NAMES[s]}`;
-  if (/^#[0-9a-f]{3}$/.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  const f = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(s);
+  if (f) return `#${f.slice(1).map((v) => Math.min(255, Math.round(+v)).toString(16).padStart(2, '0')).join('')}`;
+  if (/^#[0-9a-f]{3,4}$/.test(s)) return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
   if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(s)) return s.slice(0, 7);
   return s;
 }
+
+/** How solid a colour is, 0..1: #rgba, #rrggbbaa, rgba() and hsla() say it, any other is whole. */
+export function alphaOf(c: string): number {
+  if (c.length === 7 && c[0] === '#') return 1;
+  const s = String(c).trim().toLowerCase(), f = /^(?:rgb|hsl)a?\(.*[,/]\s*([\d.]+)(%?)\s*\)$/.exec(s);
+  if (s === 'transparent' || s === 'none') return 0;
+  if (/^#([0-9a-f]{4}|[0-9a-f]{8})$/.test(s)) return parseInt(s.length === 5 ? s[4] + s[4] : s.slice(7), 16) / 255;
+  return f && (s.includes('/') || s.split(',').length === 4) ? Math.min(1, +f[1] / (f[2] ? 100 : 1)) : 1;
+}
+
+/** `a` with the share `k` of `b` in it. */
+export const mixed = (a: string, b: string, k: number): string => { const x = rgbOf(a), y = rgbOf(b); return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')}`; };
 
 /** r, g, b 0..255 of a #rrggbb colour (anything else: grey). */
 export function rgbOf(c: string): [number, number, number] {
