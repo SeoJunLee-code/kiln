@@ -824,7 +824,7 @@
       "state": "queued"
     },
     {
-      "title": "First game in one line: from nothing to a running game under 1 minute on Windows, macOS and Linux, measured in CI from the packed file; no publishing ($0)",
+      "title": "Link to play: from a click to a playable game under 3 s with no install, change it there and send it on; measured first, nothing published ($0)",
       "kind": "feature",
       "lane": "packaging",
       "state": "queued"
