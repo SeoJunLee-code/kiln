@@ -68,8 +68,11 @@ if (PROFILE) {
 }
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
-/** Box3D's B3_LINEAR_SLOP (0.005 m, one length unit a metre): how far apart its shape cast stops (see `cast`). */
-const SLOP = 0.005;
+/**
+ * Box3D's B3_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
+ * whatever is nearer than 1.25 of it at the start for touched (b3ShapeCast: target and tolerance).
+ */
+const SLOP = 0.005, NEAR = SLOP * 1.25;
 /** Box3D's own default (its benchmarks and samples). */
 const SUBSTEPS = 4;
 export const STRIDE = 16;
@@ -215,17 +218,16 @@ function wrap(st: State): BackendWorld {
       moving.add(key);
     },
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
-      // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals.
-      const n = M._k3_world_cast_box(world, half[0], half[1], half[2], at[0], at[1], at[2], dir[0] * max, dir[1] * max, dir[2] * max, dir[0], dir[1], dir[2]), s = f64();
+      // The box is cast `NEAR` smaller all round, so that what Box3D takes for touched is what touches the box: with the box as it is,
+      // it met bodies that lay beside or under it a few thousandths off, and a hero on a row of crates stopped at the next one for good.
+      // The face ahead then stops `NEAR - SLOP` too late (exact for a face met head on), which the way is made longer by and the answer less.
+      const x = Math.min(NEAR, half[0] / 2), y = Math.min(NEAR, half[1] / 2), z = Math.min(NEAR, half[2] / 2);
+      const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late;
+      // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals. An overlap at the start is 0.
+      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2]), s = f64();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
-        // Box3D's cast stops where the shapes are its linear slop apart, not where they touch (b3ShapeCast's target),
-        // and so also meets bodies up to that much beyond the sweep. The caller (src/rigid.ts `sweep`) reads the
-        // distance to contact, as Rapier gives it: the slop is added back (exact for a face met head on, as an unturned
-        // box going along an axis meets one), and a body that the box would not reach is not met. An overlap at the
-        // start stays 0.
-        const f = s[S + 2 * i + 1], dist = f > 0 ? f * max + SLOP : 0, key = keyOf.get(s[S + 2 * i])!;
-        if (dist > max) continue;
+        const dist = Math.max(0, s[S + 2 * i + 1] * way - late), key = keyOf.get(s[S + 2 * i])!;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
@@ -255,6 +257,7 @@ function wrap(st: State): BackendWorld {
       M._k3_world_step(world, st.dt, SUBSTEPS);
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
+    lifts: true,
     touching(key: number): { key: number; j: number[] }[] {
       const n = M._k3_body_contacts(h(key));
       if (!n) return NONE;
@@ -265,10 +268,10 @@ function wrap(st: State): BackendWorld {
         if (s[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
         const other = keyOf.get(s[aMine ? r + 1 : r])!, k = s[r + 7];
         if (!k) continue;
-        // As the box2d backend: the normal points from A to B.
+        // As the box2d backend: the normal points from A to B, so what B gives A goes against it, and what A gives B along it.
         const sign = aMine ? -1 : 1;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = s[r + 4] * k * -sign; t.j[1] = s[r + 5] * k * -sign; t.j[2] = s[r + 6] * k * -sign;
+        t.key = other; t.j[0] = s[r + 4] * k * sign; t.j[1] = s[r + 5] * k * sign; t.j[2] = s[r + 6] * k * sign;
         touched[count++] = t;
       }
       if (!count) return NONE;

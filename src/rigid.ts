@@ -912,11 +912,15 @@ function snap(w: World, link: Link): void {
  */
 function pressed(w: World, world: Link['world'], id: number, touched: { key: number; j: number[] }[], nudge: (id: number, a: number, want: number) => number): void {
   const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
+  // A mover without `body` (a lift, a plate that paces) does not fall: what holds it against gravity holds what lies on it
+  // too, so nothing moves it along gravity. Sideways it gives way as any other.
+  const hangs = world.lifts && !w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
     const t = touched[i], its = world.mass(t.key), back = VEC;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
+      if (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz)) continue;
       const want = toFx(t.j[a] / (mine + its) / w.hz);
       if (want === 0) continue;
       const went = nudge(id, a, want);
