@@ -66,10 +66,46 @@ test('ray: no length meets nothing, a very long one is exact, and what it begins
   for (const b of BACKENDS) assert.equal(met(`world physics=${b}\n${thing('c', '0 0', '2 6', '  rigid capsule\n')}`, [1, 3, 0.5], [1, 20, 0.5]), 'nothing', b);
 });
 
+test('ray: in a 2D scene z is no matter: places given as [x, y], as z = 0 or as a pos has it meet what stands between them', () => {
+  const each: [string, string][] = [['solid', BOX], ['turned', thing('a', '5 0', '2 2', '  solid\n  rot 90\n')], ['round', thing('a', '5 0', '2 2', '  solid\n  round\n')], ['ramp', thing('a', '5 0', '2 2', '  solid\n  poly 0,0,2,0,2,2,0,2\n')],
+    ['deep', thing('a', '5 0', '2 2 9')], ['thin', thing('a', '5 0', '2 2 0.25')], ['tiles', 'entity a\n  pos 5 0\n  tiles 1 depth=3\n    ##\n    ##\n'],
+    ...BACKENDS.flatMap((b) => ['box', 'ball', 'capsule', 'cylinder'].map((s): [string, string] => [`${b} ${s}`, `world physics=${b}\n${thing('a', '5 0', '2 2', `  rigid ${s}\n`)}`]))];
+  for (const [name, scene] of each) {
+    for (const z of [[], [0], [0.5], [1], [-3], [40]]) assert.equal(met(scene, [0, 1, ...z], [10, 1, ...z]).replace(/(\S+),(\S+),\S+ n/, '$1,$2 n'), 'a 5,1 n -1,0,0 5', `${name}, z ${z}`);
+    // From one z to another it is no longer a way: how far is along x and y.
+    assert.equal(met(scene, [0, 1, 0.5], [10, 1]), 'a 5,1,0.5 n -1,0,0 5', name);
+    // Beside it there is nothing, whatever z.
+    assert.equal(met(scene, [0, 3], [10, 3]), 'nothing', name);
+  }
+  // The examples of the guide: a ledge ahead, a laser that also meets a mover, and a guard who sees the hero.
+  const floor = thing('floor', '0 5', '10 1'), w = parseScene(floor + thing('foe', '8 4', '1 1', '  vel\n') + thing('guard', '1 4', '1 1', '  vel\n') + thing('hero', '5 4', '1 1', '  vel\n')).world, id = (n: string): number => w.ids.get(n)!;
+  assert.equal(w.ray(fx([9.5, 5, 0]), fx([9.5, 6, 0]))?.id, id('floor'));
+  assert.equal(w.ray(fx([10.5, 5, 0]), fx([10.5, 6, 0])), null);
+  assert.equal(w.ray(fx([6.5, 4.5, 0]), fx([26.5, 4.5, 0]), { also: 'foe' })?.id, id('foe'));
+  assert.equal(w.ray(id('guard'), id('hero')), null);
+  // With an eye, or a floor plan of tiles, the scene is 3D and z counts.
+  assert.equal(met(BOX + EYE, [0, 1], [10, 1]), 'nothing');
+  assert.equal(met('entity m\n  pos 0 0 0\n  tiles 1 plane=xz\n    ..#.\n', [0, 0.5, 3], [9, 0.5, 3]), 'nothing');
+});
+
+test('ray: along the line between two rows or columns of solid tiles there is no gap; beside the last of them there is nothing', () => {
+  // Two high, a guard and a hero have their middles on such a line, all the way.
+  const who = thing('guard', '0 0', '1 2', '  vel\n') + thing('hero', '8 0', '1 2', '  vel\n');
+  for (const [rows, seen] of [[['....#', '....#'], false], [['....#', '.....'], true], [['....#', '...#.'], true]] as [string[], boolean][]) {
+    const w = parseScene(`${who}entity m\n  pos 0 0\n  tiles\n${rows.map((r) => `    ${r}\n`).join('')}`).world;
+    assert.equal(w.ray(w.ids.get('guard')!, w.ids.get('hero')!) === null, seen, rows.join(' '));
+  }
+  const map = 'entity m\n  pos 0 0\n  tiles\n    ......\n    ..##..\n    ..##..\n';
+  assert.equal(met(map, [0, 2], [9, 2]), 'm 2,2,0 n -1,0,0 2');
+  assert.equal(met(map, [3, 0], [3, 9]), 'm 3,1,0 n 0,-1,0 1');
+  assert.deepEqual([met(map, [0, 1], [9, 1]), met(map, [0, 3], [9, 3]), met(map, [2, 0], [2, 9]), met(map, [4, 0], [4, 9])], Array(4).fill('nothing'));
+  assert.equal(met(`entity m\n  pos 0 0 0\n  tiles 1 plane=xz depth=3\n    ..#\n    ..#\n${EYE}`, [0, 1, 1], [9, 1, 1]), 'm 2,1,1 n -1,0,0 2');
+});
+
 test('ray: outlines are met as they stand: turned boxes, circles, capsules, ramps, and boxes a quat turns', () => {
   const x = r3(6 - Math.SQRT2 + 0.1), c = r3(6 - Math.sqrt(0.75));
   assert.equal(met(thing('a', '5 0', '2 2', '  solid\n  rot 45\n'), [0, 0.9, 0.5], [10, 0.9, 0.5]), `a ${x},0.9,0.5 n -0.707,-0.707,0 ${x}`);
-  assert.equal(met(thing('a', '5 0', '2 2 2', '  solid\n  rot 45 axis=y\n'), [0, 1, 0.9], [10, 1, 0.9]), `a ${x},1,0.9 n -0.707,0,-0.707 ${x}`);
+  assert.equal(met(thing('a', '5 0', '2 2 2', '  solid\n  rot 45 axis=y\n') + EYE, [0, 1, 0.9], [10, 1, 0.9]), `a ${x},1,0.9 n -0.707,0,-0.707 ${x}`);
   assert.equal(met(thing('a', '5 0', '2 2', '  solid\n  round\n'), [0, 0.5, 0.5], [10, 0.5, 0.5]), `a ${c},0.5,0.5 n -0.866,-0.5,0 ${c}`);
   assert.equal(met(thing('a', '5 0', '4 2', '  solid\n  round\n'), [7, -3, 0.5], [7, 5, 0.5]), 'a 7,0,0.5 n 0,-1,0 3');
   assert.equal(met(thing('a', '5 0', '4 2', '  solid\n  poly 0,2,4,0,4,2\n'), [6, -3, 0.5], [6, 5, 0.5]), 'a 6,1.5,0.5 n -0.447,-0.894,0 4.5');
@@ -180,7 +216,7 @@ const HEAP = (b: string): string => {
   return `world hz=60 gravity=0,20${b ? ` physics=${b}` : ''} seed=5\nuse ./scan.ts\n${thing('hero', `4 2${z(2)}`, '1 1', '  scan\n')}${thing('floor', `-10 10${z(-10)}`, d3 ? '40 1 40' : '40 1')}${thing('ramp', `8 7${z(0)}`, '4 3', '  solid\n  poly 0,3,4,0,4,3\n')}${thing('slab', `-4 4${z(0)}`, '3 1', '  solid\n  rot 30 spin=40\n')}${d3 ? EYE : ''}`
     + (b ? Array.from({ length: 40 }, (_, i) => thing(`r${i}`, `${(i * 7) % 11} ${-i / 2}${z((i * 3) % 5)}`, `1 1.4${z(1)}`, `  rigid ${['box', 'ball', 'capsule', 'cylinder', 'cone'][i % 5]}\n`)).join('') : '');
 };
-const PINNED: Record<string, string> = { '': '595a19ba', box2d: '323e3256', box3d: 'a5b5a28b' };
+const PINNED: Record<string, string> = { '': '914180ea', box2d: 'fc484cea', box3d: 'a5b5a28b' };
 
 test('ray: what 24 rays before and 24 after each tick met is pinned for every OS, with 1, 2 and 4 threads and without SIMD', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-ray-')), file = join(dir, 'heap.kiln');

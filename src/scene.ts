@@ -232,8 +232,13 @@ export const held: { carry?: (w: World, loading: number) => void } = {};
  * such a scene): drawn in 2D (nothing has `eye`), no gravity along z, nothing but a rigid body turned by a quaternion,
  * and nothing that stands still or is a rigid body placed off z = 0. (Headless tests of 3D physics without an eye stay 3D.)
  */
-export const flatScene = (w: World): boolean => !w.gz && !w.query('eye').length && w.query('quat').every((id) => w.has(id, 'rigid'))
-  && w.query('pos').every((id) => !w.get(id, 'pos')!.z || (w.has(id, 'vel') && !w.has(id, 'rigid')));
+export const flatScene = (w: World): boolean => {
+  if (w.gz || w.query('eye').length || w.query('quat').some((id) => !w.has(id, 'rigid'))) return false;
+  // (Down the column: `w.ray` asks again whenever something has moved.)
+  const t = w.comps.get('pos'), z = t?.read(2);
+  if (t) for (let r = 0; r < t.n; r++) if (z![r] && t.ids[r] >= 0 && (!w.has(t.ids[r], 'vel') || w.has(t.ids[r], 'rigid'))) return false;
+  return true;
+};
 
 export function parseScene(text: string, file = 'scene'): Scene {
   const world = new World();
