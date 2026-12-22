@@ -154,6 +154,9 @@ function rising(ids: number[]): boolean {
 }
 /*/play*/
 
+/** A scene's prefabs: each one's component lines, as words. */
+export type Prefabs = Map<string, { tok: string[]; line: number }[]>;
+
 export class World {
   tick = 0;
   hz = 60;
@@ -215,7 +218,29 @@ export class World {
     this.events.push({ tick: this.tick, name, a, b });
   }
 
+  /*make*//** The scene's prefabs, for `spawn`. They are the scene's file, not state: not in a hash. */
+  prefabs?: Prefabs;
+  /** Puts a prefab's components on an entity a script made. Set by src/scene.ts, which reads component lines. */
+  static take?: (w: World, id: number, name: string, lines: { tok: string[]; line: number }[]) => void;/*/make*/
+
+  /**
+   * A new entity, for scripts. A prefab's name: it has the prefab's components, and is named as the prefab, or
+   * coin2, coin3 and so on (the first that is free). Any other name: it has none, and the name must be free.
+   */
   spawn(name: string): number {
+    /*make*/const from = this.prefabs?.get(name);
+    if (from) {
+      let free = name;
+      for (let n = 2; this.ids.has(free); n++) free = name + n;
+      const id = this.born(free);
+      World.take!(this, id, name, from);
+      return id;
+    }/*/make*/
+    return this.born(name);
+  }
+
+  /** A new entity with nothing on it, whatever its name: what the engine itself makes. */
+  born(name: string): number {
     if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);
     const id = this.names.length;
     this.names.push(name);
