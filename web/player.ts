@@ -81,6 +81,7 @@ const image = (path: string): HTMLImageElement | null => {
 let paused = new URLSearchParams(location.search).has('paused');
 // Events already reacted to (sound, scene change).
 let heard = 0, leaving = false, muted = false, beeps = 0;
+/*play*/let taking = 0;/*/play*/ // pictures being taken (kiln.shot)
 let audio: AudioContext | null = null;
 // Samples and music, for a scene with a `sound` component: it then has no tones.
 let sounds: Sounds | null | undefined, tuned = false;
@@ -145,7 +146,6 @@ try {
     }
     return mods;
   };
-  await loadBackend(physicsOf(sceneText), cfg.scene);
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
   if (cfg.parent !== false) await import('../src/kin.ts');
@@ -176,6 +176,10 @@ try {
   // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
   // script loads): a state is written out, and hashed, in the order components were defined.
   let mods = await scripts(sceneText, GAME);
+  // The backend once the scripts are in, so the scene parses and says which (as the reload below asks). A built scene
+  // with rigid bodies names it on its world line, as `build` chose it (src/build.ts `stamp`), so a built page never
+  // chooses on its own: before, it could choose otherwise than the build had, and stopped with K130.
+  await loadBackend(physicsOf(sceneText), cfg.scene);
 
   /*arm*/let aimed = '';/*/arm*/
   const reset = (): void => {
@@ -240,10 +244,13 @@ try {
         const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
         // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
         /*mix*/sounds?.leave(0.5);/*/mix*/
-        setTimeout(() => {
+        const go = (): void => {
+          // A picture being taken (`look` at the tick a scene ends, on a slow machine) is let finish: leaving would end it.
+          /*play*/if (taking) return void setTimeout(go, 50);/*/play*/
           /*mix*/const m = sounds?.music();/*/mix*/
           location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*play*/ + on/*/play*//*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
-        }, 600);
+        };
+        setTimeout(go, 600);
       }
     }
   };
@@ -802,6 +809,8 @@ try {
       /*mix*/starts: async () => { await Promise.all(loading); return sounds?.starts ?? []; },/*/mix*/
       /** The game view as a PNG data URL, once every asset the frame asks for has arrived. */
       shot: async () => {
+        /*play*/taking++;
+        try {/*/play*/
         draw();
         // Arriving assets can ask for more, so wait until a draw adds nothing new.
         for (let seen = -1; seen !== loading.length;) { seen = loading.length; await Promise.all(loading); draw(); }
@@ -820,6 +829,7 @@ try {
         // The screen's layer of a 3D game goes over the picture, as it does on the page.
         if (!canvas.hidden) c2.drawImage(canvas, 0, 0, copy.width, copy.height);
         return { renderer: view3!.name, png: copy.toDataURL('image/png') };
+        /*play*/} finally { taking--; }/*/play*/
       },
       expects: () => expects.map((e) => `${e.ok === undefined ? 'open' : e.ok ? 'pass' : 'FAIL'} ${e.text}`),
       /*play*/

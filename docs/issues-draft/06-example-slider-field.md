@@ -2,7 +2,7 @@
 
 ## Baseline
 
-main `f7b9e00`. The menu controls `slider` (a value dragged or stepped with the keys) and `field`
+main `e6835af`. The menu controls `slider` (a value dragged or stepped with the keys) and `field`
 (typed text) are in `kiln guide menus`, but no scene in the repository uses them:
 
 ```

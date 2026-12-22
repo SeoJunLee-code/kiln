@@ -24,6 +24,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { cost } from '../scripts/agentcost.ts';
 
 type Rec = Record<string, unknown>;
@@ -78,12 +79,21 @@ export function runsOf(logFile: string): Run[] {
 
 export interface Played { stages: Record<string, number>; wall: number; matched: number; compared: number }
 
-const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The commit of the engine the judge played (series.json next to the log), if it says. */
 export function commitOf(logFile: string): string | undefined {
   const f = join(dirname(resolve(logFile)), 'series.json');
   return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as { kiln?: string }).kiln || undefined : undefined;
+}
+
+/** The judge protocol of a log (series.json or run.json next to it), if it says. */
+export function protocolOf(logFile: string): string | undefined {
+  for (const n of ['series.json', 'run.json']) {
+    const f = join(dirname(resolve(logFile)), n);
+    if (existsSync(f)) return (JSON.parse(readFileSync(f, 'utf8')) as { protocol?: string }).protocol || undefined;
+  }
+  return undefined;
 }
 
 /** A checkout of `commit` at DIR/k-COMMIT with the stage timing patch, made once. */
@@ -283,6 +293,8 @@ function main(argv: string[]): number {
   if (flag('--table')) { process.stdout.write(table(JSON.parse(readFileSync(flag('--table')!, 'utf8')) as Round[], flag('--audit'))); return 0; }
   const reps = Number(flag('--reps') ?? 3), audit = flag('--audit'), json = flag('--json'), engines = flag('--engines');
   if (argv.includes('--prepare')) { if (!engines) { console.log('--prepare needs --engines DIR'); return 2; } for (const l of logs) { const c = commitOf(l); if (c) console.log(prepare(engines, c)); } return 0; }
+  const protocols = [...new Set(logs.map((l) => protocolOf(l) ?? 'no protocol named'))];
+  if (protocols.length > 1) { console.log(`these logs were judged by more than one protocol (${protocols.join(', ')}); their times do not average: run each on its own`); return 2; }
   const rounds: Round[] = [];
   const plans = flag('--plans');
   for (const l of plans ? [plans] : logs) {
@@ -298,4 +310,4 @@ function main(argv: string[]): number {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));

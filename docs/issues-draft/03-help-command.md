@@ -2,17 +2,17 @@
 
 ## Baseline
 
-main `f7b9e00`, Linux, Node 24. Asking about one command prints all of them:
+main `e6835af`, Linux, Node 24. Asking about one command prints all of them:
 
 ```
 $ kiln help solve | wc -l
-143
+172
 $ kiln solve --help | wc -l
-143
+172
 (both exit 2)
 ```
 
-An agent that wants the options of `solve` reads 13 KB to find 11 lines.
+An agent that wants the options of `solve` reads 16 KB to find 11 lines.
 
 ## To reproduce
 

@@ -9,7 +9,7 @@ import type { Diag } from './scene.ts';
 export type { Kiln } from './api.ts';
 
 // Anything that would make two runs of the same scene differ.
-const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|\bsetInterval\b|\bprocess\b|\bfetch\b/;
+export const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|\bsetInterval\b|\bprocess\b|\bfetch\b/;
 
 /** The line of a script's `export const api`, for a diagnostic about it (1 when there is none). */
 const apiLine = (src: string): number => src.split(/\r?\n/).findIndex((l) => /\bexport\s+const\s+api\b/.test(l)) + 1 || 1;
@@ -27,7 +27,8 @@ export async function loadMods(sceneText: string, sceneFile: string): Promise<Mo
     let src: string;
     try { src = readFileSync(path, 'utf8'); } catch { err('K120', `script '${m[1]}' not found`, `looked at ${path}`); continue; }
     let clean = true;
-    src.split(/\r?\n/).forEach((l, n) => {
+    // Comments do not run: a block comment's lines are blanked (kept as lines, so line numbers stay), a line's `//` rest cut.
+    src.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).split(/\r?\n/).forEach((l, n) => {
       const hit = NONDET.exec(l.replace(/\/\/.*$/, ''));
       if (!hit) return;
       clean = false;

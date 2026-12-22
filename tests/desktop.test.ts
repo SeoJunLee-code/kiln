@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { type AddressInfo, type Socket, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -14,6 +16,31 @@ const SCENE = here('../examples/maze.kiln');
 
 const temp = (): string => mkdtempSync(join(tmpdir(), 'kiln-test-desktop-'));
 
+/** A port nothing listens on. */
+async function free(): Promise<number> {
+  const s = createServer().listen(0, '127.0.0.1');
+  await once(s, 'listening');
+  const { port } = s.address() as AddressInfo;
+  s.close();
+  await once(s, 'close');
+  return port;
+}
+function setPort(dir: string, port: number): void {
+  const at = join(dir, 'kiln-desktop.json');
+  writeFileSync(at, JSON.stringify({ ...JSON.parse(readFileSync(at, 'utf8')), port }));
+}
+/** The launcher serving `dir`, its address, and all it says. */
+async function serve(dir: string): Promise<{ child: ChildProcess; url: string; said: () => string }> {
+  const child = spawn(process.execPath, [LAUNCHER, dir, '--serve']);
+  let said = '';
+  child.stderr.on('data', (d) => { said += d; });
+  const url = await new Promise<string>((resolve, reject) => {
+    child.stdout.on('data', (d) => { said += d; const m = /http:\S+/.exec(said); if (m) resolve(m[0]); });
+    child.once('exit', () => reject(new Error(`launcher stopped: ${said}`)));
+  });
+  return { child, url, said: () => said };
+}
+
 test('desktop: the launcher serves every file of the staged game and nothing else', async () => {
   const dir = temp();
   try {
@@ -22,16 +49,16 @@ test('desktop: the launcher serves every file of the staged game and nothing els
     assert.ok(files.includes('index.html') && files.includes('game/maze.kiln'));
     assert.match(execFileSync(process.execPath, [LAUNCHER, dir, '--selftest'], { encoding: 'utf8' }), new RegExp(`^ok selftest title=maze files=${files.length + 1} `));
 
-    const child = spawn(process.execPath, [LAUNCHER, dir, '--serve']);
+    // A port that is free now, in place of the game's own: another program on this machine may hold that one.
+    const own = await free();
+    setPort(dir, own);
+    const { child, url } = await serve(dir);
     try {
-      const url = await new Promise<string>((resolve, reject) => {
-        child.stdout.once('data', (d) => resolve(/http:\S+/.exec(String(d))![0]));
-        child.once('exit', () => reject(new Error('launcher stopped')));
-      });
-      assert.equal(new URL(url).port, String(portOf('maze')));
+      assert.equal(new URL(url).port, String(own));
       const scene = await fetch(new URL('game/maze.kiln', url));
       assert.equal(await scene.text(), readFileSync(SCENE, 'utf8'));
       const page = await fetch(url);
+      assert.equal(await page.clone().text(), readFileSync(join(dir, 'index.html'), 'utf8'), 'no notice on its own port');
       assert.match(page.headers.get('content-type')!, /^text\/html/);
       // Cross-origin isolated, so that a 2D physics game's Box2D runs on its threads; credentialless, so that a picture on
       // another site still loads (require-corp blocked every one whose site sends no Cross-Origin-Resource-Policy).
@@ -49,6 +76,42 @@ test('desktop: the launcher serves every file of the staged game and nothing els
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("desktop: a game's port is its own every time, below what systems hand to outgoing connections, and no known program's", () => {
+  assert.equal(portOf('maze'), portOf('maze'));
+  assert.notEqual(portOf('maze'), portOf('maze2'));
+  for (let i = 0; i < 30000; i++) {
+    const p = portOf(`game${i}`);
+    assert.ok(p >= 20000 && p < 30001 && p < 32768, String(p));
+    assert.ok(![20000, 22000, 24800, 25565, 25575, 26257, 27015, 27017, 28015, 28017].includes(p), String(p));
+  }
+});
+
+test('desktop: when another program holds the port the game still starts, and says that its saves are elsewhere', async () => {
+  const dir = temp(), src = temp(), saves = join(src, 'saves.kiln');
+  writeFileSync(saves, 'world hz=10\nentity hero\n  pos 0 0\n  box 1 1\n  vel 2 0\nentity coin\n  pos 3 0\n  box 1 1\n  trigger hero coin\nentity best\n  tally coin\n  save tally on=coin\n');
+  // One that hangs up, and one that takes the connection and never answers (the game waited for it for ever).
+  for (const [scene, hold] of [[saves, (s: Socket): void => { s.destroy(); }], [saves, (): void => {}], [SCENE, (s: Socket): void => { s.destroy(); }]] as [string, (s: Socket) => void][]) {
+    const sockets: Socket[] = [], other = createServer((s) => { sockets.push(s); s.on('error', () => {}); hold(s); }).listen(0, '127.0.0.1');
+    await once(other, 'listening');
+    const { port } = other.address() as AddressInfo;
+    try {
+      stage(scene, dir);
+      setPort(dir, port);
+      const { child, url, said } = await serve(dir);
+      try {
+        assert.notEqual(new URL(url).port, String(port));
+        assert.match(said(), new RegExp(`Another program is using port ${port}, so your saved progress is not here`));
+        assert.doesNotMatch(said(), /already running/);
+        const page = await (await fetch(url)).text();
+        // In the window too, but not in a game that saves nothing.
+        if (scene === saves) assert.match(page, new RegExp(`id="kiln-moved"[^]*port ${port}[^]*</body>`));
+        else assert.doesNotMatch(page, /kiln-moved/);
+      } finally { child.kill(); }
+    } finally { for (const s of sockets) s.destroy(); other.close(); }
+  }
+  for (const d of [dir, src]) rmSync(d, { recursive: true, force: true });
 });
 
 test('desktop: a game that names files on another site is staged without them, and they are listed', () => {
@@ -110,7 +173,7 @@ test('desktop: the console flag of a Windows executable is the one field changed
   }
 });
 
-// Building needs Node 25.5; CI has a job with it (.github/workflows/ci.yml, `desktop`).
+// Building needs Node 25.5; CI has a job with it (.github/workflows/ci.yml, `package`).
 test('desktop: one executable file that carries the whole game', { skip: canBuildSea(process.execPath) ? false : 'this Node cannot build one' }, () => {
   const dir = temp();
   try {

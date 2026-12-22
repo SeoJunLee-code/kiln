@@ -2,7 +2,7 @@
 
 ## Baseline
 
-main `f7b9e00`. `navcost` (cells a walker prefers or avoids) and `navlink` (a door that puts a walker
+main `e6835af`. `navcost` (cells a walker prefers or avoids) and `navlink` (a door that puts a walker
 somewhere else) are documented in `kiln guide nav` and tested in `tests/nav*.test.ts`, but no scene in
 the repository uses them:
 

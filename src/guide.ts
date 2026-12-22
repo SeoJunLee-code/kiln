@@ -129,7 +129,7 @@ A title scene first? kiln.json {"start":"title.kiln"}.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
-    text: `3D: physics=rapier on the world line (2D: Box2D unasked). rigid + pos + box is a dynamic body.
+    text: `3D: Box3D, 2D: Box2D (physics=rapier: Rapier). rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
 bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
@@ -215,7 +215,7 @@ world, never in variables: synctest finds what is not (it goes back and runs aga
 buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
 game itself at the world's rate and decides every tick; an input that comes after its tick
 ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
-differs, or that comes back, is given the server's state (with physics=rapier: its decisions
+differs, or that comes back, is given the server's state (with rigid bodies: its backend's decisions
 from the start). Measured to 64 players (bench/NET.md). State is not hidden from a peer;
 solve only presses for player 1.`,
   },
@@ -461,13 +461,13 @@ nothing emits (K351).`,
   script: {
     about: 'the API of a use script',
     text: `export default (k) => {
-  k.component('lamp', 'doc', [{ name: 'on', type: 'int', def: 0 }]);   // types: fx int str
-  k.system((w) => {                          // every tick, before movement
-    for (const id of w.query('lamp', 'pos')) {       // ids, ascending
-      const lamp = w.get(id, 'lamp');       // live: assign to its fields; a copy is w.read(id, 'lamp'), not {...lamp}
+  k.component('lamp', 'doc', [{ name: 'on', type: 'int', def: 0 }]);  // types: fx int str
+  k.system((w) => {   // every tick, before movement
+    for (const id of w.query('lamp', 'pos')) {   // ids, ascending
+      const lamp = w.get(id, 'lamp');   // live: assign to its fields; a copy is w.read(id, 'lamp'), not {...lamp}
     }
   });
-  k.system((w) => {}, 'post');               // after triggers
+  k.system((w) => {}, 'post');   // after triggers
 };
 WORLD (w)
 query(...comps)  match(name or #tag)  ids.get(name)  names[id]
@@ -475,7 +475,7 @@ get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
 spawn(name) -> id   throws if the name is taken: put w.tick or a count in it
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
-rand() uint32   tick   hz   gx gy gz   events: {tick, name, a, b}[] so far
+rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
 RULES  no floats, no Math.random or Date; keep state in components, not in variables.
@@ -485,11 +485,11 @@ export default (k) => {
   k.component('game', 'run state', ['mode', 'was', 'score'].map((name) => ({ name, type: 'int', def: 0 })));
   k.system((w) => {
     const g = w.get(w.ids.get('game'), 'game');
-    const press = w.on('a') && !g.was;    // down this tick; on() alone: held
+    const press = w.on('a') && !g.was;   // down this tick; on() alone: held
     g.was = w.on('a') ? 1 : 0;
     if (press && g.mode !== 1) { g.mode = 1; g.score = 0; }   // mode: 0 title, 1 play, 2 over
     const hp = w.get(w.ids.get('hero'), 'pos'), hb = w.get(w.ids.get('hero'), 'box');
-    for (const id of w.match('#rock')) {  // a pool: put back what scrolled off, no spawn
+    for (const id of w.match('#rock')) {  // a pool: put back, no spawn
       const p = w.get(id, 'pos'), b = w.get(id, 'box');
       w.get(id, 'vel').x = g.mode === 1 ? k.fx(-6) : 0;
       if (p.x < k.fx(-2)) { p.x = k.fx(20); p.y = w.rand() % k.fx(8); g.score += 1; }
@@ -498,12 +498,13 @@ export default (k) => {
     w.get(w.ids.get('hud'), 'label').text = ['press_a', 'score_' + g.score, 'over_' + g.score][g.mode];
   });
 };
-UNITS  n * k.ONE: n units as fx. Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
-w.rand() % 6: 0 to 5.`,
+UNITS  Math.trunc(v / k.ONE): whole units. k.mul(v, k.fx(0.9)): 90%.
+w.rand() % 6: 0 to 5.
+TRY  kiln try S --at 60 --code JS runs code in tick 60: its value, what it changed, the expects after.`,
   },
   import: {
     about: 'a project from another engine (Godot 4), a 3D part',
-    text: `A 3D part: check part.glb: the glTF spec (K377 error, K378 warning; npm ci --prefix
+    text: `A 3D part: check part.glb (.gltf .obj): the glTF spec (K377 error, K378 warning; npm ci --prefix
 tools/gltf-validator) and the shape: hole K371, edge of 3+ faces K372, no-area
 face K373, face turned K374, pieces K375, inside out K376; a mesh line of sizes; a budget line
 (over 100000 triangles K380, over 8 MB once drawn K381); collider box|hull: the rigid shape to give it.
@@ -610,37 +611,38 @@ solve  find an input meeting reach/gone/event, keeping never; --out FILE;
 tune   S ball.vel.y --min 0 --max 9: a value passing every expect; --write
 vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
 schema components (COMP, COMP.a,b: just those)
-look   picture of the view: --tick N --input FILE. MCP detail=low (default:
-       changes only) | full | x,y,w,h | text (no browser)
+look   picture: --tick N --input FILE. MCP detail=low (default: changes only)
+       | full | x,y,w,h | text (no browser)
 play   (CLI) in a browser
 apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact,
        once), then check + test of the folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
-done   finished? check, expects, tests, loads, play-through
-prove  DIR checks.ts: judge the spec's screen checks (guide prove)
-map    scenes, scripts, what uses what; --focus NAME
+done   finished? check, expects, test, loads, play-through
+prove  DIR checks.ts: the spec's screen checks (guide prove)
+map    what uses what; --focus NAME
 fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
+try    S --at 60 --code JS: script code in that tick (guide script)
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
-ok ... / fail ...        last line of every command
+ok ... / fail ... last line of every command
 pass|FAIL file:line EXPECT -- what happened
-E CODE file:line message (hint: ...)   all at once; fix all, rerun
+E CODE file:line message (hint: ...) all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
-W CODE file message (hint: ...)   runs, but part of it does nothing
+W CODE file message (hint: ...) runs, but part of it does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
-   the furthest attempt: fix the level there. Keep apply passing.
+   the furthest attempt: fix the level there.
 3. done.
 
-SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.
+SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
 `;
 }
 

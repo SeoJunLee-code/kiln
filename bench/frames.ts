@@ -85,7 +85,9 @@ export function summarize(r: Pick<Run, 'frame' | 'cpu'>): Summary {
 export const hook = (end: number): string => `(() => {
   const raf = window.requestAnimationFrame.bind(window), N = 1 << 21;
   const at = new Float64Array(N), cpu = new Float32Array(N);
-  let n = 0, on = false, resets = 0;
+  let n = 0, on = false, resets = 0, offered = 0;
+  // Beside the player's loop, one that only counts the frames the browser gives, whatever the player does with them.
+  const beat = () => { if (on) { offered++; raf(beat); } };
   window.requestAnimationFrame = (cb) => raf((t) => {
     if (kiln.world.tick >= ${end}) { kiln.reset(); resets++; }
     const a = performance.now();
@@ -94,7 +96,9 @@ export const hook = (end: number): string => `(() => {
     if (on && n < N) { at[n] = a; cpu[n] = b - a; n++; }
   });
   window.bench = {
-    start() { n = 0; resets = 0; on = true; },
+    start() { n = 0; resets = 0; offered = 0; on = true; raf(beat); },
+    /** Frames given since start, and those the player's loop took. */
+    count: () => ({ offered, taken: n }),
     stop() {
       on = false;
       const frame = [], work = [];

@@ -1,7 +1,7 @@
 // Where a TTVG judge's time went, from what a series leaves (series.json and the judge's folder),
 // without reading the logs by eye.
 //
-//   node scripts/ttvg/judgetime.ts DIR...            one line per series: judge seconds by round,
+//   node scripts/ttvg/judgetime.ts DIR...            one line per series: its judge protocol, judge seconds by round,
 //        rounds that ended with no answer (the time cap), the judge's plans (files with "end"),
 //        the game time they asked for (a play box play takes that long, in real time) and the shots
 //   node scripts/ttvg/judgetime.ts --replay SERIES [--only p1,p4] [--skip-box]
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 interface Plan { end: number, shots: number[], events?: object[] }
-export interface JudgeTime { series: string, rounds: { judge: number, noAnswer: boolean, usd: number }[], judgeSeconds: number, capped: number, plans: number, playSeconds: number, shots: number }
+export interface JudgeTime { series: string, protocol: string, rounds: { judge: number, noAnswer: boolean, usd: number }[], judgeSeconds: number, capped: number, plans: number, playSeconds: number, shots: number }
 
 /** The judge's plans in its folder: JSON files with a numeric `end` and a list of shots. */
 export function plansOf(work: string): { file: string, plan: Plan }[] {
@@ -28,11 +28,11 @@ export function plansOf(work: string): { file: string, plan: Plan }[] {
 }
 
 export function judgeTime(dir: string): JudgeTime {
-  const s = JSON.parse(readFileSync(join(dir, 'series.json'), 'utf8')) as { rounds: { judge?: { seconds: number, usd: number, verdict: { checks: Record<string, { why: string }> } } }[] }
+  const s = JSON.parse(readFileSync(join(dir, 'series.json'), 'utf8')) as { protocol?: string, rounds: { judge?: { seconds: number, usd: number, verdict: { checks: Record<string, { why: string }> } } }[] }
   const rounds = s.rounds.filter((r) => r.judge).map((r) => ({ judge: r.judge!.seconds, usd: r.judge!.usd, noAnswer: Object.values(r.judge!.verdict.checks).every((c) => c.why === 'no answer for this check') }))
   const plans = plansOf(join(dir, 'judge'))
   return {
-    series: basename(dir), rounds, judgeSeconds: rounds.reduce((a, r) => a + r.judge, 0), capped: rounds.filter((r) => r.noAnswer).reduce((a, r) => a + r.judge, 0),
+    series: basename(dir), protocol: s.protocol ?? '-', rounds, judgeSeconds: rounds.reduce((a, r) => a + r.judge, 0), capped: rounds.filter((r) => r.noAnswer).reduce((a, r) => a + r.judge, 0),
     plans: plans.length, playSeconds: Math.round(plans.reduce((a, p) => a + p.plan.end, 0) / 1000), shots: plans.reduce((a, p) => a + p.plan.shots.length, 0),
   }
 }
@@ -70,10 +70,10 @@ function main(argv: string[]): number {
   }
   const dirs = argv.flatMap((d) => existsSync(join(d, 'series.json')) ? [d] : existsSync(d) && statSync(d).isDirectory() ? readdirSync(d).map((x) => join(d, x)).filter((x) => existsSync(join(x, 'series.json'))) : [])
   if (!dirs.length) { console.log('node scripts/ttvg/judgetime.ts DIR... | --replay SERIES [--only p1,p4] [--skip-box]'); return 2 }
-  console.log('| series | judge s (rounds) | capped, no answer | plans | play s asked | shots |\n|---|---|---|---|---|---|')
+  console.log('| series | protocol | judge s (rounds) | capped, no answer | plans | play s asked | shots |\n|---|---|---|---|---|---|---|')
   for (const d of dirs.sort()) {
     const t = judgeTime(d)
-    console.log(`| ${t.series} | ${t.judgeSeconds} (${t.rounds.map((r) => r.judge).join('+')}) | ${t.capped} | ${t.plans} | ${t.playSeconds} | ${t.shots} |`)
+    console.log(`| ${t.series} | ${t.protocol} | ${t.judgeSeconds} (${t.rounds.map((r) => r.judge).join('+')}) | ${t.capped} | ${t.plans} | ${t.playSeconds} | ${t.shots} |`)
   }
   return 0
 }
