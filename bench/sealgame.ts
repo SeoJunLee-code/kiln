@@ -4,13 +4,18 @@
 //
 //   KILN_SEAL_KEY=HEX node bench/sealgame.ts open SEALED OUT_DIR    the game's files into OUT_DIR, checked against SEALED.sha256
 //   node bench/sealgame.ts seal GAME_DIR SEALED                     a new key (printed once, kept nowhere), SEALED and SEALED.sha256
+//   node bench/sealgame.ts keys PRIVATE.pem PUBLIC.pem              a key pair for results: PUBLIC is committed, PRIVATE is not
+//   node bench/sealgame.ts unlock PRIVATE.pem FILE OUT_DIR           a locked result (the artifact, or a job log that holds it) opened
 //
+// Results are locked too (lock, used by judgeab.ts publish): a public repository's job logs and
+// artifacts are public, and a judge's answers say which checks are broken. RSA-OAEP holds the AES key.
 // AES-256-GCM. The plain text is JSON {salt, files} padded to SIZE: the padding hides how long the
 // files are, and the random salt keeps the hash from confirming a guess at what they say.
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { constants, createCipheriv, createDecipheriv, createHash, generateKeyPairSync, privateDecrypt, publicEncrypt, randomBytes } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gunzipSync, gzipSync } from 'node:zlib'
 
 export const SIZE = 65536
 const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex')
@@ -33,6 +38,29 @@ export function open(sealed: Buffer, key: Buffer, sha256?: string): Record<strin
   return JSON.parse(plain.toString('utf8')).files
 }
 
+const oaep = (key: string): { key: string, padding: number, oaepHash: string } => ({ key, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' })
+
+/** Files (by relative path) as one blob only the private key opens. */
+export function lock(files: Record<string, Buffer>, publicKey: string): Buffer {
+  const plain = gzipSync(JSON.stringify(Object.fromEntries(Object.entries(files).map(([f, b]) => [f, b.toString('base64')]))))
+  const key = randomBytes(32), iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv), body = Buffer.concat([c.update(plain), c.final()])
+  const wrapped = publicEncrypt(oaep(publicKey), key), length = Buffer.alloc(2)
+  length.writeUInt16BE(wrapped.length)
+  return Buffer.concat([length, wrapped, iv, c.getAuthTag(), body])
+}
+
+export function unlock(blob: Buffer, privateKey: string): Record<string, Buffer> {
+  const n = blob.readUInt16BE(0), at = 2 + n, d = createDecipheriv('aes-256-gcm', privateDecrypt(oaep(privateKey), blob.subarray(2, at)), blob.subarray(at, at + 12))
+  d.setAuthTag(blob.subarray(at + 12, at + 28))
+  const files = JSON.parse(gunzipSync(Buffer.concat([d.update(blob.subarray(at + 28)), d.final()])).toString('utf8')) as Record<string, string>
+  return Object.fromEntries(Object.entries(files).map(([f, b]) => [f, Buffer.from(b, 'base64')]))
+}
+
+/** A locked blob as log lines, and back out of a log (a job log puts a time before each line). */
+const MARK = 'LOCKED-RESULT '
+export const toLines = (blob: Buffer): string => blob.toString('base64').match(/.{1,4000}/g)!.map((l) => MARK + l).join('\n')
+export const fromLines = (log: string): Buffer => Buffer.from([...log.matchAll(/LOCKED-RESULT ([A-Za-z0-9+/=]+)/g)].map((m) => m[1]).join(''), 'base64')
+
 function main(argv: string[]): number {
   const [cmd, from, to] = argv
   if (cmd === 'open' && from && to) {
@@ -48,7 +76,22 @@ function main(argv: string[]): number {
     console.log(`key ${s.key.toString('hex')}`)
     return 0
   }
-  console.log('KILN_SEAL_KEY=HEX node bench/sealgame.ts open SEALED OUT_DIR | seal GAME_DIR SEALED')
+  if (cmd === 'keys' && from && to) {
+    const k = generateKeyPairSync('rsa', { modulusLength: 3072, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+    writeFileSync(from, k.privateKey, { mode: 0o600 }); writeFileSync(to, k.publicKey)
+    return 0
+  }
+  if (cmd === 'unlock' && from && to && argv[3]) {
+    const raw = readFileSync(to), text = raw.includes(MARK), files = unlock(text ? fromLines(raw.toString('utf8')) : raw, readFileSync(from, 'utf8')), out = resolve(argv[3])
+    for (const [f, b] of Object.entries(files)) {
+      const at = resolve(out, f)
+      if (!at.startsWith(out + sep)) throw new Error(`E K002 a path outside the folder: ${f}`)
+      mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b)
+    }
+    console.log(`ok ${Object.keys(files).length} files into ${out}`)
+    return 0
+  }
+  console.log('KILN_SEAL_KEY=HEX node bench/sealgame.ts open SEALED OUT_DIR | seal GAME_DIR SEALED | keys PRIVATE.pem PUBLIC.pem | unlock PRIVATE.pem FILE OUT_DIR')
   return 2
 }
 

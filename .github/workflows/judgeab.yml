@@ -98,11 +98,11 @@ jobs:
         run: |
           mkdir -p "$OUT"
           git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- > "$OUT/ledger-lines.jsonl" || true
-          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts table "$OUT" || true; } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Only what publish puts in out/upload leaves this machine: a sealed game's answers go locked.
+          { echo "## judgeab ${{ matrix.spec }}"; echo; node bench/judgeab.ts publish "$OUT" out/upload || echo "publish failed: nothing was uploaded"; } > out/summary.md 2>/dev/null
+          cat out/summary.md; grep -v '^LOCKED-RESULT ' out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always() && steps.key.outputs.has == 'yes'
         with:
           name: judgeab-${{ matrix.spec }}
-          path: |
-            out/judgeab
-            !out/judgeab/*/judged-game
+          path: out/upload

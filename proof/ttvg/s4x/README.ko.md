@@ -6,4 +6,5 @@ S1·S4의 고정 게임은 모든 검사를 통과하는 게임이라, 너그러
 - 열기: `KILN_SEAL_KEY=… node bench/sealgame.ts open proof/ttvg/s4x/game.sealed proof/ttvg/s4x/game`. `game/`은 `.gitignore`에 있다. 판정이 허락된 때에만 평문을 올린다.
 - 연 뒤 `node --test tests/s4x.test.ts`가 S4 사례로 "정확히 두 검사가 깨진다"를 확인한다. 열지 않았으면 그 시험은 건너뛴다.
 - 판정에는 S4 명세가 그대로 간다. 이름만 `S4x`다(`bench/judgebatch.ts` GAMES, 폴더 `S4x-팔-N`, 원장 `spec: "S4x"`).
-- 이 게임만: `node bench/judgeab.ts run --plan bench/judge56.json --only S4x --out DIR`(7판, `--dry`는 $0). 결과는 `table DIR --planted S4x:N,M`으로 번호를 주고 본다.
+- **결과도 묶는다**: 공개 저장소의 Actions 로그와 산출물은 누구나 본다. `judgeab.ts publish`가 답을 공개키(`results.public-key.txt`)로 묶고, 로그에는 판 수·금액·답의 합만 찍는다. 개인키는 허브에게만 있다. 풀기: `node bench/sealgame.ts unlock 개인키 로그나_산출물 폴더`, 세기: `node bench/judgeab.ts counts 폴더 --planted S4x:N,M`.
+- 지금 판정자의 첫 실행: `bench/judge-s4x.json`, 세는 법은 [`RUN.ko.md`](RUN.ko.md). 5.6과의 비교에서 이 게임만: `node bench/judgeab.ts run --plan bench/judge56.json --only S4x --out DIR`(7판, `--dry`는 $0). 결과는 `table DIR --planted S4x:N,M`으로 번호를 주고 본다.

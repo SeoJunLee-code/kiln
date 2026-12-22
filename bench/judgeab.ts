@@ -19,6 +19,12 @@
 //       In both: an arm with two answers of its own that are no verdict is out, the others go on; the
 //       provider's limit or a failed call, twice, stops the run (exit 1). A folder that has its
 //       run.json is not judged again, so the same command goes on after a stop.
+//   node bench/judgeab.ts publish OUT UPLOAD
+//       what a run may show: for ordinary games its table, and its files into UPLOAD. When OUT has judges
+//       of a sealed game (S4x), counts and money only: the answers go locked into UPLOAD/results.locked
+//       and, without the long logs, into the job log as LOCKED-RESULT lines (bench/sealgame.ts unlock).
+//   node bench/judgeab.ts counts OUT --planted S4x:N,M
+//       the planted defects caught, missed, unsure, and the false fails, as numbers alone.
 //   node bench/judgeab.ts plays DIR
 //       every play command of each judge's log, with its machine time and what its seeks said.
 //   node bench/judgeab.ts table DIR... [--json FILE] [--planted S4x:N,M]
@@ -26,11 +32,12 @@
 //       per spec and arm the pass rate, price and time medians; agreement per check between arms
 //       and, as the noise floor, between runs of one arm.
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { GAMES, median, rowOf, specOf, spentUnder } from './judgebatch.ts'
 import type { Row } from './judgebatch.ts'
+import { lock, toLines } from './sealgame.ts'
 import { isProtocol, PROTOCOL, PROTOCOLS, runUsd } from '../scripts/ttvg.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -96,10 +103,21 @@ function wrong(spec: string, todo: Todo): string | undefined {
   return undefined
 }
 
-/** A game that is not there: S4x is sealed until a run is allowed. Said before any judge is paid. */
-const missing = (spec: string): string | undefined => existsSync(join(ROOT, GAMES[spec])) ? undefined : `no game at ${GAMES[spec]}${spec === 'S4x' ? ' (it is sealed: proof/ttvg/s4x/README.ko.md)' : ''}`
+const RESULTS_KEY = join(ROOT, 'proof', 'ttvg', 's4x', 'results.public-key.txt')
+/** Games whose judges' answers must not be read in a public log. */
+export const isSealed = (spec: string): boolean => spec === 'S4x'
+/** KILN_S4X_GAME stands in for the sealed game in the tests. */
+const gameDir = (spec: string): string => isSealed(spec) && process.env.KILN_S4X_GAME ? resolve(process.env.KILN_S4X_GAME) : join(ROOT, GAMES[spec])
 
-const judgeCommand = (out: string, spec: string, name: string, t: Todo[number], cap: number): string[] => [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', specOf(spec), ...(specOf(spec) === spec ? [] : ['--label', spec]), '--engine', 'kiln', '--game', join(ROOT, GAMES[spec]),
+/** A game that is not there: S4x is sealed until a run is allowed. Said before any judge is paid. */
+const missing = (spec: string): string | undefined => {
+  if (!existsSync(gameDir(spec))) return `no game at ${GAMES[spec]}${isSealed(spec) ? ' (it is sealed: proof/ttvg/s4x/README.ko.md)' : ''}`
+  // Answers that cannot be locked cannot be published, and would be paid for and lost.
+  if (isSealed(spec)) try { lock({}, readFileSync(RESULTS_KEY, 'utf8')) } catch { return `the results of ${spec} cannot be locked: no usable key at ${relative(ROOT, RESULTS_KEY)}` }
+  return undefined
+}
+
+const judgeCommand = (out: string, spec: string, name: string, t: Todo[number], cap: number): string[] => [join(ROOT, 'scripts', 'ttvg.ts'), 'judge', '--spec', specOf(spec), ...(specOf(spec) === spec ? [] : ['--label', spec]), '--engine', 'kiln', '--game', gameDir(spec),
   '--out', out, '--name', name, '--cap', String(cap), '--protocol', t.protocol, '--model', t.model, '--usd', String(t.usd)]
 
 /** Dollars of one game's judges under OUT, the set-aside ones too. */
@@ -118,7 +136,9 @@ function judge(out: string, spec: string, todo: Todo, cap: number, pilot?: { nam
       if (spent + t.usd > cap) { console.log(`stop before ${name}: $${spent.toFixed(2)} spent + $${t.usd} next > cap $${cap}`); return left }
       console.log(`# ${name}, spent so far $${spent.toFixed(2)} on ${spec}, $${spentUnder(out).toFixed(2)} in all`)
       // ttvg.ts holds everything under OUT to its --cap, a second try too: what the other games cost is added.
-      const r = spawnSync(process.execPath, judgeCommand(out, spec, name, t, Math.round((spentUnder(out) - spent + cap) * 1e6) / 1e6), { stdio: 'inherit' })
+      const r = spawnSync(process.execPath, judgeCommand(out, spec, name, t, Math.round((spentUnder(out) - spent + cap) * 1e6) / 1e6), isSealed(spec) ? { encoding: 'utf8', maxBuffer: 1 << 28 } : { stdio: 'inherit' })
+      // What a sealed game's judge printed, errors too, is kept with its answers and not shown.
+      if (isSealed(spec)) { mkdirSync(join(out, name), { recursive: true }); writeFileSync(join(out, name, 'printed.txt'), `${r.stdout ?? ''}${r.stderr ?? ''}`) }
       if (r.status !== 0 && r.status !== 3) { console.log(`stop: ${name} ended with ${r.status}`); return 2 }
       if (/^(limit|error)$/.test(runOf(out, name)?.void ?? '')) { console.log(`stop: no verdict for ${name}: the provider's limit or a failed call, twice`); return 2 }
     }
@@ -205,6 +225,41 @@ export function mode(rows: Row[], id: string): string {
 
 const pctOf = (x: { agree: number, pairs: number }): string => x.pairs ? `${(100 * x.agree / x.pairs).toFixed(1)}% (${x.agree}/${x.pairs})` : '-'
 
+/** The planted checks (S4x:N,M) by arm: fail is caught, pass is missed, unsure is neither; a fail on any other check is false. Numbers alone, so the line can be shown where the checks may not. */
+export function counts(rows: (Row & { armName: string })[], planted: string): string {
+  const [game, list] = planted.split(':'), bad = (list ?? '').split(',').filter(Boolean), mine = rows.filter((r) => r.valid && r.spec === game)
+  if (!bad.length || mine.some((r) => bad.some((id) => !(id in r.verdict)))) return `--planted GAME:N,M with checks the game has`
+  const out = ['| game | arm | judges | both caught in | defects caught / missed / unsure | false fails | unsure on sound checks |', '|---|---|---:|---:|---|---:|---:|']
+  for (const arm of [...new Set(mine.map((r) => r.armName))].sort()) {
+    const xs = mine.filter((r) => r.armName === arm), of = (v: string, planted: boolean): number => xs.reduce((s, r) => s + Object.entries(r.verdict).filter(([id, x]) => bad.includes(id) === planted && x === v).length, 0)
+    out.push(`| ${game} | ${arm} | ${xs.length} | ${xs.filter((r) => bad.every((id) => r.verdict[id] === 'fail')).length} | ${of('fail', true)} / ${of('pass', true)} / ${of('unsure', true)} | ${of('fail', false)} | ${of('unsure', false)} |`)
+  }
+  return out.join('\n')
+}
+
+const rowsOf = (dir: string): (Row & { armName: string })[] => readdirSync(dir).sort().flatMap((n) => { const arm = armOf(n), r = arm ? rowOf(dir, n) : undefined; return r && arm ? [{ ...r, armName: arm }] : [] })
+
+/** Every file under a folder but the copies of the game, by relative path. */
+function filesUnder(dir: string, at = dir): string[] {
+  return readdirSync(at).sort().flatMap((n) => { const f = join(at, n); return n === 'judged-game' ? [] : statSync(f).isDirectory() ? filesUnder(dir, f) : [relative(dir, f)] })
+}
+
+export function publish(out: string, upload: string, key = RESULTS_KEY): string {
+  rmSync(upload, { recursive: true, force: true }); mkdirSync(upload, { recursive: true })
+  if (!existsSync(out)) return 'no judges ran'
+  const secret = readdirSync(out).some((n) => isSealed(n.replace(/^unfinished-/, '').split('-')[0]))
+  if (!secret) {
+    cpSync(out, upload, { recursive: true, filter: (f) => !/[\\/]judged-game$/.test(f) })
+    return table([out])
+  }
+  const files = filesUnder(out), read = (list: string[]): Record<string, Buffer> => Object.fromEntries(list.map((f) => [f, readFileSync(join(out, f))])), pem = readFileSync(key, 'utf8')
+  writeFileSync(join(upload, 'results.locked'), lock(read(files), pem))
+  const rows = rowsOf(out), sum = (k: 'pass' | 'fail' | 'unsure'): number => rows.filter((r) => r.valid).reduce((s, r) => s + r[k], 0)
+  return ['| judge | verdict | price $ | time s |', '|---|---|---:|---:|', ...rows.map((r) => `| ${r.name} | ${r.valid ? 'yes' : 'none'} | ${runUsd(r).toFixed(2)} | ${r.seconds} |`), '',
+    `${rows.length} judges, ${rows.filter((r) => r.valid).length} with a verdict, $${spentUnder(out).toFixed(2)}; answers in all: ${sum('pass')} pass, ${sum('fail')} fail, ${sum('unsure')} unsure. Which checks, and why, is locked.`, '',
+    toLines(lock(read(files.filter((f) => /(^|[\\/])(run|verdict)\.json$|ledger-lines\.jsonl$/.test(f))), pem))].join('\n')
+}
+
 /** `planted`: a game's checks that must be judged fail, as S4x:N,M. It is said when the table is read; it is not kept in the repository. */
 export function table(dirs: string[], json?: string, planted?: string): string {
   const all: (Row & { armName: string })[] = []
@@ -226,12 +281,7 @@ export function table(dirs: string[], json?: string, planted?: string): string {
   }
   out.push('', '| arm | n | price $ median | time s median |', '|---|---:|---:|---:|')
   for (const arm of arms) { const xs = rows.filter((r) => r.armName === arm); out.push(`| ${arm} | ${xs.length} | ${median(xs.map((r) => r.usd)).toFixed(2)} | ${median(xs.map((r) => r.seconds))} |`) }
-  const [sick, broken] = planted?.split(':') ?? [], bad = broken?.split(',') ?? []
-  if (sick && specs.includes(sick)) out.push('', '| game with defects | arm | n | runs that failed every planted check | planted checks failed | other checks failed (sum) |', '|---|---|---:|---|---|---:|')
-  for (const arm of sick ? arms : []) {
-    const xs = rows.filter((r) => r.spec === sick && r.armName === arm), caught = (r: Row): number => bad.filter((id) => r.verdict[id] === 'fail').length
-    if (xs.length) out.push(`| ${sick} | ${arm} | ${xs.length} | ${xs.filter((r) => caught(r) === bad.length).length}/${xs.length} | ${bad.map((id) => `${id}: ${xs.filter((r) => r.verdict[id] === 'fail').length}/${xs.length}`).join(', ')} | ${xs.reduce((s, r) => s + r.fail - caught(r), 0)} |`)
-  }
+  if (planted) out.push('', counts(rows, planted))
   // Agreement: every pair of runs, check by check; within an arm it is the noise floor the arms are read against.
   out.push('', '| spec | pair | agreement per check (run pairs × checks) | checks where the majority answers differ |', '|---|---|---|---|')
   for (const spec of specs) {
@@ -266,8 +316,10 @@ function main(argv: string[]): number {
     for (const d of readdirSync(pos[0]).sort()) if (existsSync(join(pos[0], d, 'judge.jsonl'))) for (const p of plays(readFileSync(join(pos[0], d, 'judge.jsonl'), 'utf8'))) console.log(`JUDGEAB-PLAY ${d} ${p.ms}ms ${JSON.stringify(p.command)}${p.seeks.map((s) => `\nJUDGEAB-SEEK ${d} ${s}`).join('')}`)
     return 0
   }
+  if (cmd === 'publish' && pos.length === 2) { console.log(publish(resolve(pos[0]), resolve(pos[1]))); return 0 }
+  if (cmd === 'counts' && pos.length && o.planted) { console.log(counts(pos.flatMap(rowsOf), o.planted)); return 0 }
   if (cmd === 'table' && pos.length) { console.log(table(pos, o.json, o.planted)); return 0 }
-  console.log('bench/judgeab.ts run --plan FILE.json --out DIR [--only GAMES] [--dry] | run --out DIR --cap USD --spec S1|S2|S4|S4x [--models A,B] [--reps 3] [--usd 2] | table DIR... [--json FILE] [--planted S4x:N,M]')
+  console.log('bench/judgeab.ts run --plan FILE.json --out DIR [--only GAMES] [--dry] | run --out DIR --cap USD --spec S1|S2|S4|S4x [--models A,B] [--reps 3] [--usd 2] | publish OUT UPLOAD | counts OUT --planted S4x:N,M | table DIR... [--json FILE] [--planted S4x:N,M]')
   return 2
 }
 

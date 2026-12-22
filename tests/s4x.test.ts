@@ -2,13 +2,14 @@
 // Check numbers only: nothing here prints a sealed spec. No model is called.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { generateKeyPairSync } from 'node:crypto'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { open, seal, SIZE } from '../bench/sealgame.ts'
-import { armOf, table } from '../bench/judgeab.ts'
+import { fromLines, open, seal, SIZE, unlock } from '../bench/sealgame.ts'
+import { armOf, publish, table } from '../bench/judgeab.ts'
 import { GAMES, specOf } from '../bench/judgebatch.ts'
 
 const file = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url))
@@ -85,10 +86,51 @@ test('judge56 with a stand-in: all 23 run (16 while S4x is sealed), S4x is told 
   assert.equal(all.ledger.filter((l) => l.spec === 'S4x').length, sealed ? 0 : 7)
   // The stand-in's numbers, not the game's.
   const sick = sealed ? 'S2' : 'S4x', t = table([all.dir], undefined, `${sick}:3,7`)
-  assert.match(t, new RegExp(`^\\| ${sick} \\| opus56v14 \\| 3 \\| 3/3 \\| 3: 3/3, 7: 3/3 \\| 0 \\|$`, 'm'))
-  assert.match(t, new RegExp(`^\\| ${sick} \\| sonnet56v14 \\| 3 \\| 0/3 \\| 3: 0/3, 7: 0/3 \\| 0 \\|$`, 'm'))
+  assert.match(t, new RegExp(`^\\| ${sick} \\| opus56v14 \\| 3 \\| 3 \\| 6 / 0 / 0 \\| 0 \\| 0 \\|$`, 'm'))
+  assert.match(t, new RegExp(`^\\| ${sick} \\| sonnet56v14 \\| 3 \\| 0 \\| 0 / 6 / 0 \\| 0 \\| 0 \\|$`, 'm'))
   const dear = go(0.9), odd = go(0.1, 'no answer here')
   assert.deepEqual([dear.status, readdirSync(dear.dir)], [1, ['S4-opus56v14-1']])
   assert.match(dear.out, /stop: the pilot S4-opus56v14-1 cost \$0\.90, over \$0\.8/)
   assert.deepEqual([odd.status, readdirSync(odd.dir), odd.ledger.length], [1, ['S4-opus56v14-1'], 2])
+})
+
+test('the sealed game judged to the end by a stand-in: no log line and no uploaded byte says which checks, the private key gives them back', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {
+  const go = (usd: number, broken = false, bad = [3, 7]): { status: number | null, shown: string, out: string, upload: string, dir: string } => {
+    const dir = tmp(), fake = join(dir, 'claude'), out = join(dir, 'out'), upload = join(dir, 'upload')
+    // It fails two checks and says which everywhere a judge can: in its answer, on stderr, in a file name.
+    writeFileSync(fake, `#!${process.execPath}\nconst checks = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [i + 1, { v: ${JSON.stringify(bad)}.includes(i + 1) ? 'fail' : i === 9 ? 'unsure' : 'pass', why: 'LEAK check ' + (i + 1) }]))\nconsole.error('LEAK on stderr: checks ${bad.join(' and ')}')\nrequire('node:fs').writeFileSync('LEAK-${bad.join('-')}.txt', 'LEAK')\nconsole.log(JSON.stringify({ type: 'result', subtype: 'success', result: ${broken ? `'LEAK no answer, ${bad.join(' and ')}'` : 'JSON.stringify({ checks })'}, total_cost_usd: ${usd}, num_turns: 1, usage: {} }))\n`)
+    chmodSync(fake, 0o755)
+    const env = { KILN_CLAUDE: fake, KILN_LEDGER: join(dir, 'l'), KILN_S4X_GAME: file(GAMES.S4) }
+    const run = spawnSync(process.execPath, [file('bench/judgeab.ts'), 'run', '--plan', file('bench/judge-s4x.json'), '--out', out], { encoding: 'utf8', env: { ...process.env, ...env } })
+    const pub = spawnSync(process.execPath, [file('bench/judgeab.ts'), 'publish', out, upload], { encoding: 'utf8' })
+    assert.equal(pub.status, 0, pub.stderr)
+    return { status: run.status, shown: run.stdout + run.stderr + pub.stdout + pub.stderr, out, upload, dir }
+  }
+  for (const [usd, broken, judges, status] of [[0.39, false, 6, 0], [0.38, false, 7, 0], [0.9, false, 1, 1], [0.1, true, 1, 1]] as const) {
+    const said = (x: ReturnType<typeof go>): string => x.shown.replaceAll(x.dir, 'DIR').split('\n').filter((l) => !l.startsWith('LOCKED-RESULT ')).join('\n')
+    const r = go(usd, broken), open = said(r)
+    // The same words whichever two it fails: so they cannot say which.
+    assert.equal(open, said(go(usd, broken, [1, 12])))
+    assert.equal(r.status, status, open)
+    assert.equal(readdirSync(r.out).length, judges, `at $${usd} each`)
+    assert.doesNotMatch(open, /LEAK|"checks"|\bcheck \d/)
+    assert.deepEqual(readdirSync(r.upload), ['results.locked'])
+    assert.equal(readFileSync(join(r.upload, 'results.locked')).includes('LEAK'), false)
+  }
+})
+
+test('locked results: from the artifact or from a job log, the private key alone opens them; counts are numbers alone', () => {
+  const k = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+  const dir = tmp(), out = join(dir, 'out'), one = join(out, 'S4x-opusv14-1'), pub = join(dir, 'pub.pem')
+  mkdirSync(join(one, 'judged-game'), { recursive: true })
+  writeFileSync(pub, k.publicKey); writeFileSync(join(one, 'judged-game', 'a.ts'), 'x')
+  writeFileSync(join(one, 'judge.jsonl'), JSON.stringify({ type: 'result', subtype: 'success' }))
+  writeFileSync(join(one, 'run.json'), JSON.stringify({ valid: true, protocol: 'v1.4', usd: 0.4, turns: 3, verdict: { pass: 1, fail: 2, unsure: 1 } }))
+  writeFileSync(join(one, 'verdict.json'), JSON.stringify({ checks: { 1: { v: 'fail' }, 2: { v: 'unsure' }, 3: { v: 'fail' }, 4: { v: 'pass' } } }))
+  const shown = publish(out, join(dir, 'up'), pub), log = shown.split('\n').map((l) => `2026-12-22T00:00:00.0000000Z ${l}`).join('\n')
+  assert.deepEqual(Object.keys(unlock(fromLines(log), k.privateKey)), ['S4x-opusv14-1/run.json', 'S4x-opusv14-1/verdict.json'].map((f) => f.replaceAll('/', sep)))
+  assert.deepEqual(Object.keys(unlock(readFileSync(join(dir, 'up', 'results.locked')), k.privateKey)).length, 3)
+  assert.throws(() => unlock(fromLines(log), generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } }).privateKey))
+  assert.match(judgeab(['counts', out, '--planted', 'S4x:1,2']).out, /^\| S4x \| opusv14 \| 1 \| 0 \| 1 \/ 0 \/ 1 \| 1 \| 0 \|$/m)
+  assert.match(judgeab(['counts', out, '--planted', 'S4x:1,99']).out, /^--planted GAME:N,M/)
 })
