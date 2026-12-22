@@ -182,6 +182,8 @@ try {
   /*clips*/if (cfg.clips !== false) await import('../src/clips.ts');/*/clips*/
   // Nor does one without `car` or `race` carry driving.
   /*car*/if (cfg.car !== false) await import('../src/car.ts');/*/car*/
+  // Rays (`w.ray`): only a build with the part `ray` keeps this line.
+  /*ray*/await import('../src/ray.ts');/*/ray*/
   if (cfg.round !== false) await import('../src/round.ts');
   // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
   /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
