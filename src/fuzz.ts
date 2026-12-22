@@ -1,4 +1,4 @@
-// fuzz: one scene played many times with random keys from a fixed seed, headless. It looks
+// fuzz: one scene played many times with random keys (and the mouse) from a fixed seed, headless. It looks
 // for what an agent's own tests do not press: a script that throws on a path nobody tried, an
 // entity that leaves the level (through a wall, or falling for ever), a `never` line that some
 // input breaks, and a game that is not the same twice from the same input (a script that keeps
@@ -64,12 +64,57 @@ export function keysOf(text: string, file: string, scripts = ''): { moves: strin
   return { moves: moves.length > 1 ? moves : [], taps, players: w.players };
 }
 
-/** The input of run `n`: hold a random combination for 5 to 40 ticks, then another; now and then a tap. */
-export function inputFor(seed: number, n: number, keys: ReturnType<typeof keysOf>, start: number, end: number): string {
+/** A box in the world's plane, and how large it is (fx). */
+type Spot = [x: number, y: number, w: number, h: number];
+/** What a run presses. `spots`: where the mouse goes, in a scene whose scripts read where it is. `often`: more buttons than ways to move, so they are pressed as often as there are more. */
+export type Presses = ReturnType<typeof keysOf> & { spots?: Spot[]; often?: boolean };
+const POINTER = /\bpointer\b/;
+/** Does a script read where the mouse is? */
+export const pointed = (scripts = ''): boolean => POINTER.test(scripts.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
+
+/** The keys, and what of the scene the mouse can be put on: the things drawn on the screen once its scripts have set it up (after two ticks). */
+export function pressesOf(text: string, o: FuzzOptions): Presses {
+  const keys: Presses = keysOf(text, o.file, o.scripts);
+  if (keys.taps.length > keys.moves.length) keys.often = true;
+  if (!pointed(o.scripts)) return keys;
+  // The mouse is pressed where it is put, not alone.
+  keys.moves = keys.moves.filter((m) => !m.includes('mouse'));
+  if (!keys.moves.some((m) => m.length)) keys.moves = [];
+  let w: World | undefined;
+  try { run(text, { file: o.file, mods: o.mods, ticks: 2, each: (x) => { w = x; } }); } catch { /* the runs say what it throws */ }
+  if (!w) return keys;
+  const all: Spot[] = [], eye = w.query('camera', 'pos')[0];
+  for (const id of w.query('pos')) {
+    const p = w.get(id, 'pos')!, b = w.get(id, 'box'), t = w.get(id, 'tiles'), x = p.x as number, y = p.y as number;
+    if (w.has(id, 'pin') || w.has(id, 'camera')) continue;
+    if (t) { const rows = tileRows(t); all.push([x, y, Math.max(...rows.map((l) => l.length)) * (t.size as number), rows.length * (t.size as number)]); }
+    else if (b && w.has(id, 'sprite')) all.push([x, y, b.w as number, b.h as number]);
+  }
+  const c = eye === undefined ? undefined : w.get(eye, 'camera')!, p = eye === undefined ? undefined : w.get(eye, 'pos')!, b = eye === undefined ? undefined : w.get(eye, 'box');
+  const mid = p && [(p.x as number) + ((b?.w as number) ?? 0) / 2, (p.y as number) + ((b?.h as number) ?? 0) / 2];
+  const seen = c && mid && [mid[0] - (c.w as number) / 2, mid[1] - (c.h as number) / 2, mid[0] + (c.w as number) / 2, mid[1] + (c.h as number) / 2];
+  for (const [x, y, sx, sy] of all) {
+    const lo = [Math.max(x, seen?.[0] ?? x), Math.max(y, seen?.[1] ?? y)], hi = [Math.min(x + sx, seen?.[2] ?? x + sx), Math.min(y + sy, seen?.[3] ?? y + sy)];
+    if (hi[0] > lo[0] && hi[1] > lo[1]) (keys.spots ??= []).push([Math.round(lo[0]), Math.round(lo[1]), Math.round(hi[0] - lo[0]), Math.round(hi[1] - lo[1])]);
+  }
+  if (w.physics) freeLink(w);
+  return keys;
+}
+
+/** The input of run `n`: hold a random combination for 5 to 40 ticks, then another; now and then a tap, or the mouse pressed on something and, one time in four, drawn to another. */
+export function inputFor(seed: number, n: number, keys: Presses, start: number, end: number): string {
   const r = stream(seed, n), out: string[] = [];
   const held = Array.from({ length: keys.players }, () => new Set<string>());
+  const spots = keys.spots ?? [], ways = keys.moves.length + keys.taps.length, spot = (): string => { const [x, y, w, h] = spots[r() % spots.length]; return `${fmtFx(x + (r() % w))} ${fmtFx(y + (r() % h))}`; };
   for (let t = start; t < end; t += 5 + (r() % 36)) {
-    if (keys.taps.length && (!keys.moves.length || r() % 8 === 0)) { out.push(`${t} ${keys.taps[r() % keys.taps.length]} tap`); continue; }
+    if (spots.length && (!ways || r() % 4 !== 0)) {
+      out.push(`${t} pointer ${spot()}`, `${t} mouse down`);
+      if (r() % 4 === 0) { t += 2; out.push(`${t} pointer ${spot()}`); }
+      t += 2;
+      out.push(`${t} mouse up`);
+      continue;
+    }
+    if (keys.taps.length && (!keys.moves.length || (keys.often ? r() % ways < keys.taps.length : r() % 8 === 0))) { out.push(`${t} ${keys.taps[r() % keys.taps.length]} tap`); continue; }
     held.forEach((h, p) => {
       const want = new Set(keys.moves[r() % keys.moves.length]), who = p ? `${p + 1}:` : '';
       for (const k of INPUTS) {
@@ -111,7 +156,7 @@ function lasting(text: string, file: string, ticks?: number): { start: number; t
 /** The input run `n` of a fuzz with these options pressed, to play it again. */
 export function caseInput(text: string, o: FuzzOptions, n: number): { input: string; ticks: number } {
   const { start, ticks } = lasting(text, o.file, o.ticks);
-  return { input: inputFor(o.seed ?? 1, n, keysOf(text, o.file, o.scripts), start, start + ticks), ticks };
+  return { input: inputFor(o.seed ?? 1, n, pressesOf(text, o), start, start + ticks), ticks };
 }
 
 export interface FuzzResult {
@@ -134,7 +179,7 @@ export interface FuzzRuns {
  */
 export function fuzzRuns(text: string, o: FuzzOptions, runs: number[], began = Date.now(), again = false): FuzzRuns {
   const s = parseScene(text, o.file), seed = o.seed ?? 1;
-  const keys = keysOf(text, o.file, o.scripts), { start, ticks } = lasting(text, o.file, o.ticks);
+  const keys = pressesOf(text, o), { start, ticks } = lasting(text, o.file, o.ticks);
   const box = bounds(s.world), out: FuzzRuns = { done: [] };
   for (const n of runs) {
     if (o.budgetMs !== undefined && n > 1 && Date.now() - began > o.budgetMs) break;
