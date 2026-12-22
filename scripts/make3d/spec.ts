@@ -1,5 +1,6 @@
 // Reads one spec (bench/compare3d/CONTRACT.ko.md): every field and word is checked, and what is
-// wrong is said as `E field reason`. A spec that can be met within the contract's 5% is not wrong.
+// wrong is said as `E field reason`. A part larger than the whole is wrong however little it is over;
+// the contract's 5% is for what is made, not for what is asked.
 
 export type Axis = 'x' | 'y' | 'z';
 export type Dim = 'width' | 'height' | 'depth';
@@ -113,9 +114,9 @@ export function checkSpec(v: unknown): Fault[] {
   return out;
 }
 
-/** Sizes that cannot be together even at the edge of the tolerance. */
+/** Sizes that cannot be together: anything over is over (0.1 three times is 0.3), but two numbers for one length may differ by what is made's tolerance. */
 function sizes(spec: Spec, e: (field: string, why: string) => void): void {
-  const over = (part: number, room: number): boolean => part * (1 - TOL) > room * (1 + TOL) + 1e-9;
+  const over = (part: number, room: number): boolean => part > room * (1 + 1e-9), differ = (more: number, less: number): boolean => more * (1 - TOL) > less * (1 + TOL);
   const what: Record<string, string> = { width: '넓다', height: '높다', depth: '깊다' };
   spec.parts.forEach((p, i) => {
     const s = p.size ?? {}, f = `parts[${i}].size`;
@@ -147,8 +148,8 @@ function sizes(spec: Spec, e: (field: string, why: string) => void): void {
     if (s.thick !== undefined && s.long !== undefined && over(s.thick, s.long)) say(`${f}.thick`, '가장 짧은 변이 가장 긴 변보다 크다');
     if (sides.length === 3) {
       const v = sides.map((d) => s[d]!);
-      if (s.thick !== undefined && over(Math.min(...v), s.thick)) say(`${f}.thick`, '가장 짧은 변보다 작다');
-      if (s.long !== undefined && over(s.long, Math.max(...v))) say(`${f}.long`, '가장 긴 변보다 크다');
+      if (s.thick !== undefined && differ(Math.min(...v), s.thick)) say(`${f}.thick`, '가장 짧은 변보다 작다');
+      if (s.long !== undefined && differ(s.long, Math.max(...v))) say(`${f}.long`, '가장 긴 변보다 크다');
     }
   });
 }

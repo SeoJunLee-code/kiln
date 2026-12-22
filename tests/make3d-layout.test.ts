@@ -155,8 +155,10 @@ test('make3d: a wrong spec makes nothing and says the field', () => {
   says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.4 }; s.parts[1].size = { height: 0.6 }; s.parts[1].place = [{ word: 'inside', of: 'a' }]; });
   // Each fits alone, not one above the other.
   says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.8 }; s.parts[1].size = { height: 0.9 }; s.parts[1].place = [{ word: 'above', of: 'a' }]; });
-  // Within the tolerance is not wrong.
-  const s = base(); s.parts[1].size = { width: 1.03 }; good(s, 'a little too wide');
+  // A little over is over, the same is not; and neither is what only adds up to the whole.
+  says('parts[1].size.width', (s) => { s.parts[1].size = { width: 1.03 }; }); says('parts[1].size.width', (s) => { s.parts[1].size = { width: 0.34 }; s.parts[1].place = [{ word: 'row', along: 'x' }]; }); says('parts[1].size.thick', (s) => { s.parts[1].size = { thick: 0.2, long: 0.19 }; });
+  const s = base(); s.parts[1].size = { width: 1 }; good(s, 'as wide as the whole');
+  const row = base(); row.size.width = 0.3; row.parts[1].size = { width: 0.1 }; row.parts[1].place = [{ word: 'row', along: 'x' }]; good(row, 'three that fill it');
 });
 
 test('make3d: every size field, move and axis, and very small and big objects', () => {

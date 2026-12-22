@@ -36,46 +36,57 @@ const value = (l: Lin, x: number[]): number => l.t.reduce((s, [v, a]) => s + a *
 interface Rule { id: number; e: Lin; eq: boolean; w: number }
 const HARD = 1e5, REACH = 1e4, APART = 300;
 
-/** All unknowns are at least 0. Primal simplex on a dense table; every rule brings its own start. */
+/**
+ * All unknowns are at least 0. Primal simplex; every rule brings its own start: how far it is over and
+ * how far short, two unknowns whose columns differ only in sign. The table keeps only the columns that
+ * are not in the basis, one for each such pair (so it is rules by unknowns, not rules by rules).
+ */
 function simplex(rules: Rule[], vars: number[]): number[] {
-  const m = rules.length, n = vars.length, N = n + 2 * m, W = N + 1, T = new Float64Array(m * W), d = new Float64Array(W), basis = new Int32Array(m);
-  const col = new Map(vars.map((v, i) => [v, i]));
+  const m = rules.length, n = vars.length, N = n + 2 * m, W = n + 1, T = new Float64Array(m * W), d = new Float64Array(N), basis = new Int32Array(m), slot = new Int32Array(n);
+  const col = new Map(vars.map((v, i) => [v, i])), mate = (j: number): number => j < n ? -1 : (j - n) % 2 ? j - 1 : j + 1;
   rules.forEach((r, i) => {
     const o = i * W, sign = -r.e.c >= 0 ? 1 : -1;
     for (const [v, a] of r.e.t) T[o + col.get(v)!] = a * sign;
-    T[o + n + 2 * i] = sign; T[o + n + 2 * i + 1] = -sign; T[o + N] = -r.e.c * sign;
+    T[o + n] = -r.e.c * sign;
     d[n + 2 * i] = r.w; d[n + 2 * i + 1] = r.eq ? r.w : 0;
     basis[i] = n + 2 * i + (sign > 0 ? 0 : 1);
   });
-  for (let i = 0; i < m; i++) { const k = d[basis[i]]; if (k) { const o = i * W; for (let j = 0; j < W; j++) d[j] -= k * T[o + j]; } }
-  const limit = 40 * (m + n) + 200;
+  for (let j = 0; j < n; j++) slot[j] = j;
+  for (let i = 0; i < m; i++) { const b = basis[i], k = d[b]; if (k) { const o = i * W; for (let j = 0; j < n; j++) d[j] -= k * T[o + j]; d[mate(b)] += k; d[b] = 0; } }
+  const limit = 40 * (m + n) + 200, nz = new Int32Array(W);
   for (let it = 0; it < limit; it++) {
-    let e = -1, best = -1e-7;
-    if (it < limit / 2) { for (let j = 0; j < N; j++) if (d[j] < best) { best = d[j]; e = j; } } else for (let j = 0; j < N && e < 0; j++) if (d[j] < best) e = j;
+    // The unknown that comes in: the steepest, or late on the first that helps (which cannot go round for ever).
+    let e = -1, at = -1, best = -1e-7;
+    const first = it >= limit / 2;
+    for (let j = 0; j < n; j++) for (let v = slot[j], twice = 0; v >= 0 && twice < 2; twice++, v = mate(v)) if (first ? d[v] < -1e-7 && (e < 0 || v < e) : d[v] < best || (d[v] === best && e >= 0 && v < e)) { best = first ? best : d[v]; e = v; at = j; }
     if (e < 0) break;
+    if (slot[at] !== e) { slot[at] = e; for (let i = 0; i < m; i++) T[i * W + at] = -T[i * W + at]; }
     let l = -1, ratio = Infinity;
     for (let i = 0; i < m; i++) {
-      const a = T[i * W + e];
+      const a = T[i * W + at];
       if (a <= 1e-9) continue;
-      const q = T[i * W + N] / a;
+      const q = T[i * W + n] / a;
       if (q < ratio - 1e-12 || (q < ratio + 1e-12 && l >= 0 && basis[i] < basis[l])) { ratio = q; l = i; }
     }
     if (l < 0) break;
-    const lo = l * W, p = 1 / T[lo + e], nz: number[] = [];
-    for (let j = 0; j < W; j++) if (T[lo + j] !== 0) { T[lo + j] *= p; nz.push(j); }
+    // The one that goes out takes its column.
+    const lo = l * W, p = 1 / T[lo + at], out = basis[l], k = d[e];
+    let c = 0; T[lo + at] = 1;
+    for (let j = 0; j < W; j++) if (T[lo + j] !== 0) { T[lo + j] *= p; nz[c++] = j; }
     for (let i = 0; i < m; i++) {
-      const k = T[i * W + e];
-      if (i === l || k === 0) continue;
-      const o = i * W;
-      for (const j of nz) T[o + j] -= k * T[lo + j];
-      T[o + e] = 0; if (T[o + N] < 0) T[o + N] = 0;
+      const o = i * W, f = T[o + at];
+      if (i === l || f === 0) continue;
+      T[o + at] = 0;
+      for (let x = 0; x < c; x++) T[o + nz[x]] -= f * T[lo + nz[x]];
+      if (T[o + n] < 0) T[o + n] = 0;
     }
-    const k = d[e];
-    for (const j of nz) d[j] -= k * T[lo + j];
-    d[e] = 0; basis[l] = e;
+    for (let j = 0; j < n; j++) if (j !== at && T[lo + j] !== 0) { const v = slot[j], w = mate(v); d[v] -= k * T[lo + j]; if (w >= 0) d[w] += k * T[lo + j]; }
+    if (mate(e) >= 0) d[mate(e)] += k;
+    d[out] = -k * p; if (mate(out) >= 0) d[mate(out)] += k * p;
+    d[e] = 0; basis[l] = e; slot[at] = out;
   }
   const x = new Array(n).fill(0);
-  for (let i = 0; i < m; i++) if (basis[i] < n) x[basis[i]] = T[i * W + N];
+  for (let i = 0; i < m; i++) if (basis[i] < n) x[basis[i]] = T[i * W + n];
   return x;
 }
 
