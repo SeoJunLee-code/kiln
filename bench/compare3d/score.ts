@@ -1,10 +1,10 @@
 // The score of one result of the 3D comparison (docs/MISSIONS-2026-12-22.ko.md, CONTRACT.ko.md): six
-// items for each word, pass, fail or not measured, and not measured is never a pass.
+// items for each spec, pass, fail or not measured, and not measured is never a pass.
 //
 //   node bench/compare3d/score.ts --root CHECKOUT --set FILE [--out DIR] [--only ID,ID] [--show]
 //       FILE: practice.json, or set1.sealed / set2.sealed with KILN_SEAL_KEY in the environment.
 //       DIR gets results.json, what the tool made (words/), and pack/ for the three-OS hash run.
-//       A sealed word's text and reasons are printed only with --show; results.json always has them.
+//       A sealed spec's name and reasons are printed only with --show; results.json always has them.
 //   node bench/compare3d/score.ts --merge DIR --os LINUX,MACOS,WINDOWS [--run NAME]
 //       puts item 6 in: the files oshash.ts wrote on each OS (.github/workflows/compare3d.yml), or those jobs' logs.
 //
@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url'
 import { open } from '../sealgame.ts'
 import { gap, measure, Unmeasured, within, wrong } from './glb.ts'
 import type { Fact, Measured } from './glb.ts'
+import { facts } from './spec.ts'
+import type { Spec } from './spec.ts'
 import type { Answer, Hit } from './play.ts'
 
 const HERE = fileURLToPath(new URL('../../', import.meta.url))
@@ -27,11 +29,13 @@ export const ITEMS = ['glb', 'validator', 'check', 'words', 'scene', 'os'] as co
 export type Item = typeof ITEMS[number]
 /** `na`: not measured. */
 export interface Verdict { is: 'pass' | 'fail' | 'na', why: string }
-/** A word and what it must show; `alt`: the same with other numbers and colours; `other`: under another name. */
-export interface Asked { text: string, want: Fact[] }
-export interface Word extends Asked { id: string, alt: Asked, other: Asked }
-export interface WordSet { set: string, words: Word[] }
-export interface Result { id: string, text: string, items: Record<Item, Verdict>, notes: string[] }
+/** A spec to make; `alt`: the same with other numbers and colours; `other`: another name for it. What they must show is facts(spec). */
+export interface Word { id: string, spec: Spec, alt: Spec, other: string }
+/** A spec that is wrong, and the fields any one of which says so. */
+export interface Bad { id: string, spec: unknown, fields: string[] }
+export interface WordSet { set: string, words: Word[], bad: Bad[] }
+export interface Refusal { id: string, ok: boolean, why: string }
+export interface Result { id: string, name: string, items: Record<Item, Verdict>, notes: string[] }
 
 const pass: Verdict = { is: 'pass', why: '' }
 const fail = (why: string): Verdict => ({ is: 'fail', why })
@@ -58,10 +62,23 @@ function start(args: string[], o: { cwd: string, seconds: number, env?: Record<s
 }
 
 interface Made { dir: string, why: string, ms: number, whole?: Measured, broken: string }
-/** The tool, asked for `text`, into an empty folder: nothing in its environment but PATH, a home of its own and KILN_BOB; no network. */
-function make(root: string, text: string, dir: string): Made {
+/** The tool, given a spec, into an empty folder: nothing in its environment but PATH and a home of its own; no network. */
+function ask(root: string, spec: unknown, dir: string): ReturnType<typeof start> {
   rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
-  const r = start([join(root, TOOL), text, '--out', dir], { cwd: root, seconds: LIMIT_S, env: process.env.KILN_BOB ? { KILN_BOB: process.env.KILN_BOB } : {} })
+  const at = mkdtempSync(join(tmpdir(), 'compare3d-spec-')), file = join(at, 'spec.json')
+  try {
+    writeFileSync(file, JSON.stringify(spec, null, 2))
+    return start([join(root, TOOL), file, '--out', dir], { cwd: root, seconds: LIMIT_S })
+  } finally { rmSync(at, { recursive: true, force: true }) }
+}
+/** A wrong spec is refused: not exit 0, no object.glb, and a line `E FIELD ...` that names a field to mend. Counted apart from the six items. */
+export function refuse(root: string, bad: Bad, dir: string): Refusal {
+  const r = ask(root, bad.spec, join(dir, 'words', bad.id)), named = [...`${r.out}\n${r.err}`.matchAll(/^E (\S+)/gm)].map((m) => m[1])
+  const why = r.late ? 'it did not end' : r.code === 0 ? 'exit 0' : existsSync(join(dir, 'words', bad.id, 'object.glb')) ? 'it left an object.glb' : bad.fields.some((f) => named.includes(f)) ? '' : `it names ${named.slice(0, 5).join(', ') || 'no field'}, not ${bad.fields.join(' or ')}`
+  return { id: bad.id, ok: !why, why }
+}
+function make(root: string, spec: Spec, dir: string): Made {
+  const r = ask(root, spec, dir)
   const at = join(dir, 'object.glb'), made: Made = { dir, why: '', ms: r.ms, broken: '' }
   if (r.late) made.why = `still running after ${LIMIT_S} s`
   else if (r.code !== 0) made.why = `exit ${r.code}: ${(r.err || r.out).trim().split('\n').at(-1)?.slice(0, 200) ?? ''}`
@@ -115,7 +132,7 @@ const byColor = (ms: Measured[]): string => {
   return Object.keys(n).sort().map((c) => `${c} ${n[c]}`).join(', ')
 }
 
-/** Item 5: the scene shows the GLB at its size, the player meets it, kiln solve reaches the goal behind it and what the word says moves, moves. */
+/** Item 5: the scene shows the GLB at its size, the player meets it, kiln solve reaches the goal behind it and what the spec says moves, moves. */
 function scene(m: Made, want: Fact[], notes: string[], budget: number): Verdict {
   const file = join(m.dir, 'scene.kiln')
   if (!existsSync(file)) return fail('no scene.kiln')
@@ -166,14 +183,19 @@ function scene(m: Made, want: Fact[], notes: string[], budget: number): Verdict 
   if (a.got.emptyOk) faults.push('the goal is met with no key pressed')
   for (const f of want) {
     if (f.k !== 'move') continue
-    const moved = a.got.moved
+    const moved = a.got.moved, k = 'xyz'.indexOf(f.axis)
     if (!moved.length) { faults.push('no entity object_moving...'); continue }
     if (f.n !== undefined && moved.length !== f.n) faults.push(`${moved.length} moving parts, not ${f.n}`)
     for (const p of moved) {
-      if (f.how === 'spin' ? p.turn < 360 : f.how === 'turn' ? !within(p.turn, f.amount!) : !within(p.slide, f.amount!) || p.turn > 2) {
-        faults.push(`${p.name} turned ${p.turn.toFixed(1)} degrees and went ${p.slide.toFixed(3)}, not ${f.how} ${f.amount ?? 360}`); break
-      }
+      const far = f.how === 'spin' ? p.turn >= 360 : f.how === 'turn' ? within(p.turn, f.amount!) : within(p.slide, f.amount!) && p.turn <= 2
+      if (!far) { faults.push(`${p.name} turned ${p.turn.toFixed(1)} degrees and went ${p.slide.toFixed(3)}, not ${f.how} ${f.amount ?? 360}`); break }
+      const way = f.how === 'slide' ? p.along : p.about
+      if (Math.abs(way[k]) < 0.98) { faults.push(`${p.name} does not ${f.how} on ${f.axis}, but on ${way.map((v) => v.toFixed(2)).join(',')}`); break }
     }
+    // What moves is what the spec says moves, with what goes along.
+    const seen = new Set(moved.flatMap((p) => { try { return measure(new Uint8Array(readFileSync(join(m.dir, basename(p.mesh))))).pieces.map((q) => q.color) } catch { return [] } })), whole = new Set(m.whole?.pieces.map((q) => q.color))
+    const left = f.colors.filter((c) => whole.has(c) && !seen.has(c))
+    if (left.length) faults.push(`what moves has no ${left.join(', ')}`)
   }
   notes.push(`solve ${/tick=\d+ states=\d+/.exec(s.out)?.[0] ?? ''}`)
   return verdict(faults)
@@ -182,30 +204,30 @@ function scene(m: Made, want: Fact[], notes: string[], budget: number): Verdict 
 const digest = (f: string): string => existsSync(f) ? createHash('sha256').update(readFileSync(f)).digest('hex') : ''
 
 export async function scoreWord(root: string, word: Word, dir: string, budget = SOLVE_S): Promise<Result> {
-  const notes: string[] = [], m = make(root, word.text, join(dir, 'words', word.id)), none = m.why && !m.whole && !m.broken ? na('no GLB to measure') : undefined
-  const result: Result = { id: word.id, text: word.text, notes, items: { glb: m.why ? fail(m.why) : pass, validator: na(''), check: na(''), words: na(''), scene: na(''), os: na('not run on three OSes yet') } }
+  const notes: string[] = [], want = facts(word.spec), m = make(root, word.spec, join(dir, 'words', word.id)), none = m.why && !m.whole && !m.broken ? na('no GLB to measure') : undefined
+  const result: Result = { id: word.id, name: word.spec.name, notes, items: { glb: m.why ? fail(m.why) : pass, validator: na(''), check: na(''), words: na(''), scene: na(''), os: na('not run on three OSes yet') } }
   notes.push(`ms=${Math.round(m.ms)}`)
   if (none) { result.items.validator = result.items.check = result.items.words = result.items.scene = none; return result }
   result.items.validator = await validator(m.dir)
   result.items.check = check(m)
 
-  // Item 4 asks twice: the word, and the same word with other numbers and colours. A stored answer passes only the first.
+  // Item 4 asks twice: the spec, and the same spec with other numbers and colours. A stored answer passes only the first.
   if (!m.whole) result.items.words = na(`object.glb: ${m.broken}`)
   else {
-    const faults = wrong(m.whole, word.want), alt = make(root, word.alt.text, join(dir, 'words', `${word.id}-alt`))
-    if (alt.broken) result.items.words = na(`the changed word's object.glb: ${alt.broken}`)
+    const faults = wrong(m.whole, want), alt = make(root, word.alt, join(dir, 'words', `${word.id}-alt`))
+    if (alt.broken) result.items.words = na(`the changed spec's object.glb: ${alt.broken}`)
     else {
-      const other = alt.whole ? wrong(alt.whole, word.alt.want) : [alt.why]
-      if (other.length) faults.push(`${faults.length ? 'changed word' : 'A STORED ANSWER? the word is right, the changed word is not'}: ${other.join(', ')}`)
+      const other = alt.whole ? wrong(alt.whole, facts(word.alt)) : [alt.why]
+      if (other.length) faults.push(`${faults.length ? 'changed spec' : 'A STORED ANSWER? the spec is right, the changed one is not'}: ${other.join(', ')}`)
       result.items.words = verdict(faults)
     }
-    const named = make(root, word.other.text, join(dir, 'words', `${word.id}-other`)), bad = named.whole ? wrong(named.whole, word.other.want) : [named.why || named.broken]
+    const named = make(root, { ...word.spec, name: word.other }, join(dir, 'words', `${word.id}-other`)), bad = named.whole ? wrong(named.whole, want) : [named.why || named.broken]
     notes.push(`other-name=${bad.length ? `no (${bad.join(', ')})` : 'yes'}`)
-    const again = make(root, word.text, join(dir, 'words', `${word.id}-again`))
+    const again = make(root, word.spec, join(dir, 'words', `${word.id}-again`))
     notes.push(`twice=${['object.glb', 'scene.kiln'].every((f) => digest(join(again.dir, f)) === digest(join(m.dir, f))) ? 'same' : 'differs'}`)
   }
 
-  result.items.scene = scene(m, word.want, notes, budget)
+  result.items.scene = scene(m, want, notes, budget)
   const answer = join(dir, 'words', `${word.id}.answer.input`), pack = join(dir, 'pack', word.id)
   if (existsSync(join(m.dir, 'scene.kiln'))) {
     cpSync(m.dir, pack, { recursive: true })
@@ -233,25 +255,26 @@ export function osItem(id: string, runs: Hashes[]): Verdict {
 }
 
 const MARK = { pass: 'pass', fail: 'FAIL', na: 'n/a ' }
-export function table(results: Result[], show: boolean): string {
+export function table(results: Result[], refusals: Refusal[], show: boolean): string {
   const lines = [`word    ${ITEMS.map((i) => i.padEnd(9)).join(' ')}`]
   for (const r of results) {
     lines.push(`${r.id.padEnd(7)} ${ITEMS.map((i) => MARK[r.items[i].is].padEnd(9)).join(' ')}`)
-    if (show) lines.push(`        "${r.text}" ${r.notes.join(' ')}`, ...ITEMS.filter((i) => r.items[i].is !== 'pass').map((i) => `        ${i}: ${r.items[i].why}`))
+    if (show) lines.push(`        "${r.name}" ${r.notes.join(' ')}`, ...ITEMS.filter((i) => r.items[i].is !== 'pass').map((i) => `        ${i}: ${r.items[i].why}`))
   }
+  for (const b of refusals) lines.push(`${b.id.padEnd(7)} wrong spec ${b.ok ? 'refused' : 'NOT REFUSED'}${show && b.why ? `: ${b.why}` : ''}`)
   const count = (is: Verdict['is']): number => results.reduce((n, r) => n + ITEMS.filter((i) => r.items[i].is === is).length, 0)
-  return [...lines, `ok scored words=${results.length} passed=${count('pass')}/${results.length * ITEMS.length} failed=${count('fail')} not-measured=${count('na')} other-name=${results.filter((r) => r.notes.includes('other-name=yes')).length}/${results.length} network=${cut ? 'off' : 'NOT CUT OFF'}`].join('\n')
+  return [...lines, `ok scored words=${results.length} passed=${count('pass')}/${results.length * ITEMS.length} failed=${count('fail')} not-measured=${count('na')} other-name=${results.filter((r) => r.notes.includes('other-name=yes')).length}/${results.length} refused=${refusals.filter((b) => b.ok).length}/${refusals.length} network=${cut ? 'off' : 'NOT CUT OFF'}`].join('\n')
 }
 
 async function main(argv: string[]): Promise<number> {
   const opt = (name: string): string | undefined => { const i = argv.indexOf(name); return i < 0 ? undefined : argv[i + 1] }
   const show = argv.includes('--show'), merge = opt('--merge')
   if (merge) {
-    const at = join(merge, 'results.json'), saved = JSON.parse(readFileSync(at, 'utf8')) as { sealed: boolean, results: Result[] }
+    const at = join(merge, 'results.json'), saved = JSON.parse(readFileSync(at, 'utf8')) as { sealed: boolean, results: Result[], refusals: Refusal[] }
     const runs = (opt('--os') ?? '').split(',').filter(Boolean).map((f) => readHashes(readFileSync(f, 'utf8'), opt('--run')))
     for (const r of saved.results) if (existsSync(join(merge, 'pack', r.id))) r.items.os = osItem(r.id, runs)
     writeFileSync(at, JSON.stringify(saved, null, 1))
-    console.log(table(saved.results, show || !saved.sealed))
+    console.log(table(saved.results, saved.refusals, show || !saved.sealed))
     return 0
   }
   const root = opt('--root'), file = opt('--set')
@@ -262,8 +285,9 @@ async function main(argv: string[]): Promise<number> {
   writeFileSync(join(dir, 'pack', '.gitattributes'), '* -text\n')
   const results: Result[] = []
   for (const w of set.words) if (!only || only.includes(w.id)) results.push(await scoreWord(resolve(root), w, dir))
-  writeFileSync(join(dir, 'results.json'), JSON.stringify({ sealed, results }, null, 1))
-  console.log(table(results, show || !sealed))
+  const refusals = set.bad.filter((b) => !only || only.includes(b.id)).map((b) => refuse(resolve(root), b, dir))
+  writeFileSync(join(dir, 'results.json'), JSON.stringify({ sealed, results, refusals }, null, 1))
+  console.log(table(results, refusals, show || !sealed))
   console.log(`results in ${dir}`)
   return 0
 }

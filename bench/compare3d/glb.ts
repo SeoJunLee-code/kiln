@@ -3,7 +3,7 @@
 // beside it) is read. A piece is a set of triangles of one colour in one node that share corners.
 import { inflateSync } from 'node:zlib'
 
-/** The colours a word may name. A surface is the one it is nearest to in CIELAB (or a shade below). */
+/** The colours a spec may name. A surface is the one it is nearest to in CIELAB (or a shade below). */
 export const PALETTE: Record<string, string> = {
   black: '#000000', white: '#ffffff', gray: '#808080', red: '#ff0000', orange: '#ff8000', yellow: '#ffe000',
   green: '#00a000', blue: '#0050ff', purple: '#8000c0', pink: '#ff80c0', brown: '#8b4513',
@@ -206,18 +206,51 @@ export function gap(m: Measured): number {
 }
 
 export type Axis = 'x' | 'y' | 'z' | 'min' | 'max'
-/** One thing a word says, that the GLB (size, count, has, part) or the scene (move) must show. */
+/** One thing a spec says, that the GLB (size, count, has, part, place) or the scene (move) must show. */
 export type Fact =
   | { k: 'size', axis: Axis, m: number }
   | { k: 'count', color: string, n: number }
   | { k: 'has', color: string }
   | { k: 'part', color: string, axis: Axis, m: number }
-  | { k: 'move', how: 'turn' | 'slide' | 'spin', amount?: number, n?: number }
+  | { k: 'place', color: string, word: string, of?: string, axis?: 'x' | 'y' | 'z' }
+  | { k: 'move', how: 'turn' | 'slide' | 'spin', axis: 'x' | 'y' | 'z', colors: string[], amount?: number, n?: number }
 
 export const TOLERANCE = 0.05
 export const within = (got: number, want: number): boolean => Math.abs(got - want) <= want * TOLERANCE + 1e-6
 const along = (size: number[], axis: Axis): number => axis === 'min' ? Math.min(...size) : axis === 'max' ? Math.max(...size) : size['xyz'.indexOf(axis)]
 const n3 = (v: number): string => String(Number(v.toPrecision(4)))
+
+type Box = { lo: number[], hi: number[] }
+const around = (of: Piece[]): Box => ({ lo: [0, 1, 2].map((k) => Math.min(...of.map((p) => p.lo[k]))), hi: [0, 1, 2].map((k) => Math.max(...of.map((p) => p.hi[k]))) })
+/** Where parts stand, by the middles of their boxes; `slack` is 5% of the object's longest side (CONTRACT.ko.md has each word). */
+export function stands(word: string, pieces: Box[], ref: Box | undefined, axis: 'x' | 'y' | 'z' | undefined, slack: number): boolean {
+  const mids = pieces.map((p) => p.lo.map((v, k) => (v + p.hi[k]) / 2)), low = (k: number) => (c: number[]): boolean => c[k] <= ref!.lo[k] + slack, high = (k: number) => (c: number[]): boolean => c[k] >= ref!.hi[k] - slack
+  switch (word) {
+    case 'above': return mids.every(high(1))
+    case 'below': return mids.every(low(1))
+    case 'left': return mids.every(low(0))
+    case 'right': return mids.every(high(0))
+    case 'front': return mids.every(high(2))
+    case 'back': return mids.every(low(2))
+    case 'sides': return mids.every((c) => low(0)(c) || high(0)(c)) && mids.filter(low(0)).length * 2 === mids.length
+    case 'inside': return pieces.every((p) => p.lo.every((v, k) => v >= ref!.lo[k] - slack && p.hi[k] <= ref!.hi[k] + slack))
+    case 'corners': {
+      const at = mids.map((c) => [0, 2].map((k) => (c[k] - (ref!.lo[k] + ref!.hi[k]) / 2) / (ref!.hi[k] - ref!.lo[k])))
+      return at.every((c) => c.every((v) => Math.abs(v) >= 0.25)) && new Set(at.map((c) => c.map(Math.sign).join())).size === 4
+    }
+    case 'row': {
+      const a = 'xyz'.indexOf(axis!), line = [...mids].sort((p, q) => p[a] - q[a]), gaps = line.slice(1).map((c, i) => c[a] - line[i][a]), mean = gaps.reduce((s, g) => s + g, 0) / gaps.length
+      return mean > 1e-6 && gaps.every((g) => Math.abs(g - mean) <= mean * 0.25) && [0, 1, 2].every((k) => k === a || Math.max(...mids.map((c) => c[k])) - Math.min(...mids.map((c) => c[k])) <= slack * 2)
+    }
+    case 'ring': {
+      const [a, b] = [0, 1, 2].filter((k) => k !== 'xyz'.indexOf(axis!)), n = mids.length, mid = [a, b].map((k) => mids.reduce((s, c) => s + c[k], 0) / n)
+      const r = mids.map((c) => Math.hypot(c[a] - mid[0], c[b] - mid[1])), mean = r.reduce((s, v) => s + v, 0) / n
+      const turn = mids.map((c) => Math.atan2(c[b] - mid[1], c[a] - mid[0]) * 180 / Math.PI).sort((p, q) => p - q)
+      return mean > 1e-6 && r.every((v) => Math.abs(v - mean) <= mean * 0.15) && turn.every((v, i) => Math.abs((i ? v - turn[i - 1] : v - turn[n - 1] + 360) - 360 / n) <= 15)
+    }
+  }
+  throw new Error(`no such place '${word}'`)
+}
 
 /** What of the facts the measured GLB does not show, in words; empty when all hold. Moves are the scene's (play.ts). */
 export function wrong(m: Measured, facts: Fact[]): string[] {
@@ -230,17 +263,18 @@ export function wrong(m: Measured, facts: Fact[]): string[] {
       continue
     }
     const of = m.pieces.filter((p) => p.color === f.color)
-    if (f.k === 'count') { if (of.length !== f.n) out.push(`${of.length} ${f.color} pieces, not ${f.n}`) }
-    else if (f.k === 'has') { if (!of.length) out.push(`no ${f.color} part`) }
-    else if (!of.length) out.push(`no ${f.color} part to measure`)
-    else {
-      // Several counted parts are each that size; a single part is measured whole, whatever it is made of.
-      const counted = facts.some((g) => g.k === 'count' && g.color === f.color)
-      const boxes = counted ? of : [{ lo: [0, 1, 2].map((k) => Math.min(...of.map((p) => p.lo[k]))), hi: [0, 1, 2].map((k) => Math.max(...of.map((p) => p.hi[k]))) }]
-      for (const b of boxes) {
-        const got = along(b.hi.map((h, k) => h - b.lo[k]), f.axis)
-        if (!within(got, f.m)) { out.push(`a ${f.color} part is ${n3(got)} (${f.axis}), not ${f.m}`); break }
-      }
+    if (f.k === 'count') { if (of.length !== f.n) out.push(`${of.length} ${f.color} pieces, not ${f.n}`); continue }
+    if (!of.length) { out.push(`no ${f.color} part`); continue }
+    if (f.k === 'has') continue
+    // Several counted parts are measured one by one; a single part whole, whatever it is made of.
+    const boxes: Box[] = facts.some((g) => g.k === 'count' && g.color === f.color) ? of : [around(of)]
+    if (f.k === 'part') {
+      const off = boxes.map((b) => along(b.hi.map((h, k) => h - b.lo[k]), f.axis)).find((got) => !within(got, f.m))
+      if (off !== undefined) out.push(`a ${f.color} part is ${n3(off)} (${f.axis}), not ${f.m}`)
+    } else {
+      const ref = f.of === undefined ? undefined : m.pieces.filter((p) => p.color === f.of)
+      if (ref && !ref.length) out.push(`no ${f.of} part for ${f.color} to be ${f.word}`)
+      else if (!stands(f.word, boxes, ref && around(ref), f.axis, Math.max(...m.size) * 0.05)) out.push(`${f.color} is not ${f.word} ${f.of ?? f.axis}`)
     }
   }
   return out

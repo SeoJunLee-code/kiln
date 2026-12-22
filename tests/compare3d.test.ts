@@ -7,24 +7,26 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { colorName, gap, measure, PALETTE, SHADES, wrong } from '../bench/compare3d/glb.ts'
-import { ITEMS, osItem, readHashes, readSet, scoreWord } from '../bench/compare3d/score.ts'
-import type { Hashes, Item, Result } from '../bench/compare3d/score.ts'
-import { boxes, FAULTS, WORDS } from './compare3d/handmade.ts'
+import { colorName, gap, measure, PALETTE, SHADES, stands, wrong } from '../bench/compare3d/glb.ts'
+import { ITEMS, osItem, readHashes, readSet, refuse, scoreWord } from '../bench/compare3d/score.ts'
+import type { Hashes, Item, Refusal, Result } from '../bench/compare3d/score.ts'
+import { facts } from '../bench/compare3d/spec.ts'
+import { BAD, boxes, FAULTS, WORDS } from './compare3d/handmade.ts'
 import type { Fault } from './compare3d/handmade.ts'
 
 const here = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 // The scoring itself is done on Linux; the other OSes only replay (oshash.ts).
 const skip = process.platform !== 'linux' ? 'scored on Linux only' : !existsSync(here('../tools/gltf-validator/node_modules')) ? 'npm ci --prefix tools/gltf-validator' : false
 
-async function graded(fault: Fault, ids: string[]): Promise<Result[]> {
+async function graded(fault: Fault, ids: string[]): Promise<Result[]> { return (await asked(fault, ids)).results }
+async function asked(fault: Fault, ids: string[]): Promise<{ results: Result[], refusal: Refusal }> {
   const root = mkdtempSync(join(tmpdir(), 'compare3d-hand-'))
   try {
     mkdirSync(join(root, 'scripts'))
     writeFileSync(join(root, 'scripts/make3d.ts'), `import { tool } from ${JSON.stringify(new URL('compare3d/handmade.ts', import.meta.url).href)}\nprocess.exitCode = tool(process.argv.slice(2), '${fault}')\n`)
     const out: Result[] = []
     for (const w of WORDS) if (ids.includes(w.id)) out.push(await scoreWord(root, w, join(root, 'out'), fault === 'walled' ? 4 : 30))
-    return out
+    return { results: out, refusal: refuse(root, BAD, join(root, 'out')) }
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 const not = (r: Result): Item[] => ITEMS.filter((i) => i !== 'os' && r.items[i].is !== 'pass')
@@ -37,7 +39,7 @@ test('grader: right answers pass every item, also under another name and asked t
   }
 })
 
-const ON: Partial<Record<Fault, string>> = { exit: 'h-1', bounds: 'h-1', hole: 'h-2', loose: 'h-3', warned: 'h-1', count: 'h-3', size: 'h-2', color: 'h-1', stored: 'h-3', ghost: 'h-1', walled: 'h-1', squashed: 'h-3', still: 'h-2', short: 'h-3', easy: 'h-1' }
+const ON: Partial<Record<Fault, string>> = { exit: 'h-1', bounds: 'h-1', hole: 'h-2', loose: 'h-3', warned: 'h-1', count: 'h-3', size: 'h-2', color: 'h-1', stored: 'h-3', ghost: 'h-1', walled: 'h-1', squashed: 'h-3', still: 'h-2', short: 'h-3', easy: 'h-1', place: 'h-1', axis: 'h-2', bystander: 'h-2' }
 for (const [fault, item] of Object.entries(FAULTS)) {
   test(`grader: '${fault}' fails ${item} and nothing else`, { skip }, async () => {
     const [r] = await graded(fault as Fault, [ON[fault as Fault]!])
@@ -51,6 +53,11 @@ test('grader: a tool that makes nothing fails item 1, and the rest is not measur
   const [r] = await graded('nothing', ['h-1'])
   assert.equal(r.items.glb.is, 'fail')
   for (const i of ITEMS) if (i !== 'glb') assert.equal(r.items[i].is, 'na')
+})
+
+test('grader: a wrong spec has to be refused by the field that is wrong', { skip }, async () => {
+  assert.deepEqual((await asked('none', [])).refusal, { id: 'h-bad', ok: true, why: '' })
+  assert.equal((await asked('agrees', [])).refusal.ok, false)
 })
 
 test('grader: a door on a physics hinge is measured by how far it turned', { skip }, () => {
@@ -121,9 +128,25 @@ test('measure: a GLB another program made, and the names of colours', () => {
   assert.equal(wrong(two, [{ k: 'size', axis: 'x', m: 4.3 }, { k: 'has', color: 'blue' }]).length, 2)
 })
 
-test('words: ten to practise on, half English and half Korean, each with three facts or more', () => {
+test('stands: each word of place, right and wrong', () => {
+  const at = (...mids: number[][]): { lo: number[], hi: number[] }[] => mids.map((c) => ({ lo: c.map((v) => v - 0.05), hi: c.map((v) => v + 0.05) }))
+  const ref = { lo: [-1, 0, -1], hi: [1, 1, 1] }, four = [[-0.9, 0, -0.9], [0.9, 0, -0.9], [-0.9, 0, 0.9], [0.9, 0, 0.9]]
+  const right: [string, number[][], ('x' | 'y' | 'z')?][] = [['above', [[0, 1.05, 0]]], ['below', [[0, -0.1, 0]]], ['left', [[-1, 0, 0]]], ['right', [[1.2, 0, 0]]], ['front', [[0, 0, 1.1]]], ['back', [[0, 0, -1.1]]],
+    ['sides', [[-1.1, 0, 0], [1.1, 0, 0]]], ['inside', [[0, 0.5, 0]]], ['corners', four], ['row', [[0, 0, 0], [0.5, 0, 0], [1, 0, 0]], 'x'], ['ring', [[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0]], 'z']]
+  const off: typeof right = [['above', [[0, 0.5, 0]]], ['below', [[0, 0.5, 0]]], ['left', [[0, 0, 0]]], ['right', [[0, 0, 0]]], ['front', [[0, 0, 0]]], ['back', [[0, 0, 1.1]]],
+    ['sides', [[1.1, 0, 0.5], [1.1, 0, 0]]], ['inside', [[0, 1.2, 0]]], ['corners', four.slice(0, 3)], ['row', [[0, 0, 0], [0.2, 0, 0], [1, 0, 0]], 'x'], ['ring', [[1, 0, 0], [0.9, 0.3, 0], [-1, 0, 0], [0, -1, 0]], 'z']]
+  for (const [word, mids, axis] of right) assert.equal(stands(word, at(...mids), ref, axis, 0.05), true, word)
+  for (const [word, mids, axis] of off) assert.equal(stands(word, at(...mids), ref, axis, 0.05), false, `not ${word}`)
+})
+
+test('practice: ten specs and four wrong ones, and the answers beside them are what the specs say', () => {
   const { set } = readSet(here('../bench/compare3d/practice.json'))
   assert.equal(set.words.length, 10)
-  for (const q of set.words) for (const a of [q, q.alt, q.other]) assert.ok(a.want.length >= 3 && a.text.length > 0, q.id)
-  for (const q of set.words) assert.equal(q.want.some((f) => f.k === 'move'), q.id.startsWith('p2'))
+  assert.equal(set.bad.length, 4)
+  for (const q of set.words as (typeof set.words[number] & { want: unknown })[]) {
+    assert.deepEqual(q.want, JSON.parse(JSON.stringify(facts(q.spec))), q.id)
+    assert.ok(facts(q.alt).length >= 3)
+    assert.equal(facts(q.spec).some((f) => f.k === 'move'), q.id.startsWith('p2'))
+    for (const s of [q.spec, q.alt]) assert.equal(new Set(s.parts.map((p) => p.color)).size, s.parts.length, `${q.id}: a colour for each part`)
+  }
 })

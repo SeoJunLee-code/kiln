@@ -22,7 +22,8 @@ type Box = { lo: number[], hi: number[] }
 type Quat = number[]
 export interface Item extends Box { name: string, mesh: string, blocks: boolean, turned: boolean }
 export interface Hit { player: boolean, goal: boolean, items: Item[], playerLeft: boolean, goalBeyond: boolean, hit: boolean, why: string }
-export interface Moved { name: string, turn: number, slide: number }
+/** The most it turned (degrees) and went, and which way each was then, as a vector of length 1. */
+export interface Moved { name: string, mesh: string, turn: number, about: number[], slide: number, along: number[] }
 export interface Answer { ok: boolean, emptyOk: boolean, ticks: number, moved: Moved[], why: string }
 
 const object = (name: string | null): name is string => !!name && name.startsWith('object')
@@ -98,28 +99,30 @@ if (mode === 'hit') {
   else out.hit = true
   print(out)
 } else if (mode === 'answer') {
-  const base = new Map<string, { q: Quat, mid: number[], last: Quat, sum: number[], turn: number, slide: number }>()
+  const base = new Map<string, { q: Quat, mid: number[], last: Quat, sum: number[], mesh: string, turn: number, about: number[], slide: number, along: number[] }>()
   const r = play({
     input: readFileSync(input, 'utf8'), each: (w) => w.names.forEach((n, id) => {
       const b = moving(n) ? boxOf(w, id) : undefined
       if (!b) return
       const q = quatOf(w, id), mid = b.lo.map((v, k) => (v + b.hi[k]) / 2), s = base.get(n!)
-      if (!s) { base.set(n!, { q, mid, last: q, sum: [0, 0, 0], turn: 0, slide: 0 }); return }
+      if (!s) { base.set(n!, { q, mid, last: q, sum: [0, 0, 0], mesh: (w.get(id, 'sprite')?.mesh as string) ?? '', turn: 0, about: [0, 0, 0], slide: 0, along: [0, 0, 0] }); return }
       // This tick's turn as a vector along its axis, added up: a wheel's rounds count, and a tremble at the start picks no axis.
       let d = times(q, [-s.last[0], -s.last[1], -s.last[2], s.last[3]])
       if (d[3] < 0) d = d.map((v) => -v)
       const sin = Math.hypot(d[0], d[1], d[2]), angle = 2 * Math.atan2(sin, d[3]) * 180 / Math.PI
       if (angle > 0.02) {
         for (let k = 0; k < 3; k++) s.sum[k] += angle * d[k] / sin
-        s.turn = Math.max(s.turn, Math.hypot(...s.sum))
+        const all = Math.hypot(...s.sum)
+        if (all > s.turn) { s.turn = all; s.about = s.sum.map((v) => v / all) }
         s.last = q
       }
-      s.slide = Math.max(s.slide, Math.hypot(...mid.map((v, k) => v - s.mid[k])))
+      const way = mid.map((v, k) => v - s.mid[k]), far = Math.hypot(...way)
+      if (far > s.slide) { s.slide = far; s.along = way.map((v) => v / far) }
     }),
   })
   const empty = play({ input: '' })
   const failed = r.expects.find((e) => e.ok === false)
-  print({ ok: r.ok, emptyOk: empty.ok, ticks: r.world.tick, moved: [...base].map(([name, s]) => ({ name, turn: s.turn, slide: s.slide })), why: failed ? failed.text : '' } satisfies Answer)
+  print({ ok: r.ok, emptyOk: empty.ok, ticks: r.world.tick, moved: [...base].map(([name, s]) => ({ name, mesh: s.mesh, turn: s.turn, about: s.about, slide: s.slide, along: s.along })), why: failed ? failed.text : '' } satisfies Answer)
 } else if (mode === 'hash') {
   const walk = play({ input: RIGHT, ticks: WALK }).hash
   print({ walk, answer: input && existsSync(input) ? play({ input: readFileSync(input, 'utf8') }).hash : '' })

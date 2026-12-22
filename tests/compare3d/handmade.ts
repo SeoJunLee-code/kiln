@@ -1,26 +1,27 @@
-// Answers made by hand for the grader of the 3D comparison (tests/compare3d.test.ts): three words, each
+// Answers made by hand for the grader of the 3D comparison (tests/compare3d.test.ts): three specs, each
 // with the boxes that are right for it, and one fault at a time put in on purpose. This is not a tool
-// that reads words: it knows these texts and nothing else.
-import { mkdirSync, writeFileSync } from 'node:fs'
+// that reads specs: it knows these and nothing else.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Asked, Word } from '../../bench/compare3d/score.ts'
+import type { Bad, Word } from '../../bench/compare3d/score.ts'
+import type { Spec } from '../../bench/compare3d/spec.ts'
 
 /** One box of the object: colour, centre x, bottom y (up), centre z, and size, in metres. `part`: it moves. */
 interface Block { color: string, at: number[], size: number[], part?: boolean }
-interface Design { asked: Asked, blocks: Block[], move?: { how: 'turn' | 'slide', amount: number } }
+interface Design { spec: Spec, blocks: Block[], move?: { how: 'turn' | 'slide', amount: number } }
 const HEX: Record<string, string> = { gray: '#808080', orange: '#ff8000', black: '#000000', white: '#ffffff', red: '#ff0000', blue: '#0050ff', green: '#00a000', yellow: '#ffe000' }
 
 const plinth = (name: string, w: number, h: number, feet: number, top: string, foot: string): Design => ({
-  asked: { text: `a ${name} ${w} m wide and ${h} m tall, with a ${top} slab and ${feet} ${foot} feet`, want: [{ k: 'size', axis: 'x', m: w }, { k: 'size', axis: 'y', m: h }, { k: 'count', color: foot, n: feet }, { k: 'has', color: top }] },
+  spec: { name, size: { width: w, height: h }, parts: [{ role: 'slab', count: 1, color: top }, { role: 'feet', count: feet, color: foot, place: [{ word: 'below', of: 'slab' }, { word: 'row', along: 'x' }] }] },
   blocks: [{ color: top, at: [0, 0.2, 0], size: [w, h - 0.2, 0.6] }, ...Array.from({ length: feet }, (_, i) => ({ color: foot, at: [(i / (feet - 1) - 0.5) * (w - 0.1), 0, 0], size: [0.1, 0.2, 0.5] }))],
 })
 const turnstile = (name: string, h: number, arms: number, deg: number, post: string, arm: string): Design => ({
-  asked: { text: `높이 ${h}m ${post} 기둥에 ${arm} 팔이 달린 ${name}, 팔 길이 ${arms}m, 팔이 ${deg}도 돈다`, want: [{ k: 'size', axis: 'y', m: h }, { k: 'count', color: arm, n: 1 }, { k: 'part', color: arm, axis: 'max', m: arms }, { k: 'has', color: post }, { k: 'move', how: 'turn', amount: deg, n: 1 }] },
+  spec: { name, size: { height: h }, parts: [{ role: '기둥', count: 1, color: post }, { role: '팔', count: 1, color: arm, size: { long: arms }, place: [{ word: 'front', of: '기둥' }], move: { kind: 'turn', axis: 'y', amount: deg } }] },
   blocks: [{ color: post, at: [0, 0, 0], size: [0.2, h, 0.2] }, { color: arm, at: [0, h * 0.6, 0.2], size: [arms, 0.15, 0.2], part: true }],
   move: { how: 'turn', amount: deg },
 })
 const press = (name: string, w: number, h: number, go: number, frame: string, plate: string): Design => ({
-  asked: { text: `a ${name} ${w} m wide and ${h} m tall, 2 ${frame} columns and a ${plate} plate that slides ${go} m`, want: [{ k: 'size', axis: 'x', m: w }, { k: 'size', axis: 'y', m: h }, { k: 'count', color: frame, n: 2 }, { k: 'has', color: plate }, { k: 'move', how: 'slide', amount: go, n: 1 }] },
+  spec: { name, size: { width: w, height: h }, parts: [{ role: 'columns', count: 2, color: frame, place: [{ word: 'sides', of: 'plate' }] }, { role: 'plate', count: 1, color: plate, move: { kind: 'slide', axis: 'y', amount: go } }] },
   blocks: [-1, 1].map((s): Block => ({ color: frame, at: [s * (w / 2 - 0.1), 0, 0], size: [0.2, h, 0.4] })).concat({ color: plate, at: [0, 0.2, 0], size: [w - 0.4, 0.3, 0.4], part: true }),
   move: { how: 'slide', amount: go },
 })
@@ -30,14 +31,16 @@ const SETS: [string, Design, Design, Design][] = [
   ['h-2', turnstile('회전문', 1.2, 1.4, 80, 'black', 'red'), turnstile('회전문', 1.35, 1.6, 65, 'white', 'green'), turnstile('차단기', 1.2, 1.4, 80, 'black', 'red')],
   ['h-3', press('press', 1.3, 1.5, 0.35, 'white', 'blue'), press('press', 1.6, 1.25, 0.45, 'gray', 'yellow'), press('clamp', 1.3, 1.5, 0.35, 'white', 'blue')],
 ]
-export const WORDS: Word[] = SETS.map(([id, a, alt, other]) => ({ id, ...a.asked, alt: alt.asked, other: other.asked }))
+export const WORDS: Word[] = SETS.map(([id, a, alt, other]) => ({ id, spec: a.spec, alt: alt.spec, other: other.spec.name }))
+/** A wrong spec: a field no spec has. */
+export const BAD: Bad = { id: 'h-bad', spec: { ...SETS[0][1].spec, parts: SETS[0][1].spec.parts.map((p, i) => i ? { ...p, material: 'oak' } : p) }, fields: ['parts[1].material'] }
 
 /** Each fault, and the item it must fail. */
 export const FAULTS = {
-  exit: 'glb', bounds: 'validator', hole: 'check', loose: 'check', warned: 'check', count: 'words', size: 'words', color: 'words', stored: 'words',
-  ghost: 'scene', walled: 'scene', squashed: 'scene', still: 'scene', short: 'scene', easy: 'scene',
+  exit: 'glb', bounds: 'validator', hole: 'check', loose: 'check', warned: 'check', count: 'words', size: 'words', color: 'words', stored: 'words', place: 'words',
+  ghost: 'scene', walled: 'scene', squashed: 'scene', still: 'scene', short: 'scene', easy: 'scene', axis: 'scene', bystander: 'scene',
 } as const
-export type Fault = keyof typeof FAULTS | 'none' | 'nothing'
+export type Fault = keyof typeof FAULTS | 'none' | 'nothing' | 'agrees'
 
 const linear = (hex: string): number[] => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
 const FACES = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]]
@@ -66,17 +69,26 @@ export function boxes(blocks: Block[], fault: Fault = 'none'): Uint8Array {
 }
 
 const f = (v: number): string => String(Math.round(v * 1e4) / 1e4)
-/** What the command of the contract does, for the three words. */
+/** What the command of the contract does, for the three specs. */
 export function tool(argv: string[], fault: Fault): number {
-  const text = argv[0], dir = argv[argv.indexOf('--out') + 1], set = SETS.find((s) => s.slice(1).some((d) => (d as Design).asked.text === text))
+  const spec = JSON.parse(readFileSync(argv[0], 'utf8')) as Spec, dir = argv[argv.indexOf('--out') + 1]
+  const odd = spec.parts.findIndex((p) => 'material' in p)
+  if (odd >= 0) {
+    if (fault === 'agrees') return 0
+    console.log(`E parts[${odd}].material is not a field of a part`)
+    return 1
+  }
+  const key = JSON.stringify(spec), set = SETS.find((s) => s.slice(1).some((d) => JSON.stringify((d as Design).spec) === key))
   if (!set || fault === 'nothing') { console.error('cannot make that'); return 1 }
-  let design = (set.slice(1) as Design[]).find((d) => d.asked.text === text)!
+  let design = (set.slice(1) as Design[]).find((d) => JSON.stringify(d.spec) === key)!
   if (fault === 'stored') design = set[1]
   const blocks = design.blocks.map((b) => ({ ...b, at: [...b.at], size: [...b.size] })), last = blocks[blocks.length - 1]
   // One more of what is counted: a small one, set into the top.
-  if (fault === 'count') blocks.push({ color: (design.asked.want.find((w) => w.k === 'count') as { color: string }).color, at: [blocks[0].at[0] + 0.013, blocks[0].at[1] + blocks[0].size[1] - 0.01, 0.017], size: [0.11, 0.02, 0.09] })
+  if (fault === 'count') blocks.push({ color: (design.spec.parts.find((p) => p.count > 1) ?? design.spec.parts[1]).color, at: [blocks[0].at[0] + 0.013, blocks[0].at[1] + blocks[0].size[1] - 0.01, 0.017], size: [0.11, 0.02, 0.09] })
   if (fault === 'size') for (const b of blocks) { b.at = b.at.map((v) => v * 1.12); b.size = b.size.map((v) => v * 1.12) }
   if (fault === 'color') for (const b of blocks) if (b.color === last.color) b.color = blocks[0].color
+  // The feet on top of the slab: every size, count and colour still right.
+  if (fault === 'place') { blocks[0].at[1] = 0; for (const b of blocks.slice(1)) b.at[1] = blocks[0].size[1] }
   if (fault === 'loose') blocks[0].at[2] += 1.5
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'object.glb'), boxes(blocks, fault))
@@ -88,12 +100,14 @@ export function tool(argv: string[], fault: Fault): number {
     return `entity ${name}\n  pos ${f(6 + lo[0])} ${f(-lo[1] - (hi[1] - lo[1]) * squash)} ${f(5 + lo[2])}\n  box ${f(hi[0] - lo[0])} ${f((hi[1] - lo[1]) * squash)} ${f(hi[2] - lo[2])}\n${fault === 'ghost' ? '' : '  solid\n'}  sprite mesh=${mesh}\n`
   }
   const move = design.move, amount = move ? move.amount * (fault === 'short' ? 0.8 : 1) : 0, easy = fault === 'easy'
+  // 'bystander': what stands still is called the moving part, and the other way round.
+  const names = fault === 'bystander' ? ['object_moving', 'object'] : ['object', 'object_moving'], pair = [[names[0], still, 'fixed.glb'], [names[1], part, 'part.glb']]
   const scene = [
     'world hz=60 gravity=0,30\n', ...(move ? ['use ./move.ts\n'] : []),
     `entity player\n  pos 1 -1 4.6\n  box 0.8 1 0.8\n  vel\n  body\n  ctrl 4 0 xz\n  eye 0 -6 8\n  sprite color=dodgerblue\n`,
     'entity floor\n  pos 0 0 0\n  box 12 1 10\n  solid\n  sprite color=dimgray\n',
     ...(fault === 'walled' ? ['entity wall\n  pos 8.5 -3 0\n  box 0.5 3 10\n  solid\n  sprite color=slategray\n'] : []),
-    ...(part.length ? [entity('object', still, 'fixed.glb', fault === 'squashed' ? 0.7 : 1), entity('object_moving', part, 'part.glb').trimEnd() + '\n  rot 0 axis=y\n'] : [entity('object', blocks, 'object.glb', fault === 'squashed' ? 0.7 : 1)]),
+    ...(part.length ? pair.map(([name, of, mesh], i) => entity(name as string, of as Block[], mesh as string, fault === 'squashed' && !i ? 0.7 : 1).trimEnd() + (name === 'object_moving' ? `\n  rot 0 axis=${fault === 'axis' ? 'x' : 'y'}\n` : '\n')) : [entity('object', blocks, 'object.glb', fault === 'squashed' ? 0.7 : 1)]),
     ...(fault === 'warned' ? ['entity lamp\n  pos 3 -2 1\n  box 0.2 0.2 0.2\n  bounce\n  sprite color=white\n'] : []),
     `entity goal\n  pos ${easy ? 2 : 9} -1 4.4\n  box 1.2 1 1.2\n  sprite color=limegreen\n`,
     'expect reach player goal by 600\n',
