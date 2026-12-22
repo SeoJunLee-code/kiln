@@ -10,13 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { shape } from '../src/meshcheck.ts';
 import { factor, glb } from '../scripts/make3d/glb.ts';
 import { attempt, impossible, measure } from '../scripts/make3d/layout.ts';
+import { measureObject } from '../scripts/make3d/measure.ts';
 import type { Piece, Plan } from '../scripts/make3d/layout.ts';
 import { bounds } from '../scripts/make3d/shapes.ts';
 import { AXES, COLORS, DIMS, OF_WORDS, checkSpec } from '../scripts/make3d/spec.ts';
 import type { Part, Place, Spec } from '../scripts/make3d/spec.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const practice = JSON.parse(readFileSync(join(root, 'bench/compare3d/practice.json'), 'utf8'));
+const suite = (f: string): any => JSON.parse(readFileSync(join(root, `bench/compare3d/${f}.json`), 'utf8')), practice = suite('practice');
 
 /** The pieces as the file holds them: colour and joined triangles only, no plan. */
 function fromFile(bytes: Uint8Array, spec: Spec): { pieces: Piece[]; triangles: Float64Array } {
@@ -40,10 +41,13 @@ function fromFile(bytes: Uint8Array, spec: Spec): { pieces: Piece[]; triangles: 
   return { pieces, triangles: Float64Array.from(triangles) };
 }
 
+/** The other ruler: scripts/make3d/measure.ts, written from the contract alone. */
+const judge = (spec: Spec, bytes: Uint8Array): string[] => measureObject(bytes, spec as never).checks.filter((c) => !c.ok).map((c) => `measure.ts: ${c.item} ${c.name} ${c.why.join('; ')}`);
+
 /** Everything wrong with what is made of a spec. */
 function faults(spec: Spec): { wrong: string[]; plan: Plan; loose: boolean } {
-  const { plan } = attempt(spec), { pieces, triangles } = fromFile(glb(plan.pieces), spec);
-  const wrong = measure(spec, pieces, 0.049), long = Math.max(...plan.hi.map((h, a) => h - plan.lo[a]));
+  const { plan } = attempt(spec), bytes = glb(plan.pieces), { pieces, triangles } = fromFile(bytes, spec);
+  const wrong = measure(spec, pieces, 0.049).concat(judge(spec, bytes)), long = Math.max(...plan.hi.map((h, a) => h - plan.lo[a]));
   for (const w of shape(triangles, 'object.glb').warnings) if (w.code !== 'K375') wrong.push(`${w.code} ${w.msg}`);
   if (Math.abs(plan.lo[1]) > 0.05 * long) wrong.push('not on the floor');
   spec.parts.forEach((p) => {
@@ -132,6 +136,43 @@ test('make3d: the practice specs, their second numbers and their other names', (
   }
 });
 
+test('make3d: the fresh specs and their second numbers, and the wrong ones', () => {
+  for (const f of ['fresh', 'fresh2']) {
+    for (const w of suite(f).words) { good(w.spec, w.id); good(w.alt, `${w.id} alt`); }
+    for (const b of suite(f).bad) { const said = checkSpec(b.spec), all = said.length ? said : impossible(b.spec); assert.ok(all.length && all.every((x) => b.fields.includes(x.field)), `${b.id}: ${JSON.stringify(all)}`); }
+  }
+});
+
+/** How far a mover's hinge is from the part it turns, its axle from the part's middle, and how much of the part ends up in what stands still (all but what holds it). */
+function motion(plan: Plan, i: number): { hinge: number; axle: number; through: number } {
+  const m = plan.movers[i], long = Math.max(...plan.hi.map((h, a) => h - plan.lo[a])), own = plan.pieces.filter((p) => p.mover === i && p.role === m.roles[0]), a = AXES.indexOf(m.axis), u = (a + 1) % 3, v = (a + 2) % 3;
+  const lo = [0, 1, 2].map((b) => Math.min(...own.map((p) => p.lo[b]))), hi = [0, 1, 2].map((b) => Math.max(...own.map((p) => p.hi[b])));
+  const still = plan.pieces.filter((s) => s.mover === undefined && s.role && !own.every((p) => [0, 1, 2].every((b) => p.lo[b] > s.lo[b] - 0.03 * long && p.hi[b] < s.hi[b] + 0.03 * long)));
+  const hit = (x: number[]): boolean => still.some((p) => [0, 1, 2].every((b) => x[b] > p.lo[b] + 0.015 * long && x[b] < p.hi[b] - 0.015 * long));
+  const mid = (b: number): number => own.reduce((s, p) => s + (p.lo[b] + p.hi[b]) / 2, 0) / own.length, g = m.sign * (m.kind === 'spin' ? 45 : m.amount), c = Math.cos(g * Math.PI / 180), s = Math.sin(g * Math.PI / 180);
+  let n = 0, bad = 0;
+  for (const p of own) for (let x = 0; x < 512; x++) {
+    const f = [x & 7, x >> 3 & 7, x >> 6].map((k, b) => p.lo[b] + (p.hi[b] - p.lo[b]) * (k + 0.5) / 8), e = [...f];
+    if (hit(f)) continue;
+    if (m.kind === 'slide') e[a] += g; else { const du = f[u] - m.pivot[u], dv = f[v] - m.pivot[v]; e[u] = m.pivot[u] + du * c - dv * s; e[v] = m.pivot[v] + du * s + dv * c; }
+    n++; if (hit(e)) bad++;
+  }
+  return { hinge: m.kind === 'slide' ? 0 : Math.hypot(...[u, v].map((b) => Math.max(0, lo[b] - m.pivot[b], m.pivot[b] - hi[b]))) / long, axle: m.kind === 'spin' ? Math.hypot(mid(u) - m.pivot[u], mid(v) - m.pivot[v]) / long : 0, through: n ? bad / n : 0 };
+}
+
+test('make3d: what moves hangs on its hinge, goes round its middle and keeps out of what stands still', () => {
+  let seen = 0;
+  for (const f of ['practice', 'fresh', 'fresh2']) for (const w of suite(f).words) for (const spec of [w.spec, w.alt] as Spec[]) {
+    const { plan } = attempt(spec);
+    plan.movers.forEach((m, i) => {
+      const { hinge, axle, through } = motion(plan, i), what = `${w.id} ${m.roles[0]} ${m.kind} ${m.axis}`; seen++;
+      assert.ok(hinge < 0.02, `${what}: the hinge is ${hinge} away`); assert.ok(axle < 0.02, `${what}: the axle is ${axle} off`);
+      assert.ok(through < 0.2, `${what}: ${through} of it goes into what stands still`);
+    });
+  }
+  assert.ok(seen > 150, String(seen));
+});
+
 test('make3d: a wrong spec makes nothing and says the field', () => {
   const dir = mkdtempSync(join(tmpdir(), 'make3d-'));
   try {
@@ -155,8 +196,10 @@ test('make3d: a wrong spec makes nothing and says the field', () => {
   says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.4 }; s.parts[1].size = { height: 0.6 }; s.parts[1].place = [{ word: 'inside', of: 'a' }]; });
   // Each fits alone, not one above the other.
   says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.8 }; s.parts[1].size = { height: 0.9 }; s.parts[1].place = [{ word: 'above', of: 'a' }]; });
-  // Within the tolerance is not wrong.
-  const s = base(); s.parts[1].size = { width: 1.03 }; good(s, 'a little too wide');
+  // A little over is over, the same is not; and neither is what only adds up to the whole.
+  says('parts[1].size.width', (s) => { s.parts[1].size = { width: 1.03 }; }); says('parts[1].size.width', (s) => { s.parts[1].size = { width: 0.34 }; s.parts[1].place = [{ word: 'row', along: 'x' }]; }); says('parts[1].size.thick', (s) => { s.parts[1].size = { thick: 0.2, long: 0.19 }; });
+  const s = base(); s.parts[1].size = { width: 1 }; good(s, 'as wide as the whole');
+  const row = base(); row.size.width = 0.3; row.parts[1].size = { width: 0.1 }; row.parts[1].place = [{ word: 'row', along: 'x' }]; good(row, 'three that fill it');
 });
 
 test('make3d: every size field, move and axis, and very small and big objects', () => {
