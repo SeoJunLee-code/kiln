@@ -400,6 +400,16 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         loose.push({ why: 'number', ...first, ...by, text, ...(at ? { mend: 'game' as const, do: `make it ${v} in ${at.file}:${at.line}` } : {}) }); }
       // A game is lost by doing nothing as well as by doing wrong.
       if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, n, ofRow(n)).length), [add, ...or] = c ? offer(c, still.get(c.id)!.record!, n, ofRow(n)) : []; loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add, or } : first) }); }
+      // An event is asked for by its name alone, and more than one thing gives it: it comes with nothing pressed, of another one.
+      if (!none.has(n) && game.rows[n]?.is !== 'lose') for (const c of mine) for (const x of c.tags.filter((y) => y.n === n)) {
+        const line = game.files.get(c.from)!.split('\n')[x.line - 1].trim(), m = /^expect (?:event (\S+) by|count (\S+) (?:>=?|==) \d+ at) (\d+)$/.exec(line), e = m?.[1] ?? m?.[2], by = m?.[3], idle = still.get(c.id);
+        if (!e || e === 'load' || !idle?.record || idle.failed.some((f) => f.line === x.line)) continue;
+        const of = (r: Record_): Set<string> => new Set(r.events.filter((y) => y[1] === e && y[0] <= +by!).map((y) => y[2])), here = of(right.get(c.id)!.record!), there = of(idle.record), cars = e === 'lap' ? [...game.files.get(c.scene)!.matchAll(/^entity (\S+)\n(?: {2}.*\n)*? {2}car\b/gm)].map((m) => m[1]) : [];
+        const own = [...new Set([...here, ...cars])].filter((o) => !there.has(o));
+        if (!there.size || !own.length) continue;
+        const laps = own.flatMap((o) => Object.entries(right.get(c.id)!.record!.at).flatMap(([t, f]) => { const k = `${o}.car.lap`, was = idle.record!.at[+t]?.[k]; return e === 'lap' && was !== undefined && +f[k] > +was ? [`expect at ${t} ${k} > ${was}`] : []; })), [add, ...or] = [...laps.slice(-1), ...offer(c, idle.record, n, (k) => own.includes(k.split('.')[0])).filter((l) => !/ load /.test(l))], text = `'${line}' does not say whose '${e}': with nothing pressed it holds as well, by ${[...there].join(', ')}`;
+        why.push(text); loose.push({ why: 'off', from: c.from, line: x.line, text, ...(add ? { add, or } : {}) });
+      }
       // What is to be seen is said of the screen: a row that speaks of it and whose expects name nothing that is on it says less than it promises.
       const see = game.rows[n]?.see ?? '';
       if (ON_SCREEN.test(see) && !mine.some((c) => (right.get(c.id)!.sight ?? []).some((x) => x.how !== 'nothing to see' && tags(c, x.line).includes(n)) || c.tags.some((x) => x.n === n && /expect (gone|event load|count load)\b/.test(game.files.get(c.from)!.split('\n')[x.line - 1])))) {

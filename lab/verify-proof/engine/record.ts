@@ -4,8 +4,8 @@ import { fmtFx } from '../../../src/fx.ts';
 import { registry } from '../../../src/world.ts';
 import type { World } from '../../../src/world.ts';
 
-/** `events`: with the tick after which each was there. `at`: tick -> `NAME.comp.field` -> its value as an expect writes it. */
-export interface Record_ { end: number; /** things there at its start and not at its end */ gone?: string[]; events: [tick: number, name: string][]; at: Record<number, Record<string, string>> }
+/** `events`: with the tick after which each was there, and whose it was (the car of a `lap`, the thing of a trigger). `at`: tick -> `NAME.comp.field` -> its value as an expect writes it. */
+export interface Record_ { end: number; /** things there at its start and not at its end */ gone?: string[]; events: [tick: number, name: string, whose: string][]; at: Record<number, Record<string, string>> }
 /** What is not said of a game by its numbers: how it is made, and what the engine keeps for itself. */
 const NOT = new Set(['box', 'vel', 'solid', 'tag', 'trigger', 'when', 'button', 'push', 'ctrl', 'pin', 'camera', 'eye', 'sound', 'parent', 'body', 'keep', 'font', 'wrap', 'theme', 'menu', 'focus', 'friction', 'bounce', 'rot', 'quat', 'rigid', 'pace', 'nav', 'light', 'tiles', 'like', 'round', 'poly', 'anim', 'timer']);
 const MANY = 400;

@@ -157,3 +157,15 @@ test('a rule nobody promised is asked about, and let go when the list says that 
   assert.equal(let_.answer, 'right by its promise', JSON.stringify({ rows: let_.rows, un: let_.unpromised, look: let_.look }));
   assert.ok(let_.extra!.length > 0, 'and it is told');
 });
+
+test('a lap that is asked for by its name alone is the other car’s as well: it says whose, and what to ask instead', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-test-'));
+  try {
+    cpSync(join(HERE, '../../templates/race'), dir, { recursive: true });
+    const at = join(dir, 'race.kiln'), text = readFileSync(at, 'utf8'), line = 'expect at 1300 player.car.lap == 2';
+    assert.ok(text.includes(line)); writeFileSync(at, text.replace(line, 'expect event lap by 1900'));
+    const row = (await verify(dir, { budget: 1 })).rows.find((r) => r.n === 8)!;
+    assert.match(row.why.join(), /does not say whose 'lap': with nothing pressed it holds as well, by rival/);
+    assert.match(row.loose!.find((l) => /whose/.test(l.text ?? ''))!.add!, /^expect at \d+ player\.car\.lap > 1$/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

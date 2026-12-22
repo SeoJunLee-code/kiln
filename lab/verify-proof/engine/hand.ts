@@ -126,7 +126,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
       on();
       if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); start0 = w.names.filter((n): n is string => n != null); told = w.events.length; marks = ticksOf(own, over).add(w.tick); if (eyes) { asked = picked(own, c, w); if (asked.size) see = eyes(w, dir); } }
       if (w.tick <= over) evalTick(w, own);
-      while (met.length < w.events.length) met.push([w.tick, w.events[met.length].name]);
+      while (met.length < w.events.length) { const e = w.events[met.length]; met.push([w.tick, e.name, e.a]); }
       if (marks.has(w.tick)) at[w.tick] = fields(w);
       if (see && asked!.has(w.tick)) { const got = see(w, asked!.get(w.tick)!); (out.sight ??= []).push(...got.sights); (out.texts ??= {})[w.tick] = got.texts; }
       if (o.sight && tail) { for (; told < w.events.length; told++) { const e = w.events[told].name; if (own.some((x) => (x.kind === 'event' || x.kind === 'count') && x.a === e)) ends[e] = before; } before = texts(w); }
