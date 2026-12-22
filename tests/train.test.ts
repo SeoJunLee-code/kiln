@@ -109,7 +109,7 @@ test('ci.yml runs whole on a train', () => {
 });
 
 test('train: a run that ended in success without a test on each OS has not passed', () => {
-  const ok = ['scope', 'test (ubuntu-latest, 1, 2)', 'test (ubuntu-latest, 2, 2)', 'test (macos-latest, 1)', 'test (windows-latest, 1, 5)', 'package (ubuntu-latest)', 'package (macos-latest)', 'package (windows-latest)', 'same-build'];
+  const ok = ['scope', 'test (ubuntu-latest, 1, 2)', 'test (ubuntu-latest, 2, 2)', 'test (macos-latest, 1, 2)', 'test (macos-latest, 2, 2)', ...[1, 2, 3, 4, 5].map((k) => `test (windows-latest, ${k}, 5)`), 'package (ubuntu-latest)', 'package (macos-latest)', 'package (windows-latest)', 'same-build'];
   const run = (jobs: string[], odd: Record<string, string | null> = {}, conclusion = 'success'): Run => ({ status: 'completed', conclusion, jobs: [...jobs.map((name) => ({ name, conclusion: name in odd ? odd[name] : 'success' })), { name: 'docs', conclusion: 'skipped' }] });
   assert.equal(unpassed([run(ok)]), '');
   assert.equal(unpassed([]), 'no run');
@@ -121,6 +121,13 @@ test('train: a run that ended in success without a test on each OS has not passe
     const one = ok.findLast((n) => n.startsWith(`${job} (${os}`))!;
     assert.equal(unpassed([run(ok, { [one]: 'skipped' })]), `${one} is skipped`);
   }
+  // One part that is not there, though the others passed and the run says success.
+  for (const gone of ok.filter((n) => n.startsWith('test'))) {
+    const [, os, k, n] = /\((\w+)-latest, (\d), (\d)\)/.exec(gone)!;
+    assert.equal(unpassed([run(ok.filter((x) => x !== gone))]), `no part ${k} of ${n} of test ${os}`);
+  }
+  // As the jobs were named before macOS had parts.
+  assert.equal(unpassed([run(ok.filter((n) => !/(ubuntu-latest, 1|macos-latest, \d), 2/.test(n)).concat('test (ubuntu-latest, 1)', 'test (macos-latest, 1)'))]), '');
   assert.equal(unpassed([run(ok), run(ok.filter((n) => !n.includes('macos')))]), 'no job test macos', 'every run of the commit');
   // A docs-only pull request alone on a train: a push runs everything, so its run has them too.
   assert.equal(unpassed([run(['scope'])]), 'no job test ubuntu');
