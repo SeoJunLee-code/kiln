@@ -45,8 +45,8 @@ const isNode = typeof (globalThis as { process?: { versions?: { node?: string } 
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
 // The build with threads runs on shared memory: in Node, and on a page that is cross-origin isolated. Any other page, and a
 // browser that cannot reserve that much shared memory, runs the same build alone: one thread, a memory of its own.
-// A built game ships this build and no other (src/build.ts).
-// KILN_BOX3D_BUILD=alone does that in Node, KILN_BOX3D_BUILD=compat loads the build made without threads: the same bits.
+// KILN_BOX3D_BUILD=alone does that in Node. A built game ships this build and no other (src/build.ts).
+// KILN_BOX3D_BUILD=compat loads the build made without threads: the same bits.
 const asked = env?.KILN_BOX3D_BUILD ?? (isNode || isolated ? 'deluxe' : 'alone');
 const compat = asked === 'compat';
 const NAME = compat ? 'kbox3d-compat' : 'kbox3d';
