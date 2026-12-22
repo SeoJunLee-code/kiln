@@ -417,7 +417,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
   assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
   // 2026-12-22: what only a model, an environment map or an input file needs is left out of a game without: 3D Lite with a turned
-  // box went from 52,613 to 50,428 gzipped, 2D Lite from 34,479 to 33,715. The budgets stay.
+  // box went from 52,636 to 50,451 gzipped, 2D Lite from 34,502 to 33,738. The budgets stay.
   const says = (b: { out: string }, f: string, what: RegExp): boolean => what.test(readFileSync(join(b.out, 'engine', f), 'utf8'));
   assert.deepEqual([says(solid, 'web/gpu.js', /addModel|mipLevelCount|environment/), says(solid, 'web/view3.js', /loadGltf|environment/), says(solid, 'src/sim.js', /parseInput/), says(solid, 'web/player.js', /parseInput/)], [false, false, false, false]);
   // The camera's arm (2026-12-17): keeping clear of walls, easing, pointer lock and the keys' walk by a view turned off a quarter

@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { command } from './commands.ts';
 import { loadMods } from './load.ts';
-import { run } from './run.ts';
+import { played as run } from './owned.ts';
 import type { Mods } from './run.ts';
 import { KilnFail, fmtDiag } from './scene.ts';
 import { checkInput, expand, parseSketch, size, valueText, SketchError } from './sketch.ts';

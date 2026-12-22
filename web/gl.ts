@@ -24,16 +24,24 @@ out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_shadow;
 flat out vec3 v_color;
-void main() {
+/*paved*/in float a_paved;
+out vec2 v_q;
+flat out float v_seed;
+/*/paved*/void main() {
   mat3 m = mat3(a_m);
   v_world = (a_m * vec4(a_pos, 1.0)).xyz;
   v_normal = m * (a_normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
   v_shadow = u_light * vec4(v_world, 1.0);
   v_color = a_color;
-  gl_Position = u_vp * vec4(v_world, 1.0);
+  /*paved*/vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
+  v_q = side.y > 0.5 ? p.xz : side.x > 0.5 ? p.zy : p.xy;
+  v_seed = a_paved;
+/*/paved*/  gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
+//   `vec3 paved() {`: The slabs of a box that has them (`Box3.paved`): one a unit, each a little warmer or cooler than the next (by a sequence that spreads evenly) and as light
+//     (vec3(1.0, -0.2, -0.97) adds no luminance to a grey), so that words and things stand out from them as from one colour; darker joints.
 //   `vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
 const FS = /*shader*/ `#version 300 es
 precision mediump float;
@@ -47,7 +55,15 @@ uniform vec3 u_sun;
 uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
 out vec4 o;
-void main() {
+/*paved*/in highp vec2 v_q;
+flat in highp float v_seed;
+vec3 paved() {
+  highp vec2 i = floor(v_q);
+  vec2 w = fwidth(v_q) + 0.0001, l = (abs(v_q - i - 0.5) - 0.48) / w + 0.5;
+  highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
+  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+}
+/*/paved*/void main() {
   vec3 n = normalize(v_normal);
   float facing = dot(n, u_sun);
   vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
@@ -61,7 +77,7 @@ void main() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = v_color * (0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
+  vec3 c = v_color * /*paved*/paved() * /*/paved*/(0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
   float fog = clamp(distance(v_world, u_eye.xyz) / u_eye.w, 0.0, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
@@ -85,6 +101,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     }
     // Both programs share one vertex layout; the matrix takes locations 3 to 6.
     ['a_pos', 'a_normal', 'a_color', 'a_m'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
+    /*paved*/gl.bindAttribLocation(prog, 7, 'a_paved');/*/paved*/
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(prog)}`);
     return prog;
@@ -144,6 +161,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const m = (b.mesh && meshes.get(b.mesh)) || box, last = runs[runs.length - 1];
       if (runs.length > from && last[0] === m) last[2]++; else runs.push([m, n, 1]);
       data.set(b.color, n * 20);
+      /*paved*/data[n * 20 + 3] = b.paved || 0;/*/paved*/
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };
@@ -154,6 +172,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const [m, first, count] = runs[i];
       gl.bindVertexArray(m.vao);
       for (let k = 0; k < 5; k++) gl.vertexAttribPointer(2 + k, k ? 4 : 3, gl.FLOAT, false, 80, first * 80 + k * 16);
+      /*paved*/gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);/*/paved*/
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
     }
   };

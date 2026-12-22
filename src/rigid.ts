@@ -2,13 +2,31 @@
 // bodies and joints in step. Loaded with the first backend, so a game without rigid bodies
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
-import type { Backend, BodyDesc, JointDesc, Lets, Link } from './physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets, Link } from './physics.ts';
+/*play*/import { watch } from './physics.ts';/*/play*/
 import { ask, find, round } from './sim.ts';
 import { KilnFail, flatScene } from './scene.ts';
 import { changes } from './store.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
 /*pass*/import { refsOf } from './sim.ts';/*/pass*/
 import type { Comp, World } from './world.ts';
+
+/** How many worlds each backend holds, by its name (it may be loaded twice at once, and counted twice then). */
+const live: Record<string, number> = {};
+/** A backend (src/physics.ts `loadBackend`), counting its worlds: past the `most` it holds it says so. */
+export function counted(b: Backend): Backend {
+  live[b.name] ??= 0;
+  const open = (make: () => BackendWorld): BackendWorld => {
+    if (live[b.name] >= (b.most ?? Infinity)) throw new KilnFail([{ code: 'K144', file: 'scene', line: 0, msg: `physics=${b.name} holds ${b.most} worlds at once, and this is one more`/*play*/, hint: 'free each world you are done with: freeLink(world) of src/physics.ts'/*/play*/ }]);
+    const w = make(), free = w.free;
+    let here = true;
+    live[b.name]++;
+    w.free = (): void => { if (!here) return; here = false; live[b.name]--; /*play*/watch.freed?.(w); /*/play*/free.call(w); };
+    /*play*/watch.made?.(w);/*/play*/
+    return w;
+  };
+  return { ...b, create: (gravity, dt) => open(() => b.create(gravity, dt)), restore: (state) => open(() => b.restore(state)) };
+}
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
 /** Float to fixed-point, kept inside what fixed-point can hold. */

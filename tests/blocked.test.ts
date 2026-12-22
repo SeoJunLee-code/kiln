@@ -11,6 +11,7 @@ import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
 import { loadMods } from '../src/load.ts';
+import { parseExpects } from '../src/expect.ts';
 import { GPU_SWITCHES } from '../src/look.ts';
 import { restore, save } from '../src/net.ts';
 import { loadBackend } from '../src/physics.ts';
@@ -127,6 +128,17 @@ test('blocked: check says where it does nothing, and where the run would stop', 
   // An expect that fails says none too, and what was there where none was asked for.
   const played = run(`${thing('wall', '3 0', '1 1')}${mover('0 0', '4 0')}expect at 5 me.blocked.right == wall\nexpect at 31 me.blocked.right == none\n`, { ticks: 40 });
   assert.deepEqual(played.expects.map((e) => e.note), ['actual none', 'actual wall']);
+});
+
+test('blocked: what a script made stands in the way by its name; one it called none is not taken for nothing', () => {
+  for (const name of ['wall', 'none']) {
+    const w = drive(`${mover('0 0', '')}`, 0, [4, 0, 0]), id = w.spawn(name);
+    w.add(id, 'pos', { x: 2 * F, y: 0, z: 0 }); w.add(id, 'box', { w: F, h: F, d: F }); w.add(id, 'solid', {});
+    for (let t = 0; t < 60; t++) step(w);
+    assert.equal(sides(w), `right=${name}`);
+    const [e] = parseExpects([{ line: 1, text: 'at 60 me.blocked.right == none' }], w);
+    assert.equal(e.val, '', 'so that a name, whatever it is, is not it');
+  }
 });
 
 const GAME = `world hz=60 gravity=0,20

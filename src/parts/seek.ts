@@ -10,6 +10,7 @@
 // keys found. Nothing here reads a clock: the same scene gives the same answer everywhere.
 import { evalTick, lastTick, parseExpects } from '../expect.ts';
 import type { Expect } from '../expect.ts';
+import { freeLink } from '../physics.ts';
 import { read } from '../run.ts';
 import type { Mods } from '../run.ts';
 import { cloneWorld } from '../solve.ts';
@@ -59,6 +60,7 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
   const leadEnd = script.size ? Math.max(...script.keys()) + 1 : 0;
   evalTick(w0, ex0);
   while (w0.tick < leadEnd) { step(w0, script); evalTick(w0, ex0); }
+  if (w0.physics) freeLink(w0);
   // met: the goals are, and every other line of the check is decided and holds (a `never` holds
   // while it is not broken), so the input it gives keeps the game alive to the check's last tick
   const met = (ex: Expect[]) => ex.every((e) => e.ok === true || (e.ok === undefined && e.kind === 'never'));
@@ -96,6 +98,7 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
           if (met(ex) && !ex.some((e) => e.ok === false)) {
             // let go of what is held, as the input file ends
             const tail = child.held.map((k) => `${w.tick} ${k} up`);
+            if (w.physics) freeLink(w);
             return { ok: true, input: [...lines, ...tail].join('\n') + '\n', tick: w.tick, note: '', sims };
           }
           if (dead(child, from)) { ok = false; break; }
@@ -110,11 +113,15 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
               if (fex.some((e) => e.ok === false)) { fine = false; break; }
               if (met(fex)) break;
             }
+            if (fw.physics) freeLink(fw);
             if (fine && (met(fex) || fw.tick >= end) && !fex.some((e) => e.ok === false)) {
+              if (w.physics) freeLink(w);
               return { ok: true, input: [...lines, ...child.held.map((k) => `${at} ${k} up`)].join('\n') + '\n', tick: fw.tick, note: '', sims };
             }
           }
         }
+        // (A copy begins without the backend's world, so this one is needed no more.)
+        if (w.physics) freeLink(w);
         if (!ok) continue;
         furthest = Math.max(furthest, w.tick);
         const k = key(w);

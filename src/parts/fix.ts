@@ -14,7 +14,8 @@
 // It counts evaluations, never a clock: the same scene gives the same fix on every machine. What
 // it changed is listed (`changes`), and the new scene and input are given whole.
 import { loadMods } from '../load.ts';
-import { run, splitInput } from '../run.ts';
+import { played as run } from '../owned.ts';
+import { splitInput } from '../run.ts';
 import type { Mods } from '../run.ts';
 import { KilnFail } from '../scene.ts';
 import { seek } from './seek.ts';

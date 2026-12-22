@@ -322,6 +322,7 @@ function wrap(st: State): BackendWorld {
 
 const backend: Backend = {
   name: 'box3d',
+  most: 128,   // B3_MAX_WORLDS
   create(gravity: number[], dt: number): BackendWorld {
     return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
   },

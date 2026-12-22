@@ -1,5 +1,5 @@
 // The one-line start as a stranger meets it: `npx kiln-engine new mygame`, before the package is
-// on npm, from the tgz `npm pack` makes.
+// on npm, from the tgz scripts/npmpack.ts makes.
 //
 //   node scripts/npxcheck.ts [--tgz FILE] [--runs 3]
 //
@@ -44,17 +44,13 @@ try {
   mkdirSync(packs);
   let tgz = flag('--tgz') ? resolve(flag('--tgz')!) : '';
   if (!tgz) {
-    const p = npm('npm', ['pack', ROOT, '--json', '--pack-destination', packs], packs);
-    if (p.code !== 0) fail(`npm pack failed:\n${p.out}`);
-    const info = JSON.parse(p.out.slice(p.out.indexOf('[')))[0];
-    tgz = join(packs, info.filename);
-    result.tgz = { file: info.filename, bytes: info.size, unpackedBytes: info.unpackedSize, files: info.entryCount };
-    const listed = (info.files as { path: string }[]).map((f) => f.path).sort();
-    const { kilnFiles } = await import('../src/bundle.ts');
-    const want = kilnFiles();
+    const { pack } = await import('./npmpack.ts'), { file, info, files: want } = pack(packs);
+    tgz = file;
+    result.tgz = { file: basename(file), bytes: info.size, unpackedBytes: info.unpackedSize, files: info.entryCount };
+    const listed = info.files.map((f) => f.path).sort();
     // npm adds every README and licence at the top whatever `files` says (README.ko.md).
     const extra = listed.filter((f) => !want.includes(f) && !/^(README|LICEN[CS]E|COPYING|NOTICE)[^/]*$/i.test(f)), missing = want.filter((f) => !listed.includes(f));
-    if (extra.length || missing.length) fail(`the package's files are not the bundle's (src/bundle.ts KILN_FILES): extra ${extra.join(' ')} missing ${missing.join(' ')}`);
+    if (extra.length || missing.length) fail(`the package's files are not those of scripts/npmpack.ts: extra ${extra.join(' ')} missing ${missing.join(' ')}`);
   }
   console.log(`package ${JSON.stringify(result.tgz ?? tgz)}`);
 

@@ -183,6 +183,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
+  /*paved*/const MOVES = ['vel', 'ctrl', 'rigid', 'car', 'push', 'pace', 'nav'];/*/paved*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -243,8 +244,10 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     f = along < 1 ? (span - 1 + along) / span : 1;
     same = true;
 
+    // With `art`, what stands still is drawn as laid with slabs: not what moves, is met or has a model of its own.
+    /*paved*/const art = world.query('art').length > 0;/*/paved*/
     const maps = world.query('tiles', 'pos');
-    const from = maps.flatMap((m) => { const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!; return [m, t.rows, t.size, t.depth, t.plane, t.solid, t.paint, p.x, p.y, p.z]; });
+    const from = maps.flatMap((m) => { const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!; return [m, t.rows, t.size, t.depth, t.plane, t.solid, t.paint, p.x, p.y, p.z/*paved*/, art/*/paved*/]; });
     if (from.length !== laid.length || from.some((x, i) => x !== laid[i])) {
       laid = from;
       boxes.length = 0;
@@ -260,6 +263,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
               s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
               wall: t.solid.includes(row[c]),
               fixed: true,
+              /*paved*/paved: art ? 1 + (boxes.length % 999) : 0,/*/paved*/
               // A painted color shows in 3D too; a painted image is for the 2D view only.
               color: rgb(paintOf(t.paint).get(row[c])?.[0] || (t.solid.includes(row[c]) ? '#59616e' : '#7a8494')),
             });
@@ -299,6 +303,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
       const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
+      /*paved*/const paved = art && !mesh && !TR[i] && !MOVES.some((n) => world.has(id, n)) ? 1 + (id % 999) : 0;
+      if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
       /*pose*/// A chain reaching for an entity (`ik`): that one's middle in the unit cube the model is
