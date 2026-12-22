@@ -1,0 +1,22 @@
+name: expnotices
+# An experiment, not to be merged: how often a system gives notice of one save twice.
+on:
+  push:
+    branches: [claude/exp-mac-notices]
+permissions:
+  contents: read
+jobs:
+  notices:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node lab/x/notices.mjs 0
+      - run: node lab/x/notices.mjs 6
