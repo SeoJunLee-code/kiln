@@ -261,8 +261,11 @@ function wrap(s: State): BackendWorld {
   const { bodies, kinds, zs, slots, joints } = s;
   const world = s.world, block = s.block;
   let threaded = !!s.threaded;
-  // Where each kinematic body was last sent, as Box2D holds it (x, y, cos, sin), and those moving towards it.
-  const sent = new Map<number, Float32Array>(), moving = new Set<number>();
+  // Where each kinematic body was last sent, as Box2D holds it (x, y, cos, sin), and which are moving towards it (false
+  // once it stands, not taken out: a list that keeps losing and gaining a key is made again and again).
+  const sent = new Map<number, Float32Array>(), moving = new Map<number, boolean>(), dt = s.dt;
+  // A body's mass is what its shapes gave it when it was added; asked of the module, every answer is a new object.
+  const masses = new Map<number, number>();
   // Dynamic bodies put somewhere or given a speed since the last step: their slots are read again after it.
   const placed = new Set<number>();
   let view = new Float32Array(0), viewPtr = -1, viewPages = -1, viewCount = -1;
@@ -300,7 +303,7 @@ function wrap(s: State): BackendWorld {
       X.kb_body_destroy(b.index1, b.wg);
       keyOf.delete(b.index1);
       bodies.delete(key); kinds.delete(key); zs.delete(key);
-      sent.delete(key); moving.delete(key); placed.delete(key);
+      sent.delete(key); moving.delete(key); placed.delete(key); masses.delete(key);
     },
     addJoint(key: number, j: JointDesc): void {
       if (j.b === null && !bodies.has(GROUND)) {
@@ -339,7 +342,8 @@ function wrap(s: State): BackendWorld {
       X.kb_joint_drive(held.id.index1, held.id.wg, kind, min, max, motor, power);
     },
     hold(key: number): void {
-      if (!moving.delete(key)) return;
+      if (!moving.get(key)) return;
+      moving.set(key, false);
       const b = id(key);
       X.kb_body_set_velocity(b.index1, b.wg, 0, 0);
       X.kb_body_set_spin(b.index1, b.wg, 0);
@@ -355,11 +359,11 @@ function wrap(s: State): BackendWorld {
       zs.set(key, at[2]);
       if (put) {
         X.kb_body_set_transform(b.index1, b.wg, at[0], at[1], CS[0], CS[1]);
-        if (moving.delete(key)) { X.kb_body_set_velocity(b.index1, b.wg, 0, 0); X.kb_body_set_spin(b.index1, b.wg, 0); }
+        if (moving.get(key)) { moving.set(key, false); X.kb_body_set_velocity(b.index1, b.wg, 0, 0); X.kb_body_set_spin(b.index1, b.wg, 0); }
         return;
       }
-      X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
-      moving.add(key);
+      X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], dt, 1);
+      moving.set(key, true);
     },
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
@@ -393,10 +397,14 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_awake(b.index1, b.wg, 1);
       placed.add(key);
     },
-    mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
+    mass(key: number): number {
+      let m = masses.get(key);
+      if (m === undefined) { const b = id(key); masses.set(key, m = X.kb_body_mass(b.index1, b.wg)); }
+      return m;
+    },
     step(): void {
       if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { threaded = true; if (spawn() > 0) X.kb_world_threads(world); }
-      X.kb_world_step(world, s.dt, SUBSTEPS);
+      X.kb_world_step(world, dt, SUBSTEPS);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }

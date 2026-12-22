@@ -133,6 +133,7 @@ export const ask = (...comps: string[]): Ask => {
 };
 export const ANIMS = ask('anim');
 /*arm*/const EYES = ask('eye');/*/arm*/
+/*pad*/const PADS = ask('pad');/*/pad*/
 const CTRL = ask('ctrl', 'vel'), PACE = ask('pace', 'pos', 'vel'), ANIM = ask('anim', 'vel'), BODY = ask('body', 'vel'), FACE = ask('face', 'vel');
 const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = ask('pos', 'vel'), ROT = ask('rot'), QUAT = ask('quat');
 const DRIFT = ask('solid', 'pos', 'vel');
@@ -1104,11 +1105,13 @@ function settle(w: World): void {
   trim(RESETS, 0);
 }
 
+const NUDGE_AT = [0, 0, 0], NUDGE_SIZE = [0, 0, 0];
 /** Move a mover along one axis by up to `want`, as far as nothing solid or rigid is in the way. */
 function nudge(id: number, a: number, want: number): number {
   const w = now.w;
   const p: Vals = w.get(id, 'pos')!, b: Vals = w.get(id, 'box')!;
-  const cur = [p.x, p.y, p.z], size = [b.w, b.h, b.d];
+  const cur = NUDGE_AT, size = NUDGE_SIZE;
+  cur[0] = p.x; cur[1] = p.y; cur[2] = p.z; size[0] = b.w; size[1] = b.h; size[2] = b.d;
   const from = cur[a];
   let to = reach(id, cur, size, a, (from + want) | 0, want, true);
   to = want > 0 ? Math.max(from, to) : Math.min(from, to);
@@ -1661,8 +1664,8 @@ export function step(w: World, script?: InputScript): void {
     // The stick of this player's pad (src/pad.ts) walks as far as it is pushed: along an axis it is off its rest, the speed
     // is that share of `speed` (a key's or the stick's press past half way still jumps and is held as before).
     /*pad*/
-    for (const id of w.query('pad')) {
-      const g = w.get(id, 'pad')!, sx = g.sx as number, sy = g.sy as number;
+    for (let m = 0, pads = find(w, PADS); m < pads.length; m++) {
+      const g = w.get(pads[m], 'pad')!, sx = g.sx as number, sy = g.sy as number;
       if (g.player !== p) continue;
       if (sx) VX[vr] = mul(sx, speed);
       if (sy && (plane === 'xz' || (!(jump > 0) && (!w.gy || br < 0)))) (plane === 'xz' ? VZ : VY)[vr] = mul(sy, speed);

@@ -247,6 +247,9 @@ function makeMoving(link: Link, order: number[]): void {
 }
 // What is handed to the backend each tick is written into these: it reads them at once and keeps nothing.
 const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC = [0, 0, 0], SPOT = [0, 0, 0], TURN = [0, 0, 0, 1];
+// The same for `sweep`, which runs inside `advance` too (a mover pushed aside): lists of its own. `MET` is what it answers
+// with, read by its callers at once; `HIT` what a cast may answer with (src/physics.ts `cast`).
+const SW_HALF = [0, 0, 0], SW_AT = [0, 0, 0], SW_DIR = [0, 0, 0], SW_THIN = [0, 0, 0], SW_PUSH = [0, 0, 0], MET = { go: 0, id: 0 }, HIT = { dist: 0.5, key: 0 };
 
 /**
  * Bring the backend's bodies in line with the scene's entities: called by `step` before the
@@ -386,8 +389,6 @@ function addTiles(w: World, world: Link['world'], m: number): void {
   });
 }
 
-const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-
 /** Where an impulse or a force acts when it names a point off the centre (world axes); else undefined. */
 function spot(world: Link['world'], id: number, c: Comp): number[] | undefined {
   if (!c.ox && !c.oy && !c.oz) return undefined;
@@ -425,22 +426,22 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
  * `pace` is what it would cover this tick with nothing in its way. If a rigid body is in the
  * way, returns how far it can go instead and which entity stopped it, and gives that body a
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
- * weighted by their masses, the mover's being its box volume.
+ * weighted by their masses, the mover's being its box volume. What it answers with is written over by the next call.
  */
 export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null {
   const { world } = w.link as Link;
-  const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
-  const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE);
+  const sign = want > 0 ? 1 : -1, half = SW_HALF, from = SW_AT, dir = SW_DIR;
+  for (let k = 0; k < 3; k++) { half[k] = size[k] / ONE / 2; from[k] = cur[k] / ONE + half[k]; dir[k] = (k === a ? 1 : 0) * sign; }
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, HIT);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
   // it some way along. Asked again a hair thinner across its way, a body beside it is not met, and
   // the mover slides along it.
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
-    const thin = [half[0], half[1], half[2]];
-    for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE);
+    const thin = SW_THIN;
+    for (let k = 0; k < 3; k++) thin[k] = k === a ? half[k] : Math.max(half[k] / 2, half[k] - LEEWAY);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, HIT);
   }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
@@ -452,9 +453,11 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   // A mover that is only being moved aside (pace 0) does not strike what it comes up against.
   if (pace !== 0 && closing > 0) {
     const mine = half[0] * half[1] * half[2] * 8, its = world.mass(hit.key);
-    world.push(hit.key, AXES[a].map((x) => (x * sign * closing * mine * its) / (mine + its)));
+    for (let k = 0; k < 3; k++) SW_PUSH[k] = ((k === a ? 1 : 0) * sign * closing * mine * its) / (mine + its);
+    world.push(hit.key, SW_PUSH);
   }
-  return { go: go * sign, id: hit.key };
+  MET.go = go * sign; MET.id = hit.key;
+  return MET;
 }
 
 /**
