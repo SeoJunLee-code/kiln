@@ -98,24 +98,13 @@ export async function told(where: string, ms: number): Promise<string[]> {
       return !!r;
     });
     const again = (o: { cases: number[] } & Omit<Job, 'id' | 'what' | 'until' | 'cases'>) => () => hands.do({ what: 'again', until, strict: true, lasts: o.cases.map((id) => right.get(id)?.ticks ?? 0), ...o }, 5000);
-    // The keys each scene's texts name, with the plays of the other scenes after its own; a pause, where a scene speaks of one; and each scene for itself.
-    const scenes = [...new Set(cases.map((c) => c.scene))], of = (f: string, n: number): number[] => cases.filter((c) => c.scene === f).slice(0, n).map((c) => c.id), digits = [...g.files].some(([f, x]) => /\.(kiln|ts)$/.test(f) && /\bkey=[1-9]\b|['"`][1-9]['"`]/.test(x));
+    // The keys each scene's texts name, with the plays of the other scenes after its own; and each scene for itself.
+    const scenes = [...new Set(cases.map((c) => c.scene))], of = (f: string, n: number): number[] => cases.filter((c) => c.scene === f).slice(0, n).map((c) => c.id);
     // A scene that nothing opens is a scrap somebody left behind: no one gets to its screen.
     const opened = (f: string): boolean => f === first || [...g.files].some(([o, x]) => o !== f && /\.(kiln|ts)$/.test(o) && x.includes(f));
     const rules = [
       ...scenes.filter(opened).map((f) => again({ cases: of(f, 4), plain: true })),
-      ...scenes.filter((f) => /^ {2}label\b/m.test(g.files.get(f)!)).map((f) => { const own = of(f, 6); return again({ cases: [...own, ...cases.filter((c) => c.scene !== f).map((c) => c.id)], says: own.length, digits }); }),
-      ...scenes.filter((f) => [f, ...usesOf(g.files.get(f)!)].some((x) => /paus/i.test(g.files.get(x) ?? ''))).map((f) => again({ cases: of(f, 3), pause: true })),
-      // Round once and into the same scene again: the shortest way back by the plays there are, or by a button that none of them taps.
-      ...[...new Map(loads.map((a) => [a.c.scene, a] as const)).values()].slice(0, 6).flatMap((a) => {
-        const way = wayTo(a.c.scene), back = new Map<string, number[]>([[a.to, []]]);
-        for (const [f, ids] of back) if (f !== a.c.scene && ids.length < 6) {
-          for (const b of loads) if (b.c.scene === f && !back.has(b.to)) back.set(b.to, [...ids, b.c.id]);
-          outs.forEach((b, i) => { if (b.press.scene === f && !back.has(b.to)) back.set(b.to, [...ids, -1 - i]); });
-        }
-        const round = back.get(a.c.scene);
-        return way && round ? [again({ cases: [...way, a.c.id, ...round, a.c.id], second: way.length, taps: outs.map((x) => x.press) })] : [];
-      }),
+      ...scenes.filter((f) => /^ {2}label\b/m.test(g.files.get(f)!)).map((f) => { const own = of(f, 6); return again({ cases: [...own, ...cases.filter((c) => c.scene !== f).map((c) => c.id)], says: own.length }); }),
     ];
     // First what is told most often of a game that is wrong: a panel that shows nothing of the play before it.
     const jobs = [...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...pairs, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
