@@ -81,5 +81,7 @@ export function engineArgs(a: Record<string, unknown>, limitMs: number): CmdArgs
     code: a.code as string | undefined, set: a.set as string | undefined, save: a.cmd === 'tune' ? undefined : a.save as boolean | undefined,
     runs: a.runs as number | undefined, seed: a.seed as number | undefined, case: a.case as number | undefined, rewind: a.rewind as number | undefined, json: a.json as boolean | undefined,
     view: !!a.view, top: !!a.top, observe: !!a.observe, events: !!a.events, follow: !!a.follow,
+    // An agent is told where a failed expect is decided.
+    why: a.cmd === 'test' || a.cmd === 'done' || a.cmd === 'apply' || undefined,
   };
 }
