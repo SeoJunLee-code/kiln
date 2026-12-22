@@ -1,0 +1,7 @@
+# The same run again.
+
+# check 6
+expect count crash == 0 at 164
+expect count crash == 1 at 166
+expect at 166 hero.pos.x == 21.36798
+expect at 166 game.run.dist == 17

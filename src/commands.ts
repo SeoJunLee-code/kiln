@@ -459,7 +459,8 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
   if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
   // Before the rest is told, which takes the time that is left.
-  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
+  // The variable is for the trial that asks whether this line is of any use (docs/EXP-ASKED-2026-12-22.ko.md).
+  const ask = why && checked.code !== 2 && !process.env.KILN_TRIAL_UNASKED ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
   // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
   // A scene that has no expect is no reason to stop: what is there is played all the same.
   if (why && open.every((i) => i.name === 'expects')) {
