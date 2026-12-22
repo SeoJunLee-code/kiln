@@ -10,7 +10,19 @@ export type Do = (string | number | null)[];
 export interface Rule { when: When; if?: When; do: Do[]; at: At | null; by: By }
 export interface Table { v: 1; text: string; ok: boolean; things: Thing[]; place: Place[]; counts: Count[]; rules: Rule[]; feel: { at: At }[]; unread: { at: At; why: 'word' | 'rule' | 'conflict' }[]; noLose?: At }
 
-/** What a thing looks like on the screen: a picture file of the game, or a colour (and a shape). */
-export interface Looks { at: At | null; id?: string; image?: string; color?: string; kind?: 'box' | 'round' | 'poly' }
 /** Keys as a browser names them, by time since the program opened. */
 export interface KeyAct { ms: number; key: string; down: boolean }
+/**
+ * What the proof takes from the maker with the game (NEEDS.ko.md; the shape is this side's proposal).
+ * `id`: the thing of the proof's own table that this is; a caller matches the two tables by where in
+ * the sentence each is said, never by name.
+ */
+export interface Handed {
+  look: { id: string; image?: string; color?: string; kind?: 'box' | 'round' | 'poly' }[];
+  /** how each count reads on the screen, {n} where the number is; the words of each end: win, lose, `win 1`, `win 2` */
+  says: { counts: Record<string, string>; ends: Record<string, string> };
+  /** `does`: left right up down shoot push jump dig */
+  keys: { key: string; does: string; who: 1 | 2 }[];
+  win: KeyAct[];
+  lose?: KeyAct[];
+}

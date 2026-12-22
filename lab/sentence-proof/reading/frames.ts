@@ -2,7 +2,7 @@
 // one shape; read.ts makes the table of it.
 import { AIR, COLOR, GENRE, MOOD, NUM, RIDE, RIVER, SETTING, SPEED, UNIT, nounEn, verbEn, verbKo } from './words.ts';
 import type { V } from './words.ts';
-import type { At } from './table.ts';
+import type { At } from '../table.ts';
 
 export interface NP { word: string; at: At; n?: number; unit?: string; color?: string; speed?: number; only?: boolean; every?: boolean; one?: boolean }
 export interface Frame {

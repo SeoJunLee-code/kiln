@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { parse } from './frames.ts';
 import type { Frame, NP, Parsed } from './frames.ts';
 import { AIR, FOE, GENRE, GOAL, MOOD, RIDE, RIVER, SETTING, SHOT } from './words.ts';
-import type { At, By, Do, Rule, Table, Thing, When } from './table.ts';
+import type { At, By, Do, Rule, Table, Thing, When } from '../table.ts';
 
 const FW = JSON.parse(readFileSync(new URL('./function-words.json', import.meta.url), 'utf8')) as { ko: { particles: string[]; words: string[] }; en: { words: string[] } };
 
