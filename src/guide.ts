@@ -116,6 +116,7 @@ dir: heading in degrees, 0 is -z, 90 is +x.
 A race: an entity with race laps=3 gates=gate count=3 end=finish. Gates are entities tagged
 gate, in name order (gate1 is the line); a lap counts only through all of them in order.
 No car moves before Go; it emits go, lap (a: the car) and its end when the player finishes.
+Not a rival's: expect event lap of player by 1200.
 Show values with label: {NAME.comp.field}, :1 one decimal, :th a place (1st):
 entity hud
   pin top-left 0.3 0.3
@@ -584,14 +585,14 @@ A scene is a text file, NAME.kiln, run headless: same scene + same input, same r
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
-world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
+world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
 prefab NAME                         components, for w.spawn, tiles spawn= or like NAME
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
-A game is its folder; with several scenes kiln.json {"start":"title.kiln"} names the first (play DIR).
+A game is its folder; kiln.json {"start":"title.kiln"} names its first scene (play DIR).
 Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.
 
 COMPONENTS
@@ -600,7 +601,7 @@ ${schemaText('').trimEnd()}
 MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c at once) before use
 ${topicIndex()}
 
-TILES  rows under the tiles line, indented 4 spaces, a character per cell, '.' empty
+TILES  rows under the tiles line, 4 spaces in, a character a cell, '.' empty
 entity map
   pos 0 0
   tiles spawn=@:hero,o:coin
@@ -609,14 +610,14 @@ entity map
     #####
 One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
 
-EXPECT  A and B are entity names or #tags; N is a tick
-expect reach A B by N    A overlaps B at some tick <= N
+EXPECT  A, B: entity names or #tags; N: a tick
+expect reach A B by N    A overlaps B by tick N
 expect never A B         A never overlaps B
-expect gone A by N       A (or all with that #tag) was despawned
-expect event NAME by N   a trigger emitted NAME
-expect count NAME OP VALUE at N   NAME events emitted by tick N
-expect at N A.comp.field OP VALUE  OP: < <= > >= == !=
-# check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)
+expect gone A by N       A (every #tag) was despawned
+expect event NAME by N   NAME emitted; NAME of WHO: by WHO
+expect count NAME OP VALUE at N   how many by tick N
+expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"
+# check 5  above expects: check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
@@ -625,7 +626,7 @@ COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects (--input FILE). A folder: each scene with NAME.input, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
-       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs there
+       opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs
 run    no judging; --ticks N
 solve  find an input meeting reach/gone/event, keeping never; --out FILE;
        --budget S (45); --input FILE: go on from it
@@ -650,7 +651,7 @@ test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions)
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
-ok ... / fail ... last line of every command
+ok ... / fail ... always the last line
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...) all at once; fix all, rerun
 fix {"edits":[..]}   sure fixes: give them to apply as is
@@ -660,7 +661,7 @@ WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal and draws
-   the furthest attempt: fix the level there.
+   the furthest try: fix the level there.
 3. done.
 
 SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
