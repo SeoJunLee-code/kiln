@@ -10,4 +10,5 @@
 - **심은 것이 화면에서 보이는가**: `proof.sealed`(같은 열쇠)에 결함마다 판정자가 놀 만한 계획과, 옳은 게임과 이 게임의 화면 글이 들어 있다. `KILN_SEAL_KEY=… node --test tests/s4x.test.ts`가 S4 사례로 깨진 검사가 거기 적힌 것과 똑같은지, 계획마다 **플레이어가 그린 화면**의 글과 그림이 옳은 게임과 다른지 확인하고, 바탕 게임의 시험을 이 게임에 돌려 심은 것 말고는 틀린 것이 없는지도 본다. 열쇠가 없으면 그 시험은 건너뛴다.
 - 판정에는 S4 명세가 그대로 간다. 이름만 `S4x`다(`bench/judgebatch.ts` GAMES, 폴더 `S4x-팔-N`, 원장 `spec: "S4x"`).
 - **결과도 묶는다**: 공개 저장소의 Actions 로그와 산출물은 누구나 본다. `judgeab.ts publish`가 답을 공개키(`results.public-key.txt`)로 묶고, 로그에는 판 수·금액·답의 합만 찍는다. 개인키는 게임과 같은 열쇠로 묶여 있다(`results.private-key.sealed`). 풀기: `KILN_SEAL_KEY=… node bench/sealgame.ts open proof/ttvg/s4x/results.private-key.sealed 저장소_밖`, 이어서 `node bench/sealgame.ts unlock 저장소_밖/results.key.pem 로그나_산출물 폴더`, 세기: `node bench/judgeab.ts counts 폴더 --planted S4x:N,M`.
-- 다음 실행: `bench/judge56b.json`, 구성과 기준은 [`COMPARE-2.ko.md`](COMPARE-2.ko.md)(사용자 허락 전에는 돌리지 않는다). 지난 실행은 [`COMPARE.ko.md`](COMPARE.ko.md)와 [`RUN.ko.md`](RUN.ko.md). `bench/judge56.json`의 S4x 9판은 돌리지 않았고 옛 게임의 것이다.
+- **지금 묶여 있는 게임은 이미 썼다**(2026-12-22, 공개 가지에 평문으로 오름). 다음에는 `base/`에서 새로 만들어 봉한다.
+- 지난 실행: [`COMPARE-2.ko.md`](COMPARE-2.ko.md)(Opus 5.6 대 5.5, `bench/judge56b.json`), [`COMPARE.ko.md`](COMPARE.ko.md), [`RUN.ko.md`](RUN.ko.md). `bench/judge56.json`의 S4x 9판은 돌리지 않았고 옛 게임의 것이다.

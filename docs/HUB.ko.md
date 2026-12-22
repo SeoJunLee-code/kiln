@@ -33,10 +33,10 @@
 ## 열차: 여러 PR을 한 번의 CI로 (12-22 허브 20, 허브만 쓴다)
 
 1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
-2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. **처음 세 번은 `--merge` 없이** 견준다.
+2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. 세 OS의 `test`·`package`가 실제로 통과하지 않았으면(빠졌거나 건너뛰었으면) 거절한다.
 3. 떨어지면 `node scripts/train.ts halves 가지`가 반으로 가른 다음 명령을 준다. PR이 새로 push되거나 main이 움직이면 다시 만든다. 병합한 뒤 가지를 지운다.
 
-PR의 CI(macOS 포함)는 그대로다. main push의 CI는 하나씩 돌고, 기다리는 것은 가장 새 커밋만 남는다. main이 떨어지면: ① 그 실행의 실패만 다시(`rerun-failed-jobs`) ② 또 떨어지면 마지막 통과 뒤의 병합들 가운데 커밋의 취소된 실행을 다시(`actions/runs/ID/rerun`) 돌려 반씩 좁힌다. 다시 돌린 것은 가장 새 실행을 밀어내지 않는다.
+**모든 병합은 열차로 한다**: 하나뿐이어도, 바깥 사람의 PR도(`build 12 --push`). PR의 CI는 macOS를 빼기 때문이다(`scripts/cios.mjs`의 경로를 고친 PR만 켠다). 문서만 고친 PR도 같다. main push의 CI는 세 OS 그대로이고 하나씩 돌며, 기다리는 것은 가장 새 커밋만 남는다. main이 떨어지면: ① 그 실행의 실패만 다시(`rerun-failed-jobs`) ② 또 떨어지면 마지막 통과 뒤의 병합들 가운데 커밋의 취소된 실행을 다시(`actions/runs/ID/rerun`) 돌려 반씩 좁힌다. 다시 돌린 것은 가장 새 실행을 밀어내지 않는다.
 
 ## 5시간 한도 넘기기
 
