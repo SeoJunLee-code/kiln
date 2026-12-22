@@ -10,7 +10,7 @@ import { command } from '../src/commands.ts';
 const dir = (d: string): string => fileURLToPath(new URL(`../proof/demos/${d}`, import.meta.url));
 
 // Per demo: the scenes `solve` must win, how it is asked, and the `test` lines with their final hash.
-const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxStates?: number; budget?: number }; found?: string; lines: string[] }[] = [
+const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxStates?: number; budget?: number }; found: Record<string, string>; lines: string[] }[] = [
   {
     name: 'dodge',
     play: ['play.kiln'],
@@ -21,7 +21,7 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
     // only a guard against a hang; the answer is the same on every machine.
     solve: { stepTicks: 20, maxStates: 80000, budget: 300 },
     // So the bound is no looser than the clock was: the search takes the same states to the same answer.
-    found: '320 down down\n340 down up\n640 right down\n660 right up\n860 left down\n880 left up\n1000 right down\n1020 right up\n1080 right down\n1100 right up\n1300 left down\n1320 left up\nok solved tick=1320 states=47410',
+    found: { 'play.kiln': '320 down down\n340 down up\n640 right down\n660 right up\n860 left down\n880 left up\n1000 right down\n1020 right up\n1080 right down\n1100 right up\n1300 left down\n1320 left up\nok solved tick=1320 states=47410' },
     lines: [
       'over.kiln ok tick=1 hash=c798d821 passed=1 failed=0 load=play.kiln',
       'play.kiln ok tick=1320 hash=bc4e8c8c passed=2 failed=0 load=win.kiln',
@@ -33,7 +33,8 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
   {
     name: 'rpg',
     play: ['game.kiln'],
-    solve: { budget: 90 },
+    solve: { maxStates: 40000, budget: 300 },
+    found: { 'game.kiln': '0 right down\n5 right up\n10 right down\n20 right up\n25 right down\n30 right up\n30 down down\n35 down up\n35 next tap\n40 next tap\n45 right down\n50 right up\n55 right down\n65 right up\n70 up down\n80 up up\n85 right down\n90 right up\n95 right down\n105 right up\n110 right down\n115 right up\n115 down down\n120 down up\n120 next tap\n125 next tap\n130 next tap\n150 attack tap\n170 attack tap\n190 attack tap\n210 attack tap\nok solved tick=215 states=16152' },
     lines: [
       'game.kiln ok tick=400 hash=df95fa2f passed=16 failed=0',
       'game.flee.input ok tick=500 hash=87a28660 passed=7 failed=0',
@@ -44,7 +45,10 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
   {
     name: 'platformer',
     play: ['level1.kiln', 'level2.kiln', 'level3.kiln'],
-    solve: { budget: 90 },
+    // Bounded by states and held to the answer, as dodge is and for its reason: on a macOS runner level1 took 18 s alone and 38 to 47 s
+    // beside another solve, and ran out of 90 s three times in a day.
+    solve: { maxStates: 40000, budget: 300 },
+    found: { 'level1.kiln': '0 right down\n35 up down\n45 up up\n50 up down\n55 up up\n55 right up\n65 right down\n80 up down\n95 right up\n100 up up\n105 up down\n105 right down\n115 up up\n150 up down\n165 up up\n170 up down\n175 up up\n175 right up\n185 right down\n195 up down\n205 up up\n210 up down\n215 right up\n225 right down\n230 up up\n335 right up\nok solved tick=335 states=30623', 'level2.kiln': '0 right down\n20 up down\n25 up up\n30 up down\n35 up up\n35 right up\n45 right down\n65 up down\n70 up up\n75 up down\n80 up up\n80 right up\n90 right down\n110 up down\n115 up up\n130 up down\n135 right up\n145 up up\n145 right down\n170 right up\n170 up down\n180 right down\n195 up up\n200 right up\n200 up down\n225 up up\n235 up down\n255 up up\n260 up down\n265 right down\n270 up up\n330 up down\n335 up up\n345 up down\n350 up up\n350 right up\n360 right down\n365 right up\n375 right down\n450 right up\nok solved tick=451 states=33836', 'level3.kiln': '0 right down\n20 up down\n45 up up\n50 up down\n55 up up\n55 right up\n65 right down\n75 up down\n80 up up\n85 up down\n90 up up\n90 right up\n105 right down\n115 up down\n125 up up\n155 up down\n160 up up\n160 right up\n170 right down\n195 up down\n220 up up\n225 up down\n230 up up\n230 right up\n240 right down\n285 a down\n290 a up\n340 right up\nok solved tick=342 states=802' },
     lines: [
       'end.kiln ok tick=1 hash=060981f2 passed=1 failed=0',
       'level1.kiln ok tick=335 hash=626e93fc passed=4 failed=0 load=level2.kiln',
@@ -81,7 +85,7 @@ for (const d of DEMOS) {
       const r = await command('solve', { file, ...d.solve });
       const last = r.text.trim().split('\n').at(-1) ?? '';
       assert.ok(r.code === 0 && last.startsWith('ok solved '), last);
-      if (d.found) assert.equal(r.text.trim(), d.found);
+      assert.equal(r.text.trim(), d.found[scene]);
     });
   }
 }
