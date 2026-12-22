@@ -5,10 +5,8 @@
 //
 // Saving a world is Box3D's own snapshot (k3/glue.c `k3_world_save`): a restored world steps exactly as the saved one.
 //
-// Threads: KILN_PHYS_THREADS=K (Node) gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
-// k3/glue.c, on Emscripten's pthreads); a cross-origin isolated page gives it the machine's cores, up to 4. The hash does
-// not change with K. A built game ships this one build (src/build.ts): a page that is not isolated runs it on one thread,
-// with a memory that is not shared (`alone`).
+// Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
+// k3/glue.c, on Emscripten's pthreads). The hash does not change with K.
 import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
@@ -47,6 +45,7 @@ const isNode = typeof (globalThis as { process?: { versions?: { node?: string } 
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
 // The build with threads runs on shared memory: in Node, and on a page that is cross-origin isolated. Any other page, and a
 // browser that cannot reserve that much shared memory, runs the same build alone: one thread, a memory of its own.
+// A built game ships this build and no other (src/build.ts).
 // KILN_BOX3D_BUILD=alone does that in Node, KILN_BOX3D_BUILD=compat loads the build made without threads: the same bits.
 const asked = env?.KILN_BOX3D_BUILD ?? (isNode || isolated ? 'deluxe' : 'alone');
 const compat = asked === 'compat';
