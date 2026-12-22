@@ -1,0 +1,30 @@
+name: expstart
+# An experiment, not to be merged: how long kiln takes to start on three systems, before and after the compile cache.
+on:
+  push:
+    branches: [claude/exp-start-times]
+permissions:
+  contents: read
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - shell: bash
+        run: |
+          git worktree add -q base origin/main
+          for k in base .; do (cd $k; npm pack --silent); done
+          for k in before after; do mkdir i$k; done
+          (cd ibefore; npm init -y >/dev/null; npm i --no-audit --no-fund ../base/kiln-engine-0.1.0.tgz)
+          (cd iafter; npm init -y >/dev/null; npm i --no-audit --no-fund ../kiln-engine-0.1.0.tgz)
+          node bench/startup.ts --runs 9 before=base/src/cli.ts after=src/cli.ts "npm before=ibefore/node_modules/kiln-engine/bin/kiln.js" "npm after=iafter/node_modules/kiln-engine/bin/kiln.js"
