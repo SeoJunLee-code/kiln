@@ -17,7 +17,8 @@ export type Piece = {
   /** Shares of the piece a way of saving could have removed: the whole-file rewrite that did not change (most, least), and lines already in this context, or in this series. */
   same?: [number, number]; dup?: number; dupSeries?: number;
 };
-export type Req = { usd: number; seconds: number; calls: string[]; failedAfter: boolean; syntaxAfter: boolean; shortAfter: boolean; lookups: boolean; reread: number };
+export type Req = { usd: number; seconds: number; calls: string[]; failedAfter: boolean; syntaxAfter: boolean; shortAfter: boolean; lookups: boolean; reread: number;
+  /** Which answer the request had just read (see `cause`). */ after: string };
 export type Round = {
   file: string; usd: number; billed: number; seconds: number; pieces: Piece[]; reqs: Req[]; resets: number; rewrittenUsd: number; ttlUsd: number;
   time: { firstToken: number; thinking: number; writing: number; tools: number; harness: number };
@@ -63,6 +64,7 @@ export function round(file: string, log: string, held: Held): Round {
     if (m.type === 'assistant' && m.message?.id) { lastId = m.message.id; blocksOf.set(lastId, [...(blocksOf.get(lastId) ?? []), ...blocks]); }
     if (m.type === 'user') for (const b of blocks) if (b.type === 'tool_result' && b.tool_use_id) { answers.set(b.tool_use_id, b); after.set(lastId, [...(after.get(lastId) ?? []), b]); }
   }
+  let wrote = false, read = 'the task alone';
   const pieces: Piece[] = [], reqs: Req[] = [], context = new Set<string>();
   let resets = 0, rewrittenUsd = 0, ttlUsd = 0, chars = 0, answerTokens = 0, total = 0, pending: { made: Piece[]; got: { piece: Piece; chars: number }[] } | undefined;
   const apiMs = c.modelSeconds * 1000, firstMs = rs.reduce((n, r) => n + (firstOf.get(r.id) ?? 0), 0);
@@ -148,7 +150,12 @@ export function round(file: string, log: string, held: Held): Round {
       if (/^(?:(?:test |check )?\S+\.\w+ )?E K\d+ /m.test(say)) syntaxAfter = true;
       size += n;
     }
-    reqs.push({ usd: (r.input * p.input + r.write5m * p.input * 1.25 + r.write1h * p.input * 2 + r.read * p.read + r.output * p.output) / 1e6, seconds: ((firstOf.get(r.id) ?? 0) + r.output * msPerToken) / 1000, calls, failedAfter, syntaxAfter, shortAfter: !failedAfter && size <= 160 && calls.length > 0, lookups: calls.length > 0 && calls.every((x) => x === 'Read' || x === 'Glob' || x === 'kiln guide'), reread: (r.read * p.read) / 1e6 });
+    reqs.push({ usd: (r.input * p.input + r.write5m * p.input * 1.25 + r.write1h * p.input * 2 + r.read * p.read + r.output * p.output) / 1e6, seconds: ((firstOf.get(r.id) ?? 0) + r.output * msPerToken) / 1000, calls, failedAfter, syntaxAfter, shortAfter: !failedAfter && size <= 160 && calls.length > 0, lookups: calls.length > 0 && calls.every((x) => x === 'Read' || x === 'Glob' || x === 'kiln guide'), reread: (r.read * p.read) / 1e6, after: read });
+    // What the next request will have just read: the worst answer among this one's.
+    if (calls.some((x) => /^(Write|Edit|kiln (apply|new))$/.test(x))) wrote = true;
+    const says = (after.get(r.id) ?? []).map((a) => cause(catOf.get(a.tool_use_id!) ?? '', textOf(a.content), !!a.is_error));
+    read = CAUSES.find((x) => says.includes(x)) ?? 'other';
+    if (!wrote) read = 'before the first file';
     pending = { made: own, got };
   });
   if (pending) pieces.push(...pending.made); // the last answer is never read again
@@ -172,6 +179,27 @@ export function round(file: string, log: string, held: Held): Round {
     tokens: { fresh: sum((r) => r.input), write: sum((r) => r.write5m + r.write1h), read: sum((r) => r.read), output: sum((r) => r.output), thinking: thinkingAll },
     charsPerToken: answerTokens ? chars / answerTokens : 0, repair, repairSeconds, merge, mergeSeconds, failures: c.failures,
   };
+}
+
+const CAUSES = ['solve found nothing', 'an expect failed', 'an error (E K)', 'the harness refused', 'run: numbers over time', 'look: a picture or map', 'solve, solved', 'apply, check, test, done: passed', 'guide or a file read'];
+/** The kind of answer a request thought about. */
+export function cause(cat: string, say: string, error: boolean): string {
+  const at = cat.replace(/^answer /, '');
+  if (at === 'solve') return /^ok solved/m.test(say) ? 'solve, solved' : 'solve found nothing';
+  if (/^\s*(?:\S+\.\w+ )?FAIL /m.test(say)) return 'an expect failed';
+  if (/^(?:(?:test |check )?\S+\.\w+ )?E K\d+ /m.test(say)) return 'an error (E K)';
+  if (error) return 'the harness refused';
+  return at === 'run' ? 'run: numbers over time' : at === 'look' ? 'look: a picture or map' : /^(guide|spec|feedback|read back|schema|more|Glob|map)$/.test(at) ? 'guide or a file read' : 'apply, check, test, done: passed';
+}
+
+/** Thinking by the answer it came right after: requests, tokens, and dollars (said once, then read again). */
+export function thinkingBy(rs: Round[]): Record<string, [number, number, number]> {
+  const out: Record<string, [number, number, number]> = {};
+  for (const r of rs) {
+    for (const q of r.reqs) (out[q.after] ??= [0, 0, 0])[0]++;
+    for (const x of r.pieces) if (x.cat === 'thinking') { const o = out[r.reqs[x.req].after]; o[1] += x.outTokens; o[2] += x.outUsd + x.inUsd; }
+  }
+  return out;
 }
 
 /** The rounds of one series, in order. */
@@ -231,6 +259,9 @@ function show(name: string, all: Round[][]): void {
     for (const k of ['firstToken', 'thinking', 'writing', 'tools', 'harness'] as const) line(`  ${k}`, (s) => s.reduce((a, r) => a + r.time[k], 0), sec, time);
     line('requests', (s) => s.reduce((a, r) => a + r.reqs.length, 0), n, (s) => s.reduce((a, r) => a + r.reqs.length, 0));
     line('failed calls', (s) => s.reduce((a, r) => a + r.failures, 0), n, (s) => s.reduce((a, r) => a + r.reqs.length, 0));
+    console.log('  thinking by the answer just read: all runs of this row together');
+    const t = thinkingBy(sets.flat()), whole = Object.values(t).reduce((x, v) => x + v[2], 0), spent = sets.reduce((x, r) => x + cost1(r), 0);
+    for (const [k, [q, tk, d]] of Object.entries(t).sort((a, b) => b[1][2] - a[1][2])) console.log(`    ${k.padEnd(34)} ${String(q).padStart(4)} requests ${n(tk).padStart(8)} tokens, ${n(tk / q).padStart(6)} each, ${usd(d)} (${pc(d, whole)} of thinking, ${pc(d, spent)} of all)`);
     console.log('  ways of saving: the most and the least the records hold');
     const names = [...new Set(sets.flatMap((s) => Object.keys(ways(s))))].sort((a, b) => mid(sets.map((s) => ways(s)[b]?.[1] ?? 0)) - mid(sets.map((s) => ways(s)[a]?.[1] ?? 0)));
     for (const k of names) {
