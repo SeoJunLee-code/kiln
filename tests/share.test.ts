@@ -2,7 +2,7 @@
 // anything that is not whole and well formed; and in a real browser the page runs the game to the same state as a
 // headless run, in a frame that reaches neither the site's storage nor the page around it.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -80,6 +80,10 @@ test('share: the command prints a link, or for a big game a folder and how to pu
   assert.equal(shareCommand([ex('maze.kiln'), '--out', out]).code, 0);
   assert.equal(shareCommand([ex('maze.kiln'), '--site', 'javascript:alert(1)']).code, 2);
   assert.match(shareLink(join(folder({ 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  sprite image=https://example.com/a.png\n' }), 'a.kiln')).why!, /another site/);
+  // A name that is no game was taken for the folder one stands in, all of which was then built.
+  const none = join(out, '..', 'none');
+  assert.match(shareCommand(['no-such-game', '--out', none]).text, /^E K001/);
+  assert.ok(!existsSync(none));
   assert.match(fits(2000), /any chat/);
   assert.doesNotMatch(fits(2001), /any chat/);
 });
@@ -118,7 +122,8 @@ const PROBE = `<script>{
     let hash;
     try { hash = kiln.runTo(60); } catch (e) { return void send({ got, error: String(e && e.stack) }); }
     const cut = failed.length, shot = await Promise.race([kiln.shot().catch((e) => ({ renderer: String(e && e.stack) })), new Promise((r) => setTimeout(r, 8000, { renderer: 'no picture in 8 s' }))]);
-    send({ got, hash, image, tick: kiln.world.tick, full: document.fullscreenEnabled, renderer: shot.renderer, error: [...seen, ...failed.slice(cut)].join('; ') });
+    const b = document.querySelector('#pad [data-action=right]'), r = b.getBoundingClientRect(), pad = r.width ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b : null;
+    send({ got, hash, image, pad, tick: kiln.world.tick, full: document.fullscreenEnabled, renderer: shot.renderer, error: [...seen, ...failed.slice(cut)].join('; ') });
     // Another site, to the browser: localhost is not 127.0.0.1.
     if (/leave/.test(location.search)) location.href = 'http://localhost:' + new URL(location.href).port + '/elsewhere';
   }, 20);
@@ -173,11 +178,14 @@ const headless = async (file: string): Promise<string> => /hash=(\w+)/.exec((awa
 test('share browser: a link plays to the same state at tick 60 as a headless run', { skip }, async () => {
   // WebGL2 for 3D: Chrome's software adapter loses the device on a WebGPU canvas (tests/browser.test.ts).
   // A script, 2D Box2D or plain, an image, a 3D scene with .obj meshes, one with a glTF model, a template with sounds.
-  const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url))];
+  const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url)),
+    // Rigid bodies on each backend. roll3d has a turned box and nothing round: its link said the game does without
+    // src/round.ts, which the whole engine of the page asks for there, and on Box3D the game stopped as it began.
+    ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url))];
   for (const f of games) {
     const l = shareLink(f, site), r = await played(l.url.replace('#', '?paused&renderer=webgl2#'));
     assert.deepEqual([r.tick, r.hash, r.error], [60, await headless(f), ''], f);
-    assert.equal(r.renderer, /3d\.kiln$/.test(f) ? 'webgl2' : '2d', f);
+    assert.equal(r.renderer, /3d\b/.test(f) ? 'webgl2' : '2d', f);
     if (/garden/.test(f)) assert.ok(r.image > 0, 'an image of the link is an image');
   }
 });
@@ -225,4 +233,9 @@ test('share browser: a bad link says so and offers nothing to play', { skip }, a
     assert.match(await until('the message', () => page.eval<string>(`document.getElementById('what').textContent`)), /cut off/);
     assert.equal(await page.eval(`document.getElementById('play').hidden`), true);
   } finally { await page.close(); }
+});
+
+test('share browser: the buttons on the screen are over the score of a 3D game, not under it', { skip }, async () => {
+  const r = await played(shareLink(ex('roll3d.kiln'), site).url.replace('#', '?paused&pad&renderer=webgl2#'));
+  assert.equal(r.pad, true);
 });
