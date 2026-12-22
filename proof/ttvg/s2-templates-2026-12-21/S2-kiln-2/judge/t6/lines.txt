@@ -1,0 +1,11 @@
+shot t=0 tick=1 hash=8e4045d0 "Lap Race" "Press Enter" | most #14161a | 1 shapes  shot-000000.png
+shot t=400 tick=24 hash=a91c7a93 "Lap Race" "Press Enter" | most #14161a | 1 shapes  shot-000400.png
+line t=1000 tick=60 hash=708a516b "Lap Race" "Press Enter" | most #14161a | 1 shapes
+shot t=2000 tick=52 hash=5c722c0c "Lap 1/3" "0.0 s" "1st" "3" "Speed 0" | most #708090 | 167 shapes  shot-002000.png
+line t=3000 tick=112 hash=baf6ee85 "Lap 1/3" "0.0 s" "1st" "2" "Speed 0" | most #708090 | 167 shapes
+line t=4000 tick=172 hash=d3e028c4 "Lap 1/3" "0.0 s" "1st" "1" "Speed 0" | most #708090 | 167 shapes
+seek "Finished" from t=4300: NOT SEEN (not found in 10000 plays (the limit, "tries"); the furthest play: lap 3, gate 4, at 31050 ms, "Lap 3/3" "26.9 s" "1st" "Speed 11" | most #708090 | 106 shapes); later times count from 31050 ms
+plan stopped after the seek: "Lap 3/3" "26.9 s" "1st" "Speed 11" | most #708090 | 106 shapes
+sheet-1.png: row 1: t=0, t=400, t=2000
+errors and warnings: none
+ok trial game_ms=31050 machine_ms=35051 hash=bde75a05 pictures=3 -> t6/plan.json (the play box replays it), t6/evidence.json (kiln prove --replay)

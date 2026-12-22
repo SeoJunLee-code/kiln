@@ -133,14 +133,18 @@ let rigid: typeof import('./rigid.ts') | undefined;
 
 /**
  * The backend a scene runs on, or '' for none: the one its world line names, else box2d for a 2D scene with
- * rigid bodies (src/scene.ts `parseScene`, which sets the world's `physics` the same way).
+ * rigid bodies and box3d for a 3D one (src/scene.ts `parseScene`, which sets the world's `physics` the same way).
  */
 export function physicsOf(sceneText: string): string {
   const named = /^world\b.*\sphysics=([\w-]+)/m.exec(sceneText)?.[1];
   if (named || !/^\s+rigid(\s|$)/m.test(sceneText)) return named ?? '';
-  // A scene that does not parse here (a component its scripts define, not loaded yet) is judged by its text: loading
-  // box2d when it is not needed costs nothing, not loading it when it is fails the first tick.
-  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? '' : 'box2d'; }
+  // A scene that does not parse here (a component or field its scripts define or redefine, not loaded yet) is judged by
+  // what the parser read all the same, which skips those lines: a guess, since a script that redefines vel or rigid
+  // changes what the scene is. `build` asks with the scripts loaded (src/backendof.ts), guesses only when they will not
+  // load, and says so; it writes its answer into the built scene as physics=, so a built page reads it on the first line
+  // above and does not choose. The short guess below is what a built game carries for anything else.
+  /*play*/try { return parseScene(sceneText).world.physics; } catch (e) { if (e instanceof KilnFail && e.scene) return e.scene.world.physics; }/*/play*/
+  try { return parseScene(sceneText).world.physics; } catch { return /^\s+eye(\s|$)/m.test(sceneText) ? 'box3d' : 'box2d'; }
 }
 
 /** A model's corners (fitted to the unit cube as the 3D view fits it, y down) and its triangles, three corner numbers each. */

@@ -7,13 +7,27 @@ static uintptr_t brk_ = 0, end_ = 0;
 static volatile int lock_ = 0;
 static void lock(void) { while (__atomic_exchange_n(&lock_, 1, __ATOMIC_ACQUIRE)) {} }
 static void unlock(void) { __atomic_store_n(&lock_, 0, __ATOMIC_RELEASE); }
+#ifdef __wasm_atomics__
+// V8 checks some instructions against the memory size the calling thread last saw: atomic wait and notify, and in baseline
+// code (Liftoff, what every function runs as until it is hot) every atomic access. A thread is told of another's grow at
+// its next stack check, but one that is just being handed the memory (a worker starting while a step grows it) can miss it
+// and keep the old size until the next grow: an atomic load on the new pages then trapped, the worker died holding a task
+// and the step waited for good (physgate, Windows, tick 2, 2026-12-21; bench/physbench/grow2d.ts makes it happen).
+// memory.grow by 0 pages brings the calling thread up to date. Asked wherever a thread gets memory it may not have seen:
+// here from malloc, and in tasks.c before it runs a task and after it waited for one.
+void kbCatchUp(void) {
+  if (__atomic_load_n(&end_, __ATOMIC_ACQUIRE) > (uintptr_t)__builtin_wasm_memory_size(0) * 65536) (void)__builtin_wasm_memory_grow(0, 0);
+}
+#else
+static inline void kbCatchUp(void) {}
+#endif
 static void* morecore(size_t n) {
   if (!brk_) { brk_ = ((uintptr_t)&__heap_base + 31) & ~(uintptr_t)31; end_ = __builtin_wasm_memory_size(0) * 65536; }
   n = (n + 31) & ~(size_t)31;
   if (brk_ + n > end_) {
     size_t need = (brk_ + n - end_ + 65535) / 65536;
     if (__builtin_wasm_memory_grow(0, need) == (size_t)-1) return 0;
-    end_ += need * 65536;
+    __atomic_store_n(&end_, end_ + need * 65536, __ATOMIC_RELEASE);
   }
   void* p = (void*)brk_; brk_ += n; return p;
 }
@@ -26,9 +40,9 @@ void* malloc(size_t n) {
   int c = cls_of(n + sizeof(Hdr));
   lock();
   void* p = freelist[c];
-  if (p) { freelist[c] = *(void**)p; unlock(); return (char*)p + sizeof(Hdr); }
+  if (p) { freelist[c] = *(void**)p; unlock(); kbCatchUp(); return (char*)p + sizeof(Hdr); }
   Hdr* h = (Hdr*)morecore((size_t)1 << c);
-  unlock();
+  unlock(); kbCatchUp();
   if (!h) return 0;
   h->size = ((size_t)1 << c) - sizeof(Hdr); h->cls = c;
   return h + 1;

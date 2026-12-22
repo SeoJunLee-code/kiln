@@ -1,0 +1,44 @@
+line t=0 tick=1 hash=b41189ff "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=250 tick=15 hash=a6e7ddd8 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=500 tick=30 hash=4ce13071 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=750 tick=45 hash=de2407e1 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1000 tick=60 hash=12c7214c "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1250 tick=75 hash=faa51b12 "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1500 tick=90 hash=09801cfb "Lap Race" "Press Enter" | most #14161a | 1 shapes
+line t=1750 tick=8 hash=d832ca60 "Lap 1/3 0.0 s 2nd 0" "3" | most #b5483a | 421 shapes
+line t=2000 tick=23 hash=913aa7fa "Lap 1/3 0.0 s 2nd 0" "3" | most #b5483a | 421 shapes
+line t=2250 tick=38 hash=fa3d31a5 "Lap 1/3 0.0 s 2nd 0" "3" | most #b5483a | 421 shapes
+line t=2500 tick=53 hash=dbdd3389 "Lap 1/3 0.0 s 2nd 0" "3" | most #b5483a | 421 shapes
+line t=2750 tick=68 hash=475d6ce6 "Lap 1/3 0.0 s 2nd 0" "2" | most #b5483a | 421 shapes
+line t=3000 tick=83 hash=6cb057a0 "Lap 1/3 0.0 s 2nd 0" "2" | most #b5483a | 421 shapes
+line t=3250 tick=98 hash=c533336c "Lap 1/3 0.0 s 2nd 0" "2" | most #b5483a | 421 shapes
+line t=3500 tick=113 hash=297526b4 "Lap 1/3 0.0 s 2nd 0" "2" | most #b5483a | 421 shapes
+line t=3750 tick=128 hash=b01d6219 "Lap 1/3 0.0 s 2nd 0" "1" | most #b5483a | 421 shapes
+line t=4000 tick=143 hash=1997ca49 "Lap 1/3 0.0 s 2nd 0" "1" | most #b5483a | 421 shapes
+line t=4250 tick=158 hash=e7d648e5 "Lap 1/3 0.0 s 2nd 0" "1" | most #b5483a | 421 shapes
+line t=4500 tick=173 hash=43543841 "Lap 1/3 0.0 s 2nd 0" "1" | most #b5483a | 421 shapes
+line t=4750 tick=188 hash=ecaed265 "Lap 1/3 0.1 s 2nd 0" "Go" | most #b5483a | 421 shapes
+line t=5000 tick=203 hash=b3c8febd "Lap 1/3 0.4 s 2nd 2" "Go" | most #b5483a | 416 shapes
+line t=5250 tick=218 hash=ea3ebf83 "Lap 1/3 0.6 s 2nd 4" "Go" | most #b5483a | 421 shapes
+line t=5500 tick=233 hash=d98be28a "Lap 1/3 0.9 s 2nd 6" "Go" | most #d7dbe2 | 396 shapes
+shot t=5600 tick=239 hash=5f9f11e6 "Lap 1/3 1.0 s 2nd 7" "Go" | most #d7dbe2 | 362 shapes  shot-005600.png
+line t=5750 tick=248 hash=365b112f "Lap 1/3 1.1 s 2nd 6" | most #d7dbe2 | 365 shapes
+line t=6000 tick=263 hash=a04fe2e3 "Lap 1/3 1.4 s 2nd 5" | most #d7dbe2 | 339 shapes
+line t=6250 tick=278 hash=094bc58b "Lap 1/3 1.6 s 2nd 4" | most #d7dbe2 | 319 shapes
+line t=6500 tick=293 hash=7c8cfc29 "Lap 1/3 1.9 s 2nd 3" | most #d7dbe2 | 319 shapes
+line t=6750 tick=308 hash=d8e61fb4 "Lap 1/3 2.1 s 2nd 1" | most #b5483a | 315 shapes
+line t=7000 tick=323 hash=5039c6e1 "Lap 1/3 2.4 s 2nd 0" | most #b5483a | 310 shapes
+line t=7250 tick=338 hash=48b2c4dc "Lap 1/3 2.6 s 2nd 0" | most #b5483a | 310 shapes
+line t=7500 tick=353 hash=9b658d94 "Lap 1/3 2.9 s 2nd 0" | most #b5483a | 310 shapes
+line t=7750 tick=368 hash=ba40ca3d "Lap 1/3 3.1 s 2nd 0" | most #b5483a | 310 shapes
+line t=8000 tick=383 hash=88a5ea0c "Lap 1/3 3.4 s 2nd 0" | most #b5483a | 310 shapes
+line t=8250 tick=398 hash=c967604d "Lap 1/3 3.6 s 2nd 0" | most #b5483a | 310 shapes
+line t=8500 tick=413 hash=4e96058c "Lap 1/3 3.9 s 2nd 0" | most #b5483a | 310 shapes
+line t=8750 tick=428 hash=02a100bb "Lap 1/3 4.1 s 2nd 0" | most #b5483a | 310 shapes
+line t=9000 tick=443 hash=1ff1963e "Lap 1/3 4.4 s 2nd 0" | most #b5483a | 310 shapes
+line t=9250 tick=458 hash=d4c3b4d0 "Lap 1/3 4.6 s 2nd 0" | most #b5483a | 310 shapes
+shot t=9400 tick=467 hash=ea429ff5 "Lap 1/3 4.8 s 2nd 0" | most #b5483a | 310 shapes  shot-009400.png
+line t=9500 tick=473 hash=a24b624d "Lap 1/3 4.9 s 2nd 0" | most #b5483a | 310 shapes
+sheet-1.png: row 1: t=5600, t=9400
+errors and warnings: none
+ok trial game_ms=9500 machine_ms=3781 hash=a24b624d pictures=2 -> t17/plan.json (the play box replays it), t17/evidence.json (kiln prove --replay)

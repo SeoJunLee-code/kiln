@@ -1,0 +1,211 @@
+world hz=60 gravity=0,20,0 physics=rapier
+
+prefab cone
+  box 0.6 0.8 0.6
+  rigid cone damp=0.8 spin=0.8
+  sprite color=orangered
+
+prefab gate
+  box 0.6 4 4
+  tag gate
+
+entity ground
+  pos 0 -3 0
+  tiles plane=xz solid=# depth=4 paint=g:#2e7d32,#:#777
+    ########################################
+    #ggggggggggggggggggggg...gggggggggggggg#
+    #g....................................g#
+    #g....................................g#
+    #g....................................g#
+    #g....................................g#
+    #g....ggggggggggggggg...ggggggg#g....g#
+    #g....g##########################g....g#
+    #g....g#........................#g....g#
+    #g....g#........................#g....g#
+    #g....g#........................#g....g#
+    #g....g#........................#g....g#
+    #g....g#################........#g....g#
+    #g....ggggggggggggggggg#........#g....g#
+    #g....................g#........#g....g#
+    #g....................g#........#g....g#
+    #g....................g#........#g....g#
+    #g....................g#........#g....g#
+    #ggggggggggggggggg....g#........#g....g#
+    #################g....g#........#g....g#
+    ................#g....g#........#g....g#
+    ................#g....g#........#g....g#
+    ................#g....g#........#g....g#
+    ................#g....g#........#g....g#
+    ................#g....g##########g....g#
+    ................#g....gggggggggggg....g#
+    ................#g....................g#
+    ................#g....................g#
+    ................#g....................g#
+    ................#g....................g#
+    ................#gggggggggggggggggggggg#
+    ................########################
+
+entity road
+  pos 0 0 0
+  tag road
+  tiles plane=xz paint=r:#555
+    ........................................
+    ........................................
+    ..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..
+    ..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..
+    ..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..
+    ..rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrr............................rrrr..
+    ..rrrrrrrrrrrrrrrrrrrr............rrrr..
+    ..rrrrrrrrrrrrrrrrrrrr............rrrr..
+    ..rrrrrrrrrrrrrrrrrrrr............rrrr..
+    ..rrrrrrrrrrrrrrrrrrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrr............rrrr..
+    ..................rrrrrrrrrrrrrrrrrrrr..
+    ..................rrrrrrrrrrrrrrrrrrrr..
+    ..................rrrrrrrrrrrrrrrrrrrr..
+    ..................rrrrrrrrrrrrrrrrrrrr..
+    ........................................
+    ........................................
+
+entity floorA
+  pos 0 0 0
+  box 22 1 8
+  solid
+entity floorB
+  pos 25 0 0
+  box 15 1 8
+  solid
+entity floorC
+  pos 0 0 8
+  box 40 1 24
+  solid
+
+entity ramp
+  pos 17 -1 2
+  box 4 1 4
+  poly 0,1,4,0,4,1
+  solid
+  tag road
+
+entity spot
+  pos 14 -0.6 3.4
+  box 1.2 0.6 1.2
+
+entity gate1
+  pos 8 -2 2
+  like gate
+entity gate2
+  pos 34 -2 14
+  like gate
+  box 4 4 0.6
+entity gate3
+  pos 28 -2 26
+  like gate
+entity gate4
+  pos 18 -2 21
+  like gate
+  box 4 4 0.6
+entity gate5
+  pos 10 -2 14
+  like gate
+entity gate6
+  pos 2 -2 9
+  like gate
+  box 4 4 0.6
+
+entity player
+  pos 6.4 -0.6 2.6
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=14 accel=8 turn=180 road=road low=3 back=spot dir=90
+  rot 90 axis=y
+  eye 0 -3 6
+  sprite color=dodgerblue
+
+entity rival
+  pos 3.0 -0.6 4.3
+  box 1.2 0.6 1.2
+  vel
+  body step=0.3
+  car top=12 accel=7 road=road low=3 back=spot dir=90 player=0 path=20,4.9;36,4.9;36,28;20,28;20,16;4,16;4,4.9
+  rot 90 axis=y
+  sprite color=crimson
+
+entity race
+  race laps=3 gates=gate count=3 end=finish
+  keep race
+
+entity hud
+  pin top-left 0.3 0.3
+  label Lap_{player.car.lap}/3___{race.race.time:1}_s___{player.car.place:th}___{player.car.speed:0}
+
+entity call
+  pin center
+  label {race.race.call}
+
+entity over
+  when finish load:finished.kiln
+
+entity c1
+  pos 11.7 -0.8 5.1
+  like cone
+entity c2
+  pos 27.7 -0.8 2.3
+  like cone
+entity c3
+  pos 37.1 -0.8 10
+  like cone
+entity c4
+  pos 34.3 -0.8 20
+  like cone
+entity c5
+  pos 29.7 -0.8 29.1
+  like cone
+entity c6
+  pos 23.7 -0.8 26.3
+  like cone
+entity c7
+  pos 21.1 -0.8 22
+  like cone
+entity c8
+  pos 11.7 -0.8 14.3
+  like cone
+entity c9
+  pos 5.1 -0.8 10
+  like cone
+
+expect event go by 300
+# check 9
+expect at 150 player.pos.x == 6.4
+expect at 150 rival.pos.x == 3
+expect at 60 race.race.call == 3
+# check 8
+expect at 1500 rival.car.lap == 2
+
+# judge 1: camera behind and above, seen in look
+# judge 2: keys feel right
+# judge 3: walls and corners seen in look
+# judge 4: rough ground
+# judge 5: ramp and gap flown at speed
+# judge 6: cones knocked away
+# judge 10: hud text drawn
+
+# check 7
+expect at 1500 player.car.lap == 3
+expect event finish by 2400

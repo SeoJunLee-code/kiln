@@ -26,7 +26,8 @@ import { doneOf, LEDGER, readLedger, summarize } from './ledger.ts';
 import type { Run } from './ledger.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ALIAS: Record<string, string> = { sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5', haiku: 'claude-haiku-5-5', fable: 'claude-fable-5-2' };
+/** Short names for a ladder. sonnet55 and opus55 are what every run before 2026-12-22 used: name them to compare with those. */
+const ALIAS: Record<string, string> = { sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-6', haiku: 'claude-haiku-5-5', sonnet55: 'claude-sonnet-5-5', opus55: 'claude-opus-5-5' };
 
 export interface Rung { model: string; effort: string }
 export interface Contract {
@@ -65,10 +66,11 @@ export function stepEnv(c: Pick<Contract, 'toolClock'>, from: NodeJS.ProcessEnv 
 
 export const PROMPT = 'Read SPEC.md and build the game with the Kiln engine through the `kiln` tool. Put every file in ./game. Nobody will answer questions; keep going until everything under "What done means" holds.';
 
-/** `sonnet:medium,opus:medium` as rungs. */
+/** `sonnet:medium,opus:medium` as rungs. A name is one of ALIAS or a whole model ID; any other is an error, not passed on for the CLI to guess. */
 export function ladder(text: string): Rung[] {
   return text.split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
     const [m, effort = 'medium'] = s.split(':');
+    if (!ALIAS[m] && !m.startsWith('claude-')) throw new Error(`E K002 unknown model '${m}' (hint: ${Object.keys(ALIAS).join(', ')}, or a whole ID such as claude-opus-5-6)`);
     return { model: ALIAS[m] ?? m, effort };
   });
 }

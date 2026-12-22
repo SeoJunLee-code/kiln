@@ -5,7 +5,7 @@
 //
 //   node proof/standard-agent/run.ts                 what would run, nothing spent (agentrun --dry)
 //   node proof/standard-agent/run.ts --go            the real runs: they cost money (owner's decision)
-//        [--rev REV] [--out DIR] [--repeat 3] [--models sonnet:medium] [--budget 8] [--timeout 3600]
+//        [--rev REV] [--out DIR] [--repeat 3] [--models sonnet55:medium] [--budget 8] [--timeout 3600]
 //
 // After the runs, each run's game/ and its log are copied into this repository, as
 // proof/standard-agent/runN/ (the next free N), so that what was built can be judged later: the
@@ -45,7 +45,7 @@ export async function main(argv: string[], log: (s: string) => void = console.lo
   const rev = execFileSync('git', ['rev-parse', '--short', flag('--rev', 'HEAD')], { cwd: ROOT, encoding: 'utf8' }).trim();
   const out = resolve(flag('--out', join(ROOT, '..', 'kiln-runs', NAME)));
   const engine = join(out, `engine-${rev}`), fresh = join(out, 'new'), hero = join(out, 'given', 'hero.glb');
-  const opts = { out, engine, fresh, hero, models: flag('--models', 'sonnet:medium'), repeat: Number(flag('--repeat', '3')), budget: Number(flag('--budget', '8')), timeout: Number(flag('--timeout', '3600')) };
+  const opts = { out, engine, fresh, hero, models: flag('--models', 'sonnet55:medium'), repeat: Number(flag('--repeat', '3')), budget: Number(flag('--budget', '8')), timeout: Number(flag('--timeout', '3600')) };
   const prep = [
     `git -C ${ROOT} archive ${rev} | tar -x -C ${engine}`,
     `cp ${engine}/${HERO} ${hero}`,
