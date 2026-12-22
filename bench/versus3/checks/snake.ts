@@ -33,9 +33,9 @@ class Snake {
     this.b = board(this.s);
   }
   get over(): boolean { return this.s.bar('magenta'); }
-  /** One move towards the food that runs into nothing, by the shortest free way. */
-  async towards(): Promise<void> {
-    const { head, body, food } = this.b;
+  /** One move towards the food, or a cell, that runs into nothing, by the shortest free way. */
+  async towards(to?: Cell): Promise<void> {
+    const { head, body } = this.b, food = to ? [to] : this.b.food;
     if (!head || !food.length) throw new Unreached(head ? 'no food on the board' : 'the head is gone from the board');
     const shut = new Set(body.map(String)), from = new Map<string, string>([[String(head), '']]), queue: Cell[] = [head], [bx, by] = DIRS[this.dir];
     let first: string | undefined, spare: string | undefined;
@@ -113,10 +113,9 @@ export const checks: Check[] = [
   } },
   { says: 'the body ends the game', async run(s) {
     const g = new Snake(s); await g.begin(); await g.eat(4);
-    // Away from the edge first, then a tight circle.
-    const free = ([x, y]: Cell): boolean => x > 2 && x < 17 && y > 2 && y < 9;
-    for (let i = 0; i < 40 && !free(g.b.head!); i++) { const [x, y] = g.b.head!, want = x <= 2 ? 'Right' : x >= 17 ? 'Left' : y <= 2 ? 'Down' : 'Up', [dx, dy] = DIRS[want], [ax, ay] = DIRS[g.dir]; await g.move(dx === -ax && dy === -ay ? (dx ? (y < 6 ? 'Down' : 'Up') : x < 10 ? 'Right' : 'Left') : want); if (g.over) throw new Unreached('the game ended too early'); }
-    for (let i = 0; i < 4 && !g.over; i++) await g.move(g.dir);
+    // To the middle first, by free cells; then a tight circle.
+    for (let i = 0; i < 40 && !g.over && !(Math.abs(g.b.head![0] - 10) < 2 && Math.abs(g.b.head![1] - 6) < 1); i++) await g.towards([10, 6]);
+    for (let i = 0; i < 2 && !g.over; i++) await g.move(g.dir);
     const turns = { Right: ['Down', 'Left', 'Up'], Left: ['Up', 'Right', 'Down'], Up: ['Right', 'Down', 'Left'], Down: ['Left', 'Up', 'Right'] }[g.dir]!;
     if (g.over) throw new Unreached('the game ended too early');
     for (const k of turns) await g.move(k);

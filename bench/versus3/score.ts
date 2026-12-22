@@ -14,19 +14,21 @@ export interface Score { starts: boolean; kept: number; of: number; checks: Kept
 export const checksOf = async (game: string): Promise<Check[]> => (await import(`./checks/${game}.ts`)).checks;
 
 /** `shot` is handed every picture a check looks at. `jobs` checks go at once, each in a game and a home of its own; the clock is stepped, so how many does not matter to the answer. */
-export async function score(game: string, way: Way, dir: string, o: { tools?: Tools; only?: number[]; jobs?: number; shot?: (check: number, p: Picture) => void } = {}): Promise<Score> {
+export async function score(game: string, way: Way, dir: string, o: { tools?: Tools; only?: number[]; jobs?: number; /** Begin no more checks once one is not kept. */ untilFail?: boolean; shot?: (check: number, p: Picture) => void } = {}): Promise<Score> {
   const checks = (await checksOf(game)).map((c, i) => ({ ...c, n: i + 1 })).filter((c) => !o.only || o.only.includes(c.n)), out: Kept[] = [], errors = new Set<string>();
   let starts = false, installed: Installed;
   try { installed = await install(way, dir, o.tools); } catch (e) { const why = (e as Error).message.split('\n')[0]; return { starts, kept: 0, of: checks.length, checks: checks.map((c) => ({ n: c.n, says: c.says, v: 'unreached', why, seconds: 0 })), errors: [why] }; }
-  const one = async (c: typeof checks[number]): Promise<void> => {
-    const began = performance.now(), stage = new Stage(installed, `check-${c.n}`, (p) => { starts = true; o.shot?.(c.n, p); });
+  // What was not reached is tried twice more: food or a car in a bad place is the script's bad luck, not the game's fault. A fail stands.
+  const one = async (c: typeof checks[number], again = o.untilFail ? 0 : 2): Promise<void> => {
+    const began = performance.now(), stage = new Stage(installed, `check-${c.n}-${again}`, (p) => { starts = true; if (o.untilFail || again === 2) o.shot?.(c.n, p); });
     let v: Kept['v'] = 'pass', why: string | undefined;
     try { why = await c.run(stage) || undefined; if (why) v = 'fail'; } catch (e) { v = e instanceof Unreached ? 'unreached' : 'fail'; why = (e as Error).message.split('\n')[0]; }
     try { await stage.close(); } catch { /* the check's own answer stands */ }
     for (const e of stage.errors) errors.add(e.slice(0, 300));
+    if (v === 'unreached' && again && starts) return one(c, again - 1);
     out.push({ n: c.n, says: c.says, v, ...(why ? { why } : {}), seconds: Math.round((performance.now() - began) / 100) / 10 });
   };
-  try { const left = [...checks]; await Promise.all(Array.from({ length: Math.min(o.jobs ?? availableParallelism(), left.length) }, async () => { for (let c; (c = left.shift());) await one(c); })); } finally { await installed.close(); }
+  try { const left = [...checks]; await Promise.all(Array.from({ length: Math.min(o.jobs ?? availableParallelism(), left.length) }, async () => { for (let c; !(o.untilFail && out.some((k) => k.v !== 'pass')) && (c = left.shift());) await one(c); })); } finally { await installed.close(); }
   out.sort((a, b) => a.n - b.n);
   return { starts, kept: out.filter((k) => k.v === 'pass').length, of: out.length, checks: out, errors: [...errors].slice(0, 20) };
 }
