@@ -273,7 +273,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   const format = offscreen ? 'rgba8unorm' : gpu.getPreferredCanvasFormat();
   context?.configure({ device, format, alphaMode: 'opaque' });
   // Left clear where nothing is drawn (the part `art`), or opaque as every other canvas.
-  /*art*/let bare: boolean | undefined;/*/art*/
+  /*far*/let bare: boolean | undefined;/*/far*/
   // Validation errors and a lost device would otherwise pass silently and leave a blank frame.
   device.addEventListener('uncapturederror', (e: any) => console.error(`webgpu: ${e.error.message}`));
   device.lost.then((info: any) => console.error(`webgpu: device lost (${info.reason}): ${info.message}`));
@@ -601,7 +601,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (!shaded && split > 1) return layered!(encoder, tex.get('shadow'), split, timestampWrites, (pass: any) => drawAll(pass, false));
       const pass = encoder.beginRenderPass({
         ...(shaded ? {
-          colorAttachments: post?.targets(tex, sky) ?? [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: /*art*/bare ? [0, 0, 0, 0] : /*/art*/[sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
+          colorAttachments: post?.targets(tex, sky) ?? [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: /*far*/bare ? [0, 0, 0, 0] : /*/far*/[sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
           depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: post?.keep ?? 'discard' },
         } : { colorAttachments: [], depthStencilAttachment: { view: tex.get('shadow').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }),
         timestampWrites,
@@ -635,8 +635,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   let last: [Box3[], number[], number[], number, Lamp[], number[]] | undefined;
   return {
     name: 'webgpu',
-    /*art*/get bare() { return bare; },
-    set bare(v) { if (v !== bare) { bare = v; context?.configure({ device, format, alphaMode: v ? 'premultiplied' : 'opaque' }); } },/*/art*/
+    /*far*/get bare() { return bare; },
+    set bare(v) { if (v !== bare) { bare = v; context?.configure({ device, format, alphaMode: v ? 'premultiplied' : 'opaque' }); } },/*/far*/
     /*vram*/vram: device.features.has('texture-compression-bc') ? 'bc' : device.features.has('texture-compression-etc2') ? 'etc2' : '',/*/vram*/
     /*play*/stats,/*/play*/
     addMesh(name, obj) {
@@ -759,8 +759,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         rgba[to + 2] = padded[from + (swap ? 0 : 2)];
         rgba[to + 3] = 255;
         // An edge over nothing is partly clear, its colour already dimmed by that: undone, as ImageData has it.
-        /*art*/const a = bare ? padded[from + 3] : 255;
-        if (a < 255) { rgba[to + 3] = a; for (let i = 0; i < 3; i++) rgba[to + i] = a ? (rgba[to + i] * 255) / a : 0; }/*/art*/
+        /*far*/const a = bare ? padded[from + 3] : 255;
+        if (a < 255) { rgba[to + 3] = a; for (let i = 0; i < 3; i++) rgba[to + i] = a ? (rgba[to + i] * 255) / a : 0; }/*/far*/
       }
       buffer.unmap();
       buffer.destroy();

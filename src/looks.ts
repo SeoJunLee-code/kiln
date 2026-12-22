@@ -66,14 +66,14 @@ function oneColour(s: Screen): number {
 export async function firstScreen(file: string, source: string): Promise<LookNote[]> {
   await loadBackend(physicsOf(source), file);
   const mods = await loadMods(source, file), scene = parseScene(source, file), bounds = boundsOf(scene.world), three = scene.world.query('eye').length > 0;
-  if (scene.world.query('art').length && !three) return [];
+  if (scene.world.query('art').length) return [];
   const shot = (ticks: number): Screen => screenOf(run(source, { ticks, file, mods }).world, bounds, VIEW), a = shot(2), share = oneColour(a), facts: string[] = [];
   if (share < 0.5 || (three && scene.world.query('sky').length)) return [];
   facts.push(`${Math.round(share * 100)}% of it is one colour`);
   const still = (s: Screen): string => JSON.stringify(s.items.map((i) => [i.id, i.x, i.y, i.w, i.h, i.color, i.text, i.turn, i.alpha]));
   if (!scene.world.query('particles').length && !scene.world.query('anim').length && still(a) === still(shot(Math.round(5 * scene.world.hz)))) facts.push('nothing moves in 5 seconds');
   const line = source.split(/\r?\n/).findIndex((l) => /^entity\s/.test(l)) + 1 || 1;
-  return [{ file: basename(file), line, kind: 'first', say: `the first screen: ${facts.join(', ')}`, fix: three ? 'an entity with `sky #87b5e8`' : 'an entity with `art hills` (or forest city cave sea space dusk room: guide art)' }];
+  return [{ file: basename(file), line, kind: 'first', say: `the first screen: ${facts.join(', ')}`, fix: 'an entity with `art hills` (or forest city cave sea space dusk room: guide art)' }];
 }
 
 /** A game no scene of which has a sound of its own, though something in it emits an event. `scenes`: each one's name and text. */

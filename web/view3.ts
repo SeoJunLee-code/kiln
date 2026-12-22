@@ -183,7 +183,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
-  /*art*/const bare = { on: false, yaw: 0, top: 0.5, fov: 55 };/*/art*/
+  /*far*/const bare = { on: false, yaw: 0, top: 0.5, fov: 55 };/*/far*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -371,11 +371,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
     const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
-    /*art*/renderer.bare = bare.on && !sky;
+    /*far*/renderer.bare = bare.on && !sky;
     // Where the camera looks: about the upright axis, and how far down the picture its horizon is.
     bare.yaw = (Math.atan2(off[0], off[2]) * 180) / Math.PI;
     bare.fov = e.fov;
-    bare.top = 0.5 + Math.tan(Math.atan2(off[1], Math.hypot(off[0], off[2]))) / Math.tan((e.fov * Math.PI) / 360) / 2;/*/art*/
+    bare.top = 0.5 + Math.tan(Math.atan2(off[1], Math.hypot(off[0], off[2]))) / Math.tan((e.fov * Math.PI) / 360) / 2;/*/far*/
     // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
     /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
     /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
@@ -426,5 +426,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*art*/bare, /*/art*/ /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*far*/bare, /*/far*/ /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }

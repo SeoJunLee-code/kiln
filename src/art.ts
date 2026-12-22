@@ -49,15 +49,7 @@ const rgb = (g: G, c: string): number[] => {
   return v;
 };
 /** `a` with the share `k` of `b` in it. */
-const mix = (g: G, a: string, b: string, k: number): string => {
-  const key = `${a} ${b} ${k}`, was = mixed.get(key);
-  if (was) return was;
-  const x = rgb(g, a), y = rgb(g, b), c = `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`;
-  if (mixed.size > 5000) mixed.clear();
-  mixed.set(key, c);
-  return c;
-};
-const mixed = new Map<string, string>();
+const mix = (g: G, a: string, b: string, k: number): string => { const x = rgb(g, a), y = rgb(g, b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`; };
 const light = (g: G, c: string, k: number): string => mix(g, c, '#ffffff', k);
 const dark = (g: G, c: string, k: number): string => mix(g, c, '#120c24', k);
 /** A number from 0 to 1 that a pair of whole numbers always gives. */
@@ -257,12 +249,12 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
     }
   }
   }
-  // Over the picture that stands, a few of its stars that do not.
+  /*far*/// Over the picture that stands, a few of its stars that do not.
   if (part === 'drift' && a.drift === 'stars') for (let i = 0; i < 24; i++) {
     const x = (((noise(i, 61) * cw - moved(0, cw)) % cw) + cw) % cw, r = (0.6 + noise(i, 63)) * u * 0.05;
     g.fillStyle = `rgba(255,250,235,${Math.max(0, Math.sin(t * (1 + noise(i, 64) * 2) + i)).toFixed(2)})`;
     blob(g, x, noise(i, 62) * ch * 0.4, r, r);
-  }
+  }/*/far*/
   if (part !== 'still' && a.drift === 'clouds') for (let i = 0; i < 5; i++) {
     const s = u * (0.55 + noise(i, 41) * 0.7), span = cw + s * 8, x = (((noise(i, 42) * span + t * u * (0.12 + i * 0.05) - moved(0.08, span)) % span) + span) % span - s * 4, y = ch * (0.08 + noise(i, 43) * 0.3);
     g.fillStyle = `rgba(255,255,255,${(0.55 + noise(i, 44) * 0.3) * (part ? 0.85 : 1)})`;
@@ -275,13 +267,13 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
   }
   if (part === 'drift') return;
   if (!way) calm(g, a, w, cw, ch, image);
-  else if (w.query('pos', 'box').length) {
+  /*far*/else if (w.query('pos', 'box').length) {
     // Behind a 3D scene with things in it: lit things are neither light nor dark, so a day is paler than on its own, as
     // what is far off is, and a night deeper.
     g.fillStyle = lum(rgb(g, low)) > 0.3 ? 'rgba(244,250,255,.5)' : 'rgba(8,6,22,.45)';
     g.fillRect(0, 0, cw, ch);
   }
-  if (way) return;
+  if (way) return;/*/far*/
   // Its corners a little darker.
   const v = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.45, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.56);
   v.addColorStop(0, 'rgba(10,6,30,0)');
@@ -514,7 +506,7 @@ export function ink(g: G, on: boolean, glow = 0, size = 0): void {
   };
 }
 
-// ---- Behind a 3D view: the same backdrop on a canvas of its own under the renderer's, which leaves clear what nothing is drawn on ----
+/*far*/// ---- Behind a 3D view: the same backdrop on a canvas of its own under the renderer's, which leaves clear what nothing is drawn on ----
 
 /** `c`: what the page shows. `all`: a whole turn of the sky and the land in one wide picture, drawn once (`stood` says of what); the camera turning only slides it. */
 interface Under { c: HTMLCanvasElement; all: HTMLCanvasElement; was: string; stood: string }
@@ -548,3 +540,4 @@ export function behind(over: HTMLCanvasElement, a: Art | null, w: World, yaw: nu
   back(g, { ...a, t }, cw, ch, 0, 0, w, none, 1, 0, 0, { yaw, top, round }, 'drift');
   return c;
 }
+/*/far*/

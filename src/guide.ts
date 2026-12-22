@@ -250,7 +250,7 @@ Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, window
 image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
 box of your own. A title (the top label of the middle column) is drawn big; font 1.3 sets it.
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
-is pinned; the world's look is sky (guide 3d).`,
+is pinned and is the backdrop, unless the scene has a sky (guide 3d).`,
   },
   '3d': {
     about: 'lamps, sky, characters',

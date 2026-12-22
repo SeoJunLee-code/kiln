@@ -192,7 +192,8 @@ try {
   /*widgets*/const wd = await import('../src/widgets.ts');/*/widgets*/
   // The 2D view drawn in one style (src/art.ts): the part `art`, for a scene with an `art`.
   /*art*/const ar = await import('../src/art.ts');
-  let art: ReturnType<typeof ar.artOf> = null, under: HTMLCanvasElement | null = null;/*/art*/
+  let art: ReturnType<typeof ar.artOf> = null;/*/art*/
+  /*far*/let under: HTMLCanvasElement | null = null;/*/far*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -479,10 +480,10 @@ try {
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
     // A 3D scene with `art` and no `sky` of its own has the backdrop under it, on a canvas of its own.
-    /*art*/const far = use3 && view3!.bare && !world.query('sky').length ? ar.artOf(world, along === undefined ? 0 : along - 1) : null;
-    if (view3?.bare) view3.bare.on = !!far;/*/art*/
+    /*far*/const far = use3 && view3!.bare && !world.query('sky').length ? ar.artOf(world, along === undefined ? 0 : along - 1) : null;
+    if (view3?.bare) view3.bare.on = !!far;/*/far*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
-    /*art*/under = ar.behind(canvas3, far, world, view3?.bare?.yaw ?? 0, view3?.bare?.top ?? 0.5, view3?.bare?.fov ?? 55);/*/art*/
+    /*far*/under = ar.behind(canvas3, far, world, view3?.bare?.yaw ?? 0, view3?.bare?.top ?? 0.5, view3?.bare?.fov ?? 55);/*/far*/
     if (use3 && !hud) return;
     /*ui*/L = ui.layout(world);/*/ui*/
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
@@ -622,7 +623,7 @@ try {
     dots?.draw(g, world, scale, ox, oy, image);
     /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
     for (const id of world.query('label').filter(placed)) {
-      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : use3 ? (world.get(id, 'pin')?.where === 'center' && world.query('pos', 'box').length ? 0 : 1) : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
+      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : /*far*/use3 ? (world.get(id, 'pin')?.where === 'center' && world.query('pos', 'box').length ? 0 : 1) : /*/far*/ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
@@ -1011,13 +1012,13 @@ try {
           copy.width = pixels.width;
           copy.height = pixels.height;
           c2.putImageData(new ImageData(pixels.rgba, pixels.width, pixels.height), 0, 0);
-        } else if (use3 && !canvas.hidden/*art*/ || use3 && under/*/art*/) {
+        } else if (use3 && !canvas.hidden/*far*/ || use3 && under/*/far*/) {
           copy.width = canvas3.width;
           copy.height = canvas3.height;
           c2.drawImage(canvas3, 0, 0);
         } else return { renderer: use3 ? view3!.name : '2d', png: (use3 ? canvas3 : canvas).toDataURL('image/png') };
         // What is under the renderer's canvas goes under it here too.
-        /*art*/if (under) { c2.globalCompositeOperation = 'destination-over'; c2.drawImage(under, 0, 0, copy.width, copy.height); c2.globalCompositeOperation = 'source-over'; }/*/art*/
+        /*far*/if (under) { c2.globalCompositeOperation = 'destination-over'; c2.drawImage(under, 0, 0, copy.width, copy.height); c2.globalCompositeOperation = 'source-over'; }/*/far*/
         // The screen's layer of a 3D game goes over the picture, as it does on the page.
         if (!canvas.hidden) c2.drawImage(canvas, 0, 0, copy.width, copy.height);
         return { renderer: view3!.name, png: copy.toDataURL('image/png') };

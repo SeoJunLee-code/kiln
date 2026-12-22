@@ -230,6 +230,7 @@ test('looks: the first screen is told as a share and a stillness, and only from 
   assert.equal(await say('entity a\n  pos 0 0\n  box 9 9\n  sprite image=sky.svg\n'), undefined);
   assert.match((await say('entity a\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 6\n'))!, /one colour/);
   assert.equal(await say('entity a\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 6\nentity s\n  sky #87b5e8\n'), undefined);
+  assert.equal(await say('entity a\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 6\n' + ART), undefined);
   assert.match(tellLooks([...await firstScreen('a.kiln', MENU), ...await looksOf('a.kiln', MENU)])!, /^seen, not judged: a\.kiln:1 the first screen: .* To change it: an entity with `art hills` .*\(1 more after this one\)$/);
   assert.equal(tellLooks([]), null);
 });
