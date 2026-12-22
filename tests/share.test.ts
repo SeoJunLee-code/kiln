@@ -199,12 +199,14 @@ async function played(url: string, more?: (page: Page) => Promise<void>): Promis
   const page = await browser.open(url);
   try {
     await until('the Play button', () => page.eval<boolean>(`!document.getElementById('play').hidden`));
+    // A frame that lacks a file of the player says so, and the page puts another in its place: that one's reports count.
+    const ran = (): Record<string, any>[] => reports.filter((x) => !/did not arrive/.test(x.error ?? ''));
     // The frame is there with the engine, and has nothing of the link: neither in its address nor told.
     assert.match(await until('the frame', () => page.eval<string>(`document.querySelector('iframe')?.src ?? ''`)), /\/frame\.html[^#]*#[\w.]{0,60}$/);
     await new Promise((r) => setTimeout(r, 150));
-    assert.equal(reports.length, 0, 'nothing runs before Play');
+    assert.equal(ran().length, 0, 'nothing runs before Play');
     await page.eval(`document.getElementById('play').click()`);
-    const r = await until(`a report from ${url.slice(0, 60)}`, () => reports[0], far(page));
+    const r = await until(`a report from ${url.slice(0, 60)}`, () => ran()[0], far(page));
     await more?.(page);
     return r;
   } finally { await page.close(); }
