@@ -35,11 +35,24 @@ test('a tick in which nothing happens allocates nearly nothing', () => {
   }
 });
 
-// A rigid body that moves is read back every tick, and Rapier hands each of the 13 values it writes from
+// Rigid bodies that go on moving, on the backends that hand their state over in one block: nothing at all (2026-12-22).
+// stir2d, stir3d: a motor stirs two dozen bodies, three movers go back and forth through them and are pushed by them, one
+// body has a force on it (3,836 and 6,212 bytes a tick before: mostly lists and answers made anew for every sweep).
+// quarry3d: a marble that rolls among turned solids and triggers (192 before).
+test('rigid bodies that keep moving allocate nothing per tick on box2d and box3d', () => {
+  for (const [scene, backend] of [['../tests/fixtures/stir2d', 'box2d'], ['../tests/fixtures/stir3d', 'box3d'], ['quarry3d', 'box3d']]) {
+    const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), '--moving', backend, here(`../examples/${scene}.kiln`)], { encoding: 'utf8' });
+    const [r] = JSON.parse(out) as { bytesPerTick: number; awake: number; lost: number }[];
+    assert.ok(r.awake > 0 && r.lost < 5, `this run says nothing: ${out}`);
+    assert.equal(r.bytesPerTick, 0, `${scene} on ${backend}: ${out}`);
+  }
+});
+
+// On Rapier a rigid body that moves is read back every tick, and Rapier hands each of the 13 values it writes from
 // WebAssembly to JavaScript as a new number: about 200 bytes a tick for each body awake, which Kiln cannot
 // avoid through Rapier's calls. quarry3d keeps a marble rolling, and a mover touches what moves (2026-12-05:
 // 18,800 bytes a tick before, 400 to 490 after). The ceiling holds what Kiln itself does to nothing.
-test('a rigid body that keeps moving costs only what reading it back costs', () => {
+test('a rigid body that keeps moving on Rapier costs only what reading it back costs', () => {
   const out = execFileSync(process.execPath, [...FLAGS, here('../bench/alloc.ts'), here('../examples/quarry3d.kiln')], { encoding: 'utf8' });
   const [r] = JSON.parse(out) as { idleBytesPerTick: number }[];
   assert.ok(r.idleBytesPerTick >= 0 && r.idleBytesPerTick < 1000, `quarry3d: ${r.idleBytesPerTick} bytes per tick`);

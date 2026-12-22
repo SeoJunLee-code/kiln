@@ -86,6 +86,7 @@ function fnv(bytes: Uint8Array, h = 0x811c9dc5): number {
 }
 const NONE: { key: number; j: number[] }[] = [];
 const DYNAMIC = 2;
+const UNTURNED = [0, 0, 0, 1];
 
 /** A hull's points into the scratch buffer, and the shape made from them. */
 function hullShape(h: number, pts: number[], b: BodyDesc): void {
@@ -135,12 +136,21 @@ interface State {
 }
 
 function wrap(st: State): BackendWorld {
-  const { world, handles, kinds, slots } = st;
+  const { world, handles, kinds, slots, dt } = st;
   const keyOf = new Map<number, number>();
   for (const [k, h] of handles) keyOf.set(h, k);
-  const sent = new Map<number, Float32Array>(), moving = new Set<number>();
+  const sent = new Map<number, Float32Array>(), moving = new Map<number, boolean>(), masses = new Map<number, number>();
+  // `moving`: false once it stands, not taken out (a list that keeps losing and gaining a key is made again and again).
+  // `masses`: a body's mass is what its shapes gave it when it was added; asked of the module, every answer is a new object.
   const reslot = (key: number): void => { const slot = slots.get(key); if (slot !== undefined) M._k3_block_update_slot(world, slot); };
   const touched: { key: number; j: number[] }[] = [], pool: { key: number; j: number[] }[] = [];
+  // The block as a list, made again only when it moved, grew or the memory did: asked for every tick.
+  let fixed = new Int32Array(0), fixedAt = -1, fixedLen = -1;
+  const fixedOf = (): Int32Array => {
+    const p = M._k3_block_fixed(world) >> 2, n = M._k3_block_count(world) * STRIDE;
+    if (p !== fixedAt || n !== fixedLen || fixed.buffer !== M.HEAP32.buffer) { fixed = M.HEAP32.subarray(p, p + n); fixedAt = p; fixedLen = n; }
+    return fixed;
+  };
   const h = (key: number): number => handles.get(key)!;
   const blockOf = (): Float32Array => {
     const p = M._k3_block_data(world) >> 2;
@@ -163,7 +173,7 @@ function wrap(st: State): BackendWorld {
       for (const [k, jt] of st.joints) if (jt.a === key || jt.b === key) st.joints.delete(k);
       M._k3_body_destroy(hb);
       handles.delete(key); kinds.delete(key); slots.delete(key); keyOf.delete(hb);
-      sent.delete(key); moving.delete(key);
+      sent.delete(key); moving.delete(key); masses.delete(key);
     },
     addJoint(key: number, j: JointDesc): void {
       if (j.b === null && st.ground === undefined) st.ground = M._k3_body_create(world, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -194,12 +204,13 @@ function wrap(st: State): BackendWorld {
       M._k3_joint_drive(held.j, held.kind, min, max, motor, power);
     },
     hold(key: number): void {
-      if (!moving.delete(key)) return;
+      if (!moving.get(key)) return;
+      moving.set(key, false);
       const hb = h(key);
       M._k3_body_set_velocity(hb, 0, 0, 0); M._k3_body_set_spin(hb, 0, 0, 0);
     },
     moveKinematic(key: number, at: number[], put?: boolean, rot?: number[]): void {
-      const hb = h(key), q = rot ?? [0, 0, 0, 1];
+      const hb = h(key), q = rot ?? UNTURNED;
       let had = sent.get(key);
       const same = !put && had && had[0] === Math.fround(at[0]) && had[1] === Math.fround(at[1]) && had[2] === Math.fround(at[2])
         && had[3] === Math.fround(q[0]) && had[4] === Math.fround(q[1]) && had[5] === Math.fround(q[2]) && had[6] === Math.fround(q[3]);
@@ -208,16 +219,17 @@ function wrap(st: State): BackendWorld {
       had[0] = at[0]; had[1] = at[1]; had[2] = at[2]; had[3] = q[0]; had[4] = q[1]; had[5] = q[2]; had[6] = q[3];
       if (put) {
         M._k3_body_set_transform(hb, at[0], at[1], at[2], q[0], q[1], q[2], q[3]);
-        if (moving.delete(key)) { M._k3_body_set_velocity(hb, 0, 0, 0); M._k3_body_set_spin(hb, 0, 0, 0); }
+        if (moving.get(key)) { moving.set(key, false); M._k3_body_set_velocity(hb, 0, 0, 0); M._k3_body_set_spin(hb, 0, 0, 0); }
         return;
       }
-      M._k3_body_set_target(hb, at[0], at[1], at[2], q[0], q[1], q[2], q[3], st.dt);
-      moving.add(key);
+      M._k3_body_set_target(hb, at[0], at[1], at[2], q[0], q[1], q[2], q[3], dt);
+      moving.set(key, true);
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, into?: { dist: number; key: number }): { dist: number; key: number } | null {
       // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals.
       const n = M._k3_world_cast_box(world, half[0], half[1], half[2], at[0], at[1], at[2], dir[0] * max, dir[1] * max, dir[2] * max, dir[0], dir[1], dir[2]), s = f64();
-      let found: { dist: number; key: number } | null = null;
+      const best = into ?? { dist: 0, key: 0 };
+      let found = false;
       for (let i = 0; i < n; i++) {
         // Box3D's cast stops where the shapes are its linear slop apart, not where they touch (b3ShapeCast's target),
         // and so also meets bodies up to that much beyond the sweep. The caller (src/rigid.ts `sweep`) reads the
@@ -226,9 +238,9 @@ function wrap(st: State): BackendWorld {
         // start stays 0.
         const f = s[S + 2 * i + 1], dist = f > 0 ? f * max + SLOP : 0, key = keyOf.get(s[S + 2 * i])!;
         if (dist > max) continue;
-        if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
+        if (!found || dist < best.dist || (dist === best.dist && key < best.key)) { best.dist = dist; best.key = key; found = true; }
       }
-      return found;
+      return found ? best : null;
     },
     push(key: number, impulse: number[], at?: number[]): void {
       if (at) M._k3_body_impulse(h(key), impulse[0], impulse[1], impulse[2], at[0], at[1], at[2], 0);
@@ -249,10 +261,14 @@ function wrap(st: State): BackendWorld {
       M._k3_body_set_awake(hb, 1);
       reslot(key);
     },
-    mass(key: number): number { return M._k3_body_mass(h(key)); },
+    mass(key: number): number {
+      let m = masses.get(key);
+      if (m === undefined) masses.set(key, m = M._k3_body_mass(h(key)));
+      return m;
+    },
     step(): void {
       if (THREADS > 1 && !st.threaded && slots.size >= PAR_MIN) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); st.threaded = true; }
-      M._k3_world_step(world, st.dt, SUBSTEPS);
+      M._k3_world_step(world, dt, SUBSTEPS);
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
     touching(key: number): { key: number; j: number[] }[] {
@@ -274,7 +290,8 @@ function wrap(st: State): BackendWorld {
       if (!count) return NONE;
       touched.length = count;
       // The same body may touch through several manifolds: summed, lowest key first.
-      touched.sort((a, b) => a.key - b.key);
+      // (Put in order here, not by `sort`, which makes lists of its own every time.)
+      for (let i = 1; i < count; i++) { const t = touched[i]; let k = i; for (; k > 0 && touched[k - 1].key > t.key; k--) touched[k] = touched[k - 1]; touched[k] = t; }
       let m = 0;
       for (let i = 0; i < count; i++) {
         const t = touched[i];
@@ -311,7 +328,7 @@ function wrap(st: State): BackendWorld {
       M._free(p);
       return { bytes: n, state: { image, dt: st.dt, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground } };
     },
-    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return M.HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
+    spaceFixed: fixedOf,
     slot: (key: number): number => slots.get(key) ?? -1,
     free(): void { M._k3_world_destroy(world); },
   };

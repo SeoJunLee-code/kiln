@@ -66,7 +66,10 @@ function fix(world: BackendWorld, link: Link): void {
 
 shaped.at = (w, link) => {
   now = w;
-  if (link.flat !== undefined || !(link.flat = isFlat(w))) return;
+  if (link.flat === undefined && (link.flat = isFlat(w))) wrapped(link);
+};
+/** Apart from the hook, which runs every tick: functions made inside it that use `link` would make every call keep it in an object of its own. */
+function wrapped(link: Link): void {
   const inner = link.world;
   // A 2D backend keeps its bodies on the plane itself: only the turn a body starts with is given here.
   if (inner.planar) {
@@ -78,4 +81,4 @@ shaped.at = (w, link) => {
     addBody(key, d) { thick(key, d); inner.addBody(key, d); },
     step() { inner.step(); fix(inner, link); },
   };
-};
+}

@@ -74,8 +74,10 @@ export interface BackendWorld {
    * How far an unturned box (half sizes, centre `at`) can go along the unit vector `dir`, up
    * to `max`, before it touches a dynamic body, and which body; null when nothing is in the way.
    * A box that already overlaps a body is stopped only if it is moving further in.
+   * `into`: where the answer may be written (and is then what comes back), so that a cast makes no object;
+   * a backend is free to leave it alone and answer with an object of its own.
    */
-  cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null;
+  cast(half: number[], at: number[], dir: number[], max: number, into?: { dist: number; key: number }): { dist: number; key: number } | null;
   /** Change a dynamic body's motion by an impulse through its centre of mass. */
   /** `at`: the world point it acts on; left out, the centre of mass (no turning). */
   push(key: number, impulse: number[], at?: number[]): void;

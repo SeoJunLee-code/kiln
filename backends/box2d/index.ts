@@ -223,6 +223,8 @@ NONE.length = 0;
 /** The key of the body that stands for the world in joints; below every entity and tile key. */
 const GROUND = Number.MIN_SAFE_INTEGER;
 const CS = [1, 0];
+/** Where a kinematic body is sent, as Box2D holds it (32-bit): `Math.fround` hands back a new object until V8 has optimized its caller. */
+const TO32 = new Float32Array(4);
 const JOINT_KIND: Record<string, number> = { fixed: 0, slider: 1, rope: 3, spring: 3 };
 
 interface Held { id: Id; a: number; b: number; kind: string }
@@ -261,8 +263,11 @@ function wrap(s: State): BackendWorld {
   const { bodies, kinds, zs, slots, joints } = s;
   const world = s.world, block = s.block;
   let threaded = !!s.threaded;
-  // Where each kinematic body was last sent, as Box2D holds it (x, y, cos, sin), and those moving towards it.
-  const sent = new Map<number, Float32Array>(), moving = new Set<number>();
+  // Where each kinematic body was last sent, as Box2D holds it (x, y, cos, sin), and which are moving towards it (false
+  // once it stands, not taken out: a list that keeps losing and gaining a key is made again and again).
+  const sent = new Map<number, Float32Array>(), moving = new Map<number, boolean>(), dt = s.dt;
+  // A body's mass is what its shapes gave it when it was added; asked of the module, every answer is a new object.
+  const masses = new Map<number, number>();
   // Dynamic bodies put somewhere or given a speed since the last step: their slots are read again after it.
   const placed = new Set<number>();
   let view = new Float32Array(0), viewPtr = -1, viewPages = -1, viewCount = -1;
@@ -300,7 +305,7 @@ function wrap(s: State): BackendWorld {
       X.kb_body_destroy(b.index1, b.wg);
       keyOf.delete(b.index1);
       bodies.delete(key); kinds.delete(key); zs.delete(key);
-      sent.delete(key); moving.delete(key); placed.delete(key);
+      sent.delete(key); moving.delete(key); placed.delete(key); masses.delete(key);
     },
     addJoint(key: number, j: JointDesc): void {
       if (j.b === null && !bodies.has(GROUND)) {
@@ -339,7 +344,8 @@ function wrap(s: State): BackendWorld {
       X.kb_joint_drive(held.id.index1, held.id.wg, kind, min, max, motor, power);
     },
     hold(key: number): void {
-      if (!moving.delete(key)) return;
+      if (!moving.get(key)) return;
+      moving.set(key, false);
       const b = id(key);
       X.kb_body_set_velocity(b.index1, b.wg, 0, 0);
       X.kb_body_set_spin(b.index1, b.wg, 0);
@@ -348,30 +354,34 @@ function wrap(s: State): BackendWorld {
       const b = id(key);
       if (rot) cosSin(rot, CS); else { CS[0] = 1; CS[1] = 0; }
       let had = sent.get(key);
-      const same = !put && had && had[0] === Math.fround(at[0]) && had[1] === Math.fround(at[1]) && had[2] === Math.fround(CS[0]) && had[3] === Math.fround(CS[1]);
+      const to = TO32;
+      to[0] = at[0]; to[1] = at[1]; to[2] = CS[0]; to[3] = CS[1];
+      const same = !put && had && had[0] === to[0] && had[1] === to[1] && had[2] === to[2] && had[3] === to[3];
       if (same) { this.hold(key); return; }
       if (!had) sent.set(key, had = new Float32Array(4));
-      had[0] = at[0]; had[1] = at[1]; had[2] = CS[0]; had[3] = CS[1];
-      zs.set(key, at[2]);
+      had[0] = to[0]; had[1] = to[1]; had[2] = to[2]; had[3] = to[3];
+      // (Only when it changes: a number that is not whole is a new object each time it is put in a list like this.)
+      if (zs.get(key) !== at[2]) zs.set(key, at[2]);
       if (put) {
         X.kb_body_set_transform(b.index1, b.wg, at[0], at[1], CS[0], CS[1]);
-        if (moving.delete(key)) { X.kb_body_set_velocity(b.index1, b.wg, 0, 0); X.kb_body_set_spin(b.index1, b.wg, 0); }
+        if (moving.get(key)) { moving.set(key, false); X.kb_body_set_velocity(b.index1, b.wg, 0, 0); X.kb_body_set_spin(b.index1, b.wg, 0); }
         return;
       }
-      X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
-      moving.add(key);
+      X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], dt, 1);
+      moving.set(key, true);
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, into?: { dist: number; key: number }): { dist: number; key: number } | null {
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
       const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
-      let found: { dist: number; key: number } | null = null;
+      const best = into ?? { dist: 0, key: 0 };
+      let found = false;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
         const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
-        if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
+        if (!found || dist < best.dist || (dist === best.dist && key < best.key)) { best.dist = dist; best.key = key; found = true; }
       }
-      return found;
+      return found ? best : null;
     },
     push(key: number, impulse: number[], at?: number[]): void {
       const b = id(key);
@@ -393,10 +403,14 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_awake(b.index1, b.wg, 1);
       placed.add(key);
     },
-    mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
+    mass(key: number): number {
+      let m = masses.get(key);
+      if (m === undefined) { const b = id(key); masses.set(key, m = X.kb_body_mass(b.index1, b.wg)); }
+      return m;
+    },
     step(): void {
       if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { threaded = true; if (spawn() > 0) X.kb_world_threads(world); }
-      X.kb_world_step(world, s.dt, SUBSTEPS);
+      X.kb_world_step(world, dt, SUBSTEPS);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }
