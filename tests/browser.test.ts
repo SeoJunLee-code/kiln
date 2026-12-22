@@ -1146,6 +1146,139 @@ test('browser: a saved change runs the input again on the new code at the same t
   } finally { await player.close(); }
 });
 
+test('browser: a saved change is shown before it is compared, and keys held or pressed meanwhile are neither lost nor stuck', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'garden.kiln'), text = readFileSync(ex('garden.kiln'), 'utf8');
+  writeFileSync(scene, text);
+  writeFileSync(join(game, 'count.ts'), "let n = 0;\nexport default (k) => { k.component('seen', 'ticks seen', [{ name: 'n', type: 'int', def: 0 }]); k.system((w) => { n++; for (const id of w.query('seen')) w.get(id, 'seen').n = n; }); };\n");
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  const until = async (what: string): Promise<void> => { for (let i = 0; i < 250 && !(await p.eval<boolean>(what)); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(await p.eval<boolean>(what), what); };
+  const key = (type: string, k: string): string => `dispatchEvent(new KeyboardEvent('${type}', { key: '${k}' }))`;
+  try {
+    await until('kiln.watching()');
+    await p.eval(`kiln.runTo(10), ${key('keydown', 'ArrowRight')}, kiln.runTo(30), 0`);
+    // The new scene is asked for, and a key goes down: the page is between the two codes.
+    await p.eval(`(() => { const f = window.fetch, say = console.info; window.asked = 0;
+      window.fetch = (...a) => { if (/\\/v\\/\\d+\\/game\\//.test(String(a[0])) && !window.asked++) ${key('keydown', 'ArrowDown')}; return f(...a); };
+      console.info = (...a) => { if (/^reload /.test(String(a[0]))) window.told = Date.now(); say(...a); }; })(), 0`);
+    writeFileSync(scene, `# saved again\n${text}`);
+    await until('kiln.reloads().length > 0');
+    const [r] = await p.eval<{ tick: number; at: number | null; reached: number }[]>('kiln.reloads()'), [n] = await p.eval<{ files: string[]; first: number; there: number }[]>('kiln.news()');
+    assert.deepEqual([r.tick, r.at, r.reached], [30, null, 30]);
+    assert.ok(n.first <= n.there && n.there < await p.eval<number>('window.told'), 'the picture comes before the comparison ends');
+    // Both keys are down, the second from the tick the game was at; let go, both are up.
+    const held = 'kiln.world.pressed.has("right") && kiln.world.pressed.has("down")';
+    assert.equal(await p.eval<boolean>(`kiln.runTo(32), ${held}`), true);
+    await p.eval(`${key('keyup', 'ArrowRight')}, ${key('keyup', 'ArrowDown')}, kiln.runTo(40), 0`);
+    assert.equal(await p.eval<number>('kiln.world.pressed.size'), 0);
+    assert.equal(await p.eval<string>('kiln.inputLog()'), '10 right down\n30 down down\n32 right up\n32 down up');
+    // What was played is what a run without the page makes of the same input.
+    const { run } = await import('../src/run.ts');
+    assert.equal(await p.eval<string>('kiln.hash()'), run(`# saved again\n${text}`, { input: await p.eval<string>('kiln.inputLog()'), ticks: 40, file: scene }).hash);
+    // A script that counts in a variable of its own: the comparison counts on a copy of it, not on the one that is played.
+    const counted = text.replace(/^prefab hero$/m, 'use ./count.ts\nprefab hero\n  seen');
+    writeFileSync(scene, counted);
+    await until('kiln.reloads().length > 1');
+    writeFileSync(scene, `# again\n${counted}`);
+    await until('kiln.reloads().length > 2');
+    assert.equal(await p.eval<number>("kiln.world.get(kiln.world.ids.get('hero'), 'seen').n"), 40);
+    assert.equal(await p.eval<number>("kiln.runTo(50), kiln.world.get(kiln.world.ids.get('hero'), 'seen').n"), 50);
+    // Saved twice in a row: the second is shown without waiting for what the first would have told.
+    writeFileSync(scene, text.replace('ctrl 4', 'ctrl 5'));
+    await until('kiln.news().length > 3');
+    writeFileSync(scene, text.replace('ctrl 4', 'ctrl 6'));
+    await until('kiln.reloads().length > 4');
+    const last = (await p.eval<{ at?: number | null; error?: string }[]>('kiln.reloads()')).at(-1)!;
+    assert.equal(last.at, 0);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
+test('browser: a long play is drawn on its way to its tick, says so, and comes to the state of a run from the start', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'slow.kiln');
+  // A rule that takes its time, so that the run does not fit in one go; what it works out is in the state.
+  const script = (add: number): string => `export default (k) => { k.component('sum', 'worked out', [{ name: 'n', type: 'int', def: 0 }]); k.system((w) => { for (const id of w.query('sum')) { const s = w.get(id, 'sum'); let n = s.n; for (let i = 0; i < 300000; i++) n = (Math.imul(n, 31) + i + ${add}) | 0; s.n = n; } }); };\n`;
+  const text = 'world hz=60\nuse ./slow.ts\nentity dot\n  pos 1 1\n  vel 1\n  box 1 1\n  sum\n';
+  writeFileSync(scene, text); writeFileSync(join(game, 'slow.ts'), script(0));
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    await p.eval(`kiln.runTo(600), window.seen = [], (() => { const f = () => { const t = document.getElementById('state').textContent; if (/running on to tick/.test(t)) seen.push([+/tick {2}(\\d+)/.exec(t)[1], +/on to tick (\\d+)/.exec(t)[1]]); requestAnimationFrame(f); }; requestAnimationFrame(f); })(), 0`);
+    writeFileSync(join(game, 'slow.ts'), script(1));
+    for (let i = 0; i < 500 && !(await p.eval<number>('kiln.reloads().length')); i++) await new Promise((r) => setTimeout(r, 20));
+    const seen = await p.eval<number[][]>('seen');
+    assert.ok(seen.length > 0, 'the panel says that it is on its way');
+    for (const [at, to] of seen) assert.ok(to === 600 && at < 600, `${at} of ${to}`);
+    const [r] = await p.eval<{ tick: number; at: number | null; reached: number }[]>('kiln.reloads()'), [n] = await p.eval<{ first: number; there: number }[]>('kiln.news()');
+    assert.deepEqual([r.tick, r.at, r.reached], [600, 1, 600]);
+    assert.ok(n.first < n.there, 'a picture on the way');
+    assert.doesNotMatch(await p.eval<string>('document.getElementById("state").textContent'), /running on/);
+    const { run } = await import('../src/run.ts'), { loadMods } = await import('../src/load.ts');
+    assert.equal(await p.eval<string>('kiln.hash()'), run(text, { ticks: 600, file: scene, mods: await loadMods(text, scene) }).hash);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
+test('browser: clicks made while the new code catches up land where they were made, each in a tick of its own', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'click.kiln');
+  // Writes down where the pointer is each time the button goes down.
+  writeFileSync(join(game, 'click.ts'), "export default (k) => { k.component('hits', 'where it was clicked', [{ name: 'at', type: 'str', def: '' }]); k.system((w) => { const on = w.pressed.has('mouse'); for (const id of w.query('hits')) { const h = w.get(id, 'hits'); if (on && !h.at.endsWith('!')) h.at += `${Math.round(w.pointer.x / k.ONE)},${Math.round(w.pointer.y / k.ONE)}!`; if (!on && h.at.endsWith('!')) h.at = h.at.slice(0, -1) + ';'; } }); };\n");
+  const text = 'world hz=60\nuse ./click.ts\nentity field\n  pos 0 0\n  box 40 30\n  hits\n';
+  writeFileSync(scene, text);
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    // Clicks at places of the world: the view shows the field whole, with half a unit round it (`bounds` in web/player.ts).
+    await p.eval(`(() => {
+      const c = document.getElementById('view'), s = Math.min(c.clientWidth / 41, c.clientHeight / 31), left = (c.clientWidth - 41 * s) / 2, top = (c.clientHeight - 31 * s) / 2, box = c.getBoundingClientRect();
+      window.mouse = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + left + (x + 0.5) * s, clientY: box.top + top + (y + 0.5) * s }));
+      window.click = (x, y) => { mouse('pointermove', x, y); mouse('pointerdown', x, y); mouse('pointerup', x, y); };
+      const f = window.fetch; window.asked = 0;
+      window.fetch = (...a) => { if (/\\/v\\/\\d+\\/game\\//.test(String(a[0])) && !window.asked++) { click(23, 16); click(5, 7); mouse('pointermove', 30, 3); mouse('pointermove', 31, 4); } return f(...a); };
+    })(), click(2, 3), kiln.runTo(30), 0`);
+    assert.equal(await p.eval<string>("kiln.world.get(kiln.world.ids.get('field'), 'hits').at"), '2,3;');
+    writeFileSync(scene, `# saved again\n${text}`);
+    for (let i = 0; i < 250 && !(await p.eval<number>('kiln.reloads().length')); i++) await new Promise((r) => setTimeout(r, 20));
+    // One made after it was there waits its turn behind the others.
+    await p.eval('click(12, 20), kiln.runTo(60), 0');
+    assert.equal(await p.eval<string>("kiln.world.get(kiln.world.ids.get('field'), 'hits').at"), '2,3;23,16;5,7;12,20;');
+    const { run } = await import('../src/run.ts'), { loadMods } = await import('../src/load.ts');
+    const log = await p.eval<string>('kiln.inputLog()');
+    assert.equal(await p.eval<string>('kiln.hash()'), run(`# saved again\n${text}`, { input: log, ticks: 60, file: scene, mods: await loadMods(text, scene) }).hash, log);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
+test('browser: a picture saved again is drawn in the running game, and a save in steps ends in what was saved last', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'pic.kiln');
+  const sky = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${color}"/></svg>`;
+  const text = 'world hz=60\nuse ./pic.ts\nentity sky\n  pos 0 0\n  box 8 8\n  sprite image=sky.svg\nentity dot\n  pos 1 1\n  vel 1\n  box 1 1\n  sprite color=#0000ff\n', script = (v: number): string => `export default (k) => { k.system((w) => { w.get(w.ids.get('dot'), 'vel').x = k.fx(${v}); }); };\n`;
+  writeFileSync(scene, text); writeFileSync(join(game, 'pic.ts'), script(0)); writeFileSync(join(game, 'sky.svg'), sky('#00ff00'));
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page, wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  // The colour in the middle of the view, as the page's own frames leave it.
+  const middle = `(() => { const c = document.getElementById('view'); return [...c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data].slice(0, 3).join(); })()`;
+  const until = async (what: string): Promise<void> => { for (let i = 0; i < 250 && !(await p.eval<boolean>(what)); i++) await wait(20); assert.ok(await p.eval<boolean>(what), `${what}: ${await p.eval<string>(middle)}`); };
+  try {
+    await until('kiln.watching()');
+    await until(`${middle} === '0,255,0'`);
+    await p.eval("document.getElementById('pause').click(), 0");
+    await until('kiln.world.tick > 5');
+    const at = await p.eval<number>('kiln.world.tick');
+    writeFileSync(join(game, 'sky.svg'), sky('#ff00ff'));
+    await until(`${middle} === '255,0,255'`);
+    assert.ok(await p.eval<number>('kiln.world.tick') > at, 'the game goes on from where it was');
+    // And a second time, and together with the scene.
+    writeFileSync(join(game, 'sky.svg'), sky('#ff0000'));
+    await until(`${middle} === '255,0,0'`);
+    writeFileSync(join(game, 'sky.svg'), sky('#00ffff')); writeFileSync(scene, `# both\n${text}`);
+    await until(`${middle} === '0,255,255'`);
+    // Cut, written 30 ms later; and a script that comes 30 ms after its scene: whatever is told on the way, the last is what plays.
+    writeFileSync(scene, ''); await wait(30); writeFileSync(scene, text.replace('entity dot', 'entity ball')); await wait(30); writeFileSync(join(game, 'pic.ts'), script(3).replace("'dot'", "'ball'"));
+    await until("kiln.world.ids.has('ball') && kiln.world.get(kiln.world.ids.get('ball'), 'vel').x === 3 * 65536");
+    assert.equal(await p.eval<string>('document.getElementById("error").textContent'), '');
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
 test('browser: rotation changes what is drawn, in 2D and by WebGPU', { skip }, async () => {
   for (const [scene, query, renderer] of [['windmill', '', '2d'], ['orrery3d', 'renderer=webgpu', 'webgpu']]) {
     const player = await openPlayer(ex(`${scene}.kiln`), { inputFile: ex(`${scene}.input`), browser, query });
