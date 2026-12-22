@@ -88,13 +88,15 @@ test('box2d: bodies that start deep inside each other come apart along x and y',
 // What a joint holds is worked out from what pressed on its body in the step (src/rigid.ts `snap`). Before 2026-12-22 that
 // was the last of four substeps only: the floor seemed to carry a quarter of a crate, the rope the rest, and it broke.
 test('box2d: what a body stands on carries it, not its slack rope; hung from the rope it breaks where its weight says', { skip }, () => {
-  const tied = (y: number, brk: number, floor: string): boolean => {
-    const w = parseScene(`world hz=60 gravity=0,30 physics=box2d\n${floor}entity crate\n  pos 3 ${y}\n  box 1 1\n  rigid density=4\n  joint rope world 0 -3 length=3.5 break=${brk}\n`).world;
+  const tied = (length: number, brk: number, floor: string): boolean => {
+    const w = parseScene(`world hz=60 gravity=0,30 physics=box2d\n${floor}entity crate\n  pos 3 -1\n  box 1 1\n  rigid density=4\n  joint rope world 0 -3 length=${length} break=${brk}\n`).world;
     for (let t = 0; t < 240; t++) step(w);
     return w.has(w.ids.get('crate')!, 'joint');
   };
   const floor = 'entity floor\n  pos 0 0\n  box 10 1\n  solid\n';
-  assert.ok(tied(-1, 1, floor), 'it stands on the floor: the rope holds nothing');
+  assert.ok(tied(3.5, 1, floor), 'it stands on the floor: the rope holds nothing');
+  // No floor, the rope taut from the start: it holds the crate's weight, 4 times 30.
+  assert.deepEqual([tied(3, 126, ''), tied(3, 114, '')], [true, false]);
   const w = parseScene(`world hz=60 gravity=0,30 physics=box2d\n${floor}entity crate\n  pos 3 -1\n  box 1 1\n  rigid density=4\n`).world, got = [0, 0, 0];
   for (let t = 0; t < 60; t++) step(w);
   (w.link as Link).world.contacts(w.ids.get('crate')!, got);
