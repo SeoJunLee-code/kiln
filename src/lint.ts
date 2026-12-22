@@ -9,6 +9,7 @@ import { lapOf } from './expect.ts';
 import './stay.ts';
 import './ui.ts';
 import { steps } from './widgets.ts';
+import { KINDS } from './art.ts';
 import { samplesOf } from '../web/audio.ts';
 import { padError } from './pad.ts';
 import type { Fault } from './assetcheck.ts';
@@ -179,6 +180,9 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     const env = w.get(id, 'sky')?.env as string | undefined;
     if (env) uses(`sky on '${name}' uses env '${env}'`, env, 'make one with node scripts/envmap.ts');
+    const ar = w.get(id, 'art');
+    if (ar && !Object.hasOwn(KINDS, ar.kind as string)) warn('K384', `art on '${name}' is '${ar.kind}', which is no kind, so it is drawn as hills`, suggest(ar.kind as string, Object.keys(KINDS)) ?? `one of: ${Object.keys(KINDS).join(' ')}`);
+    if (ar && w.query('art')[0] !== id) warn('K384', `art on '${name}' does nothing: '${w.names[w.query('art')[0]]}' has the scene's`, 'keep one');
     const pt = w.get(id, 'particles');
     if (pt) {
       const on = pt.on as string;
