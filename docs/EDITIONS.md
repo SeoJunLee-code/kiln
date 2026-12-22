@@ -67,7 +67,7 @@ Four things, the same four for each edition. A feature list alone does not close
    | Budget | Checked where |
    |---|---|
    | Exported bytes of the engine for a game of that edition | CI (bytes do not jitter) |
-   | Memory after loading the proof game | Reference machine |
+   | Memory after loading the proof game, and files fetched | CI (`tests/startbudget.test.ts`, a ceiling) |
    | Time from opening the page to the first frame | Reference machine |
    | Allocation per tick in the simulation path. Lite: no more than what is measured today. Standard: none | CI (`tests/alloc.test.ts`, a ceiling); reference machine for the figures |
 
