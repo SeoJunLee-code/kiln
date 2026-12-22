@@ -256,6 +256,7 @@ export const MARKS = [
   'sparks',
   'spot',
   'stay',
+  'surface',
   'synth',
   'tint',
   'turned',
@@ -365,6 +366,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         scene has `oneway`, or a script names 'oneway'
  *   pass  not a module: what goes through what (the component `pass`, marked in world.ts, the step, the kernel, src/rigid.ts,
  *         src/turnbox.ts, src/car.ts and src/nav.ts): some scene has `pass`, or a script names 'pass'
+ *   surface  not a module: ground that is slippery or gives back (the component `surface`, marked in world.ts, the step, the kernel,
+ *         src/rigid.ts, src/physics.ts and the Rapier backend): some scene has `surface`, or a script names 'surface'
  *   letters  W, S or D asked for by name, so that they are no arrows there (src/letters.ts; two players on one keyboard):
  *         a script has one of them in quotes, or a scene has a button with it as its key
  *   blocked  not a module: movers that say what stopped each of their sides (the component `blocked`, marked in world.ts, the
@@ -514,6 +517,7 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`](?=a?[wsd])[wasd]+['"`]/.test(code) : /^\s+button\b.*[\s=][wsd](\s|$)/m.test(code)) found.push('letters');
   if (script ? /['"`]blocked['"`]/.test(code) : /^\s+blocked(\s|$)/m.test(code)) found.push('blocked');
   if (script ? /['"`]pass['"`]/.test(code) : /^\s+pass(\s|$)/m.test(code)) found.push('pass');
+  if (script ? /['"`]surface['"`]/.test(code) : /^\s+surface(\s|$)/m.test(code)) found.push('surface');
   if (script ? /\.paused\b|['"`](menu|pause|resume)['"`]/.test(code) : /^\s+menu(\s|$)|^\s+(trigger|button|timer|when)\b.*[\s=+](pause|resume)(\s|\+|$)/m.test(code)) found.push('pause');
   // The 2D view's three small parts (2026-12-17): the camera held inside the level, a sprite's opacity, its parallax.
   if (script ? /['"`]camera['"`]/.test(code) && /\blimit\b/.test(code) : /^\s+camera\b.*\slimit=/m.test(code)) found.push('limit');
@@ -668,7 +672,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   }
 
   for (const name of backends) {
-    const index = toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8'));
+    const index = unplay(`backends/${name}/index.ts`, toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8')), marks);
     put(`engine/backends/${name}/index.js`, squeezed(index.replace(SHIPPED, `const SHIPPED = ${JSON.stringify(BACKEND_FILES[name])};`)));
     for (const rel of BACKEND_SCRIPTS[name] ?? []) put(`engine/backends/${name}/${rel.replace(/\.ts$/, '.js')}`, squeezed(toJs(readFileSync(join(ROOT, 'backends', name, rel), 'utf8'))));
     for (const rel of BACKEND_FILES[name]) {

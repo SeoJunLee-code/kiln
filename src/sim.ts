@@ -1029,6 +1029,41 @@ function drop(w: World, id: number): boolean {
 }
 /*/oneway*/
 
+/*surface*/
+// Ground that is slippery or gives back (the part `surface`). `skins`: whether the world of this tick has any, set as the tick begins.
+let skins = false;
+const SKINNED = ask('surface', 'tiles', 'pos');
+/** The `surface` of what `r` is: a solid's, or that of the map whose tile it is. */
+function skinOf(w: World, r: Block): Vals | undefined {
+  if (r[6] >= 0) return w.get(r[6], 'surface');
+  for (const m of find(w, SKINNED)) {
+    const p: Vals = w.get(m, 'pos')!, t: Vals = w.get(m, 'tiles')!, s: Vals = w.get(m, 'surface')!, v = t.plane === 'xz' ? 2 : 1;
+    const ch = tileRows(t)[(r[v] - p[P[v]]) / t.size]?.[(r[0] - p.x) / t.size];
+    if (ch !== undefined && r[3] === t.size && r[3 - v] === p[P[3 - v]] && t.solid.includes(ch) && (!s.chars || s.chars.includes(ch))) return s;
+  }
+}
+/**
+ * A ctrl body on the ground, whose keys just set how fast it goes: where all it stands on has a surface with less friction than
+ * other ground (0.5), it comes to that speed from the one it had (`ox`, `oz`) no faster than a crate sliding there comes to rest:
+ * by gravity times the root of 0.5 (its own, as a rigid's) times the surface's, a second. On anything else at once, as ever.
+ */
+function slip(w: World, id: number, VX: Col, VZ: Col, vr: number, ox: number, oz: number): void {
+  const p: Vals = w.get(id, 'pos')!, b: Vals | undefined = w.get(id, 'box'), on = w.ids.get(w.get(id, 'body')!.ride as string);
+  if (!b) return;
+  LO[0] = p.x; LO[1] = p.y + b.h; LO[2] = p.z; HI[0] = p.x + b.w; HI[1] = LO[1] + 1; HI[2] = p.z + b.d;
+  // (On a rigid crate there is nothing here: it stands as on other ground.)
+  let grip = -1;
+  for (const r of blockers(w, id, solids(w), find(w, MAPS), LO, HI, MOVE_HITS)) {
+    // An outline is only near its box: it is under its feet when it is what it rides.
+    if (r[6] < 0 || r[6] === on || !(w.has(r[6], 'poly') || w.has(r[6], 'round'))) grip = Math.max(grip, skinOf(w, r)?.friction ?? 32768);
+  }
+  if (grip < 0 || grip >= 32768) return;
+  setPart(w.tick % w.hz, w.hz);
+  const most = part(mul(isqrt(grip * 32768), Math.abs(w.gy))), dx = VX[vr] - ox, dz = VZ[vr] - oz, l = isqrt(dx * dx + dz * dz);
+  if (l > most) { VX[vr] = ox + (((dx * most) / l) | 0); VZ[vr] = oz + (((dz * most) / l) | 0); }
+}
+/*/surface*/
+
 /*pass*/
 // What goes through what (the component `pass`). `passes`: whether the world of this tick has any, set as the tick begins.
 let passes = false;
@@ -1082,6 +1117,18 @@ function onto(id: number, cur: number[], size: number[], far: number, to: number
   }
   return ride;
 }
+
+/*surface*/
+/** The most that what stopped the mover `id` at `to` gives back of its speed (`surface` bounce=), of `hits`. */
+function given(w: World, id: number, far: number, way: number, cur: number[], size: number[], a: number, hits: Block[], to: number): number {
+  let most = 0;
+  for (const r of hits) {
+    const s = skinOf(w, r);
+    if (s && s.bounce > most && halt(id, far, way, cur, size, a, r) === to) most = s.bounce;
+  }
+  return most;
+}
+/*/surface*/
 
 /*blocked*/
 // What stopped each side of a mover with `blocked` (the part `blocked`). `stops`: whether the world has any, set as the movers begin.
@@ -1674,12 +1721,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       if (to !== free) {
         // What stops it takes its speed that way; all of it, unless it bounces. Something round
         // that does keeps the speed it has along what it met, so with nothing kept it rolls off.
-        const kr = rows[9][n], keep = kr >= 0 ? KP[kr] : 0, was = V[a][vr], pc = rows[6][n];
+        // Off a surface that gives back more than it keeps itself, that: the bouncier of the two decides, as between rigid bodies.
+        /*surface*/const gives = skins && !crates && under < 0 ? given(w, id, free, d[a], cur, size, a, hits, to) : 0;/*/surface*/
+        const kr = rows[9][n], keep = /*surface*/Math.max(gives, /*/surface*/kr >= 0 ? KP[kr] : 0/*surface*/)/*/surface*/, was = V[a][vr], pc = rows[6][n];
         const rest = a ? (a === 1 ? rest1 : rest2) : rest0;
         // What paces to and fro turns round where something solid lets it get no further at all.
         if (to === from && !crates && under < 0 && pc >= 0 && PA[pc] === P[a]) V[a][vr] = -was;
         // (A round thing is turned by round.ts, which reads the speed and the bounce as components.)
-        else if (!(shaped && !crates && under < 0 && round.turn!(id, vt!.get(id)!, a, kr >= 0 ? bounces!.get(id) : undefined, rest, cur, size, to))) V[a][vr] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
+        else if (!(shaped && !crates && under < 0 && round.turn!(id, vt!.get(id)!, a, /*surface*/gives && gives === keep ? { keep } : /*/surface*/kr >= 0 ? bounces!.get(id) : undefined, rest, cur, size, to))) V[a][vr] = keep && Math.abs(was) > rest ? -mul(was, keep) : 0;
         if (a === 1 && d[a] > 0) {
           grounded = 1;
           // What it landed on: the entity whose top it now rests on, or whose outline stopped it there (lowest id if several).
@@ -1747,6 +1796,7 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('input');/*/play*/
   /*oneway*/ow = w.comps.get('oneway')?.size ? (w.gy < 0 ? -1 : 1) : 0;/*/oneway*/
   /*pass*/passes = !!w.comps.get('pass')?.size;/*/pass*/
+  /*surface*/skins = !!w.comps.get('surface')?.size;/*/surface*/
   // While the game is paused (the part `pause`) the tick goes on, but only its buttons, `when`s and tallies answer.
   /*pause*/if (!w.paused) {/*/pause*/
 
@@ -1756,6 +1806,7 @@ export function step(w: World, script?: InputScript): void {
     const VX = colOf(vt, X), VY = colOf(vt, Y), VZ = colOf(vt, Z), plane = rd(ct, C_PLANE)[cr];
     const speed = rd(ct, C_SPEED)[cr], jump = rd(ct, C_JUMP)[cr], p = rd(ct, C_PLAYER)[cr];
     const grounded = br >= 0 ? rd(bt, GROUNDED)[br] : undefined;
+    /*surface*/const ox = VX[vr], oz = VZ[vr], up = VY[vr];/*/surface*/
     const x = held(w, 'right', p) - held(w, 'left', p), o = held(w, 'down', p) - held(w, 'up', p);
     // Along both axes of the ground at once it still goes at `speed`, not at the diagonal of two speeds.
     const walk = x && o && (plane === 'xz' || !(jump > 0 || (w.gy && br >= 0))) ? mul(speed, 46341) : speed;
@@ -1781,6 +1832,11 @@ export function step(w: World, script?: InputScript): void {
       if (sy && (plane === 'xz' || (!(jump > 0) && (!w.gy || br < 0)))) (plane === 'xz' ? VZ : VY)[vr] = mul(sy, speed);
     }
     /*/pad*/
+    /*surface*/if (skins && grounded) {
+      slip(w, ids[n], VX, VZ, vr, ox, oz);
+      // A jump off what threw it up faster than it jumps does not slow it.
+      if (up < VY[vr]) VY[vr] = up;
+    }/*/surface*/
   }
 
   for (let n = 0, ids = find(w, PACE); n < ids.length; n++) {

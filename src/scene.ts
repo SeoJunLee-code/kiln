@@ -348,6 +348,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     const def = registry.get(tok[0]);
     // Godot's and Unity's words for what blocks what.
     /*play*/if (!def && /^(collision_?)?(layers?|masks?)$|^(ignore|collide|collider|no_?clip|exclude)s?$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `a tag is the layer: 'pass #TAG' goes through what has 'tag TAG', everything else blocks (guide platform)`);/*/play*/
+    /*play*/if (!def && /^(physics_?)?material(_?override)?$|^(ice|icy|slip|slippery|grip|traction|bouncy|trampoline|restitution)$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `on a solid or tiles: 'surface friction=0.05' is ice, 'surface bounce=0.9' a trampoline (guide ground); a rigid body has rigid friction= bounce=`);/*/play*/
     if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
     // A second tween line goes after the first (src/widgets.ts, the part `chain`): read alone, then kept on the first.
     /*chain*/const was = def.name === 'tween' && checks.again && world.read(id, def.name);

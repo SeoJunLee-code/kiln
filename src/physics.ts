@@ -125,6 +125,11 @@ export interface BackendWorld {
    */
   spaceFixed?(): Int32Array;
   slot?(key: number): number;
+  /**
+   * The world has a `surface`: from now on the friction between two bodies is the root of the product of theirs. Box2D and Box3D
+   * always take it so and have none of this; Rapier takes the mean (src/rigid.ts `sync`). Called again, it does nothing.
+   */
+  mix?(): void;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */
@@ -227,6 +232,8 @@ export interface Link {
   held: Map<number, Int32Array>;
   /** Which bodies go through which, once something in the world has `pass` (src/rigid.ts `passSync`). */
   pass?: Passes;
+  /** The `surface` each solid and each tile map was made with, of those that had one (src/rigid.ts `skin`). */
+  skins?: Map<number, string>;
 }
 /**
  * The names and #tags some `pass` lists (`refs`), and the groups the backend's bodies are in by them: what of a body is listed,
@@ -236,7 +243,7 @@ export interface Link {
 export interface Passes { refs: Set<string>; groups: string[]; of: Map<number, Lets>; stamp: unknown[] }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
 export interface Tie { made: unknown[]; drive: unknown[]; to: number | null }
-export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; placed?: Map<number, Float32Array>; pass?: Passes }
+export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; placed?: Map<number, Float32Array>; pass?: Passes; skins?: Map<number, string> }
 /*pass*/const copyOf = (p: Passes | undefined): Passes | undefined => p && { refs: new Set(p.refs), groups: p.groups.slice(), of: new Map(p.of), stamp: [] };/*/pass*/
 
 /*body*/const placesOf = (m?: Map<number, Float32Array>): Map<number, Float32Array> => new Map([...(m ?? [])].map(([k, v]) => [k, v.slice()]));/*/body*/
@@ -265,11 +272,11 @@ export const physicsHash = (w: World): string => {
 export function saveLink(w: World): SavedLink | null {
   const link = w.link as Link | undefined;
   if (!link) return null;
-  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints)/*body*/, placed: placesOf(link.placed)/*/body*//*pass*/, pass: copyOf(link.pass)/*/pass*/ };
+  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints)/*body*/, placed: placesOf(link.placed)/*/body*//*pass*/, pass: copyOf(link.pass)/*/pass*//*surface*/, skins: link.skins && new Map(link.skins)/*/surface*/ };
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*/ } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*//*surface*/, skins: saved.skins && new Map(saved.skins)/*/surface*/ } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

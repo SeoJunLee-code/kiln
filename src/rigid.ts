@@ -286,13 +286,15 @@ export function sync(w: World, backend: Backend | null): void {
   }
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
+  /*surface*/if (w.comps.get('surface')?.size) world.mix?.();/*/surface*/
+
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order. Only when something
   // could have changed which entity is which kind of body since the last time (`rescan`).
   const scan = scanning = rescan(w, link);
   if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
-    if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*/
+    if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind/*surface*/ || (link.skins?.get(id) ?? '') !== skin(w, id)/*/surface*/) {
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*//*surface*/ link.skins?.delete(id);/*/surface*/
       link.order = undefined;
       // The backend let go of the joints that held it.
       for (const [owner, tie] of joints) if (owner === id || tie.to === id) { joints.delete(owner); link.tied = undefined; }
@@ -314,14 +316,19 @@ export function sync(w: World, backend: Backend | null): void {
       if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
       if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
     }
-    world.addBody(id, describe(w, id, kind));
+    world.addBody(id, /*surface*/worn(w, link, id, /*/surface*/describe(w, id, kind)/*surface*/)/*/surface*/);
     kinds.set(id, kind);
     link.order = undefined;
   }
   for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
     const m = ids[n];
+    /*surface*/if ((link.skins?.get(m) ?? '') !== skin(w, m) && maps.delete(m)) {
+      dropTiles(w, world, m);
+      link.skins?.delete(m);/*pass*/ link.pass?.of.delete(m);/*/pass*/
+    }/*/surface*/
     if (maps.has(m)) continue;
     maps.add(m);
+    /*surface*/if (skin(w, m)) { (link.skins ??= new Map()).set(m, skin(w, m)); addSlabs(w, world, m); continue; }/*/surface*/
     addTiles(w, world, m);
   }
   /*pass*/if (link.pass || w.comps.get('pass')?.size) passSync(w, link);/*/pass*/
@@ -338,9 +345,9 @@ export function sync(w: World, backend: Backend | null): void {
 /**
  * What says whether an entity is a body, and which kind (`kindOf`): who has which component, in this world
  * (its version) and in any (src/store.ts `changes`), and what scripts wrote to the components whose values
- * count (a rigid body's shape; a solid's polygon, turn and spin). The engine's own loops write none of those.
+ * count (a rigid body's shape; a solid's polygon, turn, spin and surface). The engine's own loops write none of those.
  */
-const KINDS = ['rigid', 'poly', 'quat', 'rot'];
+const KINDS = ['rigid', 'poly', 'quat', 'rot'/*surface*/, 'surface'/*/surface*/];
 function stampOf(w: World, to: number[]): number[] {
   to[0] = w.version; to[1] = changes.n;
   for (let i = 0; i < KINDS.length; i++) to[i + 2] = w.comps.get(KINDS[i])?.writes ?? -1;
@@ -392,6 +399,52 @@ function syncBodies(w: World, link: Link): void {
     if (at || rot || vel || spin) world.place(id, at, rot, vel, spin);
   }
 }
+
+/*surface*/
+/** What the `surface` of a solid or of tiles says, as text ('': it has none, or is a rigid body, which has its own friction and bounce). */
+function skin(w: World, id: number): string {
+  const s = w.get(id, 'surface');
+  return s && !w.has(id, 'rigid') && (w.has(id, 'solid') || w.has(id, 'tiles')) ? `${s.friction} ${s.bounce} ${s.chars}` : '';
+}
+/** How the body of `id` is `made`, with its surface if it has one. A change of it makes the body anew, which wakes what lies on it. */
+function worn(w: World, link: Link, id: number, made: BodyDesc): BodyDesc {
+  const s = w.get(id, 'surface'), says = skin(w, id);
+  if (!says) return made;
+  made.friction = num(s!, 'friction'); made.bounce = num(s!, 'bounce');
+  (link.skins ??= new Map()).set(id, says);
+  return made;
+}
+/**
+ * The walls of a tile map with a surface: like cells that make up a rectangle are one body, under the key of its first cell. A
+ * crate that slides over cells that are bodies of their own is caught by their edges now and then, and on ice stopped half way.
+ * (Maps without a surface keep a body for each cell: other bodies would move what stands on them otherwise than before.)
+ */
+function addSlabs(w: World, world: Link['world'], m: number): void {
+  const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, s = w.get(m, 'surface')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
+  // 0: not solid, or in a rectangle already; 1: other ground; 2: with the surface.
+  const kinds = (t.rows as string).split('\n').map((row) => [...row].map((ch) => (!(t.solid as string).includes(ch) ? 0 : !s.chars || (s.chars as string).includes(ch) ? 2 : 1)));
+  for (let r = 0; r < kinds.length; r++) for (let c = 0; c < kinds[r].length; c++) {
+    const k = kinds[r][c];
+    if (!k) continue;
+    let e = c + 1, b = r + 1;
+    while (kinds[r][e] === k) e++;
+    while (b < kinds.length && kinds[r].slice(c, e).every((_, i) => kinds[b][c + i] === k)) b++;
+    for (let i = r; i < b; i++) kinds[i].fill(0, c, e);
+    const x = num(p, 'x') + ((c + e) / 2) * size, along = ((r + b) / 2) * size, hw = ((e - c) / 2) * size, hl = ((b - r) / 2) * size;
+    world.addBody(cellKey(m, r * 4096 + c), {
+      kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1,
+      bounce: k > 1 ? num(s, 'bounce') : 0, friction: k > 1 ? num(s, 'friction') : 0.5,
+      half: flat ? [hw, depth / 2, hl] : [hw, hl, depth / 2],
+      at: flat ? [x, num(p, 'y') + depth / 2, num(p, 'z') + along] : [x, num(p, 'y') + along, num(p, 'z') + depth / 2],
+    });
+  }
+}
+/** Take away the walls `addTiles` made of map `m`: its surface changed, and they are made anew. */
+function dropTiles(w: World, world: Link['world'], m: number): void {
+  const t = w.get(m, 'tiles')!;
+  (t.rows as string).split('\n').forEach((row, r) => { for (let c = 0; c < row.length; c++) if ((t.solid as string).includes(row[c])) world.removeBody(cellKey(m, r * 4096 + c)); });
+}
+/*/surface*/
 
 /**
  * A wall in the backend for each solid cell of tile map `m`. Apart from `sync`: a function made
