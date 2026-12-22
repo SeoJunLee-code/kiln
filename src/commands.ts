@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { GCProfiler } from 'node:v8';
@@ -12,7 +12,7 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { checkLines, checksFile, checksIn, tagsOf } from './speccheck.ts';
+import { checkLines, checksFile, checksIn, ofList, shortNote, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
@@ -26,7 +26,8 @@ import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
 import type { SolveOptions, SolveResult } from './solve.ts';
-import { shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { raceInThreads, shareOut, solveInThreads, threadsFor } from './worker.ts';
+import { raceNext, raced } from './racer.ts';
 import { SHARE_AFTER_MS, solveThreads, solveThreadsFor } from './solvethreads.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
 import { sampled } from './sample.ts';
@@ -122,6 +123,8 @@ export interface CmdArgs {
   stepTicks?: number;
   /** solve, done: the reply as it is, without the why= and next: lines a failure gets (src/failnext.ts) */
   bare?: boolean;
+  /** test, done, apply: when an expect does not hold, find by playing which line decides it and what would mend it (src/proof/wrong.ts): up to 3 s more. What a person or an agent calls asks for it; a program that calls many does not */
+  why?: boolean;
   /** test, solve, done, apply: filled with what the near: notes say, as numbers (kiln test --json) */
   nears?: (Near & { file: string })[];
   /** solve: give up after this many distinct states (default 200000) */
@@ -397,13 +400,15 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string, nears?: CmdArgs['nears']): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean): Promise<{ text: string; code: number }> {
+  const began = performance.now();
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
   const files = readdirSync(dir).sort(), names = files.filter((f) => f.endsWith('.kiln'));
   if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
   const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
   const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
+  const reasons = (t: string): string[] => t.split('\n').filter((l) => /^why |^  (?:missing|try) /.test(l));
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
 
   const checked = await command('check', { file: dir, edition });
@@ -417,10 +422,10 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   item('expects', !silent.length, silent.length ? `no expect lines in ${silent.join(', ')}` : `every scene (${scenes.length}) has some`, silent.map((f) => `${f}: say what working means with expect lines`));
 
   if (checked.code !== 2) {
-    const tested = await command('test', { file: dir, nears });
+    const tested = await command('test', { file: dir, nears, why });
     const last = tested.text.trimEnd().split('\n').at(-1) ?? '';
     const lacking = scenes.filter((s) => !s.input && /^expect (reach|gone|event) /m.test(readFileSync(join(dir, s.file), 'utf8'))).map((s) => s.file);
-    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
+    item('test', tested.code === 0, last.replace(/^(ok|fail) /, ''), [...body(tested.text), ...reasons(tested.text), ...(lacking.length ? [`no input for ${lacking.join(', ')}: apply solve=true writes one`] : [])]);
   } else item('test', false, 'not run: check failed');
 
   const lost = scenes.flatMap((s) => s.loads.filter((l) => !existsSync(join(dir, l))).map((l) => `${s.file} loads ${l}, which is not there`));
@@ -448,6 +453,23 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
 
   const open = items.filter((i) => !i.ok);
   const lines = items.flatMap((i) => [`${i.ok ? 'ok  ' : 'FAIL'} ${i.name}: ${i.say}`, ...i.detail.map((d) => `  ${d}`)]);
+  // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
+  const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
+  if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
+  // What can be counted on its screens, one fact at a time (src/looks.ts): it stops nothing either.
+  if (checked.code !== 2) {
+    const { firstScreen, looksOf, quiet, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
+    try { if (existsSync(join(dir, first))) notes.push(...await firstScreen(...read(first))); } catch { /* what does not run is said above */ }
+    notes.push(...quiet(names.map((f) => [f, read(f)[1]])));
+    for (const f of names) try { notes.push(...await looksOf(...read(f))); } catch { /* as above */ }
+    const said = tellLooks(notes);
+    if (said) lines.push(said);
+  }
+  // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
+  if (why && !open.length) {
+    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4600 - (performance.now() - began)));
+    if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
+  }
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
@@ -488,7 +510,13 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
 
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
 export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
-  const out: string[] = [];
+  const out: string[] = [], began = performance.now();
+  /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
+  const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {
+    const notes = new Map(out.flatMap((l) => { const m = /\bFAIL (.*?):(\d+) .*? -- (.*)$/.exec(l); return m ? [[`${basename(m[1])}:${m[2]}`, m[3]] as const] : []; }));
+    (await import('./proof/memory.ts')).failed(resolve(dir), failed.flatMap((f) => f.lines.map((line) => ({ from: f.from, line, note: notes.get(`${f.from}:${line}`) ?? '' }))));
+    return (await import('./proof/wrong.ts')).whyWrong(dir, failed, Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
+  };
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
   // A failed solve or done says why, from a fixed list, and what to try next, before its last line
@@ -596,9 +624,15 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const spec = cmd === 'test' ? a.spec ?? checksFile(a.file) : undefined, tags = spec === undefined ? [] : tagsOf(a.file, all);
     if (spec !== undefined && (tags.length || a.spec !== undefined)) {
       const checks = checksIn(readFileSync(spec, 'utf8'));
-      if (checks.length) out.push(...checkLines(basename(spec), checks, tags, ran));
+      // Another list than the game's own CHECKS.md: a comment that numbers a row there says nothing of this list's row of that number.
+      const own = join(a.file, 'CHECKS.md'), other = a.spec !== undefined && existsSync(own) && resolve(own) !== resolve(spec);
+      const [here, there] = other ? ofList(tags, checks, checksIn(readFileSync(own, 'utf8'))) : [tags, []];
+      if (there.length && checks.length) out.push(`W ${there.length} '# check N' and '# judge N' comments number rows of CHECKS.md that ${basename(spec)} does not have; they are not counted (write the rows of ${basename(spec)} into CHECKS.md, then number the comments by it)`);
+      if (checks.length) out.push(...checkLines(basename(spec), checks, here, ran));
       else if (a.spec !== undefined) out.push(`W ${spec} has no numbered checks (a table headed | # | Do | See |, or a numbered list)`);
     }
+    // Only of plain plays: one of --ticks, --at or into the next scene is not the play an expect is written for.
+    if (cmd === 'test' && a.why && worst === 1 && !a.follow && a.ticks === undefined) out.push(...await wrong(a.file, ran.flatMap((r) => (r.failed?.size ? [{ from: r.from, lines: [...r.failed] }] : []))));
     // A game is its folder, so its edition is the largest any of its scenes needs.
     out.push(`${worst ? 'fail' : 'ok'} scenes=${scenes.length}${cases ? ` cases=${cases}` : ''} passed=${passed} failed=${runs - passed}${cmd === 'check' && !worst ? ` edition=${EDITIONS[edition]}` : ''}`);
     return done(worst);
@@ -615,7 +649,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why);
   // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
@@ -749,7 +783,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (a.solve) record();
     if (a.test === false) return out.push('ok applied, not tested'), done(0);
-    const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks, nears: a.nears });
+    const tested = await command('test', { file: target, inputFile: a.inputFile, follow: a.follow, watch: a.watch, at: a.at, events: a.events, ticks: a.ticks, nears: a.nears, why: a.why });
     out.push(...tested.text.trimEnd().split('\n').map((l) => `test ${l}`));
     return finish(tested.code);
   }
@@ -811,9 +845,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
-      const s = read(text, file);
+      const s = read(text, file), said = s.uses.map((u) => { try { return readFileSync(join(dirname(file), u), 'utf8'); } catch { return ''; } }).join('\n');
       // Files can only be checked when the scene came from disk.
-      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)));
+      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)), said);
       // A model is read the way the player will read it, so what it would lose shows up here.
       const isModel = (id: number): boolean => /\.(gltf|glb)$/i.test((s.world.get(id, 'sprite')?.mesh as string) ?? '');
       for (const id of s.world.query('clip')) if (!isModel(id)) warnings.push({ code: 'K315', file, line: s.at.get(`${id} clip`) ?? 0, msg: `'clip' on '${s.world.names[id]}' needs a glTF mesh` });
@@ -877,7 +911,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         // The search starts with every key up, so the joined input lets go of what was still held.
         const held = [...pre.world.pressed].sort();
         pre.world.pressed.clear();
-        from = serialize(pre.world, scene.expects, scene.uses);
+        from = serialize(pre.world, scene.expects, scene.uses, true);
         lead = [...input.split(/\r?\n/).filter((l) => /^\s*\d+\s/.test(l)).map((l) => l.trim()), ...held.map((k) => `${pre.world.tick} ${k} up`)].join('\n') + '\n';
       }
       // A scene tried several ways (3D, a rolled ball) has its ways run side by side, each on a
@@ -890,7 +924,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       // (src/solvethreads.ts); the answer and every line are the same, so nothing says how many.
       const ways = solvePlan(from, so).tries.length, threads = ways > 1 ? threadsFor(ways, a.threads) : a.threads === undefined ? solveThreadsFor() : Math.max(1, Math.min(64, Math.floor(a.threads) || 1)), said = ways > 1 ? ` threads=${threads}` : '';
       const began = performance.now();
-      const s = ways > 1 ? await solveInThreads(from, so, threads, text) : await solveThreads(from, so, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      // A race is driven round (src/racer.ts): the search does not find its way round one, and has what time is left, if any.
+      const share = raced(from, file), driven = share ? await raceInThreads(from, { ...so, budgetMs: so.budgetMs * share }, threadsFor(availableParallelism(), a.threads), text) : undefined;
+      const rest = driven ? { ...so, budgetMs: Math.max(1, so.budgetMs - (performance.now() - began)) } : so;
+      const sought: SolveResult = driven && (driven.ok || share === 1) ? driven : ways > 1 ? await solveInThreads(from, rest, threads, text) : await solveThreads(from, rest, threads, text, a.threads === undefined ? SHARE_AFTER_MS : 0);
+      const s = driven && !sought.ok ? driven : sought;
       // near: lines go before the last one, as why= and next: do; the first and the last stay as they are.
       const near = (ns: Near[]): string[] => {
         a.nears?.push(...ns.map((n) => ({ file, ...n })));
@@ -949,12 +987,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       return done(0);
     }
     if (cmd === 'fuzz') {
-      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, which } = await import('./fuzz.ts');
+      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, pointed, which } = await import('./fuzz.ts');
       for (const k of ['runs', 'seed', 'case'] as const) if (a[k] !== undefined && !(Number.isInteger(a[k]) && a[k]! >= (k === 'seed' ? 0 : 1))) return out.push(`E K002 ${k} must be a ${k === 'seed' ? 'non-negative' : 'positive'} integer`), done(2);
       const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
       const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? BUDGET_S) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
       const keys = keysOf(text, file, scripts);
-      if (!keys.moves.length && !keys.taps.length) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
+      if (!keys.moves.length && !keys.taps.length && !pointed(scripts)) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
       // case=N: that run's input, played as test plays an input file.
       if (a.case !== undefined) {
         const c = caseInput(text, o, a.case);
@@ -973,7 +1011,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const parts = await shareOut<FuzzRuns>(jobs, threads, async (j) => fuzzRuns(text, o, (j as typeof jobs[number]).runs, began, (j as typeof jobs[number]).again));
         f = fuzzMerge(text, o, parts);
       } else f = fuzz(text, o);
-      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`)];
+      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`), ...(pointed(scripts) ? ['mouse'] : [])];
       out.push(`fuzz ${f.runs} run${f.runs === 1 ? '' : 's'} of ${f.ticks} ticks, seed ${a.seed ?? 1}, keys ${[...new Set(said)].join(' ')}${keys.players > 1 ? ` for ${keys.players} players` : ''}`);
       f.errors.forEach((e, i) => {
         out.push(`${e.line} -- ${which(e.runs, f.runs)}${i === 0 && e.input ? `; input of run ${e.runs[0]}:` : ''}`);
@@ -1100,7 +1138,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (a.observe) out.push(observe(r.world).trimEnd());
     if (a.view) out.push(view(r.world).trimEnd());
     if (a.top) out.push(view(r.world, 'xz').trimEnd());
-    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses));
+    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses, true));
     if (a.before !== undefined) {
       if (a.scene !== undefined || a.follow) return out.push('E K002 before needs a scene file and no follow'), done(2);
       const { divergence } = await import('./before.ts');
@@ -1117,6 +1155,14 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         out.push(`saved ${basename(file)} lines=${w.lines}`);
       }
     }
+    // The same for one scene, when the play is one of the game's own: its NAME.input or a NAME.CASE.input beside it.
+    if (bad && a.why && a.scene === undefined && a.input === undefined && !a.follow && !sets.length && a.ticks === undefined && a.before === undefined) {
+      const own = file.replace(/\.kiln$/, '.input'), stem = basename(own, '.input');
+      if (a.inputFile === undefined ? !existsSync(own) : resolve(dirname(a.inputFile)) === resolve(dirname(file)) && basename(a.inputFile).startsWith(`${stem}.`)) out.push(...await wrong(dirname(file), [{ from: basename(r.from), lines: r.expects.filter((e) => !e.ok).map((e) => e.line) }]));
+    }
+    // A race that is not won: solve drives it (src/racer.ts).
+    const drive = bad && a.scene === undefined && !a.follow && !sets.length && a.before === undefined ? raceNext(text, file, r.expects.filter((e) => !e.ok)) : undefined;
+    if (drive) out.push(`next: ${drive}`);
     // The hash of a run with changes is not the scene's own: the verdict says so.
     out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
     return done(bad ? 1 : 0);

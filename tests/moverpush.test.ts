@@ -48,6 +48,10 @@ test('box2d: a hero walks over a row of crates and through rooms of them without
   const rooms = gate('rooms', '60');
   assert.ok(sum('0.1', rooms) <= 30 && sum('leapt over 0.15 in a tick', rooms) <= 3, rooms.join('\n'));
   assert.equal(sum('hero inside a body', gate('push', '24')), 0);
+  // At 0.5 a second the next crate's corner, which Box2D kept as a contact from before the hero was over it, pushed it back as far as it came.
+  const slow = gate('slow', '10');
+  assert.equal(slow.length, 6);
+  assert.ok(sum('stuck', slow) === 0 && sum('late', slow) === 0, slow.join('\n'));
 });
 
 const ROWS = [[30, 0.87, 1, 1.517, 60], [40, 0.94, 4, 1.528, 2], [25, 0.82, 1, 1.487, 60], [40, 1.11, 4, 1.235, 2], [20, 1.21, 1, 1.091, 60], [20, 0.83, 4, 1.162, 2], [40, 0.53, 4, 1.255, 60], [30, 0.63, 4, 1.505, 2]];
@@ -84,5 +88,34 @@ test('box3d: a hero that presses bodies against a wall is not thrown back by the
     freeLink(w);
     assert.ok(back < 0.15, `${name}: thrown back ${back.toFixed(2)}`);
     assert.ok(far > 0.5, `${name}: went only to ${far.toFixed(2)}`);
+  }
+});
+
+// A hero walks along bodies whose tops are level, crates with balls and drums between (the review of #409, `row.ts`: these of its 300). Driven
+// over a ball it squeezed it against the floor, took the floor's answer for a blow, and gave that back to the ball: it flew up into the hero.
+test('box3d: a hero that walks over balls does not squeeze them up into itself', async () => {
+  const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+  await loadBackend('box3d');
+  const keys = parseInput('30 right down\n'), ONE = 65536;
+  for (const k of [4, 69, 78, 86, 111, 116, 127, 151, 157, 250, 266]) {
+    let a = (k * 2654435761) >>> 0;
+    const r = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const h = 0.2 + 0.3 * r(), speed = 1 + 6 * r(), fall = r() < 0.5 ? 0 : 1.2 * r(), hx = r() < 0.5 ? 0.15 : 0.4, balls: string[] = [];
+    let text = `world hz=60 gravity=0,${(15 + 25 * r()).toFixed(2)} physics=box3d\nentity floor\n  pos -20 0 -20\n  box 60 1 40\n  solid\n`, x = -1.5;
+    for (let i = 0; x < 6; i++) {
+      const kind = i && r() < 0.34 ? (r() < 0.5 ? 'ball' : 'cylinder') : 'box', half = kind === 'ball' ? h : 0.25 + 0.45 * r(), z = kind === 'box' ? 1 : half;
+      text += `entity b${i}\n  pos ${x.toFixed(4)} ${(-2 * h).toFixed(4)} ${(-z).toFixed(4)}\n  box ${(2 * half).toFixed(4)} ${(2 * h).toFixed(4)} ${(2 * z).toFixed(4)}\n  rigid ${kind} density=${(0.5 + 4 * r()).toFixed(2)}\n`;
+      if (kind === 'ball') balls.push(`b${i}`);
+      x += 2 * half;
+    }
+    const w = parseScene(`${text}entity hero\n  pos ${-1.05 - hx} ${(-2 * h - 1.005 - fall).toFixed(4)} -0.4\n  box ${2 * hx} 1 0.8\n  vel\n  body\n  ctrl ${speed.toFixed(2)} 8 xz\n`).world, size = [hx, 0.5, 0.4];
+    let deep = 0;
+    for (let n = 0; n < 480; n++) {
+      step(w, keys);
+      const p: any = w.get(w.ids.get('hero')!, 'pos'), at = [p.x, p.y, p.z].map((q: number, i) => q / ONE + size[i]!);
+      for (const b of balls) { const c: any = w.get(w.ids.get(b)!, 'pos'); deep = Math.max(deep, h - Math.hypot(...[c.x, c.y, c.z].map((q: number, i) => Math.max(Math.abs(q / ONE + h - at[i]!) - size[i]!, 0)))); }
+    }
+    freeLink(w);
+    assert.ok(deep < 0.1, `row ${k}: ${deep.toFixed(2)} inside a ball`);
   }
 });

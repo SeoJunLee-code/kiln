@@ -13,7 +13,7 @@
 // or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
 // both (src/build.ts): a cross-origin isolated page (kiln serve, kiln desktop, a host that sends COOP and COEP)
 // runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
-import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
@@ -44,7 +44,7 @@ interface Kb {
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
   kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number, walker: number): number;
-  kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
+  kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, walker: number, user: number): void;
   kb_body_destroy(i: number, wg: number): void;
   kb_shape_box(i: number, wg: number, hx: number, hy: number, density: number, friction: number, bounce: number): void;
   kb_shape_circle(i: number, wg: number, r: number, density: number, friction: number, bounce: number): void;
@@ -291,7 +291,7 @@ function wrap(s: State): BackendWorld {
     addBody(key: number, b: BodyDesc): void {
       const type = b.kind === 'dynamic' ? DYNAMIC : b.kind === 'kinematic' ? KINEMATIC : STATIC;
       cosSin(b.rot, CS);
-      X.kb_body_create(world, type, b.at[0], b.at[1], CS[0], CS[1], b.vel[0], b.vel[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0, key >>> 0);
+      X.kb_body_create(world, type, b.at[0], b.at[1], CS[0], CS[1], b.vel[0], b.vel[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0, b.walker ? 1 : 0, key >>> 0);
       const made = madeId();
       shapesOf(made, b);
       bodies.set(key, made); kinds.set(key, b.kind); zs.set(key, b.at[2]); keyOf.set(made.index1, key);
@@ -310,7 +310,7 @@ function wrap(s: State): BackendWorld {
     },
     addJoint(key: number, j: JointDesc): void {
       if (j.b === null && !bodies.has(GROUND)) {
-        X.kb_body_create(world, STATIC, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, GROUND >>> 0);
+        X.kb_body_create(world, STATIC, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, GROUND >>> 0);
         const g = madeId();
         bodies.set(GROUND, g); keyOf.set(g.index1, GROUND);
       }
@@ -367,7 +367,7 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number, lift = false): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, _as?: Lets, lift = false): { dist: number; key: number } | null {
       // For a mover with `body` the box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box, as
       // the box3d backend's `cast`, where it says why. The face ahead then stops `NEAR - SLOP` too late, which the way is made longer by and
       // the answer less; and it goes two slops on, as it finds what is round that much later than what is flat. A lift is told what it always

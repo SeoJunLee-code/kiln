@@ -2,7 +2,7 @@
 // space itself: over "which keys are held for the next few ticks", nearest-to-a-goal
 // first, with identical states merged. A result is a proof that the level can be finished, as an
 // input script that `kiln test` replays.
-import { evalTick, finish, gap, noteOf, parseExpects } from './expect.ts';
+import { evalTick, finish, gap, heard as isOf, noteOf, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { fmtFx } from './fx.ts';
 import { run } from './run.ts';
@@ -19,7 +19,7 @@ import { World, registry } from './world.ts';
 /** Independent copy of a world. Script systems are shared, so scripts must keep their state in components. */
 export function cloneWorld(w: World): World {
   const c = new World();
-  c.tick = w.tick; c.hz = w.hz; c.players = w.players; c.gx = w.gx; c.gy = w.gy; c.gz = w.gz; c.seed = w.seed; c.physics = w.physics; c.origin = w.origin;
+  c.tick = w.tick; c.hz = w.hz; c.players = w.players; c.gx = w.gx; c.gy = w.gy; c.gz = w.gz; c.seed = w.seed; c.physics = w.physics; c.origin = w.origin; c.paused = w.paused;
   c.names = [...w.names];
   c.ids = new Map(w.ids);
   // Each table's columns copied as they are: no object per component.
@@ -30,6 +30,7 @@ export function cloneWorld(w: World): World {
   c.events = [...w.events];
   c.pre = w.pre;
   c.post = w.post;
+  c.prefabs = w.prefabs;
   return c;
 }
 
@@ -339,7 +340,7 @@ export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
 // A cell of the way-finding grid against a solid whose outline is not its box (`round`, `poly`,
 // `poly turned`): the engine's own overlap test is asked, of the solid's components and a box
 // for the cell, alone in a world of their own, so that no world of the search is touched.
-const lab = new World(), labCell = lab.spawn('cell'), labWall = lab.spawn('wall');
+const lab = new World(), labCell = lab.born('cell'), labWall = lab.born('wall');
 const labPos = lab.add(labCell, 'pos', { x: 0, y: 0, z: 0 }), labBox = lab.add(labCell, 'box', { w: 0, h: 0, d: 0 });
 const SHAPE = ['pos', 'box', 'solid', 'round', 'poly', 'rot', 'quat'], AXES = ['x', 'y', 'z'], SIZES = ['w', 'h', 'd'];
 // What a field is made from (see `guard` in `prepare`): the outline of each wall, crate and pacing floor, and how it paces.
@@ -491,6 +492,7 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
     // When it matters (see `timely` below): the same place at another tick is another state.
     if (timely) for (let i = 0; i < n.ex.length; i++) if (early[i] && n.ex[i].ok === undefined) { K.ch(64); K.val(n.w.tick); break; }
     if (n.w.gx !== world.gx || n.w.gy !== world.gy || n.w.gz !== world.gz) { K.ch(103); K.val(n.w.gx); K.ch(44); K.val(n.w.gy); K.ch(44); K.val(n.w.gz); }
+    if (n.w.paused) K.ch(112);
     for (const id of walls0) if (n.w.names[id] == null) { K.ch(45); K.val(id); }
     // Held or not is the same world, but only one of the two can press a button's key next.
     for (const k of keyed) if (n.w.pressed.has(k as string)) { K.ch(94); K.str(`${k}`); }
@@ -1191,7 +1193,7 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
       }
       let over = false;
       for (let j = w.events.length - 1; j >= 0 && w.events[j].tick === w.tick; j--) {
-        if (forbidden.some((f) => f.a === w.events[j].name && w.tick <= f.by)) return false;
+        if (forbidden.some((f) => isOf(f, w.events[j]) && w.tick <= f.by)) return false;
         if (w.events[j].name === 'load' && w.events[j].a) over = true;
       }
       // A trigger that loads another scene ends this one: whatever is still open stays open.

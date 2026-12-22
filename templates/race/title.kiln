@@ -1,8 +1,6 @@
 # Title screen: the game's name, how to drive, and Enter to start.
-entity sky
-  pin center
-  box 40 30
-  sprite color=#16324f
+entity look
+  art dusk
 entity stripe
   pin top 0 3.4
   box 8 0.15
@@ -12,13 +10,15 @@ entity name
   font 1.2
   label Lap_Race
 entity how1
-  pin center 0 -1.2
+  pin center 0 -1.6
   label Up:_drive___Down:_brake,_then_reverse___Left/Right:_steer
+  wrap 11
 entity how2
   pin center 0 -0.2
   label Three_laps,_pass_every_gate_in_order,_beat_the_orange_car
+  wrap 11
 entity how3
-  pin center 0 0.8
+  pin center 0 0.9
   label Grass_is_slow,_walls_turn_you_aside
 entity start
   pin center 0 2.4

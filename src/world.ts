@@ -46,6 +46,9 @@ defineComponent('push', 'on a solid: movers shove it instead of stopping (one at
 // Only a game with the part `oneway` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts).
 /*oneway*/defineComponent('oneway', 'on a solid: blocks only what comes down onto its top along gravity (a one-way platform); a ctrl body on it drops through with down and up. On tiles: chars, the characters that do so',
   [f('chars', 'str', '')], 'platform');/*/oneway*/
+// Only a game with the part `pass` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
+/*pass*/defineComponent('pass', 'what: names or #tags, joined by commas. It and they go through each other: neither blocks, pushes or carries the other (one side says it), and nav takes it for open ground. For solids, tiles, movers, crates; rigid: physics=rapier only. The rest blocks as before; triggers see both',
+  [f('what', 'str')], 'platform');/*/pass*/
 defineComponent('round', 'its outline is the circle inside its box (not square: a capsule), for blocking, triggers and reach; x and y only', [], 'shapes');
 defineComponent('poly', 'outline: polygon, corners x,y from pos (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
@@ -154,6 +157,9 @@ function rising(ids: number[]): boolean {
 }
 /*/play*/
 
+/** A scene's prefabs: each one's component lines, as words. */
+export type Prefabs = Map<string, { tok: string[]; line: number }[]>;
+
 export class World {
   tick = 0;
   hz = 60;
@@ -215,7 +221,29 @@ export class World {
     this.events.push({ tick: this.tick, name, a, b });
   }
 
+  /*make*//** The scene's prefabs, for `spawn`. They are the scene's file, not state: not in a hash. */
+  prefabs?: Prefabs;
+  /** Puts a prefab's components on an entity a script made. Set by src/scene.ts, which reads component lines. */
+  static take?: (w: World, id: number, name: string, lines: { tok: string[]; line: number }[]) => void;/*/make*/
+
+  /**
+   * A new entity, for scripts. A prefab's name: it has the prefab's components, and is named as the prefab, or
+   * coin2, coin3 and so on (the first that is free). Any other name: it has none, and the name must be free.
+   */
   spawn(name: string): number {
+    /*make*/const from = this.prefabs?.get(name);
+    if (from) {
+      let free = name;
+      for (let n = 2; this.ids.has(free); n++) free = name + n;
+      const id = this.born(free);
+      World.take!(this, id, name, from);
+      return id;
+    }/*/make*/
+    return this.born(name);
+  }
+
+  /** A new entity with nothing on it, whatever its name: what the engine itself makes. */
+  born(name: string): number {
     if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);
     const id = this.names.length;
     this.names.push(name);

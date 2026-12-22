@@ -1,0 +1,74 @@
+# Seen from above, no gravity, no script: what goes through what. The gate is solid with
+# `pass #ghost`. The ghost and the guard are the same size and both walk (nav) to the den: for the
+# ghost the gate is open ground and its way leads through it, for the guard it is a wall and his way
+# leads round by the gap below. The hedge is tiles with `pass hero`: it stops all but the hero, who
+# walks through it to the exit. Holding left is enough.
+world hz=60
+
+prefab hero
+  box 0.8 0.8
+  vel
+  ctrl 4
+  sprite @ gold
+  camera 26 13
+
+prefab ghost
+  box 0.8 0.8
+  vel
+  tag ghost
+  nav den 3
+  sprite G white
+
+prefab guard
+  box 0.8 0.8
+  vel
+  nav den 3
+  sprite B tomato
+
+entity map
+  pos 0 0
+  tiles spawn=@:hero,g:ghost,b:guard paint=#:slategray
+    ##########################
+    #...........#............#
+    #...........#............#
+    #........................#
+    #..b........#............#
+    #..g........#............#
+    #...........#............#
+    #...........#............#
+    #...........#............#
+    #...........#............#
+    #...........#...........@#
+    #........................#
+    ##########################
+
+entity gate
+  pos 12 3
+  box 1 1
+  solid
+  pass #ghost
+  sprite = orchid
+
+entity hedge
+  pos 20 9
+  tiles solid=h paint=h:seagreen
+    hhhhh
+    h....
+    h....
+  pass hero
+
+entity den
+  pos 15 3
+  box 1 1
+  trigger #ghost haunted
+  sprite . plum
+
+entity exit
+  pos 16 10
+  box 1 1
+  trigger hero out
+  sprite < white
+
+expect reach hero exit by 600
+expect event haunted by 420
+expect at 240 guard.pos.y > 8

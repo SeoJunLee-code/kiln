@@ -28,6 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.s.outputs.docs_only }}
+      # The OSes this run leaves out (a pull request: macOS, unless it touches what fails there alone) and those it has.
+      skip: ${{ steps.o.outputs.skip }}
+      oses: ${{ steps.o.outputs.oses }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +46,13 @@ jobs:
           else
             echo docs_only=false >> "$GITHUB_OUTPUT"
           fi
+      # A pull request is merged by a train (scripts/train.ts), whose push here runs all three OSes, as every push to
+      # main does; `land` refuses a commit whose tests did not pass on each of the three.
+      - id: o
+        shell: bash
+        run: |
+          set -o pipefail
+          if [ "${{ github.event_name }}" = pull_request ]; then git diff --name-only HEAD^1 HEAD; fi | node scripts/cios.mjs "${{ github.event_name }}" | tee -a "$GITHUB_OUTPUT"
 
   # The docs-only run: every test file that reads Markdown, docs/, the hub's cards or the
   # top-level notes, on Linux.
@@ -66,11 +76,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        # Windows runs its files one at a time (below) and took 18 minutes, so five runners share them
-        # (scripts/testparts.ts); same-build fails unless the parts ran every file. macOS is one
-        # part: with few runners, more parts make several pull requests slower (lab/devspeed/queue.ts).
-        part: [1]
-        of: [1]
+        # Several runners share an OS's test files (scripts/testparts.ts), two for Ubuntu and for macOS; same-build
+        # fails unless the parts ran every file. Windows runs its files one at a time (below) and took 18 minutes:
+        # five. macOS has few runners, but only trains, main and a few pull requests ask for them
+        # (scripts/cios.mjs), and in two parts one run ends in about half the time (lab/devspeed/queue.ts).
+        part: [1, 2]
+        of: [2]
+        exclude: ${{ fromJSON(needs.scope.outputs.skip) }}
         include:
           - { os: windows-latest, part: 1, of: 5 }
           - { os: windows-latest, part: 2, of: 5 }
@@ -159,8 +171,8 @@ jobs:
         with:
           pattern: tests-*
           path: parts
-      # Every file of tests/ ran once on each OS, whatever the parts; the counts go into the records.
-      - run: node scripts/testparts.ts --join records parts
+      # Every file of tests/ ran once on each OS this run has, whatever the parts; the counts go into the records.
+      - run: node scripts/testparts.ts --join records parts --oses ${{ needs.scope.outputs.oses }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -178,6 +190,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        exclude: ${{ fromJSON(needs.scope.outputs.skip) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

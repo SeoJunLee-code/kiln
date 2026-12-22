@@ -2,11 +2,12 @@
 // bodies and joints in step. Loaded with the first backend, so a game without rigid bodies
 // does not carry it. This is the one place in the simulation where floats appear.
 import { ONE, sinCos24 } from './fx.ts';
-import type { Backend, BodyDesc, JointDesc, Link } from './physics.ts';
+import type { Backend, BodyDesc, JointDesc, Lets, Link } from './physics.ts';
 import { ask, find, round } from './sim.ts';
 import { KilnFail, flatScene } from './scene.ts';
 import { changes } from './store.ts';
 /*play*/import { probe } from './sim.ts';/*/play*/
+/*pass*/import { refsOf } from './sim.ts';/*/pass*/
 import type { Comp, World } from './world.ts';
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -136,7 +137,7 @@ function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
     vel: kind === 'dynamic' ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : [0, 0, 0],
     spin: kind === 'dynamic' ? [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG] : [0, 0, 0],
     density: r ? num(r, 'density') : 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,
-    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd,
+    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd, walker: kind === 'kinematic' && w.has(id, 'body'),
   };
 }
 
@@ -255,7 +256,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -273,7 +274,7 @@ export function sync(w: World, backend: Backend | null): void {
   if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*/
       link.order = undefined;
       // The backend let go of the joints that held it.
       for (const [owner, tie] of joints) if (owner === id || tie.to === id) { joints.delete(owner); link.tied = undefined; }
@@ -305,6 +306,7 @@ export function sync(w: World, backend: Backend | null): void {
     maps.add(m);
     addTiles(w, world, m);
   }
+  /*pass*/if (link.pass || w.comps.get('pass')?.size) passSync(w, link);/*/pass*/
   jointSync(w, link);
   link.scanned = stampOf(w, link.scanned ?? []);
 }
@@ -386,6 +388,52 @@ function addTiles(w: World, world: Link['world'], m: number): void {
   });
 }
 
+/*pass*/
+/**
+ * Give the backend's bodies their filters (`pass`): each is in the group of what lists it, and what it lists itself it does not
+ * meet. Only when something that says so changed since the last time; a body whose filter stays is not touched.
+ */
+function passSync(w: World, link: Link): void {
+  const { world, kinds, maps } = link, pass = w.comps.get('pass'), tags = w.comps.get('tag'), { refs, groups, of, stamp } = link.pass ??= { refs: new Set(), groups: [''], of: new Map(), stamp: [] };
+  const now = [w.version, changes.n, pass?.writes, tags?.writes];
+  if (now.every((v, i) => v === stamp[i])) return;
+  Object.assign(stamp, now);
+  for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
+  const names = tags?.cols[tags.schema.at.get('name')!], hashed = new Map<string, string>();
+  for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  // A body's group is what of it some `pass` lists: NAME, #TAG or NAME#TAG.
+  const groupOf = (id: number): number => {
+    const n = w.names[id]!, r = names ? tags!.at(id) : -1, by = (refs.has(n) ? n : '') + (r < 0 ? '' : hashed.get(names![r]) ?? ''), g = groups.indexOf(by);
+    return g < 0 ? groups.push(by) - 1 : g;
+  };
+  const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K132', file: 'scene', line: 0, msg, hint }]); };
+  const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
+  if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
+  all.forEach((id, i) => {
+    const had = of.get(id), own = pass?.has(id) ? refsOf(w.get(id, 'pass')!.what as string) : [];
+    let low = -1, high = -1;
+    if (own.length) groups.forEach((by, g) => {
+      const [n, t] = by.split('#');
+      if (!own.includes(n) && !own.includes(`#${t}`)) return;
+      if (g < 32) low &= ~(1 << g); else high &= ~(1 << (g - 32));
+    });
+    if (had ? had.group === group[i] && had.low === low && had.high === high : !group[i] && low === high && low === -1) return;
+    // (Movers, solids and tiles go through each other in the step itself: only what a rigid body meets is the backend's.)
+    if (!world.filter) return kinds.get(id) === 'dynamic' ? fail(`'${w.names[id]}' is rigid and has pass or is listed by one, which physics=${w.physics} cannot do yet`, 'write physics=rapier on the world line, or drop the pass') : undefined;
+    const as: Lets = { group: group[i], low, high };
+    of.set(id, as);
+    if (kinds.has(id)) world.filter(id, as);
+    if (maps.has(id)) eachCell(w, id, (key) => world.filter!(key, as));
+  });
+}
+
+/** The keys of the bodies `addTiles` makes of map `m`. */
+function eachCell(w: World, m: number, f: (key: number) => void): void {
+  const t = w.get(m, 'tiles')!;
+  (t.rows as string).split('\n').forEach((row, r) => { for (let c = 0; c < row.length; c++) if ((t.solid as string).includes(row[c])) f(cellKey(m, r * 4096 + c)); });
+}
+/*/pass*/
+
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
 /** Where an impulse or a force acts when it names a point off the centre (world axes); else undefined. */
@@ -401,6 +449,23 @@ const SKIN = ONE >> 7;
 const LEEWAY = 1 / 256;
 /** How near, in units, a mover's straight path may pass a rigid body before the backend has them touch. */
 const REACH = 1 / 64;
+
+/** Whether a walker (centre `was`, half sizes `half`) that went `go` along axis `a`, and `b` and `c` along the two others, passed a body within a contact's reach. */
+function grazes(world: Link['world'], go: number, a: number, b: number, c: number, was: ArrayLike<number>, half: number[], as?: Lets): boolean {
+  if (!go) return false;
+  const k = a ? 0 : 1, m = a === 2 ? 1 : 2, wide = world.near! + REACH, sign = go > 0 ? 1 : -1;
+  WIDE[a] = half[a] - REACH / 2; VEC[a] = was[a] - sign * REACH / 2;
+  WIDE[k] = half[k] + wide + Math.abs(b) / 2; VEC[k] = was[k] + b / 2;
+  WIDE[m] = half[m] + wide + Math.abs(c) / 2; VEC[m] = was[m] + c / 2;
+  DIR[0] = DIR[1] = DIR[2] = 0; DIR[a] = sign;
+  const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
+  if (!by) return false;
+  if (by.dist <= go * sign) return true;
+  // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
+  WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
+  const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
+  return !met || met.dist > dist + LEEWAY;
+}
 
 /**
  * Whether body `key` is beside the mover (centre `at`, half sizes `half`) rather than ahead of it
@@ -421,17 +486,17 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
 }
 
 /**
- * A mover's box (corner `cur`, `size`) wants to go `want` along axis `a`, all in fixed-point;
+ * The box (corner `cur`, `size`) of the mover `id` wants to go `want` along axis `a`, all in fixed-point;
  * `pace` is what it would cover this tick with nothing in its way. If a rigid body is in the
  * way, returns how far it can go instead and which entity stopped it, and gives that body a
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
  * weighted by their masses, the mover's being its box volume.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, walker: boolean): { go: number; id: number } | null {
-  const { world } = w.link as Link;
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null {
+  const { world, pass } = w.link as Link, as = pass?.of.get(id), lift = !w.has(id, 'body');
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE, !walker);
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, as, lift);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
@@ -440,7 +505,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
     const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE, !walker);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, as, lift);
   }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
@@ -494,18 +559,19 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       }
       /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+      if (len > 0 && world.near && w.has(id, 'body')) {
+        // A walker that goes by a body closer than a contact reaches, or by one that is in its way by less than the backend's cast sees: driven
+        // on, it would strike that corner or sliver, though its sweep found nothing ahead. The next crate of a row that it walks along took
+        // it for a blow and flew up, or pushed it back as far as it had come; a crate between it and a wall was shot at it. Asked along
+        // each axis it went, by a box as wide as contacts reach and all the way the other axes took it, whose face starts a reach behind its own.
+        const as = link.pass?.of.get(id);
+        put = grazes(world, dx, 0, dy, dz, was, half, as) || grazes(world, dy, 1, dx, dz, was, half, as) || grazes(world, dz, 2, dx, dy, was, half, as);
+      } else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
-        put = !!world.cast(WIDE, VEC, DIR, len, !w.has(id, 'body'));
-      } else if (len > 0 && world.near && w.has(id, 'body')) {
-        // A walker on one leg went by a body that reaches into its way by less than the backend's cast sees: driven on, it would strike
-        // that sliver head on, and a crate held between it and a wall was shot back at it.
-        VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
-        for (let k = 0; k < 3; k++) if (DIR[k]) { WIDE[k] = half[k] - REACH / 2; VEC[k] -= DIR[k] * REACH / 2; } else WIDE[k] = half[k] + world.near + REACH;
-        put = !!world.cast(WIDE, VEC, DIR, len);
+        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id), !w.has(id, 'body'));
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
@@ -929,9 +995,10 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
     let moved = false;
     for (let a = 0; a < 3; a++) {
       let j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], out = 0;
-      // What a wall presses into the body that it holds against a walker is no blow of the body's: the backend drives a mover as if
-      // nothing could stop it, and the wall answers for all of that. It moves the walker out of the body, and no more.
-      if (held && !(a === 0 ? w.gx : a === 1 ? w.gy : w.gz) && held[a] * j > 0) {
+      // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
+      // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
+      // of the body, and no more. (Given back to the ball as a blow it shot up through the walker at 20 units a second.)
+      if (held && held[a] * j > 0) {
         const wall = Math.abs(held[a]) < Math.abs(j) ? held[a] : j, most = toFx(APART / w.hz);
         out = Math.max(-most, Math.min(most, toFx(wall / (mine + its) / w.hz)));
         j -= wall;

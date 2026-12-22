@@ -519,7 +519,7 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
@@ -659,7 +659,7 @@
     {
       "title": "Box2D contact impulse reads only the last of 4 substeps (found in #325, main has it too): a resting crate reads 0.125 where Rapier gives 0.5, and a thrown crate does not push a standing hero; check break= joints too; sum over the substeps, compare with Rapier, state moved hashes ($0; after #325)",
       "kind": "core",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Kiln hub 18",
@@ -689,7 +689,7 @@
       "title": "5.6 audit fixes, judge side (#351 items 1-5, 14-17, S4x): price table, arm names, invalid verdicts, Claude Code version, models named in records, a negative-control game ($0)",
       "kind": "feature",
       "lane": "models56",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnRGPev8YJKvepzGX7M"
     },
     {
@@ -793,14 +793,14 @@
       "title": "Development speed: measure what macOS CI waits, repeated reviews and hub handovers cost in minutes, then remove the biggest first ($0)",
       "kind": "core",
       "lane": "speed",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSrSJ2wrNVxirXKdw1"
     },
     {
       "title": "Sentence M1: sentence to meaning table to composed parts with a winning input, no model, inside an open window; lab/sentence-make ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPhb9y3HNqx2XSUa2n"
     },
     {
@@ -833,7 +833,7 @@
       "title": "Scoreboard: the six rows that only work get a check in CI that fails when they break ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPvdj3ukNMoAG9xJKv"
     },
     {
@@ -846,19 +846,22 @@
       "title": "Fun: measures on top of solve and played runs that say where a game bores or blocks, with place and reason for an agent; checked against a person's choices ($0)",
       "kind": "feature",
       "lane": "fun",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSauA5vPLKGPvtEHXm"
     },
     {
       "title": "Look and sound: how a first screen is told from a person's game, measured, then parts that close the gap ($0)",
       "kind": "feature",
       "lane": "look",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPTw8VP4rFxrCzYH48"
     },
     {
       "title": "Making cost and time: compare ways to cut what a model writes and reads for one game, from saved runs first ($0; paid runs need the owner's yes)",
       "kind": "research",
       "lane": "cost",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnQPZj4C5c3m4HVyQJ7"
     },
     {
       "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
@@ -876,20 +879,22 @@
       "title": "3D compare, scorer: 20 sealed phrases and one script that scores both arms blind; no part in making ($0)",
       "kind": "verify",
       "lane": "compare3d",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnTMbVBqftqGVHzEGc9"
     },
     {
       "title": "3D compare, block 1, arm A: one session owns the whole mission (still objects, 10 phrases; stop at $45 of usage or 6 h; API $0)",
       "kind": "core",
       "lane": "compare3d",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnRNQJaGtyjeP9iVSdk"
     },
     {
       "title": "3D compare, block 1, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
       "kind": "core",
       "lane": "compare3d",
-      "state": "queued"
+      "state": "done",
+      "id": "session_013tULnPUoUKwNePtVGutFfD"
     },
     {
       "title": "Built game tests on Windows fail now and then with 'kiln is not defined' (3 times: 12-18, 12-20, #353 on 12-21): first record what the page was waiting for in those 10 s, then find the cause; no skip, no retry, no longer wait ($0)",
@@ -908,6 +913,93 @@
       "kind": "mechanical",
       "lane": "release",
       "state": "queued"
+    },
+    {
+      "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
+      "kind": "verify",
+      "lane": "physics",
+      "state": "active",
+      "id": "session_013tULnPko9KqVTdgXNFK9H6"
+    },
+    {
+      "title": "Godot demos: read the 37 still unknown, a script that makes the order table from the document's rows, then a design for shaders the game writes ($0)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
+    },
+    {
+      "title": "Translation tables (lang): one table per game for words, pictures, sounds and right-to-left layout; design on branch claude/godot-order-script, check first what a script already does ($0)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
+    },
+    {
+      "title": "Physics against Godot and Unity: feature table from their docs and one harness for quality and speed scenes (Godot 2D/3D, Jolt, PhysX); no engine code ($0)",
+      "kind": "research",
+      "lane": "physics",
+      "state": "paused",
+      "id": "session_013tULnPe469sV8RFTX54s4y"
+    },
+    {
+      "title": "3D compare, block 2, arm A: one session owns the whole mission (moving objects; stop at $45 of usage or 6 h; API $0)",
+      "kind": "core",
+      "lane": "forge",
+      "state": "done",
+      "id": "session_013tULnRcUPoGE3HzgDQXosu"
+    },
+    {
+      "title": "3D compare, block 2, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
+      "kind": "core",
+      "lane": "forge",
+      "state": "done",
+      "id": "session_013tULnRzicGzP3P5HeSEwFq"
+    },
+    {
+      "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
+      "kind": "feature",
+      "lane": "build",
+      "state": "paused",
+      "id": "session_013tULnSWgQYBb3rpUtgeocq"
+    },
+    {
+      "title": "Sponsor page, made again: Korean bank transfer only, the flame idea, motion graphics; a draft the owner sees before anything is public ($0)",
+      "kind": "feature",
+      "lane": "site",
+      "state": "paused",
+      "id": "session_013tULnTpDsaafUJkXkLX6zX"
+    },
+    {
+      "title": "Development speed 2: the first pull request CI without macOS, then the 10-minute drill again, timed step by step ($0)",
+      "kind": "feature",
+      "lane": "devspeed",
+      "state": "active",
+      "id": "session_013tULnPfZd69W92E2CLtoH4"
+    },
+    {
+      "title": "expect takes a text value with a blank in it (race wheel time: check 10 is still a judge check) ($0)",
+      "kind": "feature",
+      "lane": "expect",
+      "state": "done"
+    },
+    {
+      "title": "Solve race: seeds from pilot first (docs/SOLVE-RACE-2026-12-22.ko.md), one search against another on the same clock ($0)",
+      "kind": "core",
+      "lane": "solve",
+      "state": "done"
+    },
+    {
+      "title": "Solve and expect: drive the race with the engine own pilot as seed, whose lap it was, blanks in a value, then the next measured making cost ($0)",
+      "kind": "feature",
+      "lane": "feature",
+      "state": "done",
+      "id": "session_013tULnUAYkd9svXZEKEsf9K"
+    },
+    {
+      "title": "Physics words an agent lacks: layers and masks, then ray and shape queries, on every backend, 2D and 3D ($0)",
+      "kind": "core",
+      "lane": "core",
+      "state": "active",
+      "id": "session_013tULnR7QQPTKqCTUbyWn2p"
     }
   ]
 }

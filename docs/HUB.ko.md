@@ -11,7 +11,7 @@
 ## 역할
 
 - **허브(Opus, 클라우드 세션 하나)**: 일을 쪼개고, 작업자를 열고, 결과(PR)를 검토·병합하고, HANDOFF를 적는다. 코드는 직접 고치지 않는다(문서·HANDOFF·병합 충돌 정리는 예외). 계획의 정본은 `docs/PLAN-2026-12-16.ko.md`(통합 계획)와 `docs/CHARTER-2026-12-09.ko.md`(헌장).
-- **작업자(Opus, `create_session`의 자식 세션)**: `model: "opus"`, effort는 종류별(아래 "동시 작업자 수와 effort"), `source_url` 이 저장소. 하나의 임무 → 자기 브랜치 → 보통 PR(초안 아님).
+- **작업자(Opus, `create_session`의 자식 세션)**: `model: "opus"`, effort는 종류별(아래 "동시 작업자 수와 effort"), `source_url` 이 저장소. 하나의 임무 → 자기 브랜치 → 보통 PR(초안 아님). **큰 일은 나누지 말고 한 세션에 통째로**(12-22 비교: 같은 통과에 사용량이 나눔의 2.6·3.5분의 1, `EXP-MISSIONS-2026-12-22.ko.md`). 나누는 것은 서로 상관없는 일과 검토뿐.
 - **질문은 드물게**: 작업자가 묻는 경우와 방법은 아래 공통 규칙에. 허브는 짧게 답한다.
 
 ## 작업자 공통 규칙(복사용, 허브 14·15가 쓴 것)
@@ -32,11 +32,11 @@
 
 ## 열차: 여러 PR을 한 번의 CI로 (12-22 허브 20, 허브만 쓴다)
 
-1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
-2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. **처음 세 번은 `--merge` 없이** 견준다.
+1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. PR마다 빠른 시험(`QUICK`)도 돌아, 진 PR은 까닭과 함께 빠진다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
+2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. 세 OS의 `test`·`package`가 실제로 통과하지 않았으면(빠졌거나 건너뛰었으면) 거절한다.
 3. 떨어지면 `node scripts/train.ts halves 가지`가 반으로 가른 다음 명령을 준다. PR이 새로 push되거나 main이 움직이면 다시 만든다. 병합한 뒤 가지를 지운다.
 
-PR의 CI(macOS 포함)는 그대로다. main push의 CI는 하나씩 돌고, 기다리는 것은 가장 새 커밋만 남는다. main이 떨어지면: ① 그 실행의 실패만 다시(`rerun-failed-jobs`) ② 또 떨어지면 마지막 통과 뒤의 병합들 가운데 커밋의 취소된 실행을 다시(`actions/runs/ID/rerun`) 돌려 반씩 좁힌다. 다시 돌린 것은 가장 새 실행을 밀어내지 않는다.
+**모든 병합은 열차로 한다**: 하나뿐이어도, 바깥 사람의 PR도(`build 12 --push`). PR의 CI는 macOS를 빼기 때문이다(`scripts/cios.mjs`의 경로를 고친 PR만 켠다). 문서만 고친 PR도 같다. main push의 CI는 세 OS 그대로이고 하나씩 돌며, 기다리는 것은 가장 새 커밋만 남는다. main이 떨어지면: ① 그 실행의 실패만 다시(`rerun-failed-jobs`) ② 또 떨어지면 마지막 통과 뒤의 병합들 가운데 커밋의 취소된 실행을 다시(`actions/runs/ID/rerun`) 돌려 반씩 좁힌다. 다시 돌린 것은 가장 새 실행을 밀어내지 않는다.
 
 ## 5시간 한도 넘기기
 

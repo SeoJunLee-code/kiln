@@ -147,7 +147,7 @@ export function solvable(g: Game, w: World, maxStates = 4000): boolean | undefin
   const goals = goalsFrom(g, w.tick).filter((e) => { const m = /^gone (\S+) /.exec(e.text); return !m || w.match(m[1]).length > 0; });
   if (!goals.some((e) => !e.text.startsWith('never '))) return true;
   try {
-    const r = solve(serialize(w, goals, g.uses), { file: g.file, mods: g.mods, maxStates });
+    const r = solve(serialize(w, goals, g.uses, true), { file: g.file, mods: g.mods, maxStates });
     return r.ok ? true : r.end === 'none' ? false : undefined;
   } catch { return undefined; }
 }

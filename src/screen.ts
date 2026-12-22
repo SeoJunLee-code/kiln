@@ -6,15 +6,17 @@
 // compares them with what this file says is at each place.
 //
 // It follows web/player.ts `draw` (2D canvas: the fitted or camera view, tiles, boxes in layer
-// order, glyphs, labels, the pinned screen layer) and web/view3.ts with web/mesh.ts `frameOf`
+// order, glyphs, labels, the pinned screen layer, the cells of a grid, a control under the pointer) and web/view3.ts with web/mesh.ts `frameOf`
 // (3D: the eye's offset and turn, a perspective camera, y flipped). When either of those
 // changes how something is placed, this file changes with it; the picture test is what says so.
 //
 // Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has
 // the colour it was given, not the shade it is lit to), animation frames of a sheet.
+import { artOf, titleOf } from './art.ts';
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
 import { labelText, tileRows } from './sim.ts';
+import { LH, layout, linesOf } from './ui.ts';
 import type { World } from './world.ts';
 
 export interface View { width: number; height: number }
@@ -40,6 +42,8 @@ export interface Item {
   grid?: string[];
   /** On the screen's own layer (pinned), over the world. */
   pinned?: boolean;
+  /** A control's line inside its box: light with the pointer over it, dark while it is held down (one whose `theme` names a colour for that is drawn in it instead). */
+  edge?: 'light' | 'dark';
   /** 3D: distance from the eye to the item's middle. */
   depth?: number;
   /** 2D: its sprite's opacity (0..1) when not whole (`sprite alpha=`); one at 0 is not listed. */
@@ -52,6 +56,8 @@ export interface Item {
 
 /** A sound the player starts at this tick: a tone (every event, pitch from its kind) or a sample. Opaque. */
 export interface Heard { tone: number }
+/** Where the pointer is on the game view, in pixels, and whether its button is down. */
+export interface Pointer { x: number; y: number; down: boolean }
 
 export interface Screen {
   width: number; height: number; tick: number;
@@ -110,7 +116,7 @@ export function toneOf(name: string): number {
 export type ImageLook = (path: string) => { color: string; grid?: string[] } | undefined;
 const pictureOf = (path: string): number => { let h = 0x811c9dc5; for (let i = 0; i < path.length; i++) h = Math.imul(h ^ path.charCodeAt(i), 0x01000193); return h >>> 0; };
 
-export function screenOf(world: World, bounds: Bounds, view: View = { width: 960, height: 600 }, heardFrom = world.events.length, look?: ImageLook): Screen {
+export function screenOf(world: World, bounds: Bounds, view: View = { width: 960, height: 600 }, heardFrom = world.events.length, look?: ImageLook, pointer?: Pointer): Screen {
   const cw = view.width, ch = view.height, items: Item[] = [];
   const eyeId = world.query('eye', 'pos')[0], use3 = eyeId !== undefined;
   const hud = use3 && world.query('pin').length > 0;
@@ -123,6 +129,9 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     else if (listed.has(n)) heard.push({ tone: -1 - listed.get(n)! });
   }
   const scr: Screen = { width: cw, height: ch, tick: world.tick, mode: use3 ? '3d' : '2d', background: BG, items, heard };
+  // Drawn in a style (src/art.ts): its sky is behind, and what has no colour of its own has the ground's. A thing's own colour is its body's still.
+  const art = artOf(world);
+  if (art && !use3) scr.background = css(art.sky);
   if (use3) three(world, eyeId, view, scr);
   if (use3 && !hud) return scr;
 
@@ -156,14 +165,18 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
           if (row[c] === '.' && !how) continue;
           const x = u(p.x) * scale + ox + c * size, y = u(p.y) * scale + oy + r * size;
           const pic = how?.[1] ? look?.(how[1]) : undefined;
-          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e')), order: items.length, ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
+          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(how?.[0] || ((t.solid as string).includes(row[c]) ? art?.land ?? '#3a404b' : '#59616e')), order: items.length, ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
         }
       });
       m++;
     }
   }
+  // A cell is where its grid puts it, and as big as its column and row (src/ui.ts, web/player.ts `rect`).
+  const cells = world.query('grid').length ? layout(world) : new Map<number, number[]>();
   const rect = (id: number): number[] => {
-    const where = world.get(id, 'pin')?.where as string | undefined, p = world.get(id, 'pos'), b = world.get(id, 'box');
+    const cell = cells.get(id);
+    if (cell && cell[5] !== id) { const r = rect(cell[5]); return cell.length ? [r[0] + cell[0] * r[4], r[1] + cell[1] * r[4], cell[2] * r[4], cell[3] * r[4], r[4]] : [0, 0, 0, 0, 1]; }
+    const where = world.get(id, 'pin')?.where as string | undefined, p = world.get(id, 'pos'), b = cell ? { w: cell[2] * ONE, h: cell[3] * ONE } : world.get(id, 'box');
     // A sprite's parallax moves it by a share of where the view's top left is (player.ts, the part `parallax`).
     const k = 1 - ((world.get(id, 'sprite')?.parallax as number) ?? 100) / 100;
     if (where === undefined) return [(u(p?.x) + k * px) * scale + ox, (u(p?.y) + k * py) * scale + oy, u(b?.w) * scale, u(b?.h) * scale, scale];
@@ -172,13 +185,22 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     return [(cw - w) * side('left', 'right') + u(pin.dx) * un, (ch - h) * side('top', 'bottom') + u(pin.dy) * un, w, h, un];
   };
   // A pause menu (`menu`) shows only while the game is paused.
-  const placed = (id: number): boolean => !(world.has(id, 'menu') && !world.paused) && (world.has(id, 'pin') || (!hud && world.has(id, 'pos')));
-  const layer = (id: number): number => (world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
+  const placed = (id: number): boolean => !(world.has(id, 'menu') && !world.paused) && (cells.has(id) ? cells.get(id)!.length > 0 : world.has(id, 'pin') || (!hud && world.has(id, 'pos')));
+  const layer = (id: number): number => (cells.has(id) ? 3 + cells.get(id)![4] : world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
+  // Pinned, or a cell of a grid that is.
+  const pinned = (id: number): boolean => world.has(id, 'pin') || (cells.get(id)?.length ? world.has(cells.get(id)![5], 'pin') : false);
+  // 1 with the pointer over it, 2 held down by it, by its key, or by enter with the focus (web/player.ts `stateOf`).
+  const stateOf = (id: number, [x, y, w, h]: number[]): number => {
+    if (!pointer || !['button', 'slider', 'field'].some((c) => world.has(id, c))) return 0;
+    const over = w > 0 && pointer.x >= x && pointer.x < x + w && pointer.y >= y && pointer.y < y + h, k = world.get(id, 'button')?.key as string;
+    return (over && pointer.down) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +over;
+  };
   for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
     const sp = world.get(id, 'sprite'), [x, y, w, h, un] = rect(id), r = world.get(id, 'rot'), alpha = ((sp?.alpha as number) ?? 100) / 100;
     if (alpha <= 0) continue;
     const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button');
-    const fill = (world.has(id, 'solid') || button) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color;
+    const state = stateOf(id, [x, y, w, h]), themed = state ? (world.get(id, 'theme')?.[state > 1 ? 'press' : 'hover'] as string) || '' : '';
+    const plain = world.has(id, 'slider') || world.has(id, 'field') ? '#3a404b' : world.has(id, 'solid') || button ? art?.land ?? '#3a404b' : '#d7dbe2', fill = themed || (color === 'white' ? plain : color);
     const turn = r && r.axis === 'z' ? u(r.angle) : 0;
     const pts = String(world.get(id, 'poly')?.pts).split(',').map(Number), n = pts.length;
     const kind: Kind = sp?.image ? 'image' : world.has(id, 'round') ? 'round' : n > 5 && !(n % 2) && !pts.some(isNaN) ? 'poly' : 'box';
@@ -187,7 +209,8 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     if (pic?.grid) it.grid = pic.grid;
     if (sp?.image) it.picture = pictureOf(sp.image as string);
     if (button) it.button = true;
-    if (world.has(id, 'pin')) it.pinned = true;
+    if (state && !themed) it.edge = state > 1 ? 'dark' : 'light';
+    if (pinned(id)) it.pinned = true;
     if (turn) it.turn = turn;
     if (alpha < 1) it.alpha = alpha;
     if (kind === 'poly') {
@@ -202,24 +225,27 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
       items.push({ id, kind: 'text', text: s, color: BG, ...textBox(s, size, x + w / 2, y + h / 2, 'center', 'middle'), order: items.length, ...(it.pinned ? { pinned: true } : {}) });
     }
   }
+  const title = art && titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));
   for (const id of world.query('label').filter(placed)) {
     const l = world.get(id, 'label')!, [x, y, w, h, un] = rect(id);
-    const where = world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '', mid = where || world.has(id, 'button');
-    const size = Math.max(11, un * 0.42);
+    const cell = cells.has(id), where = cell || world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '';
+    // One the part `ui` draws (in a cell, wrapped, with a font) is in the middle of its box; others are above it, but on a button.
+    const own = cell || world.has(id, 'wrap') || world.has(id, 'font'), mid = where || world.has(id, 'button') || (own && (cell || world.has(id, 'box')));
+    const size = id === title?.id ? title.size * un : Math.max(11, un * 0.42 * (((world.get(id, 'font')?.size as number) ?? 27525) / 27525)), rows = own ? linesOf(world, id) : [];
     const align = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
     const base = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
     const text = labelText(world, id);
-    const it: Item = { id, kind: 'text', text, color: css(l.color === 'white' ? '#d7dbe2' : (l.color as string)), ...textBox(text, size, x + w / 2, mid ? y + h / 2 : y - 3, align, base), order: items.length };
-    if (world.has(id, 'pin')) it.pinned = true;
+    const it: Item = { id, kind: 'text', text, color: css(l.color === 'white' ? '#d7dbe2' : (l.color as string)), ...textBox(rows.reduce((a, b) => (b.length > a.length ? b : a), rows[0] ?? text), size, x + w / 2, mid ? y + h / 2 : y - 3, align, base, rows.length), order: items.length };
+    if (pinned(id)) it.pinned = true;
     if (world.has(id, 'button')) it.button = true;
     items.push(it);
   }
   return scr;
 }
 
-/** The box a line of monospace text takes: a character is about 0.6 of the font size wide. */
-function textBox(s: string, size: number, x: number, y: number, align: string, base: string): { x: number; y: number; w: number; h: number } {
-  const w = s.length * size * 0.6, h = size;
+/** The box monospace text takes, `s` the longest of its lines: a character is about 0.6 of the font size wide, a line LH / 0.42 of it high. */
+function textBox(s: string, size: number, x: number, y: number, align: string, base: string, lines = 1): { x: number; y: number; w: number; h: number } {
+  const w = s.length * size * 0.6, h = size * (1 + (Math.max(1, lines) - 1) * (LH / 0.42));
   return { x: align === 'left' ? x : align === 'right' ? x - w : x - w / 2, y: base === 'top' ? y : base === 'bottom' ? y - h : y - h / 2, w, h };
 }
 

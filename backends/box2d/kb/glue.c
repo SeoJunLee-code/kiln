@@ -269,7 +269,7 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 /// type: 0 static, 1 kinematic, 2 dynamic (b2BodyType). Writes the id (index1, world0, generation) to scratch.
 KB_EXPORT( kb_body_create )
 void kb_body_create( int w, int type, float x, float y, float c, float s, float vx, float vy, float spin, float damp,
-					 float spinDamp, int bullet, double userData )
+					 float spinDamp, int bullet, int walker, double userData )
 {
 	b2BodyDef bd = b2DefaultBodyDef();
 	bd.type = (b2BodyType)type;
@@ -292,6 +292,9 @@ void kb_body_create( int w, int type, float x, float y, float c, float s, float 
 			bd.isBullet = true;
 		}
 	}
+	// A walker's contacts are found afresh every step: Box2D keeps the contact of two bodies that hardly moved, and a hero that comes over the
+	// edge of a crate a few millimetres a tick went on being pushed off it sideways.
+	bd.enableContactRecycling = walker == 0;
 	bd.userData = (void*)(uintptr_t)userData;
 	b2BodyId id = b2CreateBody( kbWorld( w ), &bd );
 	kbPutId( id.index1, id.world0, id.generation );

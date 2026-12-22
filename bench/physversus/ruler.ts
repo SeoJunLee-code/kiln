@@ -30,12 +30,13 @@ export function barAngles(s: Scene): number[] {
 /** How far the joints are open in one state, at worst. */
 function gap(s: Scene, row: number[]): number {
   const list = dynamics(s), slot = new Map(list.map((b, i) => [b.name, i]));
-  return max(s.hinges.map((h) => {
+  return max(s.hinges.filter((h) => !h.rope && !h.spring).map((h) => {
     const end = (name: string): number[] => { const i = slot.get(name)!; return point(row, i, h.at.map((x, k) => x - list[i].at[k])); };
     return far(end(h.a), h.b ? end(h.b) : h.at);
   }));
 }
-export function measure(s: Scene, run: Run): Errors {
+/** flat: a 2D run, where a ball is a disc and turns with the inertia of one. */
+export function measure(s: Scene, run: Run, flat = false): Errors {
   if (run.length !== s.ticks / (s.every ?? 1) || run.some((r) => r.length !== N * dynamics(s).length || r.some((x) => !Number.isFinite(x)))) throw new Error(`${s.id}: the run is not ${s.ticks / (s.every ?? 1)} whole states`);
   const at = (t: number, i: number, k: number): number => get(run[t - 1], i, k), last = run.length;
   if (s.id === 'slope') {
@@ -66,6 +67,18 @@ export function measure(s: Scene, run: Run): Errors {
   if (s.id === 'limit') {
     const a = run.map((r) => (-2 * Math.atan2(r[5], r[6])) / RAD), stop: number = s.data.stop;
     return { 'past the stop at worst, degrees': Math.max(0, max(a) - stop), 'off the stop in the last second, degrees': max(a.slice(-60).map((x) => Math.abs(x - stop))) };
+  }
+  if (s.id === 'rope') return Object.fromEntries((s.data.speeds as number[]).flatMap((v, i) => {
+    const over = run.map((r) => 1000 * Math.max(0, far(r.slice(N * 2 * i, N * 2 * i + 3), r.slice(N * (2 * i + 1), N * (2 * i + 1) + 3)) - s.data.long)).sort((x, y) => x - y);
+    return [[`${v} m/s: longer in the worst 5% of ticks, mm`, over[Math.ceil(0.95 * over.length) - 1]], [`${v} m/s: longer at worst, mm`, over[over.length - 1]]];
+  }));
+  if (s.id === 'spring') {
+    const d = run.map((r) => far(r.slice(0, 3), r.slice(N, N + 3)) - s.data.rest), cross: number[] = [];
+    // Each time the spring passes its length at rest, between two ticks on a straight line; the first is half way through the first swing in.
+    for (let k = 1; k < d.length; k++) if (d[k - 1] > 0 !== d[k] > 0) cross.push(k + d[k - 1] / (d[k - 1] - d[k]));
+    if (cross.length < 3) return { 'period, %': 100, 'swing lost by the end, %': 100, 'swing gained, %': 0 };
+    const period = (2 * DT * (cross[cross.length - 1] - cross[0])) / (cross.length - 1), end = max(d.slice(-Math.ceil(s.data.period / DT)).map(Math.abs)), start: number = s.data.start;
+    return { 'period, %': (100 * Math.abs(period - s.data.period)) / s.data.period, 'swing lost by the end, %': Math.max(0, 100 * (1 - end / start)), 'swing gained, %': Math.max(0, 100 * (end / start - 1)) };
   }
   if (s.id === 'cart') {
     const want: number = s.data.speed;
@@ -99,7 +112,7 @@ export function measure(s: Scene, run: Run): Errors {
   }
   if (s.id.startsWith('chain')) {
     const list = dynamics(s), m = list.map((b) => (b.density ?? 1) * (b.shape === 'ball' ? (4 / 3) * Math.PI * b.half[0] ** 3 : 8 * b.half[0] * b.half[1] * b.half[2]));
-    const I = list.map((b, i) => m[i] * (b.shape === 'ball' ? 0.4 * b.half[0] ** 2 : (b.half[0] ** 2 + b.half[1] ** 2) / 3)), fall = m.reduce((a, x, i) => a + x * G * list[i].at[0], 0);
+    const I = list.map((b, i) => m[i] * (b.shape === 'ball' ? (flat ? 0.5 : 0.4) * b.half[0] ** 2 : (b.half[0] ** 2 + b.half[1] ** 2) / 3)), fall = m.reduce((a, x, i) => a + x * G * list[i].at[0], 0);
     const energy = run.map((r) => m.reduce((a, x, i) => a + (x * (get(r, i, 7) ** 2 + get(r, i, 8) ** 2 + get(r, i, 9) ** 2) + I[i] * get(r, i, 12) ** 2) / 2 + x * G * get(r, i, 1), 0));
     const open = run.map((r) => gap(s, r));
     return { 'joint open at worst, mm': 1000 * max(open), 'joint open in the last second, mm': 1000 * max(open.slice(-60)), 'energy gained, %': (100 * Math.max(0, max(energy))) / fall };
@@ -116,7 +129,7 @@ export function measure(s: Scene, run: Run): Errors {
 }
 
 /** The right answer of a scene, written as a run, where it can be written down; `wrong` bends one thing about it. */
-export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; gap?: number; sink?: number; pass?: boolean; creep?: number; past?: number; motor?: number; slip?: number } = {}): Run {
+export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; gap?: number; sink?: number; pass?: boolean; creep?: number; past?: number; motor?: number; slip?: number; period?: number } = {}): Run {
   const s = SCENES[id](), list = dynamics(s), g = wrong.g ?? G, run: Run = [];
   const angles = id === 'pendulum' ? barAngles({ ...s, ticks: Math.ceil(s.ticks * Math.sqrt(g / G)) + 1 }) : [];
   for (let k = s.every ?? 1; k <= s.ticks; k += s.every ?? 1) {
@@ -134,6 +147,8 @@ export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; 
         w = -Math.sqrt(Math.max(0, (2 * g * 2 * Math.sin(a)) / I)); turn = -a; x = L * Math.cos(a); y = -L * Math.sin(a); vx = -2 * Math.sin(a) * -w; vy = -2 * Math.cos(a) * -w;
       } else if (id.startsWith('chain')) { if (i > 9) x += wrong.gap ?? 0; }
       else if (id === 'pyramid' || id === 'rest') { x += (wrong.creep ?? 0) * t; vx = wrong.creep ?? 0; y -= wrong.sink ?? 0; }
+      else if (id === 'rope') y -= i % 2 ? (wrong.gap ?? 0) : 0;
+      else if (id === 'spring') { const u = s.data.start * Math.cos((2 * Math.PI * t) / (s.data.period * (wrong.period ?? 1))); y -= (g * t * t) / 2; x = i ? (s.data.rest + u) / 3 : (-2 * (s.data.rest + u)) / 3; }
       else if (id === 'cart') { x += s.data.speed * (wrong.motor ?? 1) * t; vx = s.data.speed; if (i === 1) x += wrong.gap ?? 0; }
       else if (id === 'platform') {
         // The turn is looked at once a tick: the deck is at 6 m after tick 180 and goes back from there.

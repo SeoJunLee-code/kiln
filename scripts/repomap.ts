@@ -84,7 +84,9 @@ export function index(root = ROOT, cacheFile = CACHE): { idx: Index; read: numbe
 /**
  * The test files a change can break. A test reaches a file when it imports it, directly or
  * through other files; when it starts the CLI (names cli.ts) and the CLI reaches it; or when the
- * test's text names the file (examples, docs, fixtures). Null means "run them all".
+ * test's text names the file (examples, docs, fixtures). A physics backend is imported by a name made while running
+ * (src/physics.ts loadBackend), which no import tells: what reaches src/physics.ts reaches every file of every backend.
+ * Null means "run them all".
  */
 export function affected(changed: string[], idx: Index, readTest: (f: string) => string): string[] | null {
   const files = Object.keys(idx.files), tests = files.filter((f) => /^tests\/.*\.test\.ts$/.test(f));
@@ -108,13 +110,15 @@ export function affected(changed: string[], idx: Index, readTest: (f: string) =>
     if (/^(package\.json|package-lock\.json|\.github\/|tests\/(images|fixtures)\/?$)/.test(c)) return null;
     let hit = false;
     for (const t of tests) {
-      const text = readTest(t), name = c.split('/').at(-1)!;
-      const viaImport = closure(t).has(c) || (/^(src|web)\//.test(c) && serves(t)), viaCli = cli.has(c) && /cli\.ts/.test(text);
+      const text = readTest(t), name = c.split('/').at(-1)!, at = /^backends\//.test(c) ? 'src/physics.ts' : c;
+      const viaImport = closure(t).has(c) || closure(t).has(at) || (/^(src|web|backends)\//.test(c) && serves(t)), viaCli = cli.has(at) && /cli\.ts/.test(text);
       const named = text.includes(c) || (name.length > 4 && text.includes(name)) || (/^examples\//.test(c) && text.includes(`'${name.replace(/\.\w+$/, '')}'`));
-      if (viaImport || viaCli || named) { out.add(t); hit = true; }
+      // A test that goes through the whole folder names none of its files.
+      const listed = /^(examples|templates|forge)\//.test(c) && /readdirSync/.test(text) && text.includes(c.split('/')[0]);
+      if (viaImport || viaCli || named || listed) { out.add(t); hit = true; }
     }
-    // Code no test reaches is a gap worth hearing about: run everything.
-    if (!hit && /^(src|web|backends)\//.test(c)) return null;
+    // Code, or a game the engine is held to, that no test is seen to reach is a gap worth hearing about: run everything.
+    if (!hit && /^(src|web|backends|examples|templates|forge)\//.test(c)) return null;
   }
   return [...out].sort();
 }
