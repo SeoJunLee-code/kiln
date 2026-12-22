@@ -871,6 +871,24 @@
       "kind": "feature",
       "lane": "engine",
       "state": "queued"
+    },
+    {
+      "title": "3D compare, scorer: 20 sealed phrases and one script that scores both arms blind; no part in making ($0)",
+      "kind": "verify",
+      "lane": "compare3d",
+      "state": "queued"
+    },
+    {
+      "title": "3D compare, block 1, arm A: one session owns the whole mission (still objects, 10 phrases; stop at $45 of usage or 6 h; API $0)",
+      "kind": "core",
+      "lane": "compare3d",
+      "state": "queued"
+    },
+    {
+      "title": "3D compare, block 1, arm B: one session splits the same mission into small cards and merges them (stop at $45 of usage or 6 h in all; API $0)",
+      "kind": "core",
+      "lane": "compare3d",
+      "state": "queued"
     }
   ]
 }
