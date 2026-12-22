@@ -1,0 +1,43 @@
+name: expmatrix
+on:
+  push:
+    branches: [claude/exp-matrix]
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs: { some: "${{ steps.o.outputs.some }}", none: "${{ steps.o.outputs.none }}" }
+    steps:
+      - id: o
+        run: |
+          echo 'some=[{"os":"macos-latest"}]' >> "$GITHUB_OUTPUT"
+          echo 'none=[]' >> "$GITHUB_OUTPUT"
+  left:
+    needs: scope
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        part: [1]
+        exclude: ${{ fromJSON(needs.scope.outputs.some) }}
+        include:
+          - { os: ubuntu-latest, part: 1, of: 2 }
+          - { os: ubuntu-latest, part: 2, of: 2 }
+          - { os: windows-latest, part: 1, of: 5 }
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "R ${{ matrix.os }} ${{ matrix.part }} of ${{ matrix.of || 1 }}"
+  whole:
+    needs: scope
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        part: [1]
+        exclude: ${{ fromJSON(needs.scope.outputs.none) }}
+        include:
+          - { os: ubuntu-latest, part: 1, of: 2 }
+          - { os: ubuntu-latest, part: 2, of: 2 }
+          - { os: windows-latest, part: 1, of: 5 }
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "R ${{ matrix.os }} ${{ matrix.part }} of ${{ matrix.of || 1 }}"
