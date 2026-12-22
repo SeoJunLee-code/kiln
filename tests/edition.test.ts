@@ -417,7 +417,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(solid.engineBytes <= BUDGET.lite3d, `3D Lite engine is ${solid.engineBytes} bytes, budget ${BUDGET.lite3d}`);
   assert.ok(solid.engineGzip <= GZIP.lite3d, `3D Lite engine sends ${solid.engineGzip} bytes gzipped, budget ${GZIP.lite3d}`);
   // 2026-12-22: what only a model, an environment map or an input file needs is left out of a game without: 3D Lite with a turned
-  // box went from 52,613 to 50,526 gzipped, 2D Lite from 34,479 to 33,815. The budgets stay.
+  // box went from 52,613 to 50,428 gzipped, 2D Lite from 34,479 to 33,715. The budgets stay.
   const says = (b: { out: string }, f: string, what: RegExp): boolean => what.test(readFileSync(join(b.out, 'engine', f), 'utf8'));
   assert.deepEqual([says(solid, 'web/gpu.js', /addModel|mipLevelCount|environment/), says(solid, 'web/view3.js', /loadGltf|environment/), says(solid, 'src/sim.js', /parseInput/), says(solid, 'web/player.js', /parseInput/)], [false, false, false, false]);
   // The camera's arm (2026-12-17): keeping clear of walls, easing, pointer lock and the keys' walk by a view turned off a quarter
@@ -540,7 +540,10 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const withPad = ['web/player.js', 'src/sim.js', 'src/world.js', 'src/pad.js'].map((f) => readFileSync(join(padded.out, `engine/${f}`), 'utf8'));
   assert.ok(padded.parts.includes('pad') && /makePad/.test(withPad[0]) && /'~'/.test(withPad[1]) && /'pad'/.test(withPad[2]) && /dual-rumble/.test(withPad[3]) && !/\/\*\/?pad/.test(withPad.join('')));
   assert.ok(mixed('', { 'p.ts': `export default (k) => k.system('post', (w) => { for (const id of w.query('pad')) w.get(id, 'pad').map = 'a:3'; });\n` }).parts.includes('pad'), 'a script that names pad');
-  assert.ok(padded.engineBytes - dots.engineBytes < 4600, `the part pad is ${padded.engineBytes - dots.engineBytes} bytes (2D with particles, sound and pad: ${padded.engineBytes})`);
+  // The reader of input lines comes with a pad (its sticks are written down as lines); until 2026-12-22 every game carried it.
+  const reader = /export const KEY_NAMES=[^]*?return script;?\s*}/.exec(withPad[1])![0].length, pad = padded.engineBytes - dots.engineBytes - reader;
+  assert.ok(reader > 1000 && reader < 2000 && !/parseInput/.test(padless.join('')), `the reader is ${reader} bytes`);
+  assert.ok(pad < 4600, `the part pad is ${pad} bytes (2D with particles, sound and pad: ${padded.engineBytes})`);
   for (const f of withPad) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: f, stdio: ['pipe', 'pipe', 'pipe'] });
 
   // A script can add `eye` while the game runs, so naming it in a script is enough; a model file is enough for the reader.

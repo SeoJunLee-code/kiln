@@ -652,11 +652,12 @@ try {
   // the start (`from0`) and may stop on the way, at a time (`until`).
   const forward = (t: number/*play*/, from0 = false, until = Infinity/*/play*/): void => {
     if (t < world.tick/*play*/ || from0/*/play*/) {
-      const was = log, last = ahead;
+      // (What was pressed is in `script` as it is in the log, line for line.)
+      const was = log, pressed = script, last = ahead;
       reset();
       log = was;
       ahead = last;
-      if (replay === null) script = parseInput(was.join('\n'), 'input');
+      if (replay === null) script = pressed;
     }
     const over = (): boolean => world.events.some((e) => e.name === 'load' && !!e.a);
     while (world.tick < t && !over()/*play*/ && performance.now() < until/*/play*/) { step(world, script); evalTick(world, expects); /*play*/changes?.(world);/*/play*/ dots?.update(world); }

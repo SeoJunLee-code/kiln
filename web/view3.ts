@@ -111,8 +111,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const wantMesh = (path: string): string => {
     if (!meshAsked.has(path)) {
       meshAsked.add(path);
-      // (A model a build has not is drawn as its box: it has no reader then either.)
-      loading.push(isModel(path) ? /*gltf*/loadModel(path) ?? /*/gltf*/Promise.resolve() : loadObj(path));
+      if (!isModel(path)) loading.push(loadObj(path));
+      // A build without a model file has no reader of them: one it names all the same is said, and drawn as its box.
+      else /*gltf*/if (loading.push(loadModel(path)) < 0) /*/gltf*/console.error(`mesh ${path}: not in this build`);
     }
     return path;
   };
@@ -226,7 +227,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const u = (n: number): number => n / ONE, [skyId] = world.query('sky'), sky: Vals | undefined = skyId === undefined ? undefined : world.get(skyId, 'sky')!;
     // Models load with those once the sky asks for them; one loaded before is loaded again.
     const want = (sky?.lod ? 1 : 0)/*vram*/ | (sky?.vram ? 2 : 0)/*/vram*/;
-    if (want & ~extra) { extra |= want; for (const p of meshAsked) if (isModel(p)) loading.push(loadModel(p)); }
+    if (want & ~extra) { extra |= want; /*gltf*/for (const p of meshAsked) if (isModel(p)) loading.push(loadModel(p));/*/gltf*/ }
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. In another world, or with time gone back, nothing is on its way from anywhere.
     const gone = world === seenWorld ? world.tick - seenTick : -1;

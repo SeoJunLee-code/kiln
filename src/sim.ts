@@ -15,7 +15,7 @@ export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
  * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`).
  * Not sent over the network (net games use the actions).
  */
-export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];
+/*typed*/export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];/*/typed*/
 /** An action, a key name, or the mouse button (`mouse`, held while it is down). */
 /*typed*/export const INPUTS = [...ACTIONS, ...KEY_NAMES, 'mouse'];/*/typed*/
 export type InputScript = Map<number, [string, boolean][]>;
