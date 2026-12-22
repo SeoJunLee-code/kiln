@@ -1,6 +1,6 @@
 // Read a make3d spec (bench/compare3d/CONTRACT.ko.md, "명세") and say which fields are wrong.
 // Calling a good spec wrong is the worst thing this file can do: a number is refused only when no
-// object could meet it, even with the 5% the contract allows on every measure.
+// object could have it. The contract's 5% is for measuring a GLB, not for what a spec says.
 
 export type Axis = 'x' | 'y' | 'z';
 export interface Place { word: string; of?: string; along?: Axis; about?: Axis }
@@ -25,9 +25,8 @@ export const COLORS: Record<string, string> = {
 export const OF_WORDS = ['above', 'below', 'left', 'right', 'back', 'front', 'sides', 'inside', 'corners'];
 export const DIMS = [['width', 'x'], ['height', 'y'], ['depth', 'z']] as const;
 
-/** A measure may be 5% off, so a part of size a fits a whole of size b as long as 0.95 a <= 1.05 b. */
-const SLACK = 1.05 / 0.95;
-const over = (a: number, b: number): boolean => a > b * SLACK * (1 + 1e-9);
+/** Is `a` more than `b`? Rounding (3 × 0.3 against 0.9) is not more. */
+const over = (a: number, b: number): boolean => a > b * (1 + 1e-6);
 
 // The most basic faults first: what the text says, then what is missing, then what it points at, then sums.
 const SHAPE = 0, VALUE = 1, MISSING = 2, POINTS = 3, SUM = 4;
@@ -185,23 +184,18 @@ export function parseSpec(json: unknown): { spec?: Spec; errors: SpecError[] } {
     }
   });
 
-  // A part `inside` another that is smaller. Places are off by up to 5% of the object's longest side, so this
-  // can only be said when all three sides of the object are given.
-  if (DIMS.every(([k]) => whole[k] !== undefined)) {
-    const give = 2 * 0.05 * 1.05 * Math.max(...DIMS.map(([k]) => whole[k]));
-    list.forEach((p, i) => {
-      if (!isObj(p) || !Array.isArray(p.place)) return;
-      for (const q of p.place as unknown[]) {
-        if (!isObj(q) || q.word !== 'inside') continue;
-        const host = roles.indexOf(q.of as string);
-        // The host's size is one piece's; only a host of one is a box of that size.
-        if (host < 0 || host === i || (list[host] as Obj).count !== 1) continue;
-        for (const [k] of DIMS) {
-          const mine = sizes[i][k], its = sizes[host][k];
-          if (mine !== undefined && its !== undefined && 0.95 * mine > 1.05 * its + give) bad(SUM, `parts[${i}].size.${k}`, `안에 든다는 parts[${host}](${k} ${its})보다 크다: ${mine}`);
-        }
+  // A part `inside` another that is smaller. The other's size is one piece's, so only one of a kind is a box of that size.
+  list.forEach((p, i) => {
+    if (!isObj(p) || !Array.isArray(p.place)) return;
+    for (const q of p.place as unknown[]) {
+      if (!isObj(q) || q.word !== 'inside') continue;
+      const host = roles.indexOf(q.of as string);
+      if (host < 0 || host === i || (list[host] as Obj).count !== 1) continue;
+      for (const [k] of DIMS) {
+        const mine = sizes[i][k], its = sizes[host][k];
+        if (mine !== undefined && its !== undefined && over(mine, its)) bad(SUM, `parts[${i}].size.${k}`, `안에 든다는 parts[${host}](${k} ${its})보다 크다: ${mine}`);
       }
-    });
-  }
+    }
+  });
   return done();
 }

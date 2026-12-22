@@ -117,7 +117,11 @@ test('make3d spec: numbers that cannot be', () => {
   // A part that is not itself.
   assert.equal(first((s) => { s.parts[0].size = { width: 0.1, thick: 0.3 }; }), 'parts[0].size.thick');
   assert.equal(first((s) => { s.parts[0].size = { width: 0.5, long: 0.3 }; }), 'parts[0].size.long');
-  // Inside something smaller.
+  // By a little is still more: the 5% is for measuring, not for the spec.
+  assert.equal(first((s) => { s.parts[0].size = { width: 1.02 }; }), 'parts[0].size.width');
+  assert.equal(first((s) => { s.parts[2].count = 4; s.parts[2].size = { width: 0.26 }; }), 'parts[2].count');
+  // Inside something smaller, whether or not the whole's sides are all given.
+  assert.equal(first((s) => { s.parts[3].size = { width: 0.2 }; s.parts[0].size = { width: 0.21 }; s.parts[0].place = [{ word: 'inside', of: 'knob' }]; }), 'parts[0].size.width');
   assert.equal(first((s) => { s.size.depth = 0.5; s.parts[3].size = { width: 0.2 }; s.parts[0].size = { width: 0.9 }; s.parts[0].place = [{ word: 'inside', of: 'knob' }]; }), 'parts[0].size.width');
 });
 
@@ -125,8 +129,11 @@ test('make3d spec: what could still be made is not called wrong', () => {
   good(() => {});
   good((s) => { s.size = {}; });
   good((s) => { s.parts[1].size = {}; s.parts[1].place = []; });
-  // As big as the whole, or bigger by no more than what is measured may be off.
-  good((s) => { s.parts[0].size = { width: 1.04, height: 0.8 }; });
+  // As big as the whole, or as what it is inside.
+  good((s) => { s.parts[0].size = { width: 1, height: 0.8 }; });
+  good((s) => { s.parts[3].size = { width: 0.2 }; s.parts[0].size = { width: 0.2 }; s.parts[0].place = [{ word: 'inside', of: 'knob' }]; });
+  // Inside several, whose size is that of one of them.
+  good((s) => { s.parts[2].size = { width: 0.2 }; s.parts[0].size = { width: 0.4 }; s.parts[0].place = [{ word: 'inside', of: 'arm' }]; });
   // `long` may lie along the side the spec leaves open; `depth` too.
   good((s) => { s.parts[1].size = { long: 3 }; });
   good((s) => { s.parts[1].size = { depth: 3 }; });
@@ -134,6 +141,7 @@ test('make3d spec: what could still be made is not called wrong', () => {
   good((s) => { s.parts[1].size = { thick: 0.05, long: 0.9, height: 0.8 }; });
   // A row that just fills the whole, and one along the open side.
   good((s) => { s.parts[2].count = 4; s.parts[2].size = { width: 0.25 }; });
+  good((s) => { s.size.width = 0.9; s.parts[2].count = 3; s.parts[2].size = { width: 0.3 }; });
   good((s) => { s.parts[2].count = 40; s.parts[2].size = { depth: 0.25 }; s.parts[2].place[0].along = 'z'; });
   // A row along x says nothing about how tall each one is, and `long` may point across the row.
   good((s) => { s.parts[2].count = 5; s.parts[2].size = { height: 0.8, long: 0.8 }; });
