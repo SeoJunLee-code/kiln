@@ -486,10 +486,13 @@ export class Player {
     const s = this.screen().raw, l = s.layout;
     if (s.mode === '3d' || !l || l.scale <= 0) return;
     const x = Math.round(((px - l.ox) / l.scale) * ONE), y = Math.round(((py - l.oy) / l.scale) * ONE);
-    const t = this.world.tick, said = `${t} pointer ${(x / ONE).toFixed(5)} ${(y / ONE).toFixed(5)}`;
+    // A tick has one place for the pointer. The tick the button goes down in keeps the place it went
+    // down at, and a move after it in that tick is the next tick's: else the press would be where the move ended.
+    const tick = this.world.tick, t = tick + (this.script.get(tick)?.some(([a, d]) => a === 'mouse' && d) ? 1 : 0);
+    const said = `${t} pointer ${(x / ONE).toFixed(5)} ${(y / ONE).toFixed(5)}`;
     const at = `@${Math.round(Number((x / ONE).toFixed(5)) * 65536)},${Math.round(Number((y / ONE).toFixed(5)) * 65536)}`;
-    const now = this.script.get(t)?.find((a) => a[0][0] === '@');
-    if (now ? now[0] === at : this.world.pointer && `@${this.world.pointer.x},${this.world.pointer.y}` === at) return;
+    const place = (n: number): string | undefined => this.script.get(n)?.find((a) => a[0][0] === '@')?.[0], now = place(t) ?? place(tick);
+    if (now ? now === at : this.world.pointer && `@${this.world.pointer.x},${this.world.pointer.y}` === at) return;
     this.log = this.log.filter((l2) => !l2.startsWith(`${t} pointer `));
     this.log.push(said);
     const list = (this.script.get(t) ?? []).filter((a) => a[0][0] !== '@');

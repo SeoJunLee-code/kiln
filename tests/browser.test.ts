@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, look, openPlayer } from '../src/look.ts';
+import { Game, Player } from '../src/prove.ts';
 import { Requests, type Site, host, openSite, started } from './site.ts';
 import { compare, decodePng, encodePng, summarize } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
@@ -36,6 +37,60 @@ test('png: a picture survives encode and decode, and compare counts what changed
 
   const flat = { width: 2, height: 2, rgba: new Uint8Array(16).fill(20) };
   assert.equal(summarize(flat).box, null);
+});
+
+test('browser: a press keeps the place it was made at when the pointer moves on in the same tick, as src/prove.ts has it', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-press-')), file = join(dir, 'p.kiln');
+  writeFileSync(join(dir, 'p.ts'), "export default (k) => { k.system((w) => { if (w.pointer && w.on('mouse')) w.emit('at'); }); };\n");
+  writeFileSync(file, 'world hz=60\nuse ./p.ts\nentity board\n  pos 0 0\n  box 10 10\n  sprite color=#335577\n');
+  const [A, B, C] = [[400, 200], [500, 260], [620, 320]];
+  // [ticks to run first, what the hand does in that one tick]
+  const turns: [number, [string, number[]?][]][] = [
+    [2, [['move', A]]], [4, [['down', A], ['move', B], ['move', C]]], [7, [['up']]],
+    [9, [['down', B], ['move', C], ['up']]], [12, [['move', A]]], [14, [['down', B], ['move', A]]], [17, [['up'], ['move', C]]], [20, [['move', A], ['down', B]]], [21, [['move', C]]], [23, [['up']]],
+  ];
+  const player = await openPlayer(file, { browser, width: 960, height: 540 });
+  try {
+    const r = await player.page.eval<{ log: string; size: number[] }>(`(() => {
+      const view = document.getElementById('view'), box = view.getBoundingClientRect();
+      const on = (type, [x, y] = [0, 0]) => (type === 'pointerup' ? window : view).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: box.left + x, clientY: box.top + y }));
+      for (const [t, acts] of ${JSON.stringify(turns)}) { kiln.runTo(t); for (const [what, at] of acts) on('pointer' + what, at); }
+      kiln.runTo(26);
+      return { log: kiln.inputLog(), size: [view.clientWidth, view.clientHeight] };
+    })()`);
+    const p = Player.open(await Game.open(dir), { width: r.size[0], height: r.size[1] });
+    for (const [t, acts] of turns) {
+      while (p.world.tick < t) p.frame();
+      for (const [what, at] of acts) if (what === 'move') p.move(at![0], at![1]); else if (what === 'down') p.mouseDown(at![0], at![1]); else p.mouseUp(0, 0);
+    }
+    while (p.world.tick < 26) p.frame();
+    assert.equal(r.log, p.evidence().segments.at(-1)!.input.trimEnd());
+    const lines = r.log.split('\n'), first = lines.indexOf('4 mouse down');
+    assert.ok(first > 0 && lines.includes(lines.find((l) => l.startsWith('2 pointer '))!) && !lines.some((l) => l.startsWith('4 pointer ')) && lines.some((l) => l.startsWith('5 pointer ')), r.log);
+  } finally { await player.close(); }
+});
+
+test('browser: a press before the first frame goes in where it was made', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-early-')), file = join(dir, 'p.kiln');
+  writeFileSync(join(dir, 'p.ts'), "export default (k) => { k.system((w) => { if (w.pointer && w.on('mouse')) w.emit('at'); }); };\n");
+  writeFileSync(file, 'world hz=60\nuse ./p.ts\nentity board\n  pos 0 0\n  box 10 10\n  sprite color=#335577\n');
+  // The page asks for its first frame once all its listeners are there: the press is put just before that frame.
+  const init = `{ const raf = window.requestAnimationFrame.bind(window); let first = true;
+    window.requestAnimationFrame = (f) => raf(!first || f.name !== 'frame' ? f : (first = false, (t) => {
+      const view = document.getElementById('view'), box = view.getBoundingClientRect();
+      window.early = [view.clientWidth, view.clientHeight];
+      view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: box.left + 400, clientY: box.top + 200 }));
+      f(t);
+    })); }`;
+  const early = new Proxy(browser, { get: (b, k) => k === 'open' ? (url: string, view: { width: number; height: number }, o: { init?: string }) => b.open(url, view, { ...o, init: `${o.init ?? ''};${init}` }) : Reflect.get(b, k) });
+  const player = await openPlayer(file, { browser: early, width: 960, height: 540 });
+  try {
+    const r = await player.page.eval<{ log: string; size: number[] }>(`(async () => { for (let i = 0; i < 500 && !window.early; i++) await new Promise((r) => setTimeout(r, 10)); kiln.runTo(kiln.world.tick + 2); return { log: kiln.inputLog(), size: window.early }; })()`);
+    const p = Player.open(await Game.open(dir), { width: r.size[0], height: r.size[1] });
+    p.mouseDown(400, 200).wait(0.1);
+    const place = (log: string): string | undefined => /pointer (\S+ \S+)/.exec(log)?.[1];
+    assert.equal(place(r.log), place(p.evidence().segments.at(-1)!.input));
+  } finally { await player.close(); }
 });
 
 test('browser: every example replays to the same hash as headless', { skip }, async () => {
