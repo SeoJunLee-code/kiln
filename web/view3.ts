@@ -29,8 +29,8 @@ export interface View3 {
   /** The part `arm`: the input line of the way the arrow keys `held` walk, by the view as it stands (see `walk` below). */
   walk?(held: (key: string) => boolean): string;
   read: Renderer3['read'];
-  /** The part `art`: while `on`, what nothing is drawn on is left clear, unless the scene has a `sky`; then where the camera of the last frame looked (src/art.ts `Way`). */
-  bare?: { on: boolean; yaw: number; top: number };
+  /** The part `art`: while `on`, what nothing is drawn on is left clear, unless the scene has a `sky`; then where the camera of the last frame looked (src/art.ts `behind`). */
+  bare?: { on: boolean; yaw: number; top: number; fov: number };
   /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
   renew?(files: Set<string>): Promise<string[]>;
   /** Under `play`: what the renderer's last frame took. */
@@ -183,7 +183,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
-  /*art*/const bare = { on: false, yaw: 0, top: 0.5 };/*/art*/
+  /*art*/const bare = { on: false, yaw: 0, top: 0.5, fov: 55 };/*/art*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -374,6 +374,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     /*art*/renderer.bare = bare.on && !sky;
     // Where the camera looks: about the upright axis, and how far down the picture its horizon is.
     bare.yaw = (Math.atan2(off[0], off[2]) * 180) / Math.PI;
+    bare.fov = e.fov;
     bare.top = 0.5 + Math.tan(Math.atan2(off[1], Math.hypot(off[0], off[2]))) / Math.tan((e.fov * Math.PI) / 360) / 2;/*/art*/
     // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
     /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/

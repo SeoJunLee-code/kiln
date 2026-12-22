@@ -482,7 +482,7 @@ try {
     /*art*/const far = use3 && view3!.bare && !world.query('sky').length ? ar.artOf(world, along === undefined ? 0 : along - 1) : null;
     if (view3?.bare) view3.bare.on = !!far;/*/art*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
-    /*art*/under = ar.behind(canvas3, far, world, view3?.bare ?? { yaw: 0, top: 0.5 });/*/art*/
+    /*art*/under = ar.behind(canvas3, far, world, view3?.bare?.yaw ?? 0, view3?.bare?.top ?? 0.5, view3?.bare?.fov ?? 55);/*/art*/
     if (use3 && !hud) return;
     /*ui*/L = ui.layout(world);/*/ui*/
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
@@ -1011,7 +1011,7 @@ try {
           copy.width = pixels.width;
           copy.height = pixels.height;
           c2.putImageData(new ImageData(pixels.rgba, pixels.width, pixels.height), 0, 0);
-        } else if (use3 && (!canvas.hidden/*art*/ || under/*/art*/)) {
+        } else if (use3 && !canvas.hidden/*art*/ || use3 && under/*/art*/) {
           copy.width = canvas3.width;
           copy.height = canvas3.height;
           c2.drawImage(canvas3, 0, 0);

@@ -49,7 +49,15 @@ const rgb = (g: G, c: string): number[] => {
   return v;
 };
 /** `a` with the share `k` of `b` in it. */
-const mix = (g: G, a: string, b: string, k: number): string => { const x = rgb(g, a), y = rgb(g, b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`; };
+const mix = (g: G, a: string, b: string, k: number): string => {
+  const key = `${a} ${b} ${k}`, was = mixed.get(key);
+  if (was) return was;
+  const x = rgb(g, a), y = rgb(g, b), c = `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join()})`;
+  if (mixed.size > 5000) mixed.clear();
+  mixed.set(key, c);
+  return c;
+};
+const mixed = new Map<string, string>();
 const light = (g: G, c: string, k: number): string => mix(g, c, '#ffffff', k);
 const dark = (g: G, c: string, k: number): string => mix(g, c, '#120c24', k);
 /** A number from 0 to 1 that a pair of whole numbers always gives. */
@@ -177,14 +185,16 @@ function calm(g: G, a: Art, w: World, cw: number, ch: number, image: (path: stri
 /** Whether something plays in a scene: its backdrop is then calm, and a plate behind words need not hide what is under it. */
 export const plays = (w: World): boolean => (bodies.get(w)?.length ?? 0) > 0;
 
-/** Where a 3D camera looks, for the backdrop behind it: degrees about the upright axis, and how far down the picture the horizon is, 0 to 1. */
-export interface Way { yaw: number; top: number }
+/** Where a 3D camera looks, for the backdrop behind it: degrees about the upright axis, how far down the picture the horizon is, 0 to 1, and how many pixels a whole turn is. */
+export interface Way { yaw: number; top: number; round: number }
 
 /** What is behind everything: the sky, a light in it, three layers further and nearer, what drifts, darker corners. px, py: how far the camera has gone, in pixels. */
-export function back(g: G, a: Art, cw: number, ch: number, px: number, py: number, w: World, image: (path: string) => HTMLImageElement | null, scale: number, ox: number, oy: number, way?: Way): void {
-  // Turned once round, a thing drawn every `each` pixels comes back to where it was: how far it is moved, as a camera going `k` pixels a pixel would.
-  const round = 2 * Math.PI * 2.5 * cw, turn = way ? way.yaw / 360 : 0, moved = (k: number, each: number): number => (way ? turn * each * Math.max(1, Math.round((round * k) / each)) : px * k);
-  const fill = g.createLinearGradient(0, 0, 0, ch), low = a.low, u = Math.min(cw, ch) / 12, t = a.t;
+export function back(g: G, a: Art, cw: number, ch: number, px: number, py: number, w: World, image: (path: string) => HTMLImageElement | null, scale: number, ox: number, oy: number, way?: Way, part?: 'still' | 'drift'): void {
+  // Turned once round, a thing drawn every `each` pixels comes back to where it was.
+  const round = way?.round ?? 0, turn = way ? way.yaw / 360 : 0, moved = (k: number, each: number): number => (way ? turn * each * Math.max(1, Math.round(round / each)) : px * k);
+  const low = a.low, u = Math.min(cw, ch) / 12, t = a.t;
+  if (part !== 'drift') {
+  const fill = g.createLinearGradient(0, 0, 0, ch);
   fill.addColorStop(0, a.sky);
   fill.addColorStop(1, low);
   g.fillStyle = fill;
@@ -215,7 +225,7 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
       continue;
     }
     if (a.far === 'stars') {
-      const r0 = u * 2.3, all = round * k, at = cw * (0.2 + n * 0.33) - (way ? turn * all : px * k) + r0, x = (way ? ((at % all) + all) % all : at) - r0, y = ch * (0.72 - n * 0.27), r = u * (2.3 - n * 0.75);
+      const r0 = u * 2.3, all = round, at = cw * (0.2 + n * 0.33) - (way ? turn * all : px * k) + r0, x = (way ? ((at % all) + all) % all : at) - r0, y = ch * (0.72 - n * 0.27), r = u * (2.3 - n * 0.75);
       g.fillStyle = dark(g, n === 1 ? a.lit : a.land, 0.35);
       blob(g, x, y, r, r);
       g.save();
@@ -226,8 +236,8 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
       continue;
     }
     // `all`: how many steps there are in a whole turn (a multiple of what the outline repeats by), after which they come again.
-    const wide = a.far === 'city' || a.far === 'trees' ? u * (1.5 - n * 0.2) : u * 0.25, by = a.far === 'rocks' ? 15 : a.far === 'hills' ? 14 - n * 2 : 1, all = way ? Math.max(1, Math.round((round * k) / wide / by)) * by : 0;
-    const step = all ? (round * k) / all : wide, off = all ? turn * round * k : px * k, first = Math.floor(off / step) - 1, at = (i: number): number => (all ? ((i % all) + all) % all : i), swell = all ? (2 * Math.PI * Math.round(all / 12.57)) / all : 0.5;
+    const wide = a.far === 'city' || a.far === 'trees' ? u * (1.5 - n * 0.2) : u * 0.25, by = a.far === 'rocks' ? 15 : a.far === 'hills' ? 14 - n * 2 : 1, all = way ? Math.max(1, Math.round(round / wide / by)) * by : 0;
+    const step = all ? round / all : wide, off = all ? turn * round : px * k, first = Math.floor(off / step) - 1, at = (i: number): number => (all ? ((i % all) + all) % all : i), swell = all ? (2 * Math.PI * Math.round(all / 12.57)) / all : 0.5;
     const hill = (i: number, d: number, s: number): number => { const x = at(i) / d, j = Math.floor(x), f = x - j, q = f * f * (3 - 2 * f); return noise(j, s) * (1 - q) + noise(all ? (j + 1) % (all / d) : j + 1, s) * q; };
     g.beginPath();
     g.moveTo(-step, ch + 1);
@@ -246,16 +256,24 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
       }
     }
   }
-  if (a.drift === 'clouds') for (let i = 0; i < 5; i++) {
+  }
+  // Over the picture that stands, a few of its stars that do not.
+  if (part === 'drift' && a.drift === 'stars') for (let i = 0; i < 24; i++) {
+    const x = (((noise(i, 61) * cw - moved(0, cw)) % cw) + cw) % cw, r = (0.6 + noise(i, 63)) * u * 0.05;
+    g.fillStyle = `rgba(255,250,235,${Math.max(0, Math.sin(t * (1 + noise(i, 64) * 2) + i)).toFixed(2)})`;
+    blob(g, x, noise(i, 62) * ch * 0.4, r, r);
+  }
+  if (part !== 'still' && a.drift === 'clouds') for (let i = 0; i < 5; i++) {
     const s = u * (0.55 + noise(i, 41) * 0.7), span = cw + s * 8, x = (((noise(i, 42) * span + t * u * (0.12 + i * 0.05) - moved(0.08, span)) % span) + span) % span - s * 4, y = ch * (0.08 + noise(i, 43) * 0.3);
-    g.fillStyle = `rgba(255,255,255,${0.55 + noise(i, 44) * 0.3})`;
+    g.fillStyle = `rgba(255,255,255,${(0.55 + noise(i, 44) * 0.3) * (part ? 0.85 : 1)})`;
     for (const [dx, dy, r] of [[-1.3, 0.1, 0.75], [-0.4, -0.35, 1.05], [0.65, -0.1, 0.9], [1.6, 0.2, 0.6]]) blob(g, x + dx * s, y + dy * s, r * s, r * s * 0.72);
   }
-  if (a.drift === 'dust') for (let i = 0; i < 26; i++) {
+  if (part !== 'still' && a.drift === 'dust') for (let i = 0; i < 26; i++) {
     const x = (((noise(i, 51) * cw + Math.sin(t * 0.5 + i) * u * 0.6 - moved(0.3, cw)) % cw) + cw) % cw, y = (((noise(i, 52) * ch - t * u * (0.15 + noise(i, 53) * 0.25)) % ch) + ch) % ch, r = u * (0.03 + noise(i, 54) * 0.05), [p, q, b] = rgb(g, a.lit);
     g.fillStyle = `rgba(${p},${q},${b},${(0.25 + 0.25 * Math.sin(t * 2 + i)).toFixed(2)})`;
     blob(g, x, y, r, r);
   }
+  if (part === 'drift') return;
   if (!way) calm(g, a, w, cw, ch, image);
   else if (w.query('pos', 'box').length) {
     // Behind a 3D scene with things in it: lit things are neither light nor dark, so a day is paler than on its own, as
@@ -263,6 +281,7 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
     g.fillStyle = lum(rgb(g, low)) > 0.3 ? 'rgba(244,250,255,.5)' : 'rgba(8,6,22,.45)';
     g.fillRect(0, 0, cw, ch);
   }
+  if (way) return;
   // Its corners a little darker.
   const v = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.45, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.56);
   v.addColorStop(0, 'rgba(10,6,30,0)');
@@ -270,7 +289,7 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
   g.fillStyle = v;
   g.fillRect(0, 0, cw, ch);
   // A board has a plain sheet of its own behind it, so that its lines are one colour all over.
-  if (!way) for (const b of boardsOf(w).all) { g.fillStyle = '#14161a'; g.fillRect((b.x - 0.1) * scale + ox, (b.y - 0.1) * scale + oy, (b.w + 0.2) * scale, (b.h + 0.2) * scale); }
+  for (const b of boardsOf(w).all) { g.fillStyle = '#14161a'; g.fillRect((b.x - 0.1) * scale + ox, (b.y - 0.1) * scale + oy, (b.w + 0.2) * scale, (b.h + 0.2) * scale); }
 }
 
 /**
@@ -497,22 +516,35 @@ export function ink(g: G, on: boolean, glow = 0, size = 0): void {
 
 // ---- Behind a 3D view: the same backdrop on a canvas of its own under the renderer's, which leaves clear what nothing is drawn on ----
 
-const under = new WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; was: string }>();
-/**
- * The backdrop under a 3D canvas, or none (`a` null: hidden). It is drawn again when the camera has turned or a
- * twentieth of a second of the game has gone by, at one pixel a CSS pixel: it is soft, and a frame has little time.
- */
-export function behind(over: HTMLCanvasElement, a: Art | null, w: World, way: Way): HTMLCanvasElement | null {
-  // A camera that looks far down would have its horizon over the top of the picture, and one colour behind it: kept in sight.
-  way = { yaw: way.yaw, top: Math.max(0.4, Math.min(0.72, way.top)) };
+/** `c`: what the page shows. `all`: a whole turn of the sky and the land in one wide picture, drawn once (`stood` says of what); the camera turning only slides it. */
+interface Under { c: HTMLCanvasElement; all: HTMLCanvasElement; was: string; stood: string }
+const under = new WeakMap<HTMLCanvasElement, Under>();
+/** The wide picture is this much taller than the view, its horizon this far down it, so that it can also slide up and down; and at most so many pixels wide. */
+const TALL = 1.4, LINE = 0.72, WIDEST = 4096;
+/** The backdrop under a 3D canvas, or none (`a` null: hidden). `fov`: the camera's, in degrees from top to bottom. */
+export function behind(over: HTMLCanvasElement, a: Art | null, w: World, yaw: number, top: number, fov: number): HTMLCanvasElement | null {
   let u = under.get(over);
   if (!a) { if (u) u.c.hidden = true; return null; }
-  if (!u) { u = { c: document.createElement('canvas'), was: '' }; u.c.setAttribute('aria-hidden', 'true'); over.before(u.c); under.set(over, u); }
-  const { c } = u, cw = over.clientWidth, ch = over.clientHeight, key = `${cw} ${ch} ${Math.floor(a.t * 20)} ${way.yaw.toFixed(1)} ${way.top.toFixed(3)} ${a.sky} ${a.low} ${a.land} ${a.lit}`;
+  if (!u) { u = { c: document.createElement('canvas'), all: document.createElement('canvas'), was: '', stood: '' }; u.c.setAttribute('aria-hidden', 'true'); over.before(u.c); under.set(over, u); }
+  const { c, all } = u, cw = over.clientWidth, ch = over.clientHeight, t = Math.floor(a.t * 20) / 20;
   c.hidden = false;
-  if (key === u.was || !cw || !ch) return c;
+  if (!cw || !ch) return c;
+  // A camera that looks far down would have its horizon over the top of the picture, and one colour behind it: kept in sight.
+  top = Math.max(0.4, Math.min(LINE, top));
+  const round = Math.round((Math.PI / Math.atan(Math.tan((fov * Math.PI) / 360) * (cw / ch))) * cw), stood = `${cw} ${ch} ${round} ${a.sky} ${a.low} ${a.land} ${a.lit} ${a.far} ${w.query('pos', 'box').length > 0}`, key = `${t} ${yaw.toFixed(2)} ${top.toFixed(3)} ${stood}`;
+  if (key === u.was) return c;
   u.was = key;
   if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
-  back(c.getContext('2d')!, { ...a, t: Math.floor(a.t * 20) / 20 }, cw, ch, 0, 0, w, () => null, 1, 0, 0, way);
+  const none = (): null => null, high = Math.round(ch * TALL);
+  if (u.stood !== stood) {
+    u.stood = stood;
+    const k = Math.min(1, WIDEST / round), g = ((all.width = Math.round(round * k)), (all.height = Math.round(high * k)), all.getContext('2d')!);
+    g.scale(all.width / round, all.height / high);
+    back(g, { ...a, t: 0 }, round, high, 0, 0, w, none, 1, 0, 0, { yaw: 0, top: LINE / TALL, round }, 'still');
+  }
+  const g = c.getContext('2d')!, x = -(((((yaw / 360) * round) % round) + round) % round), y = (top - LINE) * ch;
+  g.drawImage(all, x, y, round, high);
+  if (x + round < cw) g.drawImage(all, x + round, y, round, high);
+  back(g, { ...a, t }, cw, ch, 0, 0, w, none, 1, 0, 0, { yaw, top, round }, 'drift');
   return c;
 }
