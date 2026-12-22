@@ -4,9 +4,7 @@ name: browsers
 # reaches the hash headless Kiln does (scripts/browsers.ts). Chrome is in ci.yml. Only when the backends change.
 on:
   pull_request:
-    paths: ['backends/box2d/**', 'backends/box3d/**', 'scripts/browsers.ts', '.github/workflows/browsers.yml']
-  push:
-    branches: [claude/box3d-web-threads]
+    paths: ['backends/box2d/**', 'backends/box3d/**', 'scripts/browsers.ts', 'bench/bodies.ts', '.github/workflows/browsers.yml']
   workflow_dispatch:
 
 permissions:
@@ -33,4 +31,4 @@ jobs:
           node-version: 24
       - if: matrix.browser == 'safari'
         run: sudo safaridriver --enable
-      - run: node scripts/browsers.ts ${{ matrix.browser }} --cores 0,0,3,0,3
+      - run: node scripts/browsers.ts ${{ matrix.browser }}
