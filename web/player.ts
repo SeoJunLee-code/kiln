@@ -320,8 +320,8 @@ try {
     if (audio) return void (audio.state === 'suspended' && !document.hidden && audio.resume());
     audio = new AudioContext();
     const id = world.query('sound')[0];
-    /*mix*/const from = asked.get('music') ? { file: asked.get('music')!, at: Number(asked.get('at')) || 0 } : null;/*/mix*/
-    if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!/*mix*/, from/*/mix*/); return sounds?.ready; }));
+    /*mix*/const tune = asked.get('music') ? { file: asked.get('music')!, at: Number(asked.get('at')) || 0 } : null;/*/mix*/
+    if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!/*mix*/, tune/*/mix*/); return sounds?.ready; }));
     // A game with music of the engine's own has a button that turns the sound off, and is silent in a hidden tab.
     /*synth*/if (id !== undefined) void loading.at(-1)!.then(() => part(import('./synth.ts'))).then((m) => m?.hush(audio!, $('stage'), () => (sounds?.mute((muted = !muted)), muted)));/*/synth*/
   };

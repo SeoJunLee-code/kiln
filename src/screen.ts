@@ -168,7 +168,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     tint(g, world, id, state);
     const fill = color === 'white' && !themed && seen?.color ? seen.color : pen.fillStyle, alpha = (((sp?.alpha as number) ?? 100) / 100) * (image ? 1 : alphaOf(fill)) * (seen?.alpha ?? 1);
     if (alpha <= 0) continue;
-    const pts = image || world.has(id, 'round') ? [] : cornersOf(world, id), kind: Kind = image ? 'image' : world.has(id, 'round') ? 'round' : pts.length ? 'poly' : 'box';
+    const pts = image || world.has(id, 'round') || !world.has(id, 'poly') ? [] : cornersOf(world, id), kind: Kind = image ? 'image' : world.has(id, 'round') ? 'round' : pts.length ? 'poly' : 'box';
     // A sheet of frames shows one of them, mirrored when the entity looks left.
     const an = image ? world.get(id, 'anim') : undefined, all = Math.max(1, (an?.frames as number) ?? 1), cols = Math.min(all, (an?.cols as number) || all);
     const pic = image ? look?.(image, an && all > 1 ? { at: frameOf(world, id), cols, rows: Math.ceil(all / cols) } : undefined) : undefined, grid = pic?.grid && an?.face === -1 ? pic.grid.map((_, i) => pic.grid![(i | 15) - (i & 15)]) : pic?.grid;
@@ -288,7 +288,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
     let quat: number[] | undefined;
     if (q) quat = [u(q.x), u(q.y), u(q.z), u(q.w)];
     else if (r && u(r.angle)) { const half = (u(r.angle) * Math.PI) / 360, s = Math.sin(half), k = 'xyz'.indexOf(r.axis as string); quat = [k === 0 ? s : 0, k === 1 ? s : 0, k === 2 ? s : 0, Math.cos(half)]; }
-    const hw = u(b.w) / 2, hh = u(b.h) / 2, k = Math.min(hw, hh), pts = sp?.mesh || world.has(id, 'round') ? [] : cornersOf(world, id);
+    const hw = u(b.w) / 2, hh = u(b.h) / 2, k = Math.min(hw, hh), pts = sp?.mesh || world.has(id, 'round') || !world.has(id, 'poly') ? [] : cornersOf(world, id);
     const rim = sp?.mesh ? [] : world.has(id, 'round') ? Array.from({ length: 32 }, (_, i) => (i * Math.PI) / 16).flatMap((a) => [Math.sign(Math.round(Math.cos(a) * 1e6)) * (hw - k) + k * Math.cos(a), Math.sign(Math.round(Math.sin(a) * 1e6)) * (hh - k) + k * Math.sin(a)]) : pts.map((c, i) => c - (i % 2 ? hh : hw));
     solids.push({ id, c: middle(id), half: [hw, hh, u(b.d) / 2], ...(rim.length ? { rim } : {}), ...(quat ? { q: quat } : {}), color: css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
   }
