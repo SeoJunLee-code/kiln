@@ -9,18 +9,31 @@ import type { Browser, OpenOptions, Page } from '../src/chrome.ts';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml' };
 export type Site = { url: string; files: NonNullable<OpenOptions['serve']>; close: () => void };
 
-/** The folder `out` at http://127.0.0.1:PORT/site/, cross-origin isolated if asked. */
-export async function host(out: string, isolated = false, headers: Record<string, string> = {}): Promise<Site> {
-  const answer = (url: string): { status: number; headers: Record<string, string>; body: Buffer } => {
-    const path = decodeURIComponent(new URL(url, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
+/** What a URL gives: the file's name, for its type, and its bytes. Undefined, or a throw, is a 404. */
+export type SiteAnswer = (url: string) => { path: string; body: string | Buffer } | undefined;
+
+/** A server for `answer`, and the same answers for a page that takes its files over DevTools (`openSite`). */
+export async function listen(answer: SiteAnswer, headers: Record<string, string> = {}): Promise<Site> {
+  const reply = (url: string): { status: number; headers: Record<string, string>; body: Buffer } => {
     try {
-      return { status: 200, headers: { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}), ...headers }, body: readFileSync(join(out, path)) };
-    } catch { return { status: 404, headers: {}, body: Buffer.alloc(0) }; }
+      const got = answer(url);
+      if (got) return { status: 200, headers: { 'content-type': TYPES[extname(got.path)] ?? 'application/octet-stream', ...headers }, body: Buffer.from(got.body) };
+    } catch { /* no such file */ }
+    return { status: 404, headers: {}, body: Buffer.alloc(0) };
   };
-  const server = createServer((req, res) => { const a = answer(req.url!); res.writeHead(a.status, a.headers); res.end(a.body); });
+  const server = createServer((req, res) => { const a = reply(req.url!); res.writeHead(a.status, a.headers); res.end(a.body); });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url: `${origin}/site/`, files: { prefix: `${origin}/`, answer: (url) => Promise.resolve(answer(url)) }, close: () => { server.close(); server.closeAllConnections(); } };
+  return { url: `${origin}/`, files: { prefix: `${origin}/`, answer: (url) => Promise.resolve(reply(url)) }, close: () => { server.close(); server.closeAllConnections(); } };
+}
+
+/** The folder `out` at http://127.0.0.1:PORT/site/, cross-origin isolated if asked. */
+export async function host(out: string, isolated = false, headers: Record<string, string> = {}): Promise<Site> {
+  const site = await listen((url) => {
+    const path = decodeURIComponent(new URL(url, 'http://x').pathname).replace(/^\/site\//, '').replace(/\.\./g, '') || 'index.html';
+    return { path, body: readFileSync(join(out, path)) };
+  }, { ...(isolated ? { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } : {}), ...headers });
+  return { ...site, url: `${site.url}site/` };
 }
 
 /** What a page asked for and how each request ended, kept from its first one. */
@@ -32,18 +45,18 @@ export class Requests {
     if (method === 'Network.requestWillBeSent') this.seen.set(p.requestId, { url: p.request.url, at: now });
     else if (r && method === 'Network.responseReceived') r.how = String(p.response.status);
     else if (r && method === 'Network.loadingFinished') r.end = now;
-    else if (r && method === 'Network.loadingFailed') { r.end = now; r.how = p.errorText; }
+    else if (r && method === 'Network.loadingFailed') { r.end = now; r.how = r.how ? `${r.how}, ${p.errorText}` : p.errorText; }
   };
   /** The ones that failed, have no answer yet, or got anything but 200. */
   bad(): string[] { return [...this.seen.values()].filter((r) => r.end === undefined || r.how !== '200').map((r) => `${r.url} asked at ${r.at}ms ${r.end === undefined ? `no end (${r.how ?? 'no answer'})` : `${r.how} at ${r.end}ms`}`); }
   get count(): number { return this.seen.size; }
 }
 
-/** Wait until the player in `page` runs, 10 s at most, and otherwise fail with what the page was waiting for. */
-export async function started(page: Page, requests: Requests): Promise<void> {
+/** Wait until the player in `page` runs, `wait` seconds at most, and otherwise fail with what the page was waiting for. */
+export async function started(page: Page, requests: Requests, wait = 10): Promise<void> {
   const got = await page.eval<{ ok: boolean; [k: string]: unknown }>(`(async () => {
     const began = performance.now(); let frames = 0, on = true; const tick = () => { frames++; if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick);
-    for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+    for (let i = 0; i < ${wait * 50} && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
     on = false;
     if (window.kiln) return { ok: true };
     const files = performance.getEntriesByType('resource').map((e) => [e.name.replace(location.origin, ''), Math.round(e.startTime), Math.round(e.responseEnd)]);
@@ -56,9 +69,9 @@ export async function started(page: Page, requests: Requests): Promise<void> {
 }
 
 /** The page at `site.url + query` with its player running. `tcp`: its files over the network, not over DevTools. */
-export async function openSite(browser: Browser, site: Site, query: string, size: { width: number; height: number }, options: OpenOptions & { tcp?: boolean } = {}): Promise<Page> {
-  const requests = new Requests(), { tcp, ...rest } = options;
+export async function openSite(browser: Browser, site: Site, query: string, size: { width: number; height: number }, options: OpenOptions & { tcp?: boolean; wait?: number } = {}): Promise<Page> {
+  const requests = new Requests(), { tcp, wait, ...rest } = options;
   const page = await browser.open(`${site.url}${query}`, size, { ...rest, network: requests.network, ...(tcp ? {} : { serve: site.files }) });
-  await started(page, requests);
+  await started(page, requests, wait);
   return page;
 }

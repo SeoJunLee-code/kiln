@@ -20,4 +20,4 @@ jobs:
           node-version: 24
       - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
       - run: node bench/chromestart.ts --warm
-      - run: node bench/sitestart.ts --minutes 12 --tcp --scene bounce.kiln
+      - run: node bench/sitestart.ts --minutes 12 --scene bounce.kiln
