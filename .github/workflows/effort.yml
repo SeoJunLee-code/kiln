@@ -1,0 +1,73 @@
+name: effort
+
+# The same games built at two effort levels, no AI judge, on the repository's API key
+# (docs/EXP-EFFORT-2026-12-22.ko.md). workflow_dispatch only; it costs up to `cap` dollars.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit every run is made at
+        required: true
+      cap:
+        description: Dollars at most for all the runs together
+        default: '4.80'
+      each:
+        description: Dollars at most for one run
+        default: '0.40'
+
+permissions:
+  contents: read
+
+jobs:
+  builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OUT: out/effort
+    steps:
+      - name: Key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: test -n "$KEY" || { echo "no key: nothing was sent"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: |
+          npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
+          claude --version
+      - name: Builds
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          CAP: ${{ inputs.cap }}
+          EACH: ${{ inputs.each }}
+          # The cap of this run alone; the month's reads the whole ledger, subscription runs too (see ttvg.yml).
+          TTVG_SERIES_CAP: ${{ inputs.cap }}
+          TTVG_MONTH_CAP: '100000'
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          git rev-parse HEAD
+          one() { node scripts/ttvg.ts series --spec "$1" --engine kiln --rep "$3" --out "$OUT" --build-only --build-effort "$2" --build-usd "$EACH"; }
+          # Reps 1 to 3 are low, 4 to 6 medium; which goes first takes turns. The first refusal of the cap stops all.
+          for run in "S1 low 1" "S1 medium 4" "S4 medium 4" "S4 low 1" "S1 low 2" "S1 medium 5" "S4 medium 5" "S4 low 2" "S1 low 3" "S1 medium 6" "S4 medium 6" "S4 low 3"; do
+            set -- $run
+            one "$@" || { echo "stopped at $run"; break; }
+          done
+      - name: Numbers
+        if: always()
+        shell: bash
+        run: |
+          node scripts/ttvg.ts facts "$OUT" || true
+          for f in "$OUT"/*/build-0.jsonl; do echo "== $f"; node scripts/makecost.ts --log "$f" | sed 's/^/EFFORT /'; done || true
+          git diff --no-color -- bench/agent-runs.jsonl | grep '^+{' | cut -c2- | sed 's/^/TTVG-LEDGER /' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: effort
+          path: out/effort
