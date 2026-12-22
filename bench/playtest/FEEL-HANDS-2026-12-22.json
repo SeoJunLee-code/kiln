@@ -1,0 +1,67 @@
+[
+ {
+  "file": "proof/lite/game/level3.kiln",
+  "ahead": [
+   2,
+   3,
+   8
+  ],
+  "shaken": [
+   9,
+   10,
+   11
+  ]
+ },
+ {
+  "file": "proof/standard/game/level1.kiln",
+  "ahead": [
+   3,
+   1,
+   5
+  ],
+  "shaken": [
+   3,
+   7,
+   5
+  ]
+ },
+ {
+  "file": "proof/demos/dodge/play.kiln",
+  "ahead": [
+   5,
+   7,
+   3
+  ],
+  "shaken": [
+   8,
+   7,
+   3
+  ]
+ },
+ {
+  "file": "proof/demos/platformer/level2.kiln",
+  "ahead": [
+   1,
+   2,
+   8
+  ],
+  "shaken": [
+   8,
+   3,
+   2
+  ]
+ },
+ {
+  "file": "proof/compare/runs-2026-12-03/H3-norecipes-2/game/level3.kiln",
+  "ahead": [
+   7,
+   4,
+   6
+  ],
+  "shaken": [
+   5,
+   3,
+   4
+  ]
+ }
+]
