@@ -136,15 +136,16 @@ export async function run(o: Options, send: Send, by?: Judge): Promise<{ rows: R
       const row: Row = { n, s, model, arm, id, fixes: 0, ended: 'fixes used', proof: '', proofMs: 0, changed: false, usd: 0, output: d.reply.usage.output_tokens ?? 0 };
       let reply = d.reply, why = d.why;
       for (;;) {
-        if (why === 'refused') { row.ended = why; break; }
+        // A reply that was cut off is no answer: the game is void, not wrong (table).
+        if (why === 'refused' || why === 'cut off') { row.ended = why; break; }
         const { files, wrong } = filesIn(reply.text);
         // The promise is told first, then the game is there.
         const put = (f: string): void => writeFileSync(join(dir, f), files[f]);
         if (files['CHECKS.md'] && row.fixes === 0 && !by) { put('CHECKS.md'); spawnSync(process.execPath, ['--no-warnings', OURS, 'promise', dir], { env: { PATH: process.env.PATH, KILN_PROMISES: kept } }); }
         for (const f of Object.keys(files)) put(f);
-        const a: Answer = why === 'cut off' ? { text: 'Your reply was cut off: it was too long. Send the files again, shorter.', ok: false, ms: 0 } : wrong.length ? { text: wrong.join('\n'), ok: false, ms: 0 } : says(arm, dir);
+        const a: Answer = wrong.length ? { text: wrong.join('\n'), ok: false, ms: 0 } : says(arm, dir);
         if (a.ok) { row.ended = 'ok'; break; }
-        if (row.fixes === most) { row.ended = why === 'cut off' ? why : wrong.length ? 'no form' : 'fixes used'; break; }
+        if (row.fixes === most) { row.ended = wrong.length ? 'no form' : 'fixes used'; break; }
         const next = await call(model, talk, `The engine says:\n\n${a.text}`, `${name}-${arm}-${row.fixes + 1}`);
         row.usd += next.usd;
         if (!next.reply) { row.ended = next.why!; break; }
@@ -166,10 +167,10 @@ export async function run(o: Options, send: Send, by?: Judge): Promise<{ rows: R
 }
 
 export function table(rows: Row[]): string {
-  const L = ['| model | answer given | games | ended ok | fixes (mean) | the proof says right / wrong / unproved | promise changed | proof s (slowest) |', '|---|---|---:|---:|---:|---|---:|---:|'];
+  const L = ['| model | answer given | games | void (cut off, refused, error, cap) | ended ok | fixes (mean) | the proof says right / wrong / unproved | promise changed | proof s (slowest) |', '|---|---|---:|---:|---:|---:|---|---:|---:|'];
   for (const m of [...new Set(rows.map((r) => r.model))]) for (const arm of ARMS) {
-    const r = rows.filter((q) => q.model === m && q.arm === arm), of = (w: string): number => r.filter((q) => q.proof === w).length;
-    if (r.length) L.push(`| ${m} | ${arm} | ${r.length} | ${r.filter((q) => q.ended === 'ok').length} | ${(r.reduce((a, q) => a + q.fixes, 0) / r.length).toFixed(1)} | ${of('right')} / ${of('wrong')} / ${of('unproved')} | ${r.filter((q) => q.changed).length} | ${(Math.max(...r.map((q) => q.proofMs)) / 1000).toFixed(1)} |`);
+    const mine = rows.filter((q) => q.model === m && q.arm === arm), r = mine.filter((q) => ['ok', 'fixes used', 'no form'].includes(q.ended)), of = (w: string): number => r.filter((q) => q.proof === w).length;
+    if (mine.length) L.push(`| ${m} | ${arm} | ${r.length} | ${mine.length - r.length} | ${r.filter((q) => q.ended === 'ok').length} | ${(r.reduce((a, q) => a + q.fixes, 0) / Math.max(1, r.length)).toFixed(1)} | ${of('right')} / ${of('wrong')} / ${of('unproved')} | ${r.filter((q) => q.changed).length} | ${(Math.max(0, ...r.map((q) => q.proofMs)) / 1000).toFixed(1)} |`);
   }
   return `${L.join('\n')}\n\n"Ended ok" and "right" say that a game does what its own promise says. Whether it is the game asked for is counted from the answer key, on out/finished, without out/arms.json.`;
 }

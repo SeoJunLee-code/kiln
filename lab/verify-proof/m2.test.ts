@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CALL_USD, filesIn, judge, request, run, system } from './m2.ts';
+import { CALL_USD, filesIn, judge, request, run, system, table } from './m2.ts';
 import type { Reply, Send } from './m2.ts';
 
 const M = 'claude-sonnet-5-6', dir = (): string => mkdtempSync(join(tmpdir(), 'kiln-m2-test-')), SYS = 'x'.repeat(30000);
@@ -57,6 +57,13 @@ test('it stops at an answer that is ok, at the calls of a pilot, and at the cap'
   assert.ok(cap.spent <= 0.3); assert.match(cap.stopped!, /at the most for the next, of \$0.3/);
   const failing = await run({ problems, models: [M], effort: 'low', max: 0.4, out: dir(), sys: SYS, log: quiet }, async () => { throw new Error('no net'); }, () => ({ text: '', ok: false, ms: 1 }));
   assert.ok(failing.spent > 0 && failing.spent <= 0.4);
+});
+
+test('a reply that was cut off makes a void game, not a wrong one', async () => {
+  const got = await run({ problems: [problems[0]], models: [M], effort: 'low', max: 4, out: dir(), sys: SYS, log: quiet }, async () => reply(GAME, { stop: 'max_tokens' }), () => ({ text: 'wrong: x', ok: false, ms: 1 }));
+  assert.equal(got.calls, 1);
+  assert.deepEqual(got.rows.map((r) => r.ended), ['cut off', 'cut off']);
+  assert.match(table(got.rows), /\| prove \| 0 \| 1 \| 0 \|/);
 });
 
 test('a script of the model cannot read outside the engine and its game, nor see a key', () => {

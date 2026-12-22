@@ -80,7 +80,7 @@
      heard = world.events.length;
    };
    // To any tick, back or forward, paused.
-@@ -605,43 +621,56 @@
+@@ -605,43 +621,58 @@
  
    // A game file saved while the game plays (borrow 41). The input so far runs again on the new
    // scene and scripts up to the tick the game is at, and the game goes on from there, paused or
@@ -145,9 +145,11 @@
 +        forward(t, start, undefined, until);
 +        start = fetching = false;
 +        if (world.tick >= t || ends(world)) break;
-+        // The page's own frame draws it: a second drawing would only make a slow 3D view slower.
++        // The page's own frame draws it (a second drawing would only make a slow 3D view slower), and it goes out
++        // before the next slice: a frame's promise runs on before the frame is painted, a timer after.
 +        await soon();
 +        if (!n.first) { n.first = Date.now(); news.push(n); }
++        await new Promise((r) => setTimeout(r));
 +      }
        r.reached = world.tick;
        $('error').textContent = '';
@@ -156,7 +158,7 @@
      } catch (e) {
        r.error = (e as Error).message.split('\n')[0];
        // A script may have defined components before it failed.
-@@ -649,13 +678,53 @@
+@@ -649,13 +680,53 @@
        sceneText = text0;
        mods = mods0;
        // The new code failed while it ran: back to the old, at the same tick.
@@ -215,7 +217,7 @@
    };
    const changed = cfg.watch ? new EventSource('changes') : null;
    // A network game is the same on both sides: one side does not change its code alone.
-@@ -711,7 +780,7 @@
+@@ -711,7 +782,7 @@
    // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
    // recorded as `TICK pointer X Y` at most once a tick, and replayed.
    const point = (e: PointerEvent): void => {
@@ -224,7 +226,7 @@
      const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
      const now = script.get(world.tick)?.find((s) => s[0][0] === '@');
      if (now ? now[0] === `@${x},${y}` : world.pointer?.x === x && world.pointer?.y === y) return;
-@@ -764,13 +833,14 @@
+@@ -764,13 +835,14 @@
    // A frame drawn between ticks shows the share of the next tick that has gone by.
    let last = performance.now(), acc = 0;
    const frame = (now: number): void => {
@@ -240,7 +242,7 @@
      /*play*/const t1 = performance.now();/*/play*/
      draw(paused ? 1 : acc / dt, true);
      /*play*/
-@@ -847,6 +917,8 @@
+@@ -847,6 +919,8 @@
        },
        /** What each reload found: the files, the tick it ran to, the first that differs (null: none), the tick reached. */
        reloads: () => reloads.slice(),
