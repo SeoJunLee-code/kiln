@@ -59,6 +59,14 @@ const PAGE = `const [ticks, backend, file, pace, done] = arguments; (async () =>
   return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, build: b.BUILD.slice(0, 40), isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length, said, came };
 })().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
 
+/** The game itself, playing: when its workers come up. */
+const PLAY = `const [backend, done] = arguments; (async () => {
+  const began = performance.now(); let frames = 0; const f = () => { frames++; requestAnimationFrame(f); }; requestAnimationFrame(f);
+  const b = await import(new URL('./engine/backends/' + backend + '/index.js', location.href).href);
+  while (b.READY < b.THREADS - 1 && performance.now() - began < 30000) await new Promise((r) => setTimeout(r, 50));
+  return { threads: b.THREADS, ready: b.READY, after: Math.round(performance.now() - began), frames, playing: !!window.kiln, says: document.getElementById('error')?.textContent ?? '' };
+})().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
+
 let bad = 0, session = '';
 try {
   const src = mkdtempSync(join(tmpdir(), 'kiln-browsers-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
@@ -81,6 +89,12 @@ try {
         const ok = got.hash === want && got.isolated === isolated && got.ready === got.threads - 1;
         if (!ok) bad++;
         console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} ${isolated ? 'isolated' : 'plain   '} ${pace} ${ok ? '' : `want ${want} `}${JSON.stringify(got)}`);
+       }
+       if (isolated) {
+        await ask('POST', `${session}/url`, { url: `${site.url}?scene=${s.file}` });
+        const got = await ask('POST', `${session}/execute/async`, { script: PLAY, args: [s.backend] }), ok = got.ready === got.threads - 1;
+        if (!ok) bad++;
+        console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} playing ${JSON.stringify(got)}`);
        }
       } finally { site.close(); }
     }
