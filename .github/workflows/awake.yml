@@ -1,0 +1,24 @@
+name: awake
+
+# Once: does a browser told not to hold back background pages stop as macOS's does now
+# (spikes/awake/run.ts)? Removed with the branch's next commit; it never reaches main.
+on:
+  push:
+    branches: [claude/making-cost]
+    paths: ['spikes/awake/**']
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Round about, beside busy processes
+        run: |
+          node spikes/awake/run.ts 16
