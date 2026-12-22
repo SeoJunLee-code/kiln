@@ -72,7 +72,7 @@ async function planted(file: string, plays: number): Promise<Planted[]> {
   if (base.gap > 0.1 && names.size) {
     const losses = (f: typeof base): number => f.all.reduce((n, p) => n + p.lost.length, 0);
     say('safe gap', base.gap, calm.gap, calm.gap < base.gap);
-    out[out.length - 1].counts = losses(calm) <= losses(base) * LEFT;
+    out[out.length - 1].counts = losses(calm) <= losses(base) * LEFT && calm.stuck <= base.stuck;
   }
   // Into the game without its own dangers, so that what is put in is the one there is.
   const early = feel(bridge(safe, 2), plays, 1), late = feel(bridge(safe, 9), plays, 1);
