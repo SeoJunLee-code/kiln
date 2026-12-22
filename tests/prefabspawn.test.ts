@@ -47,6 +47,15 @@ test('prefab: what is not a prefab spawns as before', async () => {
   assert.match(wrong.text, /boxx/, 'a mistake in the prefab is named');
 });
 
+// (Until 2026-12-22 `w.spawn()` made an entity that was in no saved text and so in no hash, and `w.spawn('')` one whose text
+// could not be read back; to a mover with `blocked`, either stood in the way as nothing.)
+test('spawn: an entity needs a name', async () => {
+  for (const none of ["w.spawn('')", 'w.spawn()', 'w.spawn(null)', "w.born('')"]) {
+    const r = await command('run', { file: game(CELL, `${none};`), ticks: 2 });
+    assert.match(r.text, /E K124 .*a new entity needs a name: w\.spawn\('shot' \+ w\.tick\)/, none);
+  }
+});
+
 test('prefab: not in the hash nor in a scene without a script; saved with one, and an old save without it is read', () => {
   const s = parseScene(CELL + 'entity a\n  like cell\n'), w = s.world, h = hash(w);
   assert.doesNotMatch(serialize(w), /prefab/);

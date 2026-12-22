@@ -258,6 +258,8 @@ export class World {
 
   /** A new entity with nothing on it, whatever its name: what the engine itself makes. */
   born(name: string): number {
+    // (One without a name is in no saved text, and so in no hash.)
+    if (!name) throw new Error('a new entity needs a name'/*play*/ + ": w.spawn('shot' + w.tick)"/*/play*/);
     if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);
     const id = this.names.length;
     this.names.push(name);
