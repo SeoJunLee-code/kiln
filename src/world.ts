@@ -165,6 +165,17 @@ function rising(ids: number[]): boolean {
 /** A scene's prefabs: each one's component lines, as words. */
 export type Prefabs = Map<string, { tok: string[]; line: number }[]>;
 
+/** What an entity can be called. */
+export const NAME = /^[A-Za-z_][\w-]*$/;
+/*play*/
+/** What to write instead of a name no entity can have. */
+function misnamed(name: string | null | undefined): string {
+  if (!name) return "a new entity needs a name: w.spawn('shot' + w.tick)";
+  const near = `${name}`.replace(/[^\w-]+/g, '_').replace(/^_+(?=[A-Za-z])|(?<=\w)_+$/g, '').replace(/^(?=[\d-])/, 'n');
+  return `'${name}' cannot name an entity (letters, digits, _ or -, no digit first), its state could not be saved: write '${near}'`;
+}
+/*/play*/
+
 export class World {
   tick = 0;
   hz = 60;
@@ -258,7 +269,10 @@ export class World {
 
   /** A new entity with nothing on it, whatever its name: what the engine itself makes. */
   born(name: string): number {
-    if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);
+    // (Any other name makes a state whose text cannot be read back, and none at all one that is in no text and no hash.)
+    /*play*/if (!NAME.test(name ?? '')) throw new Error(misnamed(name));
+    if (this.ids.has(name)) throw new Error(`duplicate entity '${name}'`);/*/play*/
+    if (this.ids.has(name) || !NAME.test(name ?? '')) throw new Error(name);   // a built game's, as few bytes as it can
     const id = this.names.length;
     this.names.push(name);
     this.ids.set(name, id);

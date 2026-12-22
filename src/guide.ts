@@ -178,7 +178,9 @@ The load is what holds the body up: its mass times (change of speed - gravity) l
 pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
-is emitted once, for when/tally.`,
+is emitted once, for when/tally.
+Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
+the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',
@@ -263,7 +265,7 @@ Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, window
 image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
 box of your own. A title (the top label of the middle column) is drawn big; font 1.3 sets it.
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
-is pinned; the world's look is sky (guide 3d).`,
+is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
   '3d': {
     about: 'lamps, sky, characters',

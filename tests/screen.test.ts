@@ -163,3 +163,12 @@ test('screen: a list a few pixels off does not pass', { skip }, async () => {
   const a = await agree(game('S4-1'), (p) => p.wait(0.1), browser, 37);
   assert.ok(share(a.shapes) < 0.8 && a.texts.ok < a.texts.of, JSON.stringify(a));
 });
+
+test('screen: the display list is the picture: a 3D trigger is seen with a sprite and not without', { skip }, async () => {
+  // The pit under a level that takes a life, as wide as can be.
+  for (const [more, min, empty] of [['', 5, 20], ['  sprite color=#2060a0\n', 40, 0]] as const) {
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-pit-'));
+    writeFileSync(join(dir, 'a.kiln'), `entity a\n  pos 0 0 0\n  box 4 1 4\n  solid\n  sprite color=#c04030\n  eye 0 -5 7\nentity pit\n  pos -50 6 -50\n  box 100 1 100\n  trigger a fell\n${more}`);
+    held(await agree(dir, (p) => p.wait(0.1), browser), min);
+  }
+});
