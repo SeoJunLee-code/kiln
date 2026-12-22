@@ -27,7 +27,8 @@ export function textOf(s: Scene, backend: string): string {
     if (b.vel) out.push(`  vel ${n(b.vel[0])} ${n(-b.vel[1])}${flat ? '' : ` ${n(b.vel[2])}`}`);
     out.push(`  rigid ${b.shape} density=${n(b.density ?? 1)} bounce=${n(b.e ?? 0)} friction=${s.mu}${b.ccd ? ' ccd=1' : ''}`);
     const h = s.hinges.find((x) => x.a === b.name);
-    if (h) out.push(`  joint ${h.ball ? 'ball' : 'hinge'} ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])}${flat ? '' : ` ${n(h.at[2] - b.at[2])}`}${h.ball ? '' : ' axis=z'}${h.limit ? ` min=${-h.limit} max=${h.limit}` : ''}${h.motor ? ` motor=${n(-h.motor[0])} power=${n(h.motor[1])}` : ''}`);
+    if (h && (h.rope || h.spring)) out.push(`  joint ${h.rope ? 'rope' : 'spring'} ${by.get(h.b)!.name} length=${n(h.rope ?? h.spring![0])}${h.spring ? ` stiff=${n(h.spring[1])}` : ''}`);
+    else if (h) out.push(`  joint ${h.ball ? 'ball' : 'hinge'} ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])}${flat ? '' : ` ${n(h.at[2] - b.at[2])}`}${h.ball ? '' : ' axis=z'}${h.limit ? ` min=${-h.limit} max=${h.limit}` : ''}${h.motor ? ` motor=${n(-h.motor[0])} power=${n(h.motor[1])}` : ''}`);
   }
   // Off z = 0 on purpose and far away, so that a 3D backend takes the scene as 3D.
   if (!flat) out.push('entity deep', '  pos 0 500 50', '  box 1 1 1', '  solid');

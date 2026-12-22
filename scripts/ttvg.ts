@@ -548,10 +548,11 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
     voidUsd = j.usd
     return { ran: j, verdict, void: none }
   }, work, () => ({ ok: spent + voidUsd + J.usd <= Number(o.cap), why: `$${(spent + voidUsd).toFixed(2)} spent + $${J.usd} next > cap $${o.cap}` }))
-  const calls = judgeCalls(readFileSync(j.log, 'utf8'))
+  // `seconds` in run.json is the judge's whole time; the time by kind of call is secondsBy (until 2026-12-22 it was written over `seconds`).
+  const { seconds: secondsBy, ...calls } = judgeCalls(readFileSync(j.log, 'utf8'))
   const tally: Record<string, number> = {}
   for (const c of Object.values(verdict.checks)) tally[c.v] = (tally[c.v] ?? 0) + 1
-  const rec = { spec, ...(o.label ? { label: o.label } : {}), engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
+  const rec = { spec, ...(o.label ? { label: o.label } : {}), engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, secondsBy, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
   writeFileSync(join(dir, 'verdict.json'), `${JSON.stringify({ valid: !none, ...(none ? { void: none } : {}), ...verdict }, null, 2)}\n`)
   writeFileSync(join(dir, 'run.json'), `${JSON.stringify(rec, null, 2)}\n`)
   console.log(JSON.stringify(rec))
