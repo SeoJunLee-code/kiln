@@ -1,0 +1,104 @@
+== run 1 e37
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.t was 3 at the first start and is another one after night.kiln > flag.kiln > night.kiln; race.race.time was 0 at the first start and is another one after night.kiln > flag.kiln > night.kiln; and 1 more
+  (time for 0 of 4 such lines and conditions)
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"
+ok done scenes=2 first=night.kiln (no one has looked at the screen yet: look, or a person)
+== run 1 e04
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.t was 3 at the first start and is another one after night.kiln > flag.kiln > night.kiln; race.race.time was 0 at the first start and is another one after night.kiln > flag.kiln > night.kiln; and 1 more
+  (time for 0 of 4 such lines and conditions)
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"
+ok done scenes=2 first=night.kiln (no one has looked at the screen yet: look, or a person)
+== run 1 e18
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.t was 3 at the first start and is another one after night.kiln > flag.kiln > night.kiln; race.race.time was 0 at the first start and is another one after night.kiln > flag.kiln > night.kiln; and 1 more
+  (time for 0 of 4 such lines and conditions)
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"
+ok done scenes=2 first=night.kiln (no one has looked at the screen yet: look, or a person)
+== run 1 e22
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.place is 0 in flag.kiln whatever it was when night.kiln opened it
+  without it the game plays otherwise, and no expect fails: flag.kiln:14 `race laps=2 gates=gate count=3 end=finish`
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"
+ok done scenes=2 first=night.kiln (no one has looked at the screen yet: look, or a person)
+== run 2 e37
+ok done, but 2 of 7 lines of the request (CHECKS.md) have no expect under a "# check N" that can fail: 4 "Watch the rival. -> It drives its laps too.", 6 "Look at the last screen. -> The place, the ti..."
+  put for ? what the request says, not what is there now: a wrong game would pass that too. A NAME.CASE.input presses keys, and after a line `scene OTHER.kiln` goes on in the scene that is loaded, with what it is handed
+  6: "# check 6", then `expect at N player.car.lap == ?` (now "Lap 1/2 0.0 s", night.kiln), `expect at N race.race.total == ?` (now "Time: 0.0 s", flag.kiln)
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.t was 3 at the first start and is another one after night.kiln > flag.kiln > night.kiln; race.race.time was 0 at the first start and is another one after night.kiln > flag.kiln > night.kiln; and 1 more
+  past a load, where no expect looks (this is what is there, not that it is right; a NAME.CASE.input asks there after a line scene OTHER.kiln): flag again > night reads "Lap 1/2 16.2 s" "2nd 0"; night finish > flag reads "Finished 1st" "Time: 16.2 s" "Laps: 8.6 7.6"
+  (time for 0 of 4 such lines and conditions)
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"; one is asked for as `expect at 1 again.label.text == Enter:_race_again` in flag.kiln
+ok done scenes=2 first=night.kiln (the first line says what of the request is not tested; no one has looked at the screen yet: look, or a person)
+== run 2 e04
+ok done, but 2 of 7 lines of the request (CHECKS.md) have no expect under a "# check N" that can fail: 4 "Watch the rival. -> It drives its laps too.", 6 "Look at the last screen. -> The place, the ti..."
+  put for ? what the request says, not what is there now: a wrong game would pass that too. A NAME.CASE.input presses keys, and after a line `scene OTHER.kiln` goes on in the scene that is loaded, with what it is handed
+  6: "# check 6", then `expect at N player.car.lap == ?` (now "Lap 1/2 0.0 s", night.kiln), `expect at N race.race.total == ?` (now "Time: 0.0 s", flag.kiln)
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.t was 3 at the first start and is another one after night.kiln > flag.kiln > night.kiln; race.race.time was 0 at the first start and is another one after night.kiln > flag.kiln > night.kiln; and 1 more
+  past a load, where no expect looks (this is what is there, not that it is right; a NAME.CASE.input asks there after a line scene OTHER.kiln): flag again > night reads "Lap 1/2 16.2 s" "2nd 0"; night finish > flag reads "Finished 1st" "Time: 16.2 s" "Laps: 8.6 7.6"
+  (time for 0 of 4 such lines and conditions)
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"; one is asked for as `expect at 1 again.label.text == Enter:_race_again` in flag.kiln
+ok done scenes=2 first=night.kiln (the first line says what of the request is not tested; no one has looked at the screen yet: look, or a person)
+== run 2 e18
+ok done, but 2 of 7 lines of the request (CHECKS.md) have no expect under a "# check N" that can fail: 4 "Watch the rival. -> It drives its laps too.", 6 "Look at the last screen. -> The place, the ti..."
+  put for ? what the request says, not what is there now: a wrong game would pass that too. A NAME.CASE.input presses keys, and after a line `scene OTHER.kiln` goes on in the scene that is loaded, with what it is handed
+  6: "# check 6", then `expect at N player.car.lap == ?` (now "Lap 1/2 0.0 s", night.kiln), `expect at N race.race.total == ?` (now "Time: 0.0 s", flag.kiln)
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.t was 3 at the first start and is another one after night.kiln > flag.kiln > night.kiln; race.race.time was 0 at the first start and is another one after night.kiln > flag.kiln > night.kiln; and 1 more
+  past a load, where no expect looks (this is what is there, not that it is right; a NAME.CASE.input asks there after a line scene OTHER.kiln): flag again > night reads "Lap 1/2 16.2 s" "2nd 0"; night finish > flag reads "Finished 1st" "Time: 16.2 s" "Laps: 8.6 7.6"
+  (time for 0 of 4 such lines and conditions)
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"; one is asked for as `expect at 1 again.label.text == Enter:_race_again` in flag.kiln
+ok done scenes=2 first=night.kiln (the first line says what of the request is not tested; no one has looked at the screen yet: look, or a person)
+== run 2 e22
+ok done, but 2 of 7 lines of the request (CHECKS.md) have no expect under a "# check N" that can fail: 4 "Watch the rival. -> It drives its laps too.", 6 "Look at the last screen. -> The place, the ti..."
+  put for ? what the request says, not what is there now: a wrong game would pass that too. A NAME.CASE.input presses keys, and after a line `scene OTHER.kiln` goes on in the scene that is loaded, with what it is handed
+  6: "# check 6", then `expect at N player.car.lap == ?` (now "Lap 1/2 0.0 s", night.kiln), `expect at N race.race.total == ?` (now "Time: 0.0 s", flag.kiln)
+ok   check: edition=standard warnings=0
+ok   expects: every scene (2) has some
+ok   test: scenes=2 cases=1 passed=3 failed=0
+ok   loads: 2 load: lines, all there
+ok   play-through: night.kiln
+every expect holds, which does not make the game right. Found by playing it, and stops nothing:
+  played again or on: night.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played; race.race.place is 0 in flag.kiln whatever it was when night.kiln opened it
+  past a load, where no expect looks (this is what is there, not that it is right; a NAME.CASE.input asks there after a line scene OTHER.kiln): flag again > night reads "Lap 1/2 0.0 s" "2nd 0" "3"; night finish > flag reads "Finished 0th" "Time: 0.0 s"
+  without it the game plays otherwise, and no expect fails: flag.kiln:14 `race laps=2 gates=gate count=3 end=finish`
+  read on the screen, asked for by no expect: flag.kiln: "Finished {race.race.place:th}", "Time: {race.race.total:1} s", "Laps: {race.race.times}", "Enter: race again", night.kiln: "Lap {player.car.lap}/2   {race.race.time:1} s"; one is asked for as `expect at 1 again.label.text == Enter:_race_again` in flag.kiln
+ok done scenes=2 first=night.kiln (the first line says what of the request is not tested; no one has looked at the screen yet: look, or a person)

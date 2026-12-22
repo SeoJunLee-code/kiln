@@ -99,6 +99,7 @@ KILN_SEAL_KEY=… node bench/sealgame.ts open lab/sentence-review/wrong-games-3.
 node lab/sentence-review/open3.ts DIR/games.json.br.b64 OUT       # OUT/e01 … e40
 ```
 
+- **결과와 봉인을 푼 것**: `results/third/README.ko.md`. 옳은 판 하나가 옳지 않았다(거기 적음).
 - 새로 쓴 바탕 게임 10개, 종류가 모두 다르다. 바탕마다 옳은 판 하나와 결함이 하나씩인 판 셋이고, 순서는 섞었다. 2D와 3D, 스크립트와 부품, 자판·마우스·화면 단추가 섞여 있다.
 - 40판 모두 main `4128c3e`에서 `kiln check`와 `kiln test`를 통과한다. 결함 때문에 제 검사가 떨어진 판은 에이전트처럼 그 판을 다시 놀아 검사를 다시 적었다.
 - 결함은 한 줄씩이다. 30개 모두 같은 입력에서 옳은 판과 화면이나 상태가 달라지는 것을 기계로 확인했다(답지의 `show`).

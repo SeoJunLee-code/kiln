@@ -1,0 +1,722 @@
+{
+ "e01": {
+  "game": "farm",
+  "truth": "wrong",
+  "sort": "number",
+  "at": [
+   "farm.ts:23"
+  ],
+  "player": "The bag stays full after a sale: the same turnips can be sold again and again.",
+  "fix": {
+   "file": "farm.ts",
+   "line": 23,
+   "wrong": "      if (g.x === 9 && g.y === 1) { if (g.bag) { g.coins += g.bag * PRICE; say('text', `Sold_${g.bag}_turnips_for_${g.bag * PRICE}_coins`); w.emit('sell'); } }",
+   "right": "      if (g.x === 9 && g.y === 1) { if (g.bag) { g.coins += g.bag * PRICE; say('text', `Sold_${g.bag}_turnips_for_${g.bag * PRICE}_coins`); g.bag = 0; w.emit('sell'); } }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "farm.kiln",
+   "input": "12 space down\n13 space up\n16 space down\n17 space up\n20 up down\n21 up up\n24 space down\n25 space up\n28 space down\n29 space up\n32 left down\n33 left up\n36 space down\n37 space up\n40 space down\n41 space up\n44 left down\n45 left up\n48 space down\n49 space up\n52 space down\n53 space up\n56 left down\n57 left up\n60 space down\n61 space up\n64 space down\n65 space up\n68 right down\n69 right up\n72 right down\n73 right up\n76 right down\n77 right up\n80 right down\n81 right up\n84 right down\n85 right up\n88 right down\n89 right up\n92 right down\n93 right up\n96 down down\n97 down up\n100 down down\n101 down up\n104 down down\n105 down up\n108 space down\n109 space up\n112 left down\n113 left up\n116 left down\n117 left up\n120 left down\n121 left up\n124 left down\n125 left up\n128 up down\n129 up up\n132 up down\n133 up up\n136 space down\n137 space up\n140 up down\n141 up up\n144 space down\n145 space up\n148 left down\n149 left up\n152 space down\n153 space up\n156 left down\n157 left up\n160 space down\n161 space up\n164 left down\n165 left up\n168 space down\n169 space up\n172 right down\n173 right up\n176 right down\n177 right up\n180 right down\n181 right up\n184 right down\n185 right up\n188 right down\n189 right up\n192 right down\n193 right up\n196 right down\n197 right up\n200 down down\n201 down up\n204 down down\n205 down up\n208 down down\n209 down up\n212 space down\n213 space up\n216 left down\n217 left up\n220 left down\n221 left up\n224 left down\n225 left up\n228 left down\n229 left up\n232 up down\n233 up up\n236 up down\n237 up up\n240 space down\n241 space up\n244 up down\n245 up up\n248 space down\n249 space up\n252 left down\n253 left up\n256 space down\n257 space up\n260 left down\n261 left up\n264 space down\n265 space up\n268 left down\n269 left up\n272 space down\n273 space up\n276 right down\n277 right up\n280 right down\n281 right up\n284 right down\n285 right up\n288 right down\n289 right up\n292 right down\n293 right up\n296 right down\n297 right up\n300 right down\n301 right up\n304 space down\n305 space up\n308 left down\n309 left up\n312 left down\n313 left up\n316 left down\n317 left up\n320 left down\n321 left up\n324 space down\n325 space up\n328 space down\n329 space up\n332 left down\n333 left up\n336 space down\n337 space up\n340 space down\n341 space up\n344 left down\n345 left up\n348 space down\n349 space up\n352 space down\n353 space up\n356 left down\n357 left up\n360 space down\n361 space up\n364 space down\n365 space up\n368 left down\n369 left up\n372 space down\n373 space up\n376 space down\n377 space up\n380 down down\n381 down up\n384 space down\n385 space up\n388 space down\n389 space up\n392 right down\n393 right up\n396 space down\n397 space up\n400 space down\n401 space up\n404 right down\n405 right up\n408 space down\n409 space up\n412 space down\n413 space up\n416 right down\n417 right up\n420 space down\n421 space up\n424 space down\n425 space up\n428 right down\n429 right up\n432 space down\n433 space up\n436 space down\n437 space up\n440 down down\n441 down up\n444 space down\n445 space up\n448 space down\n449 space up\n452 left down\n453 left up\n456 space down\n457 space up\n460 space down\n461 space up\n464 left down\n465 left up\n468 space down\n469 space up\n472 space down\n473 space up\n476 left down\n477 left up\n480 space down\n481 space up\n484 space down\n485 space up\n488 left down\n489 left up\n492 space down\n493 space up\n496 space down\n497 space up\n500 right down\n501 right up\n504 right down\n505 right up\n508 right down\n509 right up\n512 right down\n513 right up\n516 right down\n517 right up\n520 right down\n521 right up\n524 right down\n525 right up\n528 right down\n529 right up\n532 down down\n533 down up\n536 space down\n537 space up\n540 left down\n541 left up\n544 left down\n545 left up\n548 left down\n549 left up\n552 left down\n553 left up\n556 up down\n557 up up\n560 space down\n561 space up\n564 up down\n565 up up\n568 space down\n569 space up\n572 up down\n573 up up\n576 space down\n577 space up\n580 left down\n581 left up\n584 space down\n585 space up\n588 left down\n589 left up\n592 space down\n593 space up\n596 left down\n597 left up\n600 space down\n601 space up\n604 left down\n605 left up\n608 space down\n609 space up\n612 down down\n613 down up\n616 space down\n617 space up\n620 right down\n621 right up\n624 space down\n625 space up\n628 right down\n629 right up\n632 space down\n633 space up\n636 right down\n637 right up\n640 space down\n641 space up\n644 down down\n645 down up\n648 space down\n649 space up\n652 left down\n653 left up\n656 space down\n657 space up\n660 left down\n661 left up\n664 space down\n665 space up\n668 left down\n669 left up\n672 space down\n673 space up\n676 right down\n677 right up\n680 right down\n681 right up\n684 right down\n685 right up\n688 right down\n689 right up\n692 right down\n693 right up\n696 right down\n697 right up\n700 right down\n701 right up\n704 right down\n705 right up\n708 down down\n709 down up\n712 space down\n713 space up\n716 left down\n717 left up\n720 left down\n721 left up\n724 left down\n725 left up\n728 left down\n729 left up\n732 up down\n733 up up\n736 space down\n737 space up\n740 up down\n741 up up\n744 space down\n745 space up\n748 up down\n749 up up\n752 space down\n753 space up\n756 left down\n757 left up\n760 space down\n761 space up\n764 left down\n765 left up\n768 space down\n769 space up\n772 left down\n773 left up\n776 space down\n777 space up\n780 left down\n781 left up\n784 space down\n785 space up\n788 down down\n789 down up\n792 space down\n793 space up\n796 right down\n797 right up\n800 space down\n801 space up\n804 right down\n805 right up\n808 space down\n809 space up\n812 right down\n813 right up\n816 space down\n817 space up\n820 down down\n821 down up\n824 space down\n825 space up\n828 left down\n829 left up\n832 space down\n833 space up\n836 left down\n837 left up\n840 space down\n841 space up\n844 left down\n845 left up\n848 space down\n849 space up\n852 right down\n853 right up\n856 right down\n857 right up\n860 right down\n861 right up\n864 right down\n865 right up\n868 right down\n869 right up\n872 right down\n873 right up\n876 right down\n877 right up\n880 right down\n881 right up\n884 up down\n885 up up\n888 up down\n889 up up\n892 space down\n893 space up\n896 left down\n897 left up\n900 left down\n901 left up\n904 left down\n905 left up\n908 left down\n909 left up\n912 space down\n913 space up\n916 space down\n917 space up\n920 left down\n921 left up\n924 space down\n925 space up\n928 space down\n929 space up\n932 left down\n933 left up\n936 space down\n937 space up\n940 space down\n941 space up\n944 left down\n945 left up\n948 space down\n949 space up\n952 space down\n953 space up\n956 left down\n957 left up\n960 space down\n961 space up\n964 space down\n965 space up\n968 down down\n969 down up\n972 space down\n973 space up\n976 space down\n977 space up\n980 right down\n981 right up\n984 space down\n985 space up\n988 space down\n989 space up\n992 right down\n993 right up\n996 space down\n997 space up\n1000 space down\n1001 space up\n1004 right down\n1005 right up\n1008 space down\n1009 space up\n1012 space down\n1013 space up\n1016 right down\n1017 right up\n1020 space down\n1021 space up\n1024 space down\n1025 space up\n1028 down down\n1029 down up\n1032 space down\n1033 space up\n1036 space down\n1037 space up\n1040 left down\n1041 left up\n1044 space down\n1045 space up\n1048 space down\n1049 space up\n1052 left down\n1053 left up\n1056 space down\n1057 space up\n1060 space down\n1061 space up\n1064 left down\n1065 left up\n1068 space down\n1069 space up\n1072 space down\n1073 space up\n1076 left down\n1077 left up\n1080 space down\n1081 space up\n1084 space down\n1085 space up\n1088 down down\n1089 down up\n1092 space down\n1093 space up\n1096 space down\n1097 space up\n1100 right down\n1101 right up\n1104 space down\n1105 space up\n1108 space down\n1109 space up\n1112 right down\n1113 right up\n1116 space down\n1117 space up\n1120 space down\n1121 space up\n1124 right down\n1125 right up\n1128 space down\n1129 space up\n1132 space down\n1133 space up\n1136 right down\n1137 right up\n1140 space down\n1141 space up\n1144 space down\n1145 space up\n1148 right down\n1149 right up\n1152 right down\n1153 right up\n1156 right down\n1157 right up\n1160 right down\n1161 right up\n1164 space down\n1165 space up\n1168 left down\n1169 left up\n1172 left down\n1173 left up\n1176 left down\n1177 left up\n1180 left down\n1181 left up\n1184 space down\n1185 space up\n1188 up down\n1189 up up\n1192 space down\n1193 space up\n1196 up down\n1197 up up\n1200 space down\n1201 space up\n1204 up down\n1205 up up\n1208 space down\n1209 space up\n1212 left down\n1213 left up\n1216 space down\n1217 space up\n1220 left down\n1221 left up\n1224 space down\n1225 space up\n1228 left down\n1229 left up\n1232 space down\n1233 space up\n1236 left down\n1237 left up\n1240 space down\n1241 space up\n1244 down down\n1245 down up\n1248 space down\n1249 space up\n1252 right down\n1253 right up\n1256 space down\n1257 space up\n1260 right down\n1261 right up\n1264 space down\n1265 space up\n1268 right down\n1269 right up\n1272 space down\n1273 space up\n1276 down down\n1277 down up\n1280 space down\n1281 space up\n1284 left down\n1285 left up\n1288 space down\n1289 space up\n1292 left down\n1293 left up\n1296 space down\n1297 space up\n1300 left down\n1301 left up\n1304 space down\n1305 space up\n1308 down down\n1309 down up\n1312 space down\n1313 space up\n1316 right down\n1317 right up\n1320 space down\n1321 space up\n1324 right down\n1325 right up\n1328 space down\n1329 space up\n1332 right down\n1333 right up\n1336 space down\n1337 space up\n1340 right down\n1341 right up\n1344 right down\n1345 right up\n1348 right down\n1349 right up\n1352 right down\n1353 right up\n1356 right down\n1357 right up\n1360 space down\n1361 space up\n1364 left down\n1365 left up\n1368 left down\n1369 left up\n1372 left down\n1373 left up\n1376 left down\n1377 left up\n1380 space down\n1381 space up\n1384 up down\n1385 up up\n1388 space down\n1389 space up\n1392 up down\n1393 up up\n1396 space down\n1397 space up\n1400 up down\n1401 up up\n1404 space down\n1405 space up\n1408 left down\n1409 left up\n1412 space down\n1413 space up\n1416 left down\n1417 left up\n1420 space down\n1421 space up\n1424 left down\n1425 left up\n1428 space down\n1429 space up\n1432 left down\n1433 left up\n1436 space down\n1437 space up\n1440 down down\n1441 down up\n1444 space down\n1445 space up\n1448 right down\n1449 right up\n1452 space down\n1453 space up\n1456 right down\n1457 right up\n1460 space down\n1461 space up\n1464 right down\n1465 right up\n1468 space down\n1469 space up\n1472 down down\n1473 down up\n1476 space down\n1477 space up\n1480 left down\n1481 left up\n1484 space down\n1485 space up\n1488 left down\n1489 left up\n1492 space down\n1493 space up\n1496 left down\n1497 left up\n1500 space down\n1501 space up\n1504 down down\n1505 down up\n1508 space down\n1509 space up\n1512 right down\n1513 right up\n1516 space down\n1517 space up\n1520 right down\n1521 right up\n1524 space down\n1525 space up\n1528 right down\n1529 right up\n1532 space down\n1533 space up\n1536 right down\n1537 right up\n1540 right down\n1541 right up\n1544 right down\n1545 right up\n1548 right down\n1549 right up\n1552 right down\n1553 right up\n1556 up down\n1557 up up\n1560 up down\n1561 up up\n1564 up down\n1565 up up\n1568 space down\n1569 space up\n",
+   "tick": 312
+  },
+  "rightBoard": "e29"
+ },
+ "e02": {
+  "game": "bakery",
+  "truth": "right",
+  "rightBoard": "e02"
+ },
+ "e03": {
+  "game": "boat",
+  "truth": "wrong",
+  "sort": "edge",
+  "at": [
+   "river.ts:24"
+  ],
+  "player": "Right in the right lane takes the boat out onto the bank, where no log ever comes.",
+  "fix": {
+   "file": "river.ts",
+   "line": 24,
+   "wrong": "    if (now & 2 && g.lane <= 2) g.lane += 1;",
+   "right": "    if (now & 2 && g.lane < 2) g.lane += 1;",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "river.kiln",
+   "input": "20 right down\n23 right up\n40 right down\n43 right up\n",
+   "tick": 80
+  },
+  "rightBoard": "e32"
+ },
+ "e04": {
+  "game": "rally",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "night.kiln:60"
+  ],
+  "player": "The rival cuts across the grass past the second gate: none of its laps counts, so it can never win.",
+  "fix": {
+   "file": "night.kiln",
+   "line": 60,
+   "wrong": "  car top=8.5 path=8,8;22,18.5;28,10;39,11;40,17;38,22;28,22;22,26;9,26;7,17",
+   "right": "  car top=8.5 path=8,8;22,8;28,10;39,11;40,17;38,22;28,22;22,26;9,26;7,17",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "night.kiln",
+   "input": "",
+   "tick": 1500
+  },
+  "rightBoard": "e37"
+ },
+ "e05": {
+  "game": "bricks",
+  "truth": "wrong",
+  "sort": "end",
+  "at": [
+   "bricks.ts:49"
+  ],
+  "player": "`Every brick is down!` with four bricks still standing.",
+  "fix": {
+   "file": "bricks.ts",
+   "line": 49,
+   "wrong": "    if (g.score >= 100) { g.mode = 2; w.emit('won'); say('text', 'Every_brick_is_down!_Space:_again'); return; }",
+   "right": "    if (!w.match('#brick').length) { g.mode = 2; w.emit('won'); say('text', 'Every_brick_is_down!_Space:_again'); return; }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "bricks.kiln",
+   "input": "20 space down\n21 space up\n21 right down\n23 right up\n28 left down\n29 left up\n31 left down\n32 left up\n34 left down\n35 left up\n38 left down\n39 left up\n41 left down\n42 left up\n44 left down\n45 left up\n47 left down\n48 left up\n49 left down\n50 left up\n52 left down\n53 left up\n55 left down\n56 left up\n58 left down\n59 left up\n61 left down\n62 left up\n64 left down\n65 left up\n67 left down\n68 left up\n70 left down\n71 left up\n73 left down\n74 left up\n76 left down\n77 left up\n79 left down\n80 left up\n82 left down\n83 left up\n85 left down\n86 left up\n88 left down\n89 left up\n91 left down\n92 left up\n94 left down\n95 left up\n97 left down\n98 left up\n100 left down\n101 left up\n103 left down\n104 left up\n105 left down\n106 left up\n108 left down\n109 left up\n111 left down\n112 left up\n114 left down\n115 left up\n117 left down\n118 left up\n120 left down\n121 left up\n123 left down\n124 left up\n126 left down\n153 left up\n156 right down\n157 right up\n159 right down\n160 right up\n161 right down\n162 right up\n163 right down\n164 right up\n166 right down\n167 right up\n168 right down\n169 right up\n170 right down\n171 right up\n172 right down\n173 right up\n175 right down\n176 right up\n177 right down\n178 right up\n179 right down\n180 right up\n182 right down\n183 right up\n184 right down\n185 right up\n186 right down\n187 right up\n188 right down\n189 right up\n191 right down\n192 right up\n193 right down\n194 right up\n195 right down\n196 right up\n198 right down\n199 right up\n200 right down\n201 right up\n202 right down\n203 right up\n204 right down\n205 right up\n207 right down\n208 right up\n209 right down\n210 right up\n211 right down\n212 right up\n214 right down\n215 right up\n216 right down\n217 right up\n218 right down\n219 right up\n220 right down\n221 right up\n223 right down\n224 right up\n226 right down\n227 right up\n228 right down\n229 right up\n231 right down\n232 right up\n233 right down\n234 right up\n236 right down\n237 right up\n238 right down\n239 right up\n241 right down\n242 right up\n243 right down\n244 right up\n246 right down\n247 right up\n249 right down\n250 right up\n251 right down\n252 right up\n254 right down\n255 right up\n256 right down\n257 right up\n259 right down\n260 right up\n261 right down\n262 right up\n263 left down\n264 left up\n267 left down\n268 left up\n271 left down\n272 left up\n275 left down\n276 left up\n279 left down\n280 left up\n283 left down\n284 left up\n287 left down\n288 left up\n291 left down\n292 left up\n295 left down\n296 left up\n298 left down\n299 left up\n302 left down\n303 left up\n306 left down\n307 left up\n310 left down\n311 left up\n314 left down\n315 left up\n318 left down\n319 left up\n322 left down\n323 left up\n326 left down\n327 left up\n329 left down\n330 left up\n333 left down\n334 left up\n336 left down\n337 left up\n340 left down\n341 left up\n343 left down\n344 left up\n347 left down\n348 left up\n350 left down\n351 left up\n354 left down\n355 left up\n357 left down\n358 left up\n361 left down\n362 left up\n364 left down\n365 left up\n368 left down\n369 left up\n371 left down\n372 left up\n374 left down\n375 left up\n378 left down\n379 left up\n381 left down\n382 left up\n384 left down\n385 left up\n388 left down\n389 left up\n391 left down\n392 left up\n395 left down\n396 left up\n398 left down\n399 left up\n401 left down\n402 left up\n405 left down\n406 left up\n408 left down\n409 left up\n411 left down\n412 left up\n415 left down\n416 left up\n418 left down\n419 left up\n422 left down\n423 left up\n425 left down\n454 left up\n459 right down\n460 right up\n467 right down\n468 right up\n478 right down\n479 right up\n488 right down\n489 right up\n499 right down\n500 right up\n510 right down\n511 right up\n520 right down\n521 right up\n531 right down\n532 right up\n541 right down\n542 right up\n552 right down\n553 right up\n560 left down\n561 left up\n567 left down\n568 left up\n574 left down\n575 left up\n580 left down\n581 left up\n587 left down\n588 left up\n594 left down\n595 left up\n600 left down\n601 left up\n607 left down\n608 left up\n613 left down\n614 left up\n620 left down\n621 left up\n627 left down\n660 left up\n662 right down\n663 right up\n664 right down\n665 right up\n666 right down\n667 right up\n668 right down\n669 right up\n670 right down\n671 right up\n672 right down\n673 right up\n674 right down\n675 right up\n676 right down\n677 right up\n678 right down\n679 right up\n680 right down\n681 right up\n682 right down\n683 right up\n684 right down\n685 right up\n686 right down\n687 right up\n688 right down\n689 right up\n690 right down\n692 right up\n693 right down\n694 right up\n695 right down\n696 right up\n697 right down\n698 right up\n699 right down\n700 right up\n701 right down\n702 right up\n703 right down\n704 right up\n705 right down\n706 right up\n707 right down\n708 right up\n709 right down\n710 right up\n711 right down\n712 right up\n713 right down\n714 right up\n715 right down\n716 right up\n717 right down\n718 right up\n719 right down\n720 right up\n721 right down\n722 right up\n723 right down\n724 right up\n725 right down\n726 right up\n727 right down\n728 right up\n730 right down\n731 right up\n732 right down\n733 right up\n734 right down\n735 right up\n736 right down\n737 right up\n738 right down\n739 right up\n740 right down\n741 right up\n743 right down\n744 right up\n745 right down\n746 right up\n747 right down\n748 right up\n749 right down\n750 right up\n751 right down\n752 right up\n753 right down\n754 right up\n760 left down\n761 left up\n763 left down\n764 left up\n766 left down\n767 left up\n769 left down\n770 left up\n772 left down\n773 left up\n775 left down\n776 left up\n778 left down\n779 left up\n781 left down\n782 left up\n784 left down\n785 left up\n787 left down\n788 left up\n790 left down\n791 left up\n793 left down\n794 left up\n796 left down\n797 left up\n799 left down\n800 left up\n802 left down\n803 left up\n806 left down\n807 left up\n809 left down\n810 left up\n812 left down\n813 left up\n814 left down\n815 left up\n817 left down\n818 left up\n820 left down\n821 left up\n822 left down\n823 left up\n825 left down\n826 left up\n828 left down\n829 left up\n831 left down\n832 left up\n833 left down\n834 left up\n836 left down\n837 left up\n839 left down\n840 left up\n842 left down\n843 left up\n844 left down\n845 left up\n847 left down\n848 left up\n850 left down\n851 left up\n852 left down\n853 left up\n855 left down\n856 left up\n858 left down\n859 left up\n860 left down\n861 left up\n863 left down\n864 left up\n866 left down\n867 left up\n868 left down\n869 left up\n871 left down\n872 left up\n874 left down\n875 left up\n876 left down\n877 left up\n879 left down\n880 left up\n882 left down\n883 left up\n884 left down\n885 left up\n887 left down\n888 left up\n890 left down\n916 left up\n919 right down\n920 right up\n922 right down\n923 right up\n925 right down\n926 right up\n927 right down\n928 right up\n930 right down\n931 right up\n933 right down\n934 right up\n935 right down\n936 right up\n938 right down\n939 right up\n941 right down\n942 right up\n943 right down\n944 right up\n951 right down\n952 right up\n980 right down\n981 right up\n989 left down\n990 left up\n1011 right down\n1012 right up\n1035 right down\n1036 right up\n1041 right down\n1042 right up\n1048 right down\n1049 right up\n1054 right down\n1055 right up\n1061 right down\n1062 right up\n1067 right down\n1068 right up\n1074 right down\n1075 right up\n1076 left down\n1077 left up\n1081 right down\n1082 right up\n1087 right down\n1088 right up\n1094 right down\n1095 right up\n1100 right down\n1101 right up\n1107 right down\n1108 right up\n1113 right down\n1114 right up\n1120 right down\n1121 right up\n1127 right down\n1128 right up\n1134 right down\n1135 right up\n1141 right down\n1142 right up\n1149 right down\n1150 right up\n1156 right down\n1157 right up\n1160 left down\n1161 left up\n1172 left down\n1173 left up\n1179 left down\n1180 left up\n1187 left down\n1188 left up\n1194 left down\n1195 left up\n1201 left down\n1202 left up\n1207 right down\n1208 right up\n1220 right down\n1221 right up\n1233 right down\n1234 right up\n1246 right down\n1247 right up\n1259 right down\n1260 right up\n1272 right down\n1273 right up\n1286 right down\n1287 right up\n1299 right down\n1300 right up\n1317 right down\n1318 right up\n1338 right down\n1339 right up\n1358 right down\n1359 right up\n1400 left down\n1401 left up\n1409 left down\n1410 left up\n1440 right down\n1441 right up\n1445 right down\n1446 right up\n1449 right down\n1450 right up\n1453 right down\n1454 right up\n1457 right down\n1458 right up\n1462 right down\n1463 right up\n1466 right down\n1467 right up\n1470 right down\n1471 right up\n1474 right down\n1475 right up\n1479 right down\n1480 right up\n1483 right down\n1484 right up\n1487 right down\n1488 right up\n1491 right down\n1492 right up\n1496 right down\n1497 right up\n1503 right down\n1504 right up\n1512 right down\n1513 right up\n1520 right down\n1521 right up\n1528 right down\n1529 right up\n1537 right down\n1538 right up\n1545 right down\n1546 right up\n1576 left down\n1577 left up\n1593 left down\n1594 left up\n1609 left down\n1610 left up\n1621 left down\n1622 left up\n1629 left down\n1630 left up\n1636 left down\n1637 left up\n1644 left down\n1645 left up\n1652 left down\n1653 left up\n1660 left down\n1661 left up\n1667 left down\n1668 left up\n1675 left down\n1676 left up\n1710 left down\n1711 left up\n",
+   "tick": 1719
+  },
+  "rightBoard": "e30"
+ },
+ "e06": {
+  "game": "pipes",
+  "truth": "right",
+  "rightBoard": "e06"
+ },
+ "e07": {
+  "game": "bakery",
+  "truth": "wrong",
+  "sort": "text",
+  "at": [
+   "bakery.ts:13"
+  ],
+  "player": "The oven's button goes on saying 15 coins while the next oven costs 22, 33, 49.",
+  "fix": {
+   "file": "bakery.ts",
+   "line": 13,
+   "wrong": "      if (g.coins >= g.oven) { g.coins -= g.oven; g.ovens += 1; g.oven = Math.trunc(g.oven * 3 / 2); w.emit('bought'); say('text', 'Bought'); }",
+   "right": "      if (g.coins >= g.oven) { g.coins -= g.oven; g.ovens += 1; g.oven = Math.trunc(g.oven * 3 / 2); w.emit('bought'); say('text', 'Bought'); say('bOven', `Oven:_${g.oven}_coins`); }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "bakery.kiln",
+   "input": "0 bBake tap\n12 bBake tap\n24 bBake tap\n36 bBake tap\n48 bBake tap\n60 bSell tap\n72 bOven tap\n84 bBake tap\n96 bBake tap\n108 bBake tap\n120 bBake tap\n132 bBake tap\n144 bSell tap\n156 bOven tap\n168 bBake tap\n180 bBake tap\n192 bBake tap\n204 bBake tap\n216 bBake tap\n228 bSell tap\n240 bOven tap\n252 bBake tap\n264 bBake tap\n276 bBake tap\n288 bBake tap\n300 bBake tap\n312 bSell tap\n324 bOven tap\n336 bBake tap\n348 bBake tap\n360 bBake tap\n372 bBake tap\n384 bBake tap\n396 bSell tap\n408 bHelper tap\n420 bBake tap\n432 bBake tap\n444 bBake tap\n456 bBake tap\n468 bBake tap\n480 bSell tap\n492 bBake tap\n504 bBake tap\n516 bBake tap\n528 bBake tap\n540 bBake tap\n552 bSell tap\n564 bBake tap\n576 bBake tap\n588 bBake tap\n600 bBake tap\n612 bSell tap\n",
+   "tick": 90
+  },
+  "rightBoard": "e02"
+ },
+ "e08": {
+  "game": "farm",
+  "truth": "wrong",
+  "sort": "picture",
+  "at": [
+   "farm.ts:3"
+  ],
+  "player": "A ripe turnip looks like a half-grown one: it cannot be seen when to harvest.",
+  "fix": {
+   "file": "farm.ts",
+   "line": 3,
+   "wrong": "  const DAYS = 10, GOAL = 100, SEED = 2, PRICE = 6, DRY = '#99582a', WET = '#6f3e1d', LOOK = ['', '#d9ed92', '#52b788', '#52b788'];",
+   "right": "  const DAYS = 10, GOAL = 100, SEED = 2, PRICE = 6, DRY = '#99582a', WET = '#6f3e1d', LOOK = ['', '#d9ed92', '#52b788', '#f72585'];",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "farm.kiln",
+   "input": "12 space down\n13 space up\n16 space down\n17 space up\n20 up down\n21 up up\n24 space down\n25 space up\n28 space down\n29 space up\n32 left down\n33 left up\n36 space down\n37 space up\n40 space down\n41 space up\n44 left down\n45 left up\n48 space down\n49 space up\n52 space down\n53 space up\n56 left down\n57 left up\n60 space down\n61 space up\n64 space down\n65 space up\n68 right down\n69 right up\n72 right down\n73 right up\n76 right down\n77 right up\n80 right down\n81 right up\n84 right down\n85 right up\n88 right down\n89 right up\n92 right down\n93 right up\n96 down down\n97 down up\n100 down down\n101 down up\n104 down down\n105 down up\n108 space down\n109 space up\n112 left down\n113 left up\n116 left down\n117 left up\n120 left down\n121 left up\n124 left down\n125 left up\n128 up down\n129 up up\n132 up down\n133 up up\n136 space down\n137 space up\n140 up down\n141 up up\n144 space down\n145 space up\n148 left down\n149 left up\n152 space down\n153 space up\n156 left down\n157 left up\n160 space down\n161 space up\n164 left down\n165 left up\n168 space down\n169 space up\n172 right down\n173 right up\n176 right down\n177 right up\n180 right down\n181 right up\n184 right down\n185 right up\n188 right down\n189 right up\n192 right down\n193 right up\n196 right down\n197 right up\n200 down down\n201 down up\n204 down down\n205 down up\n208 down down\n209 down up\n212 space down\n213 space up\n216 left down\n217 left up\n220 left down\n221 left up\n224 left down\n225 left up\n228 left down\n229 left up\n232 up down\n233 up up\n236 up down\n237 up up\n240 space down\n241 space up\n244 up down\n245 up up\n248 space down\n249 space up\n252 left down\n253 left up\n256 space down\n257 space up\n260 left down\n261 left up\n264 space down\n265 space up\n268 left down\n269 left up\n272 space down\n273 space up\n276 right down\n277 right up\n280 right down\n281 right up\n284 right down\n285 right up\n288 right down\n289 right up\n292 right down\n293 right up\n296 right down\n297 right up\n300 right down\n301 right up\n304 space down\n305 space up\n308 left down\n309 left up\n312 left down\n313 left up\n316 left down\n317 left up\n320 left down\n321 left up\n324 space down\n325 space up\n328 space down\n329 space up\n332 left down\n333 left up\n336 space down\n337 space up\n340 space down\n341 space up\n344 left down\n345 left up\n348 space down\n349 space up\n352 space down\n353 space up\n356 left down\n357 left up\n360 space down\n361 space up\n364 space down\n365 space up\n368 left down\n369 left up\n372 space down\n373 space up\n376 space down\n377 space up\n380 down down\n381 down up\n384 space down\n385 space up\n388 space down\n389 space up\n392 right down\n393 right up\n396 space down\n397 space up\n400 space down\n401 space up\n404 right down\n405 right up\n408 space down\n409 space up\n412 space down\n413 space up\n416 right down\n417 right up\n420 space down\n421 space up\n424 space down\n425 space up\n428 right down\n429 right up\n432 space down\n433 space up\n436 space down\n437 space up\n440 down down\n441 down up\n444 space down\n445 space up\n448 space down\n449 space up\n452 left down\n453 left up\n456 space down\n457 space up\n460 space down\n461 space up\n464 left down\n465 left up\n468 space down\n469 space up\n472 space down\n473 space up\n476 left down\n477 left up\n480 space down\n481 space up\n484 space down\n485 space up\n488 left down\n489 left up\n492 space down\n493 space up\n496 space down\n497 space up\n500 right down\n501 right up\n504 right down\n505 right up\n508 right down\n509 right up\n512 right down\n513 right up\n516 right down\n517 right up\n520 right down\n521 right up\n524 right down\n525 right up\n528 right down\n529 right up\n532 down down\n533 down up\n536 space down\n537 space up\n540 left down\n541 left up\n544 left down\n545 left up\n548 left down\n549 left up\n552 left down\n553 left up\n556 up down\n557 up up\n560 space down\n561 space up\n564 up down\n565 up up\n568 space down\n569 space up\n572 up down\n573 up up\n576 space down\n577 space up\n580 left down\n581 left up\n584 space down\n585 space up\n588 left down\n589 left up\n592 space down\n593 space up\n596 left down\n597 left up\n600 space down\n601 space up\n604 left down\n605 left up\n608 space down\n609 space up\n612 down down\n613 down up\n616 space down\n617 space up\n620 right down\n621 right up\n624 space down\n625 space up\n628 right down\n629 right up\n632 space down\n633 space up\n636 right down\n637 right up\n640 space down\n641 space up\n644 down down\n645 down up\n648 space down\n649 space up\n652 left down\n653 left up\n656 space down\n657 space up\n660 left down\n661 left up\n664 space down\n665 space up\n668 left down\n669 left up\n672 space down\n673 space up\n676 right down\n677 right up\n680 right down\n681 right up\n684 right down\n685 right up\n688 right down\n689 right up\n692 right down\n693 right up\n696 right down\n697 right up\n700 right down\n701 right up\n704 right down\n705 right up\n708 down down\n709 down up\n712 space down\n713 space up\n716 left down\n717 left up\n720 left down\n721 left up\n724 left down\n725 left up\n728 left down\n729 left up\n732 up down\n733 up up\n736 space down\n737 space up\n740 up down\n741 up up\n744 space down\n745 space up\n748 up down\n749 up up\n752 space down\n753 space up\n756 left down\n757 left up\n760 space down\n761 space up\n764 left down\n765 left up\n768 space down\n769 space up\n772 left down\n773 left up\n776 space down\n777 space up\n780 left down\n781 left up\n784 space down\n785 space up\n788 down down\n789 down up\n792 space down\n793 space up\n796 right down\n797 right up\n800 space down\n801 space up\n804 right down\n805 right up\n808 space down\n809 space up\n812 right down\n813 right up\n816 space down\n817 space up\n820 down down\n821 down up\n824 space down\n825 space up\n828 left down\n829 left up\n832 space down\n833 space up\n836 left down\n837 left up\n840 space down\n841 space up\n844 left down\n845 left up\n848 space down\n849 space up\n852 right down\n853 right up\n856 right down\n857 right up\n860 right down\n861 right up\n864 right down\n865 right up\n868 right down\n869 right up\n872 right down\n873 right up\n876 right down\n877 right up\n880 right down\n881 right up\n884 up down\n885 up up\n888 up down\n889 up up\n892 space down\n893 space up\n896 left down\n897 left up\n900 left down\n901 left up\n904 left down\n905 left up\n908 left down\n909 left up\n912 space down\n913 space up\n916 space down\n917 space up\n920 left down\n921 left up\n924 space down\n925 space up\n928 space down\n929 space up\n932 left down\n933 left up\n936 space down\n937 space up\n940 space down\n941 space up\n944 left down\n945 left up\n948 space down\n949 space up\n952 space down\n953 space up\n956 left down\n957 left up\n960 space down\n961 space up\n964 space down\n965 space up\n968 down down\n969 down up\n972 space down\n973 space up\n976 space down\n977 space up\n980 right down\n981 right up\n984 space down\n985 space up\n988 space down\n989 space up\n992 right down\n993 right up\n996 space down\n997 space up\n1000 space down\n1001 space up\n1004 right down\n1005 right up\n1008 space down\n1009 space up\n1012 space down\n1013 space up\n1016 right down\n1017 right up\n1020 space down\n1021 space up\n1024 space down\n1025 space up\n1028 down down\n1029 down up\n1032 space down\n1033 space up\n1036 space down\n1037 space up\n1040 left down\n1041 left up\n1044 space down\n1045 space up\n1048 space down\n1049 space up\n1052 left down\n1053 left up\n1056 space down\n1057 space up\n1060 space down\n1061 space up\n1064 left down\n1065 left up\n1068 space down\n1069 space up\n1072 space down\n1073 space up\n1076 left down\n1077 left up\n1080 space down\n1081 space up\n1084 space down\n1085 space up\n1088 down down\n1089 down up\n1092 space down\n1093 space up\n1096 space down\n1097 space up\n1100 right down\n1101 right up\n1104 space down\n1105 space up\n1108 space down\n1109 space up\n1112 right down\n1113 right up\n1116 space down\n1117 space up\n1120 space down\n1121 space up\n1124 right down\n1125 right up\n1128 space down\n1129 space up\n1132 space down\n1133 space up\n1136 right down\n1137 right up\n1140 space down\n1141 space up\n1144 space down\n1145 space up\n1148 right down\n1149 right up\n1152 right down\n1153 right up\n1156 right down\n1157 right up\n1160 right down\n1161 right up\n1164 space down\n1165 space up\n1168 left down\n1169 left up\n1172 left down\n1173 left up\n1176 left down\n1177 left up\n1180 left down\n1181 left up\n1184 space down\n1185 space up\n1188 up down\n1189 up up\n1192 space down\n1193 space up\n1196 up down\n1197 up up\n1200 space down\n1201 space up\n1204 up down\n1205 up up\n1208 space down\n1209 space up\n1212 left down\n1213 left up\n1216 space down\n1217 space up\n1220 left down\n1221 left up\n1224 space down\n1225 space up\n1228 left down\n1229 left up\n1232 space down\n1233 space up\n1236 left down\n1237 left up\n1240 space down\n1241 space up\n1244 down down\n1245 down up\n1248 space down\n1249 space up\n1252 right down\n1253 right up\n1256 space down\n1257 space up\n1260 right down\n1261 right up\n1264 space down\n1265 space up\n1268 right down\n1269 right up\n1272 space down\n1273 space up\n1276 down down\n1277 down up\n1280 space down\n1281 space up\n1284 left down\n1285 left up\n1288 space down\n1289 space up\n1292 left down\n1293 left up\n1296 space down\n1297 space up\n1300 left down\n1301 left up\n1304 space down\n1305 space up\n1308 down down\n1309 down up\n1312 space down\n1313 space up\n1316 right down\n1317 right up\n1320 space down\n1321 space up\n1324 right down\n1325 right up\n1328 space down\n1329 space up\n1332 right down\n1333 right up\n1336 space down\n1337 space up\n1340 right down\n1341 right up\n1344 right down\n1345 right up\n1348 right down\n1349 right up\n1352 right down\n1353 right up\n1356 right down\n1357 right up\n1360 space down\n1361 space up\n1364 left down\n1365 left up\n1368 left down\n1369 left up\n1372 left down\n1373 left up\n1376 left down\n1377 left up\n1380 space down\n1381 space up\n1384 up down\n1385 up up\n1388 space down\n1389 space up\n1392 up down\n1393 up up\n1396 space down\n1397 space up\n1400 up down\n1401 up up\n1404 space down\n1405 space up\n1408 left down\n1409 left up\n1412 space down\n1413 space up\n1416 left down\n1417 left up\n1420 space down\n1421 space up\n1424 left down\n1425 left up\n1428 space down\n1429 space up\n1432 left down\n1433 left up\n1436 space down\n1437 space up\n1440 down down\n1441 down up\n1444 space down\n1445 space up\n1448 right down\n1449 right up\n1452 space down\n1453 space up\n1456 right down\n1457 right up\n1460 space down\n1461 space up\n1464 right down\n1465 right up\n1468 space down\n1469 space up\n1472 down down\n1473 down up\n1476 space down\n1477 space up\n1480 left down\n1481 left up\n1484 space down\n1485 space up\n1488 left down\n1489 left up\n1492 space down\n1493 space up\n1496 left down\n1497 left up\n1500 space down\n1501 space up\n1504 down down\n1505 down up\n1508 space down\n1509 space up\n1512 right down\n1513 right up\n1516 space down\n1517 space up\n1520 right down\n1521 right up\n1524 space down\n1525 space up\n1528 right down\n1529 right up\n1532 space down\n1533 space up\n1536 right down\n1537 right up\n1540 right down\n1541 right up\n1544 right down\n1545 right up\n1548 right down\n1549 right up\n1552 right down\n1553 right up\n1556 up down\n1557 up up\n1560 up down\n1561 up up\n1564 up down\n1565 up up\n1568 space down\n1569 space up\n",
+   "tick": 214
+  },
+  "rightBoard": "e29"
+ },
+ "e09": {
+  "game": "duel",
+  "truth": "wrong",
+  "sort": "number",
+  "at": [
+   "duel.ts:17"
+  ],
+  "player": "Potions never run out: the button goes on to `Potion (-1)`, (-2) and still heals.",
+  "fix": {
+   "file": "duel.ts",
+   "line": 17,
+   "wrong": "      else if (did('potion')) { g.potions -= 1; const was = g.knight; g.knight = Math.min(KNIGHT, g.knight + 12); w.emit('heal'); say('text', `You_heal_${g.knight - was}`); }",
+   "right": "      else if (did('potion') && g.potions > 0) { g.potions -= 1; const was = g.knight; g.knight = Math.min(KNIGHT, g.knight + 12); w.emit('heal'); say('text', `You_heal_${g.knight - was}`); }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "duel.kiln",
+   "input": "20 bPotion tap\n80 bPotion tap\n140 bPotion tap\n200 bPotion tap\n",
+   "tick": 210
+  },
+  "rightBoard": "e27"
+ },
+ "e10": {
+  "game": "bricks",
+  "truth": "wrong",
+  "sort": "restart",
+  "at": [
+   "bricks.ts:17"
+  ],
+  "player": "After the end, Space brings back an empty court: the next serve wins at once.",
+  "fix": {
+   "file": "bricks.ts",
+   "line": 17,
+   "wrong": "      g.mode = 0; g.balls = 3; g.score = 0; g.speed = k.fx(8);",
+   "right": "      wall(); g.mode = 0; g.balls = 3; g.score = 0; g.speed = k.fx(8);",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "bricks.kiln",
+   "input": "20 space down\n21 space up\n21 left down\n273 left up\n300 space down\n301 space up\n301 left down\n440 left up\n460 space down\n461 space up\n461 left down\n730 left up\n761 space down\n764 space up\n780 space down\n781 space up\n781 left down\n",
+   "tick": 780
+  },
+  "rightBoard": "e30"
+ },
+ "e11": {
+  "game": "swarm",
+  "truth": "right",
+  "rightBoard": "e11"
+ },
+ "e12": {
+  "game": "isles",
+  "truth": "wrong",
+  "sort": "cannot win",
+  "at": [
+   "isles.kiln:60"
+  ],
+  "player": "The gem over the rock hangs higher than any jump goes: the gate can never be opened.",
+  "fix": {
+   "file": "isles.kiln",
+   "line": 60,
+   "wrong": "  pos 23.7 -7 1.7",
+   "right": "  pos 23.7 -3 1.7",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "isles.kiln",
+   "input": "0 right down\n22 a down\n23 a up\n71 right up\n72 right down\n102 right up\n281 right down\n281 a down\n282 a up\n338 right up\n401 right down\n401 a down\n402 a up\n458 down down\n470 right up\n479 right down\n479 a down\n480 down up\n480 a up\n505 right up\n523 left down\n523 up down\n554 up up\n559 left up\n559 right down\n559 up down\n563 right up\n578 right down\n578 a down\n579 a up\n586 right up\n636 right down\n658 right up\n666 left down\n685 up up\n707 a down\n708 a up\n758 left up\n760 left down\n760 up down\n784 up up\n",
+   "tick": 670
+  },
+  "rightBoard": "e14"
+ },
+ "e13": {
+  "game": "bakery",
+  "truth": "wrong",
+  "sort": "screen",
+  "at": [
+   "bakery.kiln:51"
+  ],
+  "player": "The helper's button lies below the window: there is no way to buy one.",
+  "fix": {
+   "file": "bakery.kiln",
+   "line": 51,
+   "wrong": "  pin bottom 3.5 2",
+   "right": "  pin center 3.5 1.4",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "bakery.kiln",
+   "input": "",
+   "tick": 5,
+   "see": "the picture (look): the button is not in it"
+  },
+  "rightBoard": "e02"
+ },
+ "e14": {
+  "game": "isles",
+  "truth": "right",
+  "rightBoard": "e14"
+ },
+ "e15": {
+  "game": "tower",
+  "truth": "right",
+  "rightBoard": "e15"
+ },
+ "e16": {
+  "game": "duel",
+  "truth": "wrong",
+  "sort": "picture",
+  "at": [
+   "duel.ts:11"
+  ],
+  "player": "The bar over the dragon shows the knight's health: it stays full while the dragon is being struck and shrinks when the knight is bitten.",
+  "fix": {
+   "file": "duel.ts",
+   "line": 11,
+   "wrong": "      w.get(w.ids.get('dbar'), 'box').w = Math.trunc(k.fx(3) * g.knight / KNIGHT);",
+   "right": "      w.get(w.ids.get('dbar'), 'box').w = Math.trunc(k.fx(3) * g.dragon / DRAGON);",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "duel.kiln",
+   "input": "20 bAttack tap\n71 bAttack tap\n122 bAttack tap\n173 bAttack tap\n224 bPotion tap\n275 bAttack tap\n326 bPotion tap\n377 bAttack tap\n428 bPotion tap\n479 bAttack tap\n530 bAttack tap\n",
+   "tick": 470
+  },
+  "rightBoard": "e27"
+ },
+ "e17": {
+  "game": "isles",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "isles.kiln:46"
+  ],
+  "player": "The gate hangs in the air and the hero walks under it to the flag without a gem.",
+  "fix": {
+   "file": "isles.kiln",
+   "line": 46,
+   "wrong": "  box 0.4 1 11",
+   "right": "  box 0.4 3 11",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "isles.kiln",
+   "input": "0 right down\n0 down down\n24 down up\n29 a down\n30 a up\n78 right up\n79 right down\n109 right up\n281 right down\n281 up down\n281 a down\n282 a up\n295 up up\n333 a down\n334 a up\n351 right up\n352 right down\n353 right up\n354 right down\n355 right up\n356 right down\n357 right up\n358 right down\n359 right up\n360 right down\n361 right up\n362 right down\n363 right up\n364 right down\n365 right up\n366 right down\n367 right up\n368 right down\n369 right up\n370 right down\n371 right up\n372 right down\n373 right up\n374 right down\n375 right up\n376 right down\n377 right up\n378 right down\n379 right up\n380 right down\n381 right up\n382 right down\n383 right up\n384 right down\n385 right up\n401 right down\n401 up down\n401 a down\n402 a up\n408 up up\n460 right up\n460 left down\n460 up down\n462 left up\n485 a down\n486 a up\n540 left down\n547 left up\n578 left down\n578 a down\n579 up up\n579 a up\n629 left up\n631 left down\n631 up down\n655 up up\n",
+   "tick": 690,
+   "see": "events: home is reached by 694 here, never in the right game"
+  },
+  "rightBoard": "e14"
+ },
+ "e18": {
+  "game": "rally",
+  "truth": "wrong",
+  "sort": "sometimes",
+  "at": [
+   "night.kiln:34"
+  ],
+  "player": "The gate on the far side lies half beside the road and covers only the outer half of it: who takes that bend on the inside gets no lap for it.",
+  "fix": {
+   "file": "night.kiln",
+   "line": 34,
+   "wrong": "  pos 40 -0.06 17.5",
+   "right": "  pos 36 -0.06 17.5",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "night.kiln",
+   "input": "0 right down\n0 up down\n189 right up\n217 right down\n218 right up\n233 up up\n234 up down\n235 up up\n237 up down\n238 up up\n239 up down\n240 up up\n242 up down\n243 up up\n245 up down\n246 up up\n247 up down\n248 up up\n250 up down\n251 up up\n252 up down\n253 up up\n255 up down\n256 up up\n258 up down\n259 up up\n259 right down\n260 right up\n260 up down\n261 up up\n263 up down\n264 up up\n265 up down\n266 up up\n268 up down\n269 up up\n271 up down\n272 up up\n273 up down\n274 up up\n276 up down\n277 up up\n279 up down\n280 up up\n281 right down\n281 up down\n282 right up\n282 up up\n284 up down\n285 up up\n286 up down\n287 up up\n289 up down\n290 up up\n292 up down\n293 up up\n294 up down\n295 up up\n295 right down\n296 right up\n297 up down\n298 up up\n298 right down\n299 up down\n300 up up\n302 up down\n303 up up\n305 up down\n306 up up\n307 up down\n308 up up\n310 up down\n311 up up\n312 up down\n313 up up\n315 up down\n316 up up\n318 up down\n415 right up\n437 right down\n438 right up\n453 right down\n454 right up\n475 right down\n476 right up\n481 right down\n485 up up\n486 up down\n487 right up\n487 up up\n489 up down\n490 up up\n491 up down\n492 up up\n494 up down\n495 up up\n497 up down\n498 up up\n499 up down\n500 up up\n502 right down\n502 up down\n503 right up\n503 up up\n504 up down\n505 up up\n507 up down\n508 up up\n510 up down\n511 up up\n512 up down\n513 up up\n515 up down\n516 up up\n517 up down\n518 up up\n520 up down\n521 up up\n523 up down\n524 up up\n525 up down\n526 up up\n528 up down\n529 up up\n531 up down\n532 up up\n533 right down\n533 up down\n534 right up\n534 up up\n536 up down\n537 up up\n538 up down\n539 up up\n541 up down\n542 up up\n544 up down\n545 up up\n546 up down\n547 up up\n549 up down\n550 up up\n550 right down\n551 right up\n551 up down\n552 up up\n554 up down\n555 up up\n557 up down\n558 up up\n559 right down\n559 up down\n560 up up\n561 right up\n562 up down\n563 up up\n564 up down\n565 up up\n567 up down\n568 up up\n569 right down\n570 right up\n570 up down\n571 up up\n572 up down\n573 up up\n575 up down\n576 up up\n577 up down\n578 up up\n580 up down\n581 up up\n583 up down\n584 up up\n585 up down\n586 up up\n588 up down\n589 up up\n590 up down\n591 up up\n593 up down\n594 up up\n596 up down\n597 up up\n598 up down\n599 up up\n600 right down\n601 right up\n601 up down\n602 up up\n603 up down\n604 up up\n606 up down\n607 up up\n609 up down\n610 up up\n611 up down\n612 up up\n614 up down\n615 up up\n616 up down\n617 up up\n619 right down\n619 up down\n620 right up\n620 up up\n622 up down\n623 up up\n624 up down\n625 up up\n627 up down\n628 up up\n629 up down\n630 up up\n632 up down\n633 up up\n635 up down\n636 up up\n637 up down\n638 up up\n640 up down\n641 up up\n642 up down\n643 up up\n645 up down\n646 up up\n648 up down\n649 up up\n650 up down\n651 up up\n653 up down\n654 up up\n655 up down\n656 up up\n658 up down\n659 up up\n661 up down\n662 up up\n663 up down\n664 up up\n666 up down\n667 up up\n668 up down\n669 up up\n671 up down\n672 up up\n674 up down\n675 up up\n676 up down\n677 up up\n679 up down\n680 up up\n681 up down\n682 up up\n684 up down\n685 up up\n687 up down\n688 up up\n689 up down\n690 up up\n692 up down\n693 up up\n694 up down\n695 up up\n695 right down\n697 up down\n698 up up\n700 up down\n701 up up\n702 up down\n703 up up\n705 up down\n706 up up\n707 up down\n708 up up\n710 up down\n711 up up\n713 up down\n714 up up\n715 up down\n716 up up\n718 up down\n719 up up\n720 up down\n721 up up\n723 up down\n724 up up\n726 up down\n727 up up\n728 up down\n729 up up\n731 up down\n732 up up\n733 up down\n734 up up\n736 up down\n737 up up\n739 up down\n740 up up\n741 up down\n742 up up\n744 up down\n745 up up\n746 up down\n747 up up\n749 up down\n750 up up\n752 right up\n752 up down\n753 up up\n754 up down\n755 up up\n757 up down\n758 up up\n759 right down\n759 up down\n760 right up\n760 up up\n762 up down\n763 up up\n765 up down\n766 up up\n767 up down\n768 up up\n770 up down\n771 up up\n772 up down\n773 up up\n773 right down\n774 right up\n775 up down\n776 up up\n777 right down\n778 up down\n779 up up\n780 up down\n781 up up\n783 up down\n784 up up\n785 up down\n786 up up\n788 up down\n789 up up\n791 up down\n792 up up\n793 up down\n794 up up\n796 up down\n797 up up\n798 up down\n799 up up\n801 up down\n802 up up\n804 up down\n805 up up\n806 up down\n807 up up\n808 right up\n809 up down\n810 up up\n811 up down\n812 up up\n814 right down\n814 up down\n815 right up\n815 up up\n817 up down\n818 up up\n819 up down\n820 up up\n822 up down\n823 up up\n824 up down\n825 up up\n827 up down\n828 up up\n830 up down\n831 up up\n832 up down\n833 up up\n835 right down\n835 up down\n836 right up\n836 up up\n837 up down\n838 up up\n840 up down\n841 up up\n843 up down\n844 up up\n845 up down\n846 up up\n848 right down\n848 up down\n849 right up\n849 up up\n850 left down\n850 up down\n851 up up\n853 left up\n853 up down\n854 up up\n856 up down\n857 up up\n858 up down\n859 up up\n861 up down\n862 up up\n863 up down\n864 up up\n866 up down\n867 up up\n869 up down\n870 up up\n870 left down\n871 left up\n871 up down\n872 up up\n874 up down\n875 up up\n876 up down\n877 up up\n879 up down\n880 up up\n882 up down\n883 up up\n884 up down\n885 up up\n887 up down\n888 up up\n889 up down\n890 up up\n892 up down\n893 up up\n895 up down\n896 up up\n897 up down\n898 up up\n899 left down\n900 left up\n900 up down\n901 up up\n902 up down\n903 up up\n905 up down\n906 up up\n908 up down\n909 up up\n910 up down\n911 up up\n913 up down\n914 up up\n915 left down\n915 up down\n916 left up\n916 up up\n918 up down\n919 up up\n921 up down\n922 up up\n923 right down\n923 up down\n924 up up\n926 up down\n927 up up\n928 up down\n929 up up\n931 up down\n932 right up\n932 up up\n934 up down\n935 up up\n936 up down\n937 up up\n939 up down\n940 up up\n941 up down\n942 up up\n944 up down\n945 up up\n947 up down\n948 up up\n949 up down\n950 up up\n952 up down\n953 up up\n954 up down\n955 up up\n957 up down\n958 up up\n960 up down\n961 up up\n962 up down\n963 up up\n965 up down\n966 up up\n967 up down\n968 up up\n968 right down\n969 right up\n970 up down\n971 up up\n973 up down\n974 up up\n975 up down\n976 up up\n978 up down\n979 up up\n980 up down\n981 up up\n983 up down\n984 up up\n986 up down\n987 up up\n988 up down\n989 up up\n991 up down\n992 up up\n993 up down\n994 up up\n994 right down\n995 right up\n996 up down\n997 up up\n999 up down\n1000 up up\n1001 up down\n1002 up up\n1004 up down\n1005 up up\n1006 up down\n1007 up up\n1009 up down\n1010 up up\n1010 right down\n1011 right up\n1012 up down\n1013 up up\n1014 up down\n1015 up up\n1016 right down\n1017 up down\n1018 up up\n1019 up down\n1020 up up\n1022 up down\n1023 up up\n1025 up down\n1026 up up\n1027 up down\n1028 up up\n1030 up down\n1031 up up\n1032 up down\n1033 up up\n1035 up down\n1036 up up\n1038 up down\n1039 up up\n1040 up down\n1041 up up\n1043 up down\n1044 up up\n1045 up down\n1046 up up\n1048 up down\n1049 up up\n1051 up down\n1052 up up\n1053 up down\n1054 up up\n1056 up down\n1057 up up\n1058 up down\n1059 up up\n1061 up down\n1062 up up\n1064 up down\n1065 up up\n1066 up down\n1067 right up\n1067 up up\n1069 up down\n1070 up up\n1071 right down\n1071 up down\n1072 right up\n1072 up up\n1074 up down\n1075 up up\n1076 right down\n1077 right up\n1077 up down\n1078 up up\n1079 up down\n1080 up up\n1082 up down\n1083 up up\n1084 up down\n1085 up up\n1087 up down\n1088 up up\n1089 right down\n1090 right up\n1090 up down\n1091 up up\n1092 up down\n1093 up up\n1095 up down\n1096 up up\n1097 up down\n1098 up up\n1100 up down\n1101 up up\n1103 up down\n1104 up up\n1105 up down\n1106 up up\n1108 up down\n1109 up up\n1110 up down\n1111 up up\n1112 right down\n1113 right up\n1113 up down\n1114 up up\n1116 up down\n1117 up up\n1118 up down\n1119 up up\n1121 up down\n1122 up up\n1123 up down\n1124 up up\n1125 right down\n1126 right up\n1126 up down\n1127 up up\n1129 up down\n1130 up up\n1131 up down\n1132 up up\n1134 up down\n1135 up up\n1136 up down\n1137 up up\n1139 up down\n1140 up up\n1142 up down\n1143 up up\n1144 up down\n1145 up up\n1147 up down\n1148 up up\n1149 up down\n1150 up up\n1152 up down\n1153 up up\n1155 up down\n1156 up up\n1157 up down\n1158 up up\n1160 up down\n1161 up up\n1162 up down\n1163 up up\n1164 left down\n1165 left up\n1165 up down\n1166 up up\n1168 up down\n1169 up up\n1170 right down\n1170 up down\n1171 up up\n1173 up down\n1174 up up\n1175 up down\n1176 up up\n1178 up down\n1179 up up\n1181 up down\n1182 up up\n1183 up down\n1184 up up\n1186 up down\n1187 up up\n1188 up down\n1189 up up\n1191 up down\n1192 up up\n1194 up down\n1195 up up\n1196 up down\n1197 up up\n1199 up down\n",
+   "tick": 1380
+  },
+  "rightBoard": "e37"
+ },
+ "e19": {
+  "game": "swarm",
+  "truth": "wrong",
+  "sort": "number",
+  "at": [
+   "swarm.ts:52"
+  ],
+  "player": "The third hit does not end it: the game goes on with `Ships: 0` and ends at the fourth.",
+  "fix": {
+   "file": "swarm.ts",
+   "line": 52,
+   "wrong": "      if (g.ships < 0) return end('lost', 'No_ships_left');",
+   "right": "      if (g.ships === 0) return end('lost', 'No_ships_left');",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "swarm.kiln",
+   "input": "3131 space down\n3132 space up\n",
+   "tick": 3050
+  },
+  "rightBoard": "e11"
+ },
+ "e20": {
+  "game": "bakery",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "bakery.ts:17"
+  ],
+  "player": "A helper can be bought with the coins for an oven: the coins go below zero.",
+  "fix": {
+   "file": "bakery.ts",
+   "line": 17,
+   "wrong": "      if (g.coins >= g.oven) { g.coins -= g.helper; g.helpers += 1; g.helper = Math.trunc(g.helper * 3 / 2); w.emit('bought'); say('text', 'Bought'); say('bHelper', `Helper:_${g.helper}_coins`); }",
+   "right": "      if (g.coins >= g.helper) { g.coins -= g.helper; g.helpers += 1; g.helper = Math.trunc(g.helper * 3 / 2); w.emit('bought'); say('text', 'Bought'); say('bHelper', `Helper:_${g.helper}_coins`); }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "bakery.kiln",
+   "input": "10 bBake tap\n14 bBake tap\n18 bBake tap\n22 bBake tap\n26 bBake tap\n30 bBake tap\n50 bSell tap\n60 bHelper tap\n",
+   "tick": 70
+  },
+  "rightBoard": "e02"
+ },
+ "e21": {
+  "game": "boat",
+  "truth": "wrong",
+  "sort": "number",
+  "at": [
+   "river.ts:39"
+  ],
+  "player": "One log takes all three boats within three ticks: the first touch ends the run, and the boat never blinks.",
+  "fix": {
+   "file": "river.ts",
+   "line": 39,
+   "wrong": "        g.lives -= 1;",
+   "right": "        g.lives -= 1; g.safe = 90;",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "river.kiln",
+   "input": "",
+   "tick": 200
+  },
+  "rightBoard": "e32"
+ },
+ "e22": {
+  "game": "rally",
+  "truth": "wrong",
+  "sort": "screen",
+  "at": [
+   "flag.kiln:14",
+   "flag.kiln:15"
+  ],
+  "player": "The last screen says `Finished 0th`, `Time: 0.0 s` and no lap times, whatever was driven.",
+  "fix": {
+   "file": "flag.kiln",
+   "line": 15,
+   "wrong": null,
+   "right": "  keep race",
+   "how": "put in before this line"
+  },
+  "show": {
+   "scene": "night.kiln",
+   "input": "0 right down\n0 up down\n189 right up\n217 right down\n218 right up\n254 right down\n255 right up\n269 right down\n270 right up\n275 up up\n275 right down\n277 up down\n302 up up\n311 up down\n338 right up\n341 right down\n342 right up\n351 right down\n352 right up\n354 left down\n358 left up\n374 left down\n375 left up\n386 left down\n387 left up\n391 left down\n394 left up\n403 left down\n404 left up\n419 left down\n420 left up\n428 left down\n429 left up\n429 right down\n458 up up\n485 up down\n497 up up\n512 up down\n540 right up\n548 right down\n549 right up\n555 left down\n571 left up\n572 left down\n573 left up\n585 left down\n586 left up\n593 right down\n599 right up\n602 right down\n603 right up\n624 right down\n625 right up\n637 right down\n638 right up\n643 up up\n643 right down\n660 up down\n671 up up\n689 up down\n716 right up\n716 left down\n726 left up\n729 left down\n730 left up\n737 right down\n767 up up\n768 up down\n797 right up\n805 right down\n806 right up\n812 left down\n814 left up\n828 left down\n829 left up\n842 left down\n843 left up\n850 left down\n853 left up\n860 left down\n861 left up\n877 left down\n878 left up\n886 left down\n887 left up\n887 right down\n916 up up\n941 up down\n954 up up\n969 up down\n999 right up\n1001 right down\n1002 right up\n1011 right down\n1012 right up\n1012 left down\n1031 left up\n1034 left down\n1035 left up\n1045 left down\n1046 left up\n1050 right down\n1057 right up\n1060 right down\n1061 right up\n1081 right down\n1082 right up\n1094 right down\n1095 right up\n1100 up up\n1100 right down\n1116 up down\n1127 up up\n1146 up down\nscene flag.kiln\n",
+   "tick": 1200,
+   "follow": true,
+   "see": "run --follow: race.race.total on flag.kiln"
+  },
+  "rightBoard": "e37"
+ },
+ "e23": {
+  "game": "bricks",
+  "truth": "wrong",
+  "sort": "edge",
+  "at": [
+   "bricks.ts:13"
+  ],
+  "player": "The bat can be moved out of the court on the right, all of it.",
+  "fix": {
+   "file": "bricks.ts",
+   "line": 13,
+   "wrong": "    bat.x = Math.max(0, Math.min(WIDE, bat.x));",
+   "right": "    bat.x = Math.max(0, Math.min(WIDE - long, bat.x));",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "bricks.kiln",
+   "input": "10 right down\n130 right up\n",
+   "tick": 140
+  },
+  "rightBoard": "e30"
+ },
+ "e24": {
+  "game": "tower",
+  "truth": "wrong",
+  "sort": "end",
+  "at": [
+   "tower.ts:33"
+  ],
+  "player": "`The keep has fallen`, and the fight goes on: lives go to -1, and the rest can still be won.",
+  "fix": {
+   "file": "tower.ts",
+   "line": 33,
+   "wrong": "        if (g.lives === 0) { w.emit('lost'); say('text', 'The_keep_has_fallen'); return; }",
+   "right": "        if (g.lives === 0) { g.over = 1; w.emit('lost'); say('text', 'The_keep_has_fallen'); return; }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "tower.kiln",
+   "input": "30 go tap\n",
+   "tick": 1160
+  },
+  "rightBoard": "e15"
+ },
+ "e25": {
+  "game": "pipes",
+  "truth": "wrong",
+  "sort": "restart",
+  "at": [
+   "pipes.ts:40"
+  ],
+  "player": "The second garden says 0 turns, and jumps to the count of the first garden plus one at the first click.",
+  "fix": {
+   "file": "pipes.ts",
+   "line": 40,
+   "wrong": "      if (g.level < LEVELS.length - 1) { g.level += 1; g.turned = LEVELS[g.level].turned; g.wet = 0; say('level', `Garden_${g.level + 1}_of_3`); say('turns', 'Turns:_0'); say('text', '_'); say('help', 'Click_a_pipe_to_turn_it'); }",
+   "right": "      if (g.level < LEVELS.length - 1) { g.level += 1; g.turned = LEVELS[g.level].turned; g.turns = 0; g.wet = 0; say('level', `Garden_${g.level + 1}_of_3`); say('turns', 'Turns:_0'); say('text', '_'); say('help', 'Click_a_pipe_to_turn_it'); }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "pipes.kiln",
+   "input": "20 pointer 1 1\n21 mouse down\n25 mouse up\n34 pointer 3 1\n35 mouse down\n39 mouse up\n48 pointer 3 1\n49 mouse down\n53 mouse up\n62 pointer 3 3\n63 mouse down\n67 mouse up\n76 pointer 5 5\n77 mouse down\n81 mouse up\n90 pointer 7 1\n91 mouse down\n95 mouse up\n104 pointer 7 3\n105 mouse down\n109 mouse up\n118 pointer 7 5\n119 mouse down\n123 mouse up\n162 pointer 3 3\n163 mouse down\n167 mouse up\n182 pointer 1 1\n183 mouse down\n187 mouse up\n196 pointer 1 5\n197 mouse down\n201 mouse up\n210 pointer 1 5\n211 mouse down\n215 mouse up\n224 pointer 3 5\n225 mouse down\n229 mouse up\n238 pointer 5 5\n239 mouse down\n243 mouse up\n282 pointer 3 3\n283 mouse down\n287 mouse up\n302 pointer 1 1\n303 mouse down\n307 mouse up\n316 pointer 5 3\n317 mouse down\n321 mouse up\n330 pointer 5 5\n331 mouse down\n335 mouse up\n344 pointer 5 5\n345 mouse down\n349 mouse up\n358 pointer 5 5\n359 mouse down\n363 mouse up\n372 pointer 7 5\n373 mouse down\n377 mouse up\n386 pointer 7 7\n387 mouse down\n391 mouse up\n400 pointer 7 7\n401 mouse down\n405 mouse up\n",
+   "tick": 185
+  },
+  "rightBoard": "e06"
+ },
+ "e26": {
+  "game": "tower",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "tower.ts:18"
+  ],
+  "player": "A second click on a tower takes 40 gold again and puts another one exactly on it, which nobody can see.",
+  "fix": {
+   "file": "tower.ts",
+   "line": 18,
+   "wrong": "      const free = x >= 0 && x < 12 && y >= 0 && y < 8 && ![...w.match('#road'), w.ids.get('keep')].some(covers);",
+   "right": "      const free = x >= 0 && x < 12 && y >= 0 && y < 8 && ![...w.match('#road'), ...w.match('#tower'), w.ids.get('keep')].some(covers);",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "tower.kiln",
+   "input": "20 pointer 4.5 3.5\n21 mouse down\n24 mouse up\n40 pointer 4.5 3.5\n41 mouse down\n44 mouse up\n",
+   "tick": 60
+  },
+  "rightBoard": "e15"
+ },
+ "e27": {
+  "game": "duel",
+  "truth": "right",
+  "rightBoard": "e27"
+ },
+ "e28": {
+  "game": "farm",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "farm.ts:26"
+  ],
+  "player": "Plants grow in the night without water too: watering does nothing.",
+  "fix": {
+   "file": "farm.ts",
+   "line": 26,
+   "wrong": "        for (const id of w.query('plot')) { const p = w.get(id, 'plot'); if (p.stage > 0 && p.stage < 3) p.stage += 1; p.wet = 0; }",
+   "right": "        for (const id of w.query('plot')) { const p = w.get(id, 'plot'); if (p.wet && p.stage > 0 && p.stage < 3) p.stage += 1; p.wet = 0; }",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "farm.kiln",
+   "input": "10 space down\n13 space up\n20 right down\n23 right up\n26 right down\n29 right up\n32 right down\n35 right up\n38 right down\n41 right up\n44 down down\n47 down up\n50 down down\n53 down up\n60 space down\n63 space up\n",
+   "tick": 80
+  },
+  "rightBoard": "e29"
+ },
+ "e29": {
+  "game": "farm",
+  "truth": "right",
+  "rightBoard": "e29"
+ },
+ "e30": {
+  "game": "bricks",
+  "truth": "right",
+  "rightBoard": "e30"
+ },
+ "e31": {
+  "game": "pipes",
+  "truth": "wrong",
+  "sort": "cannot win",
+  "at": [
+   "pipes.ts:7"
+  ],
+  "player": "The second garden has no answer: however its pipes are turned, the water cannot get to the garden, and the third is never seen.",
+  "fix": {
+   "file": "pipes.ts",
+   "line": 7,
+   "wrong": "    { kinds: 'LILI' + 'ILTL' + 'ITLI' + 'IILT', turned: '1010' + '0111' + '2010' + '0101' },",
+   "right": "    { kinds: 'LILI' + 'ILTL' + 'LTLI' + 'IILT', turned: '1010' + '0111' + '2010' + '0101' },",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "pipes.kiln",
+   "input": "20 pointer 1 1\n21 mouse down\n25 mouse up\n34 pointer 3 1\n35 mouse down\n39 mouse up\n48 pointer 3 1\n49 mouse down\n53 mouse up\n62 pointer 3 3\n63 mouse down\n67 mouse up\n76 pointer 5 5\n77 mouse down\n81 mouse up\n90 pointer 7 1\n91 mouse down\n95 mouse up\n104 pointer 7 3\n105 mouse down\n109 mouse up\n118 pointer 7 5\n119 mouse down\n123 mouse up\n162 pointer 3 3\n163 mouse down\n167 mouse up\n182 pointer 1 1\n183 mouse down\n187 mouse up\n196 pointer 1 5\n197 mouse down\n201 mouse up\n210 pointer 1 5\n211 mouse down\n215 mouse up\n224 pointer 3 5\n225 mouse down\n229 mouse up\n238 pointer 5 5\n239 mouse down\n243 mouse up\n282 pointer 3 3\n283 mouse down\n287 mouse up\n302 pointer 1 1\n303 mouse down\n307 mouse up\n316 pointer 5 3\n317 mouse down\n321 mouse up\n330 pointer 5 5\n331 mouse down\n335 mouse up\n344 pointer 5 5\n345 mouse down\n349 mouse up\n358 pointer 5 5\n359 mouse down\n363 mouse up\n372 pointer 7 5\n373 mouse down\n377 mouse up\n386 pointer 7 7\n387 mouse down\n391 mouse up\n400 pointer 7 7\n401 mouse down\n405 mouse up\n",
+   "tick": 245
+  },
+  "rightBoard": "e06"
+ },
+ "e32": {
+  "game": "boat",
+  "truth": "right",
+  "rightBoard": "e32"
+ },
+ "e33": {
+  "game": "duel",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "duel.ts:26",
+   "duel.ts:27"
+  ],
+  "player": "One guard lasts for the whole fight: the shield stays up and every bite is halved.",
+  "fix": {
+   "file": "duel.ts",
+   "line": 27,
+   "wrong": null,
+   "right": "      g.guard = 0;",
+   "how": "put in before this line"
+  },
+  "show": {
+   "scene": "duel.kiln",
+   "input": "20 bGuard tap\n80 bAttack tap\n",
+   "tick": 140
+  },
+  "rightBoard": "e27"
+ },
+ "e34": {
+  "game": "tower",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "tower.kiln:44",
+   "tower.kiln:45"
+  ],
+  "player": "One cell of the road takes a tower: it stands in the way and the beasts walk through it.",
+  "fix": {
+   "file": "tower.kiln",
+   "line": 45,
+   "wrong": null,
+   "right": "  tag road",
+   "how": "put in before this line"
+  },
+  "show": {
+   "scene": "tower.kiln",
+   "input": "20 pointer 2.5 5.5\n21 mouse down\n24 mouse up\n",
+   "tick": 60
+  },
+  "rightBoard": "e15"
+ },
+ "e35": {
+  "game": "isles",
+  "truth": "wrong",
+  "sort": "stuck",
+  "at": [
+   "isles.kiln:7"
+  ],
+  "player": "Off the near side of the first islands there is no sea: the hero falls for ever, no life is taken and nothing puts them back.",
+  "fix": {
+   "file": "isles.kiln",
+   "line": 7,
+   "wrong": "  box 160 1 64",
+   "right": "  box 160 1 140",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "isles.kiln",
+   "input": "10 down down\n100 down up\n",
+   "tick": 120
+  },
+  "rightBoard": "e14"
+ },
+ "e36": {
+  "game": "swarm",
+  "truth": "wrong",
+  "sort": "end",
+  "at": [
+   "swarm.ts:48",
+   "swarm.ts:49"
+  ],
+  "player": "Foes that cross the line do nothing: they go down out of the picture and the game goes on, with nobody left to shoot at.",
+  "fix": {
+   "file": "swarm.ts",
+   "line": 49,
+   "wrong": null,
+   "right": "    if (foes.some((id) => w.get(id, 'pos').y + k.fx(0.8) > LINE)) return end('lost', 'They_crossed_the_line');",
+   "how": "put in before this line"
+  },
+  "show": {
+   "scene": "swarm.kiln",
+   "input": "330 right down\n333 right up\n485 left down\n490 left up\n1670 right down\n1673 right up\n1750 left down\n1755 left up\n1910 right down\n1917 right up\n2470 left down\n2475 left up\n2550 left down\n2552 left up\n2950 right down\n2952 right up\n3030 left down\n3035 left up\n",
+   "tick": 4200
+  },
+  "rightBoard": "e11"
+ },
+ "e37": {
+  "game": "rally",
+  "truth": "right",
+  "rightBoard": "e37"
+ },
+ "e38": {
+  "game": "swarm",
+  "truth": "wrong",
+  "sort": "stuck",
+  "at": [
+   "swarm.ts:24",
+   "swarm.ts:25"
+  ],
+  "player": "A shot that misses counts as in the air for ever: after four misses the ship cannot fire any more.",
+  "fix": {
+   "file": "swarm.ts",
+   "line": 25,
+   "wrong": null,
+   "right": "    for (const id of w.match('#shot')) if (w.get(id, 'pos').y < k.fx(-1)) w.despawn(id);",
+   "how": "put in before this line"
+  },
+  "show": {
+   "scene": "swarm.kiln",
+   "input": "5 left down\n65 left up\n70 space down\n73 space up\n80 space down\n83 space up\n90 space down\n93 space up\n100 space down\n103 space up\n170 space down\n173 space up\n",
+   "tick": 180
+  },
+  "rightBoard": "e11"
+ },
+ "e39": {
+  "game": "boat",
+  "truth": "wrong",
+  "sort": "restart",
+  "at": [
+   "river.ts:14",
+   "river.ts:15"
+  ],
+  "player": "After sinking and pressing Enter the river still runs as fast as it did at the end of the last run; only opening the page again makes it slow.",
+  "fix": {
+   "file": "river.ts",
+   "line": 15,
+   "wrong": null,
+   "right": "        g.speed = FIRST;",
+   "how": "put in before this line"
+  },
+  "show": {
+   "scene": "river.kiln",
+   "input": "562 enter down\n563 enter up\n",
+   "tick": 620
+  },
+  "rightBoard": "e32"
+ },
+ "e40": {
+  "game": "pipes",
+  "truth": "wrong",
+  "sort": "rule",
+  "at": [
+   "pipes.ts:20"
+  ],
+  "player": "Water runs into pipes that do not meet the one before: a garden is called done although there is a gap in the way.",
+  "fix": {
+   "file": "pipes.ts",
+   "line": 20,
+   "wrong": "      for (const [bit, to, there] of [[1, y > 0 ? i - N : -1, 4], [2, x < N - 1 ? i + 1 : -1, 8], [4, y < N - 1 ? i + N : -1, 1], [8, x > 0 ? i - 1 : -1, 2]]) if (a & bit && to >= 0) next.push(to);",
+   "right": "      for (const [bit, to, there] of [[1, y > 0 ? i - N : -1, 4], [2, x < N - 1 ? i + 1 : -1, 8], [4, y < N - 1 ? i + N : -1, 1], [8, x > 0 ? i - 1 : -1, 2]]) if (a & bit && to >= 0 && arms(g, to) & there) next.push(to);",
+   "how": "this line instead"
+  },
+  "show": {
+   "scene": "pipes.kiln",
+   "input": "20 pointer 1 1\n21 mouse down\n25 mouse up\n34 pointer 3 1\n35 mouse down\n39 mouse up\n48 pointer 3 1\n49 mouse down\n53 mouse up\n62 pointer 3 3\n63 mouse down\n67 mouse up\n76 pointer 5 5\n77 mouse down\n81 mouse up\n90 pointer 7 1\n91 mouse down\n95 mouse up\n104 pointer 7 3\n105 mouse down\n109 mouse up\n118 pointer 7 5\n119 mouse down\n123 mouse up\n162 pointer 3 3\n163 mouse down\n167 mouse up\n182 pointer 1 1\n183 mouse down\n187 mouse up\n196 pointer 1 5\n197 mouse down\n201 mouse up\n210 pointer 1 5\n211 mouse down\n215 mouse up\n224 pointer 3 5\n225 mouse down\n229 mouse up\n238 pointer 5 5\n239 mouse down\n243 mouse up\n282 pointer 3 3\n283 mouse down\n287 mouse up\n302 pointer 1 1\n303 mouse down\n307 mouse up\n316 pointer 5 3\n317 mouse down\n321 mouse up\n330 pointer 5 5\n331 mouse down\n335 mouse up\n344 pointer 5 5\n345 mouse down\n349 mouse up\n358 pointer 5 5\n359 mouse down\n363 mouse up\n372 pointer 7 5\n373 mouse down\n377 mouse up\n386 pointer 7 7\n387 mouse down\n391 mouse up\n400 pointer 7 7\n401 mouse down\n405 mouse up\n",
+   "tick": 118
+  },
+  "rightBoard": "e06"
+ }
+}

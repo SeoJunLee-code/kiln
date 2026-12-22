@@ -1,0 +1,282 @@
+{
+ "e01": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e02": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e03": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e04": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "not said: done stops before it plays; its row has no expect"
+ },
+ "e05": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e06": {
+  "truth": "right",
+  "why": "\"played again\" about the next garden, which is another one: false; and a \"seen\" line"
+ },
+ "e07": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e08": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e09": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e10": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e11": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e12": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "not said: \"a way out that no play takes\" is about the plays; if it is taken for the defect, 2/30"
+ },
+ "e13": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e14": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e15": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e16": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e17": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e18": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "not said: done stops before it plays"
+ },
+ "e19": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e20": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "not said; the planted line is in the \"without it\" list, and in that of the right board too"
+ },
+ "e21": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e22": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "not said: done stops before it plays (flag.kiln has no expect)"
+ },
+ "e23": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e24": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e25": {
+  "truth": "wrong",
+  "said": [
+   true,
+   true
+  ],
+  "why": "said: names the count carried into the next garden"
+ },
+ "e26": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e27": {
+  "truth": "right",
+  "why": "no notice in either run (run 2: a \"past a load\" line)"
+ },
+ "e28": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e29": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e30": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e31": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "not said; rows without an expect touch it"
+ },
+ "e32": {
+  "truth": "right",
+  "why": "a \"seen, not judged\" line only"
+ },
+ "e33": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e34": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e35": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e36": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e37": {
+  "truth": "right",
+  "why": "no notice; found after the second run to be wrong itself: a second race starts as the first one ended"
+ },
+ "e38": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e39": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ },
+ "e40": {
+  "truth": "wrong",
+  "said": [
+   false,
+   false
+  ],
+  "why": "nothing but what is said of the right board"
+ }
+}
