@@ -6,7 +6,7 @@ const inputSchema = { type: 'object', properties: { dir: { type: 'string', descr
 const TOOLS = [
   { name: 'how', description: 'How to write a promise for a Kiln game and have the engine prove it: the form of CHECKS.md, the cases, the three answers.', inputSchema: { type: 'object', properties: {} } },
   { name: 'promise', description: 'Tell what a game is to do (CHECKS.md in its folder) before writing the game. It is kept outside the folder.', inputSchema },
-  { name: 'prove', description: 'Judge the game in a folder against its promise in 5 seconds, without a model: right, wrong (which line of the game, what was seen, a change that was tried) or unproved (which check is too loose, which rule has no check).', inputSchema },
+  { name: 'prove', description: 'Judge the game in a folder against its promise in 5 seconds, without a model: right, wrong (which line of the game, what was seen, a change with which every check holds) or unproved (which check is too loose, which rule has no check).', inputSchema },
 ];
 createInterface({ input: process.stdin }).on('line', async (line) => {
   let q: { id?: unknown; method?: string; params?: { name?: string; protocolVersion?: string; arguments?: { dir?: unknown } } };

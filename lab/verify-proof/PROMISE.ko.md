@@ -59,7 +59,7 @@ check 3 WRONG -- miss three fish -> it ends at the third, not at the second
   where   cat.ts:14  if (g.miss >= 2)
   saw     miss at 130, miss at 254, lose at 254
   again   node src/cli.ts run DIR/cat.kiln --input DIR/cat.miss.input --events
-  fix     cat.ts:14  if (g.miss >= 2)  ->  if (g.miss >= 3)  (played: every check holds)
+  fix     cat.ts:14  if (g.miss >= 2)  ->  if (g.miss >= 3)  (played: with this every check holds; the cause may be elsewhere)
 check 4 not shown -- catch ten -> it is won
   cat.win.input:6  expect count win >= 0 at 900
   why     no broken copy of the game makes it fail

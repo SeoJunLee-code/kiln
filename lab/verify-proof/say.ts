@@ -31,7 +31,7 @@ const fail = (f: Fail, dir: string, scenes: string[]): string[] => [
   ...(f.where.length ? f.where.slice(0, 3).map((w) => `  where   ${spot(w)}`) : ['  where   not found: no single line of the game decides it']),
   ...(f.saw.length ? [`  saw     ${cut(f.saw.map((e) => `${e.name} at ${e.tick}`).join(', '))}`] : []),
   `  again   ${again(dir, sceneOf(f.at.file, scenes), f.at)}`,
-  f.fix ? `  fix     ${f.fix.at.file}:${f.fix.at.line}  ${f.fix.at.text.trim()}  ->  ${f.fix.to.trim()}  (played: every check holds)` : '  fix     none found: no change of one line makes every check hold',
+  f.fix ? `  fix     ${f.fix.at.file}:${f.fix.at.line}  ${f.fix.at.text.trim()}  ->  ${f.fix.to.trim()}  (played: with this every check holds; the cause may be elsewhere)` : '  fix     none found: no change of one line makes every check hold',
 ];
 
 /** `proof`: none when the promise cannot be judged as it is written (then `told.faults` says why). */
