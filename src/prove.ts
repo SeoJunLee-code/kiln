@@ -24,7 +24,7 @@ import type { Mods } from './run.ts';
 import { kept, parseScene, take } from './scene.ts';
 import { at as seenAt, boundsOf, colorIn, css, rgbOf, screenOf } from './screen.ts';
 import { decodePng } from './png.ts';
-import type { Bounds, Item, Screen, View } from './screen.ts';
+import type { Bounds, Item, Screen, View, Pointer } from './screen.ts';
 import { hash, parseInput, step } from './sim.ts';
 import type { InputScript } from './sim.ts';
 import type { World } from './world.ts';
@@ -310,6 +310,7 @@ export class Player {
   private leaving: { at: number; scene: string; keep: string; end: { ticks: number; hash: string } } | null = null;
   private seen: Seen | undefined;
   private heardFrom = 0;
+  private pointer: Pointer | undefined;
   acts: Act[] = [];
   segments: Segment[] = [];
   /** Errors the page would show or print: a script that throws, a scene that cannot be read. */
@@ -459,6 +460,7 @@ export class Player {
       // The page: the pointer moves there, the button goes down (the pointer and `mouse`, and a tap
       // on every button there), and comes up at once.
       this.acts.push({ t: this.ms, e: 'click', x: r(px), y: r(py) });
+      this.over(px, py);
       this.point(px, py);
       this.pressAt(px, py);
       if (this.game.scenes.get(this.scene)!.mouse) this.press('mouse', false);
@@ -499,8 +501,10 @@ export class Player {
     list.push([at, true]);
     this.script.set(t, list);
   }
+  /** Where the pointer is on the page (v2: a control under it looks another way, in every game). */
+  private over(x: number, y: number, down = this.pointer?.down ?? false): void { if (this.page === 'v2') { this.pointer = { x, y, down }; this.seen = undefined; } }
   /** The pointer moves to a pixel (v1: the page sent no pointer moves; v2: a game whose scripts read the pointer gets it). */
-  move(x: number, y: number): this { this.acts.push({ t: this.ms, e: 'move', x, y }); this.point(x, y); return this; }
+  move(x: number, y: number): this { this.acts.push({ t: this.ms, e: 'move', x, y }); this.over(x, y); this.point(x, y); return this; }
   /** Press at the first point, move through the rest, let go at the last (v1: the page sent the press as a click and nothing else). */
   drag(points: [number, number][], seconds = 0.5): this {
     if (this.page === 'v1') {
@@ -520,6 +524,7 @@ export class Player {
   mouseDown(x: number, y: number): this {
     if (this.page === 'v1') return this.click(x, y);
     this.acts.push({ t: this.ms, e: 'press', x, y });
+    this.over(x, y, true);
     this.point(x, y);
     this.pressAt(x, y);
     return this;
@@ -528,6 +533,7 @@ export class Player {
   mouseUp(x: number, y: number): this {
     if (this.page === 'v1') return this;
     this.acts.push({ t: this.ms, e: 'release', x, y });
+    this.over(x, y, false);
     if (this.game.scenes.get(this.scene)!.mouse) this.press('mouse', false);
     return this;
   }
@@ -545,6 +551,7 @@ export class Player {
     this.paused = false;
     this.muted = false;
     this.awake = false;
+    this.pointer = undefined;
     this.reset(this.game.entry, undefined);
     return this;
   }
@@ -554,7 +561,7 @@ export class Player {
   /** The screen now. */
   screen(): Seen {
     if (!this.seen) {
-      const s = screenOf(this.world, this.bounds, this.view, this.heardFrom, this.game.look);
+      const s = screenOf(this.world, this.bounds, this.view, this.heardFrom, this.game.look, this.pointer);
       if (!this.awake || this.muted) s.heard = [];
       this.seen = new Seen(s);
     }

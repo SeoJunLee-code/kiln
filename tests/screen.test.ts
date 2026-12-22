@@ -6,12 +6,16 @@
 // a ray through each grid point hits, lit and fogged as the renderer does, are held to the
 // picture. A list moved by a few pixels must fail the same test. Skipped without Chrome.
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser } from '../src/chrome.ts';
-import { GPU_SWITCHES } from '../src/look.ts';
-import type { Player } from '../src/prove.ts';
+import { GPU_SWITCHES, openPlayer } from '../src/look.ts';
+import { Game, Player } from '../src/prove.ts';
+import { rgbOf } from '../src/screen.ts';
 import { agree } from './screenpic.ts';
 import type { Agreement } from './screenpic.ts';
 
@@ -43,6 +47,92 @@ for (const [what, name, act, min] of SAMPLES) {
     held(await agree(game(name), act, browser), min);
   });
 }
+
+// A panel of buttons laid out by a grid (one on the screen's layer, one in the world with a grid in a cell), text wrapped and in another size.
+const PANEL = `world hz=60
+
+entity board
+  pos 0 0
+  box 12 6
+  sprite color=#203040
+entity tools
+  pin top-left 0.5 0.5
+  grid cols=2 gap=0.3 pad=0.2
+  box 1 1
+  sprite color=#402020
+entity play
+  in tools
+  box 3 1
+  label Play
+  sprite color=#206040
+  button play key=space
+entity step
+  in tools
+  box 2 1.4
+  label Step
+  button step
+entity lit
+  in tools
+  box 2 1
+  label Lit
+  sprite color=#604020
+  theme hover=#00aa44 press=#aa0044
+  button lit
+entity note
+  in tools
+  label Generation_12
+  font 0.6
+entity help
+  pin bottom-right -0.5 -0.5
+  box 5 2
+  wrap 4.5
+  sprite color=#101040
+  label Click_a_cell_to_turn_it_over_and_drag_to_paint
+expect at 1 play.label.text == Play
+`;
+test('screen: the display list is the picture: buttons a grid lays out, wrapped and larger text', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-screen-grid-'));
+  writeFileSync(join(dir, 'panel.kiln'), PANEL);
+  held(await agree(dir, (p) => p.wait(0.1), browser), 4);
+  const p = Player.open(await Game.open(dir));
+  p.wait(0.1);
+  // Read by its words, and a click on it reaches it.
+  assert.deepEqual(p.screen().buttons().map((b) => b.label).sort(), ['Lit', 'Play', 'Step']);
+  p.click('Step').wait(0.1);
+  assert.ok(p.world.events.some((e) => e.name === 'step'));
+});
+
+test('screen: a control under the pointer, and one held down, look as the page draws them', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-screen-hover-')), file = join(dir, 'panel.kiln');
+  writeFileSync(file, PANEL);
+  const player = await openPlayer(file, { browser, width: 960, height: 540 });
+  try {
+    const [w, h] = await player.page.eval<number[]>('(() => { const v = document.getElementById("view"); return [v.clientWidth, v.clientHeight]; })()'), g = await Game.open(dir);
+    for (const [name, acts] of [['nothing', []], ['over', ['pointermove']], ['held', ['pointermove', 'pointerdown']], ['let go', ['pointermove', 'pointerdown', 'pointerup']]] as [string, string[]][]) for (const label of ['Play', 'Lit']) {
+      const p = Player.open(g, { width: w, height: h });
+      p.wait(0.1);
+      const b = p.screen().buttons().find((x) => x.label === label)!, x = b.x + b.w / 4, y = b.y + b.h / 2;
+      for (const a of acts) if (a === 'pointermove') p.move(x, y); else if (a === 'pointerdown') p.mouseDown(x, y); else p.mouseUp(x, y);
+      const it = p.screen().buttons().find((q) => q.label === label)!;
+      // One pixel in from its left edge, and well inside it.
+      const [edge, inner, scale] = await player.page.eval<[number[], number[], number]>(`(() => {
+        const v = document.getElementById('view'), r = v.getBoundingClientRect(), k = v.width / v.clientWidth, on = (type, x, y) => (type === 'pointerup' ? window : v).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: r.left + x, clientY: r.top + y }));
+        on('pointerup', 0, 0); on('pointermove', 1, ${h - 2}); kiln.runTo(6);
+        for (const a of ${JSON.stringify(acts)}) on(a, ${x}, ${y});
+        kiln.runTo(7);
+        const at = (x, y) => [...v.getContext('2d').getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+        return [at(${b.x + 1}, ${y}), at(${b.x + 8}, ${y}), k];
+      })()`);
+      const far = (a: number[], c: number[]): number => Math.hypot(...a.map((v, i) => v - c[i])), said = `${label}, ${name}: ${JSON.stringify({ edge, inner, scale, it })}`, bright = (c: number[]): number => c[0] + c[1] + c[2];
+      assert.ok(far(inner, rgbOf(it.color)) <= 12, said);
+      if (it.edge === 'light') assert.ok(bright(edge) > bright(inner) + 60, said);
+      else if (it.edge === 'dark') assert.ok(bright(edge) < bright(inner) - 30, said);
+      else assert.ok(far(edge, inner) <= 12, said);
+      const want = label === 'Lit' ? undefined : { nothing: undefined, over: 'light', held: 'dark', 'let go': 'light' }[name];
+      assert.equal(it.edge, want, said);
+    }
+  } finally { await player.close(); }
+});
 
 test('screen: a list a few pixels off does not pass', { skip }, async () => {
   const a = await agree(game('S4-1'), (p) => p.wait(0.1), browser, 37);
