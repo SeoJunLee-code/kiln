@@ -2,8 +2,9 @@
 //   node bench/physversus/slow.ts [SCENE] [RUNS]      Kiln 2D and native Box2D 3.2, 1 and 4 threads
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { plain, sceneOf } from './scenes.ts';
-const [id = 'flat1000', runs = '10'] = process.argv.slice(2), here = new URL('.', import.meta.url).pathname, file = `${here}.deps/${id}.txt`;
+const [id = 'flat1000', runs = '10'] = process.argv.slice(2), here = fileURLToPath(new URL('.', import.meta.url)), file = `${here}.deps/${id}.txt`;
 writeFileSync(file, plain(sceneOf(id)));
 const SIDES: [string, (th: string) => number[]][] = [
   ['Kiln 2D', (th) => JSON.parse(execFileSync(process.execPath, [`${here}kiln.ts`, id, 'box2d', 'time'], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, KILN_PHYS_THREADS: th } })).ms],
