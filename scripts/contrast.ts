@@ -6,6 +6,7 @@
 //
 // wide  a text's letters against what is 4 to 9 pixels off them; a thing's body against the 10 pixels around its box
 // edge  a text's letters against what touches them, their outline too; a thing's body or its rim against what is around it
+// In a 3D scene a thing is its box as the camera sees it, lit and shaded as it is drawn.
 // A board (forty cells or more of one size) is told by its lines instead: how much they differ from the cells, and how alike they are.
 // Enough is 4.5 for a text and 3 for a thing (WCAG 2.2, 1.4.3 and 1.4.11, which take an outline as the edge it is).
 import { readFileSync } from 'node:fs';
@@ -16,7 +17,7 @@ import { GPU_SWITCHES, look } from '../src/look.ts';
 import type { Picture } from '../src/png.ts';
 import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
-import { boundsOf, rgbOf, screenOf } from '../src/screen.ts';
+import { at, boundsOf, rgbOf, screenOf } from '../src/screen.ts';
 import { median } from './firstscreen.ts';
 
 export const ENOUGH = { text: 4.5, thing: 3 };
@@ -109,9 +110,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         for (const i of scr.items) if (i.id >= 0 && i.kind !== 'text' && !i.pinned && i.depth === undefined) { const k = `${i.w.toFixed(2)} ${i.h.toFixed(2)}`; if (!sizes.has(k)) sizes.set(k, []); sizes.get(k)!.push(i); }
         for (const cells of sizes.values()) { const b = ofBoard(picture, cells); if (b) console.log(`${label} ${name} board cells=${cells.length} line=${b.line.toFixed(2)} even=${b.even.toFixed(2)}`); }
         for (const i of scr.items) {
-          if (i.depth !== undefined || i.x < 0 || i.y < 0 || i.x + i.w > picture.width || i.y + i.h > picture.height) continue;
+          if (i.x < 0 || i.y < 0 || i.x + i.w > picture.width || i.y + i.h > picture.height) continue;
+          // In 3D: the box its corners reach on the screen, when it is what is seen at its middle.
+          if (i.depth !== undefined && at(scr, i.x + i.w / 2, i.y + i.h / 2) !== i) continue;
           // A glyph is part of the thing it is on; a thing is what moves or can be touched, not a wall, a panel or a button.
-          const what = i.kind === 'text' ? (world.has(i.id, 'label') && i.text === scr.items.findLast((t) => t.id === i.id && t.kind === 'text')?.text ? 'text' : null) : i.id >= 0 && !i.pinned && !i.button && i.w >= 6 && i.w < picture.width / 4 && !world.has(i.id, 'solid') && ['vel', 'trigger'].some((c) => world.has(i.id, c)) ? 'thing' : null;
+          const what = i.kind === 'text' ? (world.has(i.id, 'label') && i.text === scr.items.findLast((t) => t.id === i.id && t.kind === 'text')?.text ? 'text' : null) : i.id >= 0 && !i.pinned && !i.button && i.w >= 6 && i.w < picture.width / 4 && !world.has(i.id, 'solid') && ['vel', 'trigger', 'rigid', 'car'].some((c) => world.has(i.id, c)) ? 'thing' : null;
           // The list takes every character for 0.6 of the size wide, and a proportional face is narrower: the middle 0.8 of the
           // box is read, or its first or last when the text begins or ends at an edge of the screen.
           const pin = String(world.get(i.id, 'pin')?.where ?? ''), cut = { x: i.x + i.w * (pin.includes('left') ? 0 : pin.includes('right') ? 0.2 : 0.1), y: i.y, w: i.w * 0.8, h: i.h };
