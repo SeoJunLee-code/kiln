@@ -930,6 +930,12 @@
       "kind": "feature",
       "lane": "parity",
       "state": "queued"
+    },
+    {
+      "title": "Physics against Godot and Unity: feature table from their docs and one harness for quality and speed scenes (Godot 2D/3D, Jolt, PhysX); no engine code ($0)",
+      "kind": "research",
+      "lane": "physics",
+      "state": "queued"
     }
   ]
 }
