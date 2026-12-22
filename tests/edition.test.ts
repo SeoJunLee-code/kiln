@@ -393,8 +393,16 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const walker = built(game([], { 'walk.kiln': `entity w\n  pos 0 0\n  vel\n  box 1 1\n  nav goal 4\nentity goal\n  pos 8 8\n` }), 'walk.kiln');
   assert.ok(walker.parts.includes('nav') && walker.written.includes('engine/src/nav.js'), `walker: ${walker.parts}`);
   assert.deepEqual(navDefs(walker.out), ['nav', 'navcost', 'navlink']);
+  // A part's line in the player goes with the part: a game without it does not ask for it, one with it does, and the
+  // whole engine (a shared game's page runs on it) asks for every one.
   const player = readFileSync(join(flat.out, 'engine/web/player.js'), 'utf8');
-  assert.deepEqual([...player.matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort(), ['../src/car.js', '../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/round.js', '../src/rules.js', './audio.js', './netplay.js', './particles.js', './view3.js']);
+  const asks = (dir: string): string[] => [...readFileSync(join(dir, 'engine/web/player.js'), 'utf8').matchAll(/import\('(\.[^']+)'\)/g)].map((m) => m[1]).sort();
+  const always = ['../src/round.js', './audio.js', './particles.js', './view3.js'], parted = ['../src/car.js', '../src/clips.js', '../src/kin.js', '../src/nav.js', '../src/rules.js', './netplay.js'];
+  assert.deepEqual(asks(flat.out), always);
+  assert.deepEqual([asks(walker.out), asks(robot.out)].map((l) => parted.filter((f) => l.includes(f))), [['../src/nav.js'], robot.parts.includes('rules') ? ['../src/clips.js', '../src/rules.js'] : ['../src/clips.js']]);
+  const whole = mkdtempSync(join(tmpdir(), 'kiln-whole-'));
+  build(join(game([], { 'none.kiln': 'world hz=60\n' }), 'none.kiln'), whole, { edition: 'standard' });
+  assert.deepEqual([...always, ...parted].filter((f) => !asks(whole).includes(f)), []);
   assert.ok(!/\bchanges\b|\bpanel\?\.|play\*\//.test(player), 'a built player carries the code only `play` runs');
   assert.match(readFileSync(root('web/player.ts'), 'utf8'), /\/\*play\*\/[^]*\/\*\/play\*\//, 'the source still has it');
   // The player without that code still parses.
