@@ -1,0 +1,8 @@
+{
+  "about": "Opus 5.6 against Opus 5.5 on the new S4x alone: what the first comparison left open. Counts, conditions and limits fixed before the run in proof/ttvg/s4x/COMPARE-2.ko.md. Six judges in turns, the first one the pilot.",
+  "pilot": { "usd": 0.8 },
+  "expect": { "S4x": 0.5 },
+  "games": [
+    { "spec": "S4x", "cap": 4.2, "models": "claude-opus-5-6@v1.4:3:1.2,claude-opus-5-5@v1.4:3:1.2" }
+  ]
+}

@@ -1,0 +1,9 @@
+10 b_random tap
+20 pointer 3.5 3.5
+21 mouse down
+22 mouse up
+30 b_step tap
+100 pointer 41 41
+110 b_undo tap
+120 b_undo tap
+150 b_play tap
