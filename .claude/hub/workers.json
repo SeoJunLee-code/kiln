@@ -822,6 +822,24 @@
       "kind": "core",
       "lane": "sentence",
       "state": "queued"
+    },
+    {
+      "title": "First game in one line: from nothing to a running game under 1 minute on Windows, macOS and Linux, measured in CI from the packed file; no publishing ($0)",
+      "kind": "feature",
+      "lane": "packaging",
+      "state": "queued"
+    },
+    {
+      "title": "Scoreboard: the six rows that only work get a check in CI that fails when they break ($0)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
+    },
+    {
+      "title": "Scoreboard: the twelve rows gated in part to gated in full ($0; after the six)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
     }
   ]
 }
