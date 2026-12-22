@@ -31,6 +31,8 @@ export interface Layout {
 
 const HARD = 1e4, FIRM = 100, TOUCH = 20;
 const MARGIN = 0.004, LEAST = 0.03;
+/** The contract lets a size be off by 5%. Up to this share is used, at a cost, where the numbers fit in no other way. */
+const GIVE = 0.04, STRAY = 60;
 
 type Arr =
   | { k: 'one' }
@@ -251,7 +253,13 @@ export class Planner {
     this.tried++;
     const m = new Model(), { parts, T } = this, field = (i: number, f: string): string => `parts[${i}].${f}`;
     const C: Expr[][][] = [], Z: Expr[][][] = [], ends: [number, number][][] = [], mid: (Expr[] | undefined)[] = [], blade: ({ len: Expr[]; wide: Expr } | undefined)[] = [], extra: Expr[] = [];
-    const whole = this.S.map((v) => (v === undefined ? m.value() : num(v)));
+    /** e is `want`, or near enough to it (`give`), and never further. */
+    const said = (e: Expr, want: number, label: string, over = true, under = true): void => {
+      m.goal(sub(e, num(want)), over ? STRAY : 0, under ? STRAY : 0);
+      if (over) m.most(sub(e, num(want * (1 + GIVE))), HARD, label);
+      if (under) m.most(sub(num(want * (1 - GIVE)), e), HARD, label);
+    };
+    const whole = this.S.map((v, a) => { const e = m.value(); if (v !== undefined) said(e, v, `size.${DIMS[a]}`); return e; });
     let bias = 0;
     // The pieces of a part laid by another's come after it.
     const order: number[] = [], put = (i: number, seen: number[]): void => {
@@ -349,7 +357,7 @@ export class Planner {
         }
         if (radial && a !== ring) continue;
         const own = this.size[i][a];
-        if (own !== undefined) { m.goal(sub(s[a], num(own)), HARD, HARD, field(i, `size.${DIMS[a]}`)); continue; }
+        if (own !== undefined) { said(s[a], own, field(i, `size.${DIMS[a]}`)); continue; }
         m.most(sub(num(LEAST), s[a]), this.thick[i] !== undefined && this.thick[i]! < LEAST ? 0 : FIRM);
         if (pick.thin === a || pick.long === a) continue;
         m.goal(sub(s[a], num(w[a])), 0.6, 1);
@@ -358,14 +366,14 @@ export class Planner {
       if (this.thick[i] !== undefined) {
         const t = this.thick[i]!;
         if (radial) {
-          if (pick.thin === -1) { m.goal(sub(blade[i]!.wide, num(t)), HARD, HARD, field(i, 'size.thick')); m.most(sub(num(t), s[ring]), HARD, field(i, 'size.thick')); }
-          else { m.goal(sub(s[ring], num(t)), HARD, HARD, field(i, 'size.thick')); m.most(sub(num(t), blade[i]!.wide), HARD, field(i, 'size.thick')); }
-        } else for (let a = 0; a < 3; a++) m.goal(sub(s[a], num(t)), a === pick.thin ? HARD : 0, HARD, field(i, 'size.thick'));
+          if (pick.thin === -1) { said(blade[i]!.wide, t, field(i, 'size.thick')); m.most(sub(num(t), s[ring]), HARD, field(i, 'size.thick')); }
+          else { said(s[ring], t, field(i, 'size.thick')); m.most(sub(num(t), blade[i]!.wide), HARD, field(i, 'size.thick')); }
+        } else for (let a = 0; a < 3; a++) said(s[a], t, field(i, 'size.thick'), a === pick.thin);
       }
       if (this.long[i] !== undefined) {
         const l = this.long[i]!;
         if (radial) m.most(sub(s[ring], num(l)), HARD, field(i, 'size.long'));
-        else for (let a = 0; a < 3; a++) m.goal(sub(s[a], num(l)), HARD, a === pick.long ? HARD : 0, field(i, 'size.long'));
+        else for (let a = 0; a < 3; a++) said(s[a], l, field(i, 'size.long'), true, a === pick.long);
       }
       if (this.wheel(i)) { const [u, v] = others(this.axis(i)); m.goal(sub(s[u], s[v]), 30, 30); }
 
@@ -479,7 +487,7 @@ export class Planner {
     }
     from = from.map((v, a) => (this.S[a] === undefined ? v : 0)) as V3;
     for (const p of pieces) for (let a = 0; a < 3; a++) p.c[a] -= from[a];
-    for (let a = 0; a < 3; a++) size[a] = this.S[a] ?? size[a] - from[a];
+    for (let a = 0; a < 3; a++) size[a] = this.S[a] === undefined ? size[a] - from[a] : r.at(whole[a]);
     const broken = r.broken.filter((b) => b.cost > b.by * FIRM * 5 && b.by > 0.002).sort((x, y) => y.by - x.by).map((b) => ({ field: b.label, by: b.by }));
     return { pieces, size, cost: r.cost + bias, broken, hits: [], unit: this.unit, middle: mid.map((g) => g && (g.map((e, a) => r.at(e) - from[a]) as V3)) };
   }
@@ -524,10 +532,10 @@ export class Planner {
         if (this.S[a] === undefined) continue;
         const holds = set.holds.filter((h) => h.a !== a);
         const l = this.plan({ ...set, holds }), e = this.extent(l, a);
-        if (e[0] < 0.004 && e[1] > this.S[a]! - 0.004) { set.holds = holds; now = l; continue; }
+        if (e[0] < 0.004 && e[1] > l.size[a] - 0.004) { set.holds = holds; now = l; continue; }
         now = { ...now, cost: Infinity };
         const free = this.parts.map((_, i) => i);
-        for (const p of e[0] < 0.004 ? [-1] : free) for (const q of e[1] > this.S[a]! - 0.004 ? [-1] : free) {
+        for (const p of e[0] < 0.004 ? [-1] : free) for (const q of e[1] > l.size[a] - 0.004 ? [-1] : free) {
           const h: Hold[] = [...holds];
           h.push({ a, hi: false, p: p < 0 ? this.end(l, a, false) : p }, { a, hi: true, p: q < 0 ? this.end(l, a, true) : q });
           better({ ...set, holds: h });

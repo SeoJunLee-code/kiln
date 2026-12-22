@@ -22,7 +22,7 @@ export async function make3d(text: string, out: string): Promise<{ code: number;
   if (bad.length) return { code: 1, lines: [...bad, `fail make3d errors=${bad.length}`] };
   const plan = new Planner(spec), l = plan.best();
   // Rules that cannot all hold: the numbers of the spec do not fit each other.
-  const broken = l.broken.filter((b) => b.by > 0.03);
+  const broken = l.broken;
   if (broken.length) return { code: 1, lines: [`E ${broken[0].field} 다른 칸과 함께는 맞출 수 없다 (약 ${+(broken[0].by * l.unit).toFixed(3)} m 모자라거나 넘는다)`, 'fail make3d errors=1'] };
   const made = build(spec, plan, l);
   if (!existsSync(out)) mkdirSync(out, { recursive: true });
