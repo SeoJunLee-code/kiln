@@ -713,7 +713,7 @@
       "title": "make3d 5: blind trial of the finished tool",
       "kind": "verify",
       "lane": "c3d",
-      "state": "queued"
+      "state": "active"
     }
   ]
 }
