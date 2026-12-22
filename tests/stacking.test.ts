@@ -47,3 +47,49 @@ test('box3d: crates set down inside each other or in the floor come out soon, an
     assert.ok(out <= ticks && top < fastest, `${name}: out after ${out} ticks, ${top.toFixed(2)} a second`);
   }
 });
+
+// Box2D, the 2D default, is the same spring: pushed three times a sub-step it carries 60 Hz (kb/box2d.patch, kb/glue.c contactHertz).
+test('box2d: ten crates and a pyramid stand, and crates set down inside each other come out soon and are not thrown', async (t) => {
+  await loadBackend('box2d');
+  const head = 'world hz=60 gravity=0,15 physics=box2d\nentity floor\n  pos -20 0\n  box 40 1\n  solid\n';
+  const play = (at: number[][], ticks: number, each: (y: number[], speed: number, tick: number) => void): { sunk: number; aside: number } => {
+    const w = parseScene(head + at.map(([x, y], i) => `entity c${i}\n  pos ${x! - 0.5} ${-1 - y!}\n  box 1 1\n  rigid\n`).join('')).world, ids = at.map((_, i) => w.ids.get(`c${i}`)!), n = (x: unknown): number => (x as number) / ONE;
+    for (let i = 1; i <= ticks; i++) { step(w); each(ids.map((id) => n(w.get(id, 'pos')!.y)), Math.max(...ids.map((id) => { const v = w.get(id, 'vel')!; return Math.hypot(n(v.x), n(v.y)); })), i); }
+    const p = ids.map((id) => w.get(id, 'pos')!);
+    freeLink(w);
+    return { sunk: 1000 * (n(p.at(-1)!.y) + 1 + at.at(-1)![1]!), aside: 1000 * Math.max(...p.map((q, i) => Math.abs(n(q.x) + 0.5 - at[i]![0]!))) };
+  };
+  const rows = 20, pyramid = Array.from({ length: rows }, (_, r) => Array.from({ length: rows - r }, (_, i) => [1.1 * (i - (rows - r - 1) / 2), r])).flat();
+  for (const [name, at, sunk, aside] of [['ten crates', Array.from({ length: 10 }, (_, i) => [0, i]), 18, 5], ['pyramid of 20 rows', pyramid, 20, 8]] as const) {
+    let last = 1;
+    const g = play(at as number[][], 600, (_, speed) => { last = speed; });
+    t.diagnostic(`${name}: top ${g.sunk.toFixed(1)} mm low, ${g.aside.toFixed(1)} mm aside`);
+    assert.ok(g.sunk < sunk && g.aside < aside, `${name}: ${g.sunk.toFixed(1)} mm low, ${g.aside.toFixed(1)} mm aside`);
+    assert.equal(last, 0, `${name}: still moving`);
+  }
+  for (const [name, at, ticks, fastest] of [['on top', [[0, 0], [0, 0.4]], 42, 1.1], ['in the floor', [[0, -0.6]], 18, 0.6]] as const) {
+    let out = 0, top = 0;
+    play(at as unknown as number[][], 120, (y, speed, tick) => { top = Math.max(top, speed); if ((y.length > 1 ? 1 - (y[0]! - y[1]!) : y[0]! + 1) > 0.01) out = tick; });
+    t.diagnostic(`${name}: out after ${out} ticks, ${top.toFixed(2)} a second at most`);
+    assert.ok(out <= ticks && top < fastest, `${name}: out after ${out} ticks, ${top.toFixed(2)} a second`);
+  }
+});
+
+// Joints solved three times a sub-step and twice as stiff, and a rope that is pulled in by what its load's way round it takes it out
+// (kb/box2d.patch). Before, a rope on a mover that turns round opened by up to 24.5 mm here, and the beam hung 361 mm low.
+test('box2d: a rope on a mover that turns round in one tick keeps its length, and a beam of welded boxes hardly bends', async (t) => {
+  await loadBackend('box2d');
+  const head = 'world hz=60 gravity=0,20 physics=box2d\nentity far\n  pos 0 500\n  box 1 1\n  solid\n', n = (x: unknown): number => (x as number) / ONE;
+  for (const v of [2, 4, 6, 8]) {
+    const w = parseScene(`${head}entity m\n  pos -0.4 -0.2\n  box 0.8 0.4\n  vel\n  pace x -2 2 ${v}\nentity b\n  pos -0.3 0.35\n  box 0.6 0.3\n  rigid\n  joint rope m length=0.8\n`).world, m = w.ids.get('m')!, b = w.ids.get('b')!; let open = 0;
+    for (let i = 0; i < 600; i++) { step(w); const p = w.get(m, 'pos')!, q = w.get(b, 'pos')!; open = Math.max(open, Math.hypot(n(p.x) + 0.4 - n(q.x) - 0.3, n(p.y) + 0.2 - n(q.y) - 0.15) - 0.8); }
+    freeLink(w);
+    t.diagnostic(`rope, mover at ${v}: open ${(1000 * open).toFixed(2)} mm`);
+    assert.ok(open < 0.002, `mover at ${v}: the rope is ${(1000 * open).toFixed(1)} mm longer`);
+  }
+  const w = parseScene(head + Array.from({ length: 5 }, (_, i) => `entity b${i}\n  pos ${0.6 * i} -0.15\n  box 0.6 0.3\n  rigid\n  joint fixed ${i ? `b${i - 1}` : 'world'} -0.3 0\n`).join('')).world; let low = 0;
+  for (let i = 0; i < 600; i++) { step(w); low = Math.max(low, n(w.get(w.ids.get('b4')!, 'pos')!.y) + 0.15); }
+  freeLink(w);
+  t.diagnostic(`beam of five: its end ${(1000 * low).toFixed(1)} mm low at most`);
+  assert.ok(low < 0.2, `the beam's end is ${(1000 * low).toFixed(1)} mm low`);
+});
