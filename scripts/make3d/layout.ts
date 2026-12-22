@@ -41,7 +41,7 @@ type Arr =
   | { k: 'host'; q: number; b: number };
 interface Choice { arr: Arr; thin?: number; long?: number; bias: number }
 interface Hold { a: number; hi: boolean; p: number }
-type Apart = { k: 'side'; p: number; q: number; a: number } | { k: 'between'; p: number; q: number; a: number };
+type Apart = { k: 'within'; p: number; q: number; a: number } | { k: 'side'; p: number; q: number; a: number } | { k: 'between'; p: number; q: number; a: number };
 interface Setup { pick: Choice[]; holds: Hold[]; apart: Apart[]; open: (number | undefined)[]; through: boolean[] }
 
 const others = (a: number): [number, number] => (a === 0 ? [1, 2] : a === 1 ? [2, 0] : [0, 1]);
@@ -164,7 +164,9 @@ export class Planner {
       }
       // Behind a rotor a post, so that the rotor is what is seen (and reaches the full width).
       const rotor = this.parts.findIndex((q, k) => this.ref[k]?.r === i && UP[this.ref[k]!.word] && q.move?.kind === 'spin' && UP[this.ref[k]!.word][0] === this.axis(k));
-      if (rotor >= 0 && !this.parts.some((_, q) => this.isInside(q, i))) for (const a of others(this.axis(rotor))) if (a !== 1) out[a] = Math.min(out[a], 0.3 * T[a]);
+      if (rotor >= 0 && T[1] > 1.1 * T[0] && !this.parts.some((_, q) => this.isInside(q, i))) for (const a of others(this.axis(rotor))) if (a !== 1) out[a] = Math.min(out[a], 0.3 * T[a]);
+      // Under what rocks from side to side, a narrow foot.
+      if (this.parts.some((q, k) => this.ref[k]?.r === i && this.ref[k]!.word === 'above' && q.move?.kind === 'turn' && q.move.axis === 'z' && q.move.amount! <= 45) && T[0] > 1.2 * T[1]) out[0] = Math.min(out[0], 0.25 * T[0]);
       if (n > 1) for (let a = 0; a < 3; a++) out[a] = Math.min(out[a], a === 1 ? T[1] : 0.6 * T[a] / n);
     } else {
       const R = this.span(ref.r, [...seen, i]), word = ref.word, small = 0.12;
@@ -173,14 +175,15 @@ export class Planner {
       else if (word === 'corners') { out[0] = out[2] = 0.1; out[1] = 0.35 * T[1]; }
       else {
         const big = kind === 'turn' || kind === 'slide' ? 0.85 : kind === 'spin' ? 0.7 : a === 1 ? 0.8 : 0.35;
-        for (let k = 0; k < 3; k++) out[k] = k === a ? this.stack(i, a) : n > 1 ? Math.min(small, 0.6 * R[k]) : big * R[k];
+        for (let k = 0; k < 3; k++) out[k] = k === a ? this.stack(i, a) : n > 1 ? ((kind === 'turn' || kind === 'slide') && !p.move!.together && a !== 1 ? 0.9 * R[k] : Math.min(small, 0.6 * R[k])) : big * R[k];
         if (word === 'sides' || (a === 0 && !kind)) { out[1] = kind ? 0.6 * R[1] : T[1]; out[2] = kind ? 0.4 * T[2] : Math.max(0.1, 0.5 * R[2]); }
+        if (kind === 'spin' && a === ax && n === 1) for (const k of others(ax)) out[k] = Math.max(out[k], 0.8 * Math.min(...others(ax).map((x) => T[x])));
         // A lever: tall and narrow on what it stands on.
         if (a === 1 && kind === 'turn' && ax !== 1 && out[1] > 0.5 * T[1]) { out[0] = Math.min(out[0], 0.12); out[2] = Math.min(out[2], 0.12); }
       }
       if (kind === 'slide' && ax >= 0 && word === 'inside' && ax !== 2) out[ax] = Math.min(out[ax], Math.max(0.25 * R[ax], 0.9 * R[ax] - p.move!.amount! / this.unit));
       const row = p.place?.find((w) => w.word === 'row');
-      if (n > 1 && row) { const k = AXES.indexOf(row.along!); out[k] = Math.min(out[k], (word === 'inside' ? 0.8 : 0.5) * R[k] / n); }
+      if (n > 1 && row) { const k = AXES.indexOf(row.along!); out[k] = Math.min(out[k], (word === 'inside' || (kind && kind !== 'spin') ? 0.85 : 0.5) * R[k] / n); }
       const ring = p.place?.find((w) => w.word === 'ring');
       if (n > 1 && ring && word === 'inside') for (const k of others(AXES.indexOf(ring.about!))) out[k] = 0.25 * R[k];
       const h = this.host[i];
@@ -189,6 +192,8 @@ export class Planner {
         for (let k = 0; k < 3; k++) if (k !== a) out[k] = Math.min(out[k], 0.5 * H[k]);
       }
     }
+    // Something said to be long is slender.
+    if (this.long[i] !== undefined && this.thick[i] === undefined && !this.wheel(i)) for (let k = 0; k < 3; k++) out[k] = Math.min(out[k], 0.2 * this.long[i]!);
     if (this.wheel(i)) {
       const [u, v] = others(ax), d = Math.min(out[u], out[v]);
       out[u] = out[v] = this.size[i][u] ?? this.size[i][v] ?? d;
@@ -308,6 +313,8 @@ export class Planner {
           }
           m.goal(sub(sub(R, times(len[0], 0.5)), times(wide, 0.7)), 2, 2);
           m.goal(sub(wide, times(len[0], 0.28)), 1, 1);
+          // Marks, which do not turn, are short and at the rim.
+          if (!p.move && this.host[i] === undefined) m.goal(sub(len[0], num(0.12)), 3, 0);
           blade[i] = { len, wide };
         } else {
           for (let k = 0; k < n; k++) z.push(s);
@@ -317,7 +324,8 @@ export class Planner {
         }
         // A ring reaches as far as what it is by.
         const r = this.ref[i], W = r && r.word !== 'inside' ? this.want(r.r) : r ? this.want(r.r).map((x) => 0.9 * x) : T;
-        const reach = p.move?.together && radial && r?.word !== 'inside' ? Math.min(T[u], T[v]) : Math.min(W[u], W[v]);
+        const h = this.host[i], H = h !== undefined && parts[h].move?.kind === 'spin' && this.axis(h) === a ? this.want(h) : undefined;
+        const reach = H ? Math.min(H[u], H[v]) : p.move?.together && radial && r?.word !== 'inside' ? Math.min(T[u], T[v]) : Math.min(W[u], W[v]);
         m.goal(sub(add(times(R, 2), radial ? (blade[i]!.len[0]) : s[u]), num(reach)), 1, 1);
       }
       C[i] = c; Z[i] = z; keys[i] = key;
@@ -405,6 +413,9 @@ export class Planner {
         }
       });
       // Where nothing is said: in the middle of what it is by, and within it.
+      const carried = this.host[i];
+      const round = carried !== undefined && ring >= 0 && parts[carried].move?.kind === 'spin' && this.axis(carried) === ring;
+      if (round) for (const a of others(ring)) m.goal(sub(ctr(i, a), ctr(carried, a)), 12, 12);
       if (rl) {
         const r = rl.r, up = UP[rl.word];
         const together = this.host[i] !== undefined && this.host[i] === r;
@@ -414,11 +425,13 @@ export class Planner {
           if (rl.word === 'inside' && p.move?.kind === 'slide' && this.axis(i) === a) continue;
           if (rl.word === 'inside' && set.open[r] === a && !set.through[r]) continue;
           if (rl.word === 'corners' && a === 1) continue;
+          if (round && a !== ring) continue;
           const turnsWith = (ring >= 0 && ring !== a && (together || p.move?.together)) || (this.wheel(i) && this.axis(i) !== a) || (together && parts[r].move?.kind === 'spin' && this.axis(r) !== a);
           // A handle goes to the free side of a panel that turns about y.
           const h = this.host[i];
           if (h !== undefined && h === r && p.count === 1 && a === 0 && parts[h].move?.kind === 'turn' && parts[h].move!.axis === 'y' && parts[h].count === 1 && up?.[0] === 2) { m.goal(sub(sub(hi(h, 0), times(sub(hi(h, 0), lo(h, 0)), 0.15)), ctr(i, 0)), 0.6, 0.6); continue; }
           // What is beside something tall stands on its floor rather than halfway up.
+          if (a === 1 && p.move?.kind === 'turn' && this.axis(i) === 2 && (rl.word === 'left' || rl.word === 'right')) { m.goal(sub(hi(i, 1), hi(r, 1)), 0.5, 0.5); continue; }
           if (a === 1 && (rl.word === 'sides' || rl.word === 'left' || rl.word === 'right') && !this.wheel(i) && ring < 0) { m.goal(sub(lo(i, 1), lo(r, 1)), 0.5, 0.5); continue; }
           m.goal(sub(ctr(i, a), ctr(r, a)), turnsWith ? 4 : 0.5, turnsWith ? 4 : 0.5);
           if ((p.count > 1 || !p.move) && up && !(up[0] === 0 && a === 1) && (ring < 0 || !p.move)) { m.most(sub(lo(r, a), lo(i, a)), 2); m.most(sub(hi(i, a), hi(r, a)), 2); }
@@ -446,7 +459,10 @@ export class Planner {
     for (const h of set.holds) for (const k of [ends[h.p][h.a][h.hi ? 1 : 0]]) m.goal(h.hi ? sub(whole[h.a], hi(h.p, h.a, k)) : lo(h.p, h.a, k), HARD, HARD, `size.${DIMS[h.a]}`);
     for (const x of set.apart) {
       if (x.k === 'side') m.most(sub(hi(x.p, x.a), lo(x.q, x.a)), FIRM / 2);
-      else { const h = parts[x.q].count / 2; m.most(sub(hi(x.q, x.a, h - 1), lo(x.p, x.a)), FIRM / 2); m.most(sub(hi(x.p, x.a), lo(x.q, x.a, h)), FIRM / 2); }
+      else if (x.k === 'within') {
+        // In the middle of a ring, clear of its pieces.
+        for (const a of others(x.a)) { m.goal(sub(ctr(x.p, a), ctr(x.q, a)), 4, 4); m.most(add(sub(hi(x.p, a), hi(x.q, a)), times(blade[x.q] ? add(blade[x.q]!.len[0], blade[x.q]!.wide) : Z[x.q][0][a], 1.1)), FIRM / 2); }
+      } else { const h = parts[x.q].count / 2; m.most(sub(hi(x.q, x.a, h - 1), lo(x.p, x.a)), FIRM / 2); m.most(sub(hi(x.p, x.a), lo(x.q, x.a, h)), FIRM / 2); }
     }
     const r = m.solve(), size: V3 = [0, 0, 0], pieces: Piece[] = [];
     let from: V3 = [Infinity, Infinity, Infinity];
@@ -526,6 +542,7 @@ export class Planner {
       for (const [x, y] of [[p, q], [q, p]]) {
         const arr = set.pick[y].arr;
         if (arr.k === 'row' && this.parts[y].count % 2 === 0) tries.push({ k: 'between', p: x, q: y, a: arr.a });
+        if (arr.k === 'ring' && this.parts[y].count > 2) tries.push({ k: 'within', p: x, q: y, a: arr.a });
         if (arr.k === 'sides') tries.push({ k: 'between', p: x, q: y, a: 0 });
       }
       let bestSet: Setup | undefined, bestPlan: typeof now | undefined;

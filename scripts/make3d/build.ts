@@ -88,43 +88,62 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
   const total = bits.reduce((s, b) => s + areaOf(b.mesh), 0);
   let extras = 0;
   const put = (name: string, mesh: Mesh, group: number): Bit => { const b = { name, color: neutral, mesh, ...boundsOf(mesh), group, part: -1 }; bits.push(b); extras++; return b; };
-  const near = (a: Bit, b: Bit): number => { for (let k = 0; k < 3; k++) if (a.lo[k] > b.hi[k] + TIGHT || b.lo[k] > a.hi[k] + TIGHT) return 1; return gap(a.mesh, b.mesh, TIGHT / 4).d; };
-  /** A bar that holds a and b together, kept inside the object's box. */
-  const hold = (a: Bit, b: Bit, group: number): void => {
-    let p: V3 | undefined, q: V3 | undefined;
-    const apart = [0, 1, 2].filter((k) => a.lo[k] >= b.hi[k] - 1e-9 || b.lo[k] >= a.hi[k] - 1e-9);
+  const near = (a: Bit, b: Bit): number => { for (let k = 0; k < 3; k++) if (a.lo[k] > b.hi[k] + TIGHT || b.lo[k] > a.hi[k] + TIGHT) return 1; return gap(a.mesh, b.mesh, TIGHT / 4, true).d; };
+  const boxGap = (a: Bit, b: Bit): number => Math.hypot(...[0, 1, 2].map((k) => Math.max(0, a.lo[k] - b.hi[k], b.lo[k] - a.hi[k])));
+  /** A bar that holds a and b together, kept inside the object's box: the first of the ways there are that touches both. */
+  const hold = (a: Bit, b: Bit, group: number): boolean => {
+    const ways: { p: V3; q: V3; t: number }[] = [], apart = [0, 1, 2].filter((k) => a.lo[k] >= b.hi[k] - 1e-9 || b.lo[k] >= a.hi[k] - 1e-9);
     if (apart.length === 1) {
-      const k = apart[0], m = [0, 1, 2].map((j) => (Math.max(a.lo[j], b.lo[j]) + Math.min(a.hi[j], b.hi[j])) / 2) as V3, up = b.lo[k] >= a.hi[k] - 1e-9;
-      p = [...m]; q = [...m]; p[k] = up ? a.hi[k] : a.lo[k]; q[k] = up ? b.lo[k] : b.hi[k];
-      const dot = (o: V3): Mesh => box([1e-4, 1e-4, 1e-4]).map((v, i) => v + o[i % 3]);
-      if (gap(dot(p), a.mesh, 1e-3).d > 2e-3 || gap(dot(q), b.mesh, 1e-3).d > 2e-3) p = q = undefined;
+      // Straight across, in the middle of where they face each other.
+      const k = apart[0], m = [0, 1, 2].map((j) => (Math.max(a.lo[j], b.lo[j]) + Math.min(a.hi[j], b.hi[j])) / 2) as V3, up = b.lo[k] >= a.hi[k] - 1e-9, p = [...m] as V3, q = [...m] as V3;
+      p[k] = up ? a.hi[k] : a.lo[k]; q[k] = up ? b.lo[k] : b.hi[k];
+      ways.push({ p, q, t: 0.028 });
     }
-    if (!p || !q) { const g = gap(a.mesh, b.mesh); p = g.p; q = g.q; }
-    const dir = [0, 1, 2].map((k) => q![k] - p![k]) as V3, d = Math.hypot(...dir), into = 0.012;
-    const along = d > 1e-6 ? (dir.map((v) => v / d) as V3) : ([1, 0, 0] as V3), len = d + 2 * into;
-    let t = 0.028;
-    // Seen, and counted: a sliver under 1/2000 of the surface would not be.
-    while (4 * t * len + 2 * t * t < 0.0015 * total && t < 0.08) t += 0.004;
-    const e0 = p.map((v, k) => v - along[k] * into) as V3, e1 = q.map((v, k) => v + along[k] * into) as V3;
-    for (const e of [e0, e1]) for (let k = 0; k < 3; k++) { const h = (t / 2) * Math.min(1, Math.sqrt(Math.max(0, 1 - along[k] ** 2)) * 1.42) + 2e-4 * (1 + extras % 9); e[k] = Math.min(Math.max(e[k], h), l.size[k] - h); }
-    if (Math.hypot(...e0.map((v, k) => v - e1[k])) < 0.004) { e0[0] = Math.max(e0[0] - 0.01, 0.001); e1[0] = Math.min(e1[0] + 0.01, l.size[0] - 0.001); }
-    put(`brace ${extras + 1}`, bar(e0, e1, t), group);
+    const g = gap(a.mesh, b.mesh);
+    ways.push({ p: g.p, q: g.q, t: 0.028 }, { p: g.p, q: g.q, t: 0.014 });
+    // Where their faces cross or lie close: a rod along the place.
+    if (g.d < 0.03) for (const t of [0.014, 0.01]) for (const long of [0.2, 0.1, 0.05]) for (const k of [0, 1, 2]) {
+      const m = [0, 1, 2].map((j) => (g.p[j] + g.q[j]) / 2), p = [...m] as V3, q = [...m] as V3;
+      p[k] -= long / 2; q[k] += long / 2;
+      ways.push({ p, q, t });
+    }
+    for (const w of ways) {
+      const dir = [0, 1, 2].map((k) => w.q[k] - w.p[k]) as V3, d = Math.hypot(...dir), into = 0.006 + 1.3e-5 * (extras % 60);
+      const along = d > 1e-6 ? (dir.map((v) => v / d) as V3) : ([1, 0, 0] as V3), len = d + 2 * into;
+      let t = w.t + 1.7e-5 * (extras % 60);
+      // Seen, and counted: a sliver under 1/2000 of the surface would not be.
+      if (w === ways[0] || w.t === 0.028) while (4 * t * len + 2 * t * t < 0.0015 * total && t < 0.08) t += 0.004;
+      else if (4 * t * len + 2 * t * t < 0.0008 * total) continue;
+      const e0 = w.p.map((v, k) => v - along[k] * into) as V3, e1 = w.q.map((v, k) => v + along[k] * into) as V3;
+      for (const e of [e0, e1]) for (let k = 0; k < 3; k++) { const h = (t / 2) * Math.min(1, Math.sqrt(Math.max(0, 1 - along[k] ** 2)) * 1.42) + 2e-4 + 1e-5 * (extras % 60); e[k] = Math.min(Math.max(e[k], h), l.size[k] - h); }
+      if (Math.hypot(...e0.map((v, k) => v - e1[k])) < 0.004) continue;
+      const mesh = bar(e0, e1, t);
+      if (gap(mesh, a.mesh, TIGHT / 4, true).d > TIGHT || gap(mesh, b.mesh, TIGHT / 4, true).d > TIGHT) continue;
+      put(`brace ${extras + 1}`, mesh, group);
+      return true;
+    }
+    return false;
   };
   /** Joins `these` into one, adding bars where nothing touches. */
   const join = (these: number[][], group: number): void => {
-    const sets = these.map((s) => [...s]);
+    const sets = these.map((s) => [...s]), touch = new Map<string, boolean>(), far = new Map<string, number>(), given = new Set<string>();
+    const meets = (x: number, y: number): boolean => { const k = `${x},${y}`; if (!touch.has(k)) touch.set(k, near(bits[x], bits[y]) <= TIGHT); return touch.get(k)!; };
     const merge = (): void => {
-      for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) if (sets[i].some((x) => sets[j].some((y) => near(bits[x], bits[y]) <= TIGHT))) { sets[i].push(...sets[j]); sets.splice(j, 1); j = i; }
+      for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) if (sets[i].some((x) => sets[j].some((y) => meets(x, y)))) { sets[i].push(...sets[j]); sets.splice(j, 1); j = i; }
     };
     merge();
-    for (let guard = 0; sets.length > 1 && guard < 200; guard++) {
+    while (sets.length > 1) {
       let best: { d: number; x: number; y: number } | undefined;
-      for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) for (const x of sets[i]) for (const y of sets[j]) { const d = gap(bits[x].mesh, bits[y].mesh).d; if (!best || d < best.d - 1e-9) best = { d, x, y }; }
-      hold(bits[best!.x], bits[best!.y], group);
+      for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) for (const x of sets[i]) for (const y of sets[j]) {
+        const k = `${x},${y}`;
+        if (given.has(k) || (best && boxGap(bits[x], bits[y]) >= best.d)) continue;
+        if (!far.has(k)) far.set(k, gap(bits[x].mesh, bits[y].mesh).d);
+        if (!best || far.get(k)! < best.d - 1e-9) best = { d: far.get(k)!, x, y };
+      }
+      if (!best) { notes.push(`떨어진 덩어리 ${sets.length}개를 다 잇지 못했다`); break; }
+      if (!hold(bits[best.x], bits[best.y], group)) { given.add(`${best.x},${best.y}`); continue; }
       sets.push([bits.length - 1]);
-      const was = sets.length;
       merge();
-      if (sets.length === was) { sets.pop(); notes.push(`'${bits[best!.x].name}'와 '${bits[best!.y].name}' 사이를 잇지 못했다`); break; }
     }
   };
   // Each moving group is one thing: blades on a hub, a knob on its door.
@@ -173,6 +192,7 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
           pivot[1] = main.lo[1];
           // A lid lies on its hinge at the back; an arm turns where it meets what holds it.
           if (a === 0 && flat) pivot[2] = main.lo[2];
+          else if (a === 2 && flat && amount > 45 && base && base.hi[0] - base.lo[0] > 0.6 * s[0]) pivot[0] = main.lo[0];
           else if (base) pivot[u] = Math.min(Math.max((base.lo[u] + base.hi[u]) / 2, main.lo[u]), main.hi[u]);
         } else if (word === 'below') pivot[1] = main.hi[1];
         else if (word === 'left' || word === 'right' || word === 'sides') { if (a === 2) pivot[0] = c[0] > l.size[0] / 2 ? main.lo[0] : main.hi[0]; }
@@ -212,7 +232,7 @@ const f = (v: number): string => { const s = v.toFixed(4).replace(/\.?0+$/, '');
 function sceneText(spec: Spec, l: Layout, U: number, off: V3, all: { lo: V3; hi: V3 }, groups: Group[], inGroup: (g: number) => Bit[], box3: (b: Bit[]) => { lo: V3; hi: V3 }): { text: string; models: [string, number][] } {
   // In the scene y grows down: the ground is y = 0, the object above it.
   const out: string[] = [], models: [string, number][] = [];
-  const W = (all.hi[0] - all.lo[0]) * U, H = (all.hi[1] - all.lo[1]) * U, D = (all.hi[2] - all.lo[2]) * U, k = Math.max(1, Math.max(W, H, D) / 3);
+  const W = (all.hi[0] - all.lo[0]) * U, H = (all.hi[1] - all.lo[1]) * U, D = (all.hi[2] - all.lo[2]) * U, k = Math.max(0.6, Math.max(W, H, D) / 3), far = Math.max(W + 8 * k, 1.4 * H + 4 * k);
   const at = (p: V3): V3 => [(p[0] + off[0]) * U, -(p[1] + off[1]) * U, (p[2] + off[2]) * U];
   const place = (lo: V3, hi: V3): string[] => { const a = at([lo[0], hi[1], lo[2]]); return [`  pos ${a.map(f).join(' ')}`, `  box ${[0, 1, 2].map((i) => f((hi[i] - lo[i]) * U)).join(' ')}`]; };
   const X0 = -W / 2, moves = groups.some((g) => g.motion && g.motion.kind !== 'spin');
@@ -221,11 +241,12 @@ function sceneText(spec: Spec, l: Layout, U: number, off: V3, all: { lo: V3; hi:
     `# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.`,
     'world hz=60 gravity=0,30', '',
     'entity floor', `  pos ${f(X0 - 5 * k)} 0 ${f(-D / 2 - 3 * k)}`, `  box ${f(W + 11 * k)} 1 ${f(D + 6 * k)}`, '  solid', '  sprite color=darkseagreen', '',
-    'entity player', `  pos ${f(X0 - 3.5 * k - 0.5)} -1.6 -0.25`, '  box 0.5 1.6 0.5', '  vel', '  body', `  ctrl ${f(4 * k)} 0 xz`, `  eye 0 ${f(-3.5 * k)} ${f(6 * k)}`, '  sprite @ dodgerblue', '',
+    'entity player', `  pos ${f(X0 - 3.5 * k - 0.5)} -1.6 -0.25`, '  box 0.5 1.6 0.5', '  vel', '  body', `  ctrl ${f(4 * k)} 0 xz`, '  sprite @ dodgerblue', '',
+    'entity view', `  pos ${f(0.6 * k)} ${f(-0.4 * H)} 0`, '  box 0 0 0', `  eye 0 ${f(-0.4 * far)} ${f(0.75 * far + D / 2)}`, '  sky #9fb8c8 light=1', '',
     'entity goal', `  pos ${f(W / 2 + 4 * k)} -0.5 -0.5`, '  box 1 0.5 1', '  sprite color=gold', '',
   );
   if (moves) out.push('entity plate', `  pos ${f(X0 - 2.6 * k)} -0.02 ${f(-D / 2 - 3 * k)}`, `  box ${f(0.4 * k)} 0.02 ${f(D + 6 * k)}`, '  trigger player go', '  sprite color=slategray', '');
-  out.push('# What it bumps into: the whole object, as one box.', 'entity object_block', ...place(all.lo, all.hi), '  solid', '');
+  out.push('# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).', 'entity object_block', ...place(all.lo, all.hi), '  solid', '  trigger player bumped', '');
   const still = inGroup(0);
   if (still.length) { const b = box3(still); models.push(['body.glb', 0]); out.push('entity object', ...place(b.lo, b.hi), '  sprite mesh=body.glb', ''); }
   let told = false;

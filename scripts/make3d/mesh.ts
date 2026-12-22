@@ -145,14 +145,14 @@ function nearest(p: V3, t: Mesh, i: number): V3 {
   return to(vb * k, vc * k);
 }
 
-/** The shortest way between two surfaces from a corner (or an edge's or face's middle) of one to the other: at most a little over the true gap, never under it. */
-export function gap(a: Mesh, b: Mesh, enough = 0): { d: number; p: V3; q: V3 } {
+/** `corners`: from corners only, the strictest reading of whether two things touch. The shortest way between two surfaces from a corner (or an edge's or face's middle) of one to the other: at most a little over the true gap, never under it. */
+export function gap(a: Mesh, b: Mesh, enough = 0, corners = false): { d: number; p: V3; q: V3 } {
   let best = { d: Infinity, p: [0, 0, 0] as V3, q: [0, 0, 0] as V3 };
   for (const [s, t, swap] of [[a, b, false], [b, a, true]] as [Mesh, Mesh, boolean][]) {
     const seen = new Set<string>();
     for (let i = 0; i < s.length; i += 9) {
       const c = [0, 3, 6].map((k) => [s[i + k], s[i + k + 1], s[i + k + 2]] as V3), mean = (...v: V3[]): V3 => [0, 1, 2].map((k) => v.reduce((x, y) => x + y[k], 0) / v.length) as V3;
-      for (const p of [...c, mean(c[0], c[1]), mean(c[1], c[2]), mean(c[0], c[2]), mean(...c)]) {
+      for (const p of corners ? c : [...c, mean(c[0], c[1]), mean(c[1], c[2]), mean(c[0], c[2]), mean(...c)]) {
         const key = p.map((v) => v.toFixed(7)).join();
         if (seen.has(key)) continue;
         seen.add(key);
