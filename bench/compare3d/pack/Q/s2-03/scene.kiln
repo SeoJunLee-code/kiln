@@ -1,0 +1,66 @@
+# "cart": walk round it to the goal.
+# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.
+world hz=60 gravity=0,30
+
+entity floor
+  pos -3.874991 0 -2.084991
+  box 8.349982 1 4.169983
+  solid
+  sprite color=darkseagreen
+
+entity player
+  pos -3.474991 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 2.4 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0.36 -0.379989 0
+  box 0 0 0
+  eye 0 -2.619993 5.197478
+  sky #9fb8c8 light=1
+
+entity goal
+  pos 3.274991 -0.5 -0.5
+  box 1 0.5 1
+  sprite color=gold
+
+# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).
+entity object_block
+  pos -0.874991 -0.949991 -0.284991
+  box 1.749982 0.949974 0.569983
+  solid
+  trigger player bumped
+
+entity object
+  pos -0.874991 -0.949991 -0.284991
+  box 1.749982 0.589982 0.569983
+  sprite mesh=body.glb
+
+entity object_moving1
+  pos -0.787482 -0.359983 0.185643
+  box 0.359965 0.359965 0.07084
+  sprite mesh=moving1.glb
+  rot 0 -270 z
+
+entity object_moving2
+  pos 0.427526 -0.359974 0.185651
+  box 0.359948 0.359947 0.070823
+  sprite mesh=moving2.glb
+  rot 0 -270 z
+
+entity object_moving3
+  pos -0.787465 -0.359965 -0.256465
+  box 0.35993 0.35993 0.070805
+  sprite mesh=moving3.glb
+  rot 0 -270 z
+
+entity object_moving4
+  pos 0.427544 -0.359956 -0.256456
+  box 0.359913 0.359912 0.070788
+  sprite mesh=moving4.glb
+  rot 0 -270 z
+
+expect reach player goal by 1200

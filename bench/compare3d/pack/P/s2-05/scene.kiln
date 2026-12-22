@@ -1,0 +1,99 @@
+# Walk right, round the object, to the flag.
+world hz=60
+use ./stage.ts
+
+entity player
+  pos -6.24 -1.6 -0.32
+  box 0.64 1.6 0.64
+  vel
+  ctrl 3.2 plane=xz
+  rot 90 axis=y
+  sprite mesh=player.glb
+
+entity goal
+  pos 3.4 -2.08 -0.64
+  box 1.28 2.08 1.28
+  trigger player win
+  sprite mesh=goal.glb
+
+entity object_fixed
+  pos -1.44 -4.2 -0.5307
+  box 2.88 0.9726 0.864
+  sprite mesh=object_fixed.glb
+
+entity object_moving_1
+  pos -1.8 -3.6 -0.5307
+  box 3.6 3.6 1.0614
+  parent hinge_1 0 0 0.0987
+  sprite mesh=object_moving_1.glb
+
+entity hinge_1
+  pos -0.0005 -1.8005 -0.0992
+  box 0.001 0.001 0.001
+  rot 0 axis=z
+  moves turn=-400
+
+entity object_block
+  pos -1.8 -4.2 -0.5307
+  box 3.6 4.2 1.0614
+  solid
+  trigger player bump
+
+entity kerb_left
+  pos -7.392 -0.192 -3.2827
+  box 0.192 0.192 6.5654
+  solid
+  sprite color=#e9dcc0
+
+entity kerb_right
+  pos 5.32 -0.192 -3.2827
+  box 0.192 0.192 6.5654
+  solid
+  sprite color=#e9dcc0
+
+entity kerb_back
+  pos -7.2 -0.192 -3.2827
+  box 12.52 0.192 0.192
+  solid
+  sprite color=#e9dcc0
+
+entity kerb_front
+  pos -7.2 -0.192 3.0907
+  box 12.52 0.192 0.192
+  solid
+  sprite color=#e9dcc0
+
+entity ground
+  pos -10.08 0 -8.8507
+  box 18.28 0.32 13.3814
+  sprite color=#8dbb74
+
+entity tree_1
+  pos -6.668 -3.2 -5.4427
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity tree_2
+  pos -3.2876 -3.2 -6.1627
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity tree_3
+  pos 0.5936 -3.2 -5.4427
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity tree_4
+  pos 3.7236 -3.2 -6.1627
+  box 1.44 3.2 1.44
+  sprite mesh=tree.glb
+
+entity view
+  pos -2.96 -1.82515 0
+  eye 0 -3.40956 8.6487
+  stage line=-4.32 ticks=120 mid=0
+
+entity air
+  sky #a9d8f0 light=1 fog=70
+
+expect reach player goal by 700

@@ -1,0 +1,61 @@
+# "쓰레기통": walk round it to the goal. Stepping on the plate sets it going.
+# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.
+world hz=60 gravity=0,30
+
+entity floor
+  pos -3.259997 0 -1.955997
+  box 7.119993 1 3.911993
+  solid
+  sprite color=darkseagreen
+
+entity player
+  pos -2.859997 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 2.4 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0.36 -0.263993 0
+  box 0 0 0
+  eye 0 -2.127997 4.145992
+  sky #9fb8c8 light=1
+
+entity goal
+  pos 2.659997 -0.5 -0.5
+  box 1 0.5 1
+  sprite color=gold
+
+entity plate
+  pos -1.819997 -0.02 -1.955997
+  box 0.24 0.02 3.911993
+  trigger player go
+  sprite color=slategray
+
+# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).
+entity object_block
+  pos -0.259997 -0.659993 -0.155997
+  box 0.519993 0.659983 0.311993
+  solid
+  trigger player bumped
+
+entity object
+  pos -0.259997 -0.197997 -0.155997
+  box 0.519993 0.197987 0.311993
+  sprite mesh=body.glb
+
+entity hinge1
+  pos -0.005 -0.203007 -0.005
+  box 0.01 0.01 0.01
+  rot 0 0 x
+  tween rot.angle 80 1 on=go event=moved
+
+entity object_moving1
+  pos -0.039593 -0.659993 -0.039593
+  box 0.079187 0.461987 0.079187
+  parent hinge1 0 -0.230993 0
+  sprite mesh=moving1.glb
+
+expect event moved by 1200
+expect reach player goal by 1200

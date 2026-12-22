@@ -1,0 +1,61 @@
+# "seesaw": walk round it to the goal. Stepping on the plate sets it going.
+# Made by scripts/make3d.ts. 1 unit = 1 m, y grows down.
+world hz=60 gravity=0,30
+
+entity floor
+  pos -5.30828 0 -2.704963
+  box 11.433219 1 5.409926
+  solid
+  sprite color=darkseagreen
+
+entity player
+  pos -4.583292 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 3.266634 0 xz
+  sprite @ dodgerblue
+
+entity view
+  pos 0.489995 -0.33998 0
+  box 0 0 0
+  eye 0 -3.593297 6.99242
+  sky #9fb8c8 light=1
+
+entity goal
+  pos 4.491622 -0.5 -0.5
+  box 1 0.5 1
+  sprite color=gold
+
+entity plate
+  pos -3.3483 -0.02 -2.704963
+  box 0.326663 0.02 5.409926
+  trigger player go
+  sprite color=slategray
+
+# What it bumps into: the whole object, as one box (a trigger with no sprite is not drawn).
+entity object_block
+  pos -1.224988 -0.849963 -0.254988
+  box 2.449975 0.849951 0.509976
+  solid
+  trigger player bumped
+
+entity object
+  pos -1.224988 -0.552488 -0.254988
+  box 2.449975 0.552476 0.509976
+  sprite mesh=body.glb
+
+entity hinge1
+  pos -0.005 -0.557525 -0.005
+  box 0.01 0.01 0.01
+  rot 0 0 z
+  tween rot.angle -25 1 on=go event=moved
+
+entity object_moving1
+  pos -0.260288 -0.849963 -0.216725
+  box 0.520576 0.297439 0.433451
+  parent hinge1 0 -0.148719 0
+  sprite mesh=moving1.glb
+
+expect event moved by 1200
+expect reach player goal by 1200
