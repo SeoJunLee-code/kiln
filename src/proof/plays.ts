@@ -2,9 +2,17 @@
 // expects of the play came from.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { splitInput } from '../run.ts';
+import { freeLink } from '../physics.ts';
+import { run, splitInput } from '../run.ts';
 import { partsOf } from '../segments.ts';
 import type { Part } from '../segments.ts';
+import type { World } from '../world.ts';
+
+/** `run`, and its physics let go when it is over, whichever way it ends: a backend's worlds are outside the garbage collector, and one thread has room for 128. What the world's own tables say stays. */
+export function played(text: string, o: NonNullable<Parameters<typeof run>[1]>): ReturnType<typeof run> {
+  let w: World | undefined;
+  try { return run(text, { ...o, each: (x) => { w = x; o.each?.(x); } }); } finally { if (w?.physics) freeLink(w); }
+}
 
 export interface Case { id: number; scene: string; input?: string; /** the file its expects are written in */ from: string; /** a play that goes through several scenes, `scene` the first of them */ parts?: Part[] }
 export interface Game { dir: string; files: Map<string, string>; cases: Case[] }

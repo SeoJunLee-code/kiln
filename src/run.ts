@@ -32,6 +32,8 @@ export interface RunResult {
 }
 const CONTROLS = ['button', 'slider', 'field', 'tabs', 'list'];
 export interface Mods { pre: System[]; post: System[] }
+/** Told of every world with physics that `run` makes: whoever set it lets that physics go when nobody looks at the world any more. */
+export const ran: { tell?: (w: World) => void } = {};
 
 /**
  * An input file may carry `expect` lines of its own. They replace the scene's, so one scene
@@ -82,6 +84,7 @@ export function run(sceneText: string, opts: { input?: string; ticks?: number; f
   const { world: fresh, checks: expects, uses } = read(sceneText, opts.file, own?.expects, from);
   const world = was === sceneText ? fresh : parseScene(was, opts.file).world;
   if (world !== fresh && fresh.physics) freeLink(fresh);
+  if (world.physics) ran.tell?.(world);
   if (opts.kept) { arrive(world, opts.kept); take(world, opts.kept); }
   const store = stored(opts.kept);
   if (opts.mods) { world.pre = opts.mods.pre; world.post = opts.mods.post; }

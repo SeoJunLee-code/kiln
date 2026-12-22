@@ -1106,7 +1106,7 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
   const meetings = (w: World, e: Expect): [number[], number[]][] => {
     if (e.kind === 'reach') return [[w.match(e.b), w.match(e.a)]];
     // gone: whoever the entity's own trigger waits for. event: the triggers that emit it.
-    const ids = e.kind === 'gone' ? w.match(e.a) : w.query('trigger').filter((id) => w.get(id, 'trigger')!.event === e.a);
+    const ids = e.kind === 'gone' ? w.match(e.a) : w.query('trigger').filter((id) => [w.get(id, 'trigger')!.event, w.get(id, 'trigger')!.exit].includes(e.a));
     return ids.filter((id) => w.has(id, 'trigger')).map((id) => [[id], w.match(w.get(id, 'trigger')!.target as string)]);
   };
   // A goal that comes about by itself (a bolt that flies to its mark, a puck the gate sweeps into

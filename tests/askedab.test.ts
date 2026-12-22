@@ -42,8 +42,8 @@ test('asked: with the variable done says nothing of the request, and all else as
 
 test('asked: the starter’s expects are not the agent’s, and an expect that asks for the rule notices when it goes', async () => {
   assert.deepEqual(wrote(root('proof/asked-ab/start/S1-1/game')), { own: 1, starter: 40 });
-  const dir = mkdtempSync(join(tmpdir(), 'kiln-askedab-test-')), scene = 'world hz=60\n\nentity t\n  timer 1 ring\nentity n\n  pin top\n  label Rings:_%\n  tally ring 0\n';
-  writeFileSync(join(dir, 'a.kiln'), `${scene}\nexpect at 1 n.tally.n == 0\n`);
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-askedab-test-')), scene = 'world hz=60\n\nentity t\n  timer 1 ring\nentity n\n  pin top\n  label Rings:_%\n  tally ring 0\nentity still\n  pos 0 0\n';
+  writeFileSync(join(dir, 'a.kiln'), `${scene}\nexpect at 1 still.pos.x == 0\n`);
   const none = await caught(dir, 'x', 2);
   writeFileSync(join(dir, 'a.kiln'), `${scene}\nexpect at 70 n.tally.n == 1\n`);
   const both = await caught(dir, 'x', 2);

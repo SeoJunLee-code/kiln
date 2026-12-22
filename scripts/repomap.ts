@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runTests } from './runtests.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = join(ROOT, '.cache', 'repomap.json');
@@ -252,7 +253,7 @@ function main(argv: string[]): number {
     const list = tests ?? Object.keys(idx.files).filter((f) => /^tests\/.*\.test\.ts$/.test(f));
     console.log(`changed ${changed.length}: ${changed.slice(0, 12).join(' ')}${changed.length > 12 ? ' ...' : ''}`);
     console.log(tests === null ? `affected: all ${list.length} test files (a change no rule narrows)` : `affected: ${list.length} of ${Object.keys(idx.files).filter((f) => /\.test\.ts$/.test(f)).length} test files: ${list.join(' ') || 'none'}`);
-    if (argv.includes('--run') && list.length) return spawnSync(process.execPath, ['--test', ...list], { cwd: ROOT, stdio: 'inherit' }).status ?? 1;
+    if (argv.includes('--run') && list.length) return runTests(list);
     return 0;
   }
   for (const [f, e] of Object.entries(idx.files)) {
