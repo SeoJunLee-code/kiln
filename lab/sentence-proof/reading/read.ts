@@ -1,6 +1,6 @@
 // The second reading of the sentence: the meaning table the proof judges by. Written without
 // having seen the maker's reader (lab/sentence-make): the two share the table's form and the list
-// of function words (function-words.json, its commit 40e522e), nothing else.
+// of function words (function-words.json, lab/sentence-make, taken on 2026-12-22), nothing else.
 import { readFileSync } from 'node:fs';
 import { parse } from './frames.ts';
 import type { Frame, NP, Parsed } from './frames.ts';
@@ -62,7 +62,7 @@ class Build {
   private now: Frame | undefined;
   private rule(when: When, d: Do[], at: At | null, by: By = 'said', iff?: When): Rule {
     if (this.now) this.told.add(this.now);
-    const k = JSON.stringify([when, iff ?? null]), same = this.t.rules.find((r) => JSON.stringify([r.when, r.if ?? null]) === k);
+    const k = JSON.stringify([when, iff ?? null]), same = by === 'open' ? undefined : this.t.rules.find((r) => JSON.stringify([r.when, r.if ?? null]) === k);
     if (same) { for (const x of d) if (!same.do.some((y) => JSON.stringify(y) === JSON.stringify(x))) same.do.push(x); if (by === 'said' && same.by !== 'said') { same.by = by; same.at = at; } return same; }
     const r: Rule = { when, ...(iff ? { if: iff } : {}), do: d, at, by };
     this.t.rules.push(r);
@@ -120,6 +120,7 @@ class Build {
     let pick: NP | undefined;
     for (const f of fs) if (!pick && f.v === 'move' && f.obj[0] && ok(f.obj[0]) && !/^(차선|lane)$/.test(f.obj[0].word)) pick = f.obj[0];
     for (const f of fs) if (!pick && f.v === 'bounce' && ok(f.off)) pick = f.off;
+    for (const f of fs) if (!pick && f.v === 'chase' && ok(f.subj) && fs.some((g) => g !== f && g.v === 'chase' && g.obj.some((o) => o.word === f.subj!.word))) pick = f.subj;
     for (const f of fs) if (!pick && DOES.has(f.v) && !f.bad && ok(f.subj) && !(f.v === 'reach' && fs.some((g) => g.v === 'guard')) && !fs.some((g) => (g.v === 'come' || g.v === 'fall' || g.v === 'chase') && g.subj && g.subj.word === f.subj!.word)) pick = f.subj;
     if (!pick && this.p.head && ok(this.p.head) && !this.skip(this.p.head)) pick = this.p.head;
     if (!pick) for (const f of fs) if (!pick && (f.v === 'move' || f.v === 'grow' || f.v === 'roam') && !f.bad && ok(f.subj) && RIDE.has(f.subj.word)) pick = f.subj;
@@ -152,9 +153,9 @@ class Build {
     // A number and an end: so many caught, missed, seconds, points.
     const n = f.n?.n ?? f.obj.find((x) => x.unit)?.n;
     switch (f.v) {
-      case 'fall': if (s && s !== me) { s.move = 'down'; if (s.n === 1) s.n = 'many'; if (!this.t.place.some((q) => q.kind === 'from-top' && q.of === s.id)) this.t.place.push({ kind: 'from-top', at, by: 'said', of: s.id }); if (f.how === 'if' && then) this.rule(['leave', s.id, 'bottom'], then, at); } break;
-      case 'drop': if (s && s !== me) { for (const x of o) { x.t.move = 'down'; x.t.n = 'many'; } } else for (const x of o) if (then) this.rule(['leave', x.t.id, 'bottom'], then, at); break;
-      case 'come': case 'chase': if (s && s !== me) {
+      case 'fall': const into = f.to ?? f.obj[0]; if (then && f.how === 'if' && !into && (!s || s === me)) { this.rule(['leave', me.id, 'bottom'], then, at); break; } if ((f.not || f.how === 'if') && into && !this.skip(into) && (!s || s === me)) { this.rule(['touch', me.id, this.thing(into).id], then ?? hurt(), at); break; } if (s && s !== me) { s.move = 'down'; if (s.n === 1) s.n = 'many'; if (!this.t.place.some((q) => q.kind === 'from-top' && q.of === s.id)) this.t.place.push({ kind: 'from-top', at, by: 'said', of: s.id }); if (f.how === 'if' && then) this.rule(['leave', s.id, 'bottom'], then, at); } break;
+      case 'drop': if (f.to && !this.skip(f.to) && this.p.frames.some((g) => g.v === 'take')) { this.rule(['touch', me.id, this.thing(f.to).id], then ?? [['win']], at, 'said', this.enough(f)); break; } if (s && s !== me) { for (const x of o) { x.t.move = 'down'; x.t.n = 'many'; } } else for (const x of o) if (then) this.rule(['leave', x.t.id, 'bottom'], then, at); break;
+      case 'come': case 'chase': if (f.v === 'chase' && s === me) { for (const x of o) this.rule(['touch', me.id, x.t.id], [['gone', x.t.id], ['add', this.count('score'), 1]], at); break; } if (s && s !== me) {
         const guarded = this.p.frames.find((g) => g.v === 'guard')?.obj[0], to = f.to && !this.skip(f.to) ? this.thing(f.to) : guarded ? this.thing(guarded) : me;
         s.move = f.from === 'top' ? 'down' : f.from === 'bottom' ? 'up' : `to:${to.id}`; if (s.n === 1) s.n = 'many';
         if (f.from === 'sides' || f.from === 'top') this.t.place.push({ kind: `from-${f.from}`, at, by: 'said', of: s.id });
@@ -170,7 +171,7 @@ class Build {
         // "find the exit", "get to the flag": a place is reached, not taken.
         if (o.length === 1 && GOAL.has(o[0].t.word!) && !/^(treasure|보물|flag|깃발)$/.test(o[0].t.word!)) { this.rule(['touch', me.id, o[0].t.id], then ?? [['win']], at, 'said', this.enough(f)); break; }
         // "pollen from ten flowers": what is touched is where it comes from.
-        if (f.to && o.length && this.p.lang === 'en' && !this.skip(f.to)) { const src = this.thing(f.to); this.rule(['touch', me.id, src.id], [['add', this.count('score'), 1]], at); t2drop(this.t, o[0].t); break; }
+        if (f.to && f.prep === 'from' && o.length && !this.skip(f.to)) { const src = this.thing(f.to); this.rule(['touch', me.id, src.id], [['add', this.count('score'), 1]], at); t2drop(this.t, o[0].t); break; }
         for (const x of o) {
           if (s && s !== me && foe(s)) { this.rule(['touch', s.id, x.t.id], then ?? hurt(), at); continue; }
           const key = /^(key|열쇠)$/.test(x.t.word!.split(' ').at(-1)!);
@@ -222,16 +223,17 @@ class Build {
       }
       case 'avoid': if (f.n?.unit === 'second') { this.spent.add(f.n); this.rule(['after', f.n.n!], then ?? [['win']], f.n.at); } for (const x of o.length ? o.map((y) => y.t) : f.to ? [this.thing(f.to)] : []) if (x !== me) { this.foes.add(x.id); this.rule(['touch', me.id, x.id], hurt(), at); } break;
       case 'touch': {
-        if (hitsLife(f) && this.t.counts.some((c) => c.id === 'life')) { for (const x of this.t.things) if (x !== me && (foe(x) || this.foes.has(x.id))) { const r = this.t.rules.find((q) => q.when[0] === 'touch' && q.when.includes(x.id) && q.when.includes(me.id)); if (r) r.do = [['add', 'life', -1]]; else this.rule(['touch', me.id, x.id], [['add', 'life', -1]], at); } if (!f.to && !o.length) break; }
+        if (hitsLife(f) && this.t.counts.some((c) => c.id === 'life')) { for (const x of this.t.things) if (x !== me && (foe(x) || this.foes.has(x.id))) { const r = this.t.rules.find((q) => q.when[0] === 'touch' && q.when.includes(x.id) && q.when.includes(me.id)); if (r) r.do = [['add', 'life', -1]]; else this.rule(['touch', me.id, x.id], [['add', 'life', -1]], at); } if (!this.t.rules.some((q) => q.do.some((d) => d[0] === 'add' && d[1] === 'life'))) for (const x of this.t.things) if (x !== me && x.who === 0 && !['still', 'bounce'].includes(x.move) && !this.t.rules.some((q) => q.when.includes(x.id))) { this.foes.add(x.id); this.rule(['touch', me.id, x.id], [['add', 'life', -1]], at); } if (!f.to && !o.length) break; }
         if (two && f.n && then && !o.length) { this.rule(['count', this.count('score@1'), '>=', n!], [['win', 1]], at); this.rule(['count', this.count('score@2'), '>=', n!], [['win', 2]], at); break; }
         const a = s ?? me, list = o.length ? o.map((x) => x.t) : f.to ? [f.to.word === 'self' ? me : this.thing(f.to)] : [];
         for (const x of list) {
           if (x === a && x === me) { this.rule(['touch-self', me.id], then ?? hurt(), at); continue; }
           if (f.not) { this.rule(['touch', a.id, x.id], hurt(), at); continue; }
           const mine = x === me ? [me.id, a.id] : [a.id, x.id];
+          if (then && hitsLife(f)) { this.rule(['touch', ...mine], [['add', 'life', -1]], at); continue; }
           if (then) this.rule(n !== undefined && f.n!.unit === 'time' ? ['count', this.count('miss'), '>=', n] : ['touch', ...mine], n !== undefined && f.n!.unit === 'time' ? then : then, at);
-          if (n !== undefined && f.n!.unit === 'time') this.rule(['touch', ...mine], [['add', 'miss', 1]], at);
-          if (!then) this.rule(['touch', ...mine], foe(x) || foe(a) ? hurt() : [['gone', x.id], ['add', this.count('score'), 1]], at);
+          if (n !== undefined && f.n!.unit === 'time' && !hitsLife(f)) this.rule(['touch', ...mine], [['add', 'miss', 1]], at);
+          if (!then && (foe(x) || foe(a))) this.rule(['touch', ...mine], hurt(), at);
         }
         if (!list.length && s && s !== me && then) this.rule(['touch', me.id, s.id], then, at);
         break;
@@ -245,6 +247,8 @@ class Build {
         }
         if (n !== undefined && !o.length && !(f.to && f.to.word)) { if (f.n!.unit === 'second') this.rule(['after', n], then ?? [['win']], at); else this.rule(['count', this.count(two ? 'score@1' : 'score'), '>=', n], then ?? [['win']], at); break; }
         if (f.subj && s && s !== me && !f.to && !o.length) break;
+        // Up a tree, through a door that is no goal: a way it goes, not an end.
+        if (f.v === 'climb' && o.length && !then && !GOAL.has(o[0].t.word!)) { this.t.feel.push({ at: o[0].t.at! }); t2drop(this.t, o[0].t); this.told.add(f); me.move = 'keys-xy'; break; }
         const goal = o[0]?.t ?? (f.to && f.to.word && !this.skip(f.to) ? this.thing(f.to) : undefined);
         if (f.v === 'exit' && goal && this.foes.has(goal.id)) { this.fixed('exit'); this.rule(['touch', me.id, 'exit'], then ?? [['win']], at); }
         else if (goal && goal !== me) { if (s && s !== me) { this.rule(['touch', s.id, goal.id], then ?? hurt(), at); } else this.rule(['touch', me.id, goal.id], then ?? [['win']], at, 'said', this.enough(f)); }
@@ -271,18 +275,23 @@ class Build {
         break;
       }
       case 'bounce': {
+        if (f.n?.unit === 'second') this.rule(['after', f.n.n!], [['win']], f.n.at);
         const ball = o[0]?.t ?? (s !== me ? s : undefined);
         if (ball) { ball.move = 'bounce'; if (me !== ball) this.rule(['touch', ball.id, me.id], [['push', ball.id]], at); if (two) this.rule(['touch', ball.id, 'me2'], [['push', ball.id]], at); }
         break;
       }
       case 'dig': this.fixed('soil').n = 'many'; this.rule(['touch', me.id, 'soil'], [['gone', 'soil']], at); this.t.place.push({ kind: 'under', at, by: 'implied' }); for (const x of [...o.map((y) => y.t), ...(f.to && !this.skip(f.to) ? [this.thing(f.to)] : [])]) if (x !== me) this.rule(['touch', me.id, x.id], [['gone', x.id], ['add', this.count('score'), 1]], at); break;
-      case 'guard': for (const x of o) { x.t.move = 'still'; for (const g of this.p.frames) if ((g.v === 'come' || g.v === 'push' || g.v === 'repel') && g.subj && !this.skip(g.subj)) this.rule(['touch', this.thing(g.subj).id, x.t.id], hurt(), at, 'implied'); } break;
+      case 'guard': if (this.p.frames.some((g) => g.v === 'push' && g.obj.length) && !this.p.frames.some((g) => g.v === 'come') && o.length) { const box = this.thing(this.p.frames.find((g) => g.v === 'push')!.obj[0] ?? o[0].np); for (const x of o) if (x.t !== box) { if (all) { x.t.n = 'many'; box.n = 'many'; } this.rule(['cover', box.id, x.t.id], then ?? [['win']], at); } break; }
+        for (const x of [...o]) if (foe(x.t) || SHOT.has(x.t.word!)) { this.rule(['touch', me.id, x.t.id], [['gone', x.t.id]], at); o.splice(o.indexOf(x), 1); }
+        if (f.n?.unit === 'second') this.rule(['after', f.n.n!], [['win']], f.n.at);
+        for (const x of o) {
+        for (const g of this.t.things) if (g !== me && g !== x.t && (g.move.startsWith('to:') || this.foes.has(g.id)) && !this.p.frames.some((q) => q.v === 'come' && q.subj?.word === g.word)) this.rule(['touch', g.id, x.t.id], hurt(), at, 'implied'); x.t.move = 'still'; for (const g of this.p.frames) if ((g.v === 'come' || g.v === 'push' || g.v === 'repel') && g.subj && !this.skip(g.subj)) this.rule(['touch', this.thing(g.subj).id, x.t.id], hurt(), at, 'implied'); } break;
       case 'cost': if (s && s !== me) this.rule(['touch', me.id, s.id], [['gone', s.id], ['add', f.n?.unit === 'life' ? this.count('life', null) : this.count('score'), -(f.n?.n ?? 1)]], at); else if (f.n?.unit === 'life') for (const x of o) this.rule(['touch', me.id, x.t.id], [['add', this.count('life', null), -1]], at); break;
       case 'gain': if (f.first && n !== undefined && !two && !then) { this.rule(['count', this.count('score'), '>=', n], [['win']], at); break; } if (n !== undefined && !ends && this.p.frames.some((g) => g.v === 'win')) { this.rule(['count', this.count(two ? 'score@1' : 'score'), '>=', n], [two ? ['win', 1] : ['win']], at); if (two) this.rule(['count', this.count('score@2'), '>=', n], [['win', 2]], at); break; } if (n !== undefined && ends) this.rule(['count', this.count(two ? 'score@1' : 'score'), '>=', n], then!, at); if (n !== undefined && ends && two) this.rule(['count', this.count('score@2'), '>=', n], [['win', 2]], at); break;
       case 'win': if (n !== undefined && !this.p.frames.some((g) => g.then === f)) { this.rule(['count', this.count(two ? 'score@1' : 'score'), '>=', n], [two ? ['win', 1] : ['win']], at); if (two) this.rule(['count', this.count('score@2'), '>=', n], [['win', 2]], at); } break;
       case 'runout': if (f.subj && AIR.has(f.subj.word)) { this.count('air', null, f.subj.at, 'said'); this.rule(['every', null], [['add', 'air', -1]], f.subj.at); this.rule(['count', 'air', '<=', 0], [['lose']], at); } break;
       case 'end': if (f.how === 'until') this.rule(['after', null], [['win']], f.subj?.at ?? at); break;
-      case 'jump': me.move = 'keys-jump'; for (const x of [...o, ...(f.to && !this.skip(f.to) ? [{ np: f.to, t: this.thing(f.to) }] : [])]) if (x.t !== me) { this.foes.add(x.t.id); this.rule(['touch', me.id, x.t.id], hurt(), at, 'implied'); } break;
+      case 'jump': me.move = 'keys-jump'; if (/^(between|onto|on|from|across)$/.test(f.prep ?? '')) break; for (const x of [...o, ...(f.to && !this.skip(f.to) ? [{ np: f.to, t: this.thing(f.to) }] : [])]) if (x.t !== me) { this.foes.add(x.t.id); this.rule(['touch', me.id, x.t.id], hurt(), at, 'implied'); } break;
       case 'start': if (f.how === 'until') this.rule(['after', null], [['win']], at); break;
       case 'move': case 'be': {
         for (const x of [...o.map((y) => y.t), ...(f.to && !this.skip(f.to) ? [this.thing(f.to)] : [])]) {
@@ -290,6 +299,7 @@ class Build {
           if (/^(차선|lane)$/.test(x.word!)) { this.t.place.push({ kind: 'lanes', at: x.at, by: 'said' }); this.t.things = this.t.things.filter((q) => q !== x); this.told.add(f); continue; }
           if (f.among === 'between' || f.among === 'past' || f.among === 'around') { this.foes.add(x.id); this.told.add(f); }
           else if (f.among === 'through') this.rule(['touch', me.id, x.id], [['add', this.count('score'), 1]], at);
+          else if (two && (GOAL.has(x.word!) || /line|finish/.test(x.word!))) { this.rule(['touch', me.id, x.id], [['win', 1]], at); this.rule(['touch', 'me2', x.id], [['win', 2]], at); }
           else if (f.back || f.to?.word === 'home' || GOAL.has(x.word!)) this.rule(['touch', me.id, x.id], then ?? [['win']], at, 'said', this.enough(f));
         }
         break;
@@ -301,10 +311,10 @@ class Build {
   private spent = new Set<NP>();
   /** What had to be gathered first: so many, when a number was said before. */
   private enough(f: Frame): When | undefined {
-    const g = this.p.frames.slice(0, this.p.frames.indexOf(f)).reverse().find((x) => x.v === 'take' && (x.obj.some((o) => (o.n ?? 0) > 1 || o.every) || (x.to?.n ?? 0) > 1));
+    const g = this.p.frames.slice(0, this.p.frames.indexOf(f)).reverse().find((x) => x.v === 'take' && (x.obj.some((o) => (o.n ?? 0) > 1 || o.every) || (x.to?.n ?? 0) > 1)) ?? this.p.frames.slice(0, this.p.frames.indexOf(f)).reverse().find((x) => x.v === 'take' && x.how === 'said' && x.obj.length && !x.not && !x.obj.some((o) => GOAL.has(o.word) && !/^(treasure|보물)$/.test(o.word)));
     if (!g) return undefined;
-    const x = g.obj.find((o) => (o.n ?? 0) > 1 || o.every) ?? g.to!, t = this.thing(x), have = this.t.counts.find((c) => c.id === `have:${t.id}`);
-    return x.n ? ['count', have ? have.id : this.count('score'), '>=', x.n] : undefined;
+    const x = g.obj.find((o) => (o.n ?? 0) > 1 || o.every) ?? g.obj[0] ?? g.to!, t = this.thing(x), have = this.t.counts.find((c) => c.id === `have:${t.id}`);
+    return ['count', have ? have.id : this.count('score'), '>=', x.n ?? 1];
   }
   /** "before the rain starts", "before they reach the ground": time's end, or a thing getting where it must not. */
   private limit(f: Frame): void {
@@ -317,6 +327,7 @@ class Build {
       else { if (s.move === 'still') s.move = f.v === 'roam' || f.from === 'up' ? 'up' : 'down'; const counted = this.p.frames.some((g) => g.v === 'miss' && g.n); this.rule(['leave', s.id, s.move === 'up' ? 'top' : 'bottom'], counted ? [['add', this.count('miss'), 1]] : hurt, f.at); }
       return;
     }
+    if (f.n?.unit === 'second') { this.rule(['after', f.n.n!], [['lose']], f.n.at); return; }
     this.rule(['after', null], [['lose']], f.subj ? [f.subj.at[0], Math.max(f.at[1], f.subj.at[1])] : f.at);
   }
 
@@ -365,6 +376,8 @@ class Build {
       const told = this.told.has(f) || f.v === 'cross' || spans.some(([a, b]) => a < f.at[1] && f.at[0] < b) || (f.v === 'take' && f.obj.length) || (f.v === 'come' && f.subj) || (f.v === 'chase' && f.subj) || f.v === 'fall';
       if (!told) t.unread.push({ at: f.at, why: 'rule' });
     }
+    // "If … then …" that made no rule: the half that says what follows must not be lost quietly.
+    for (const f of p.frames) if (f.then && !this.told.has(f) && !t.unread.some((u) => u.at[0] < f.at[1] && f.at[0] < u.at[1])) t.unread.push({ at: f.at, why: 'rule' });
     if (p.frames.some((f) => f.v === 'slower')) for (const f of p.frames) if (f.v === 'slower') t.unread.push({ at: f.at, why: 'rule' });
     // A thing that does nothing and that nothing is done to; a number that came to nothing.
     const at = (a: At, why: 'rule'): void => { if (!t.unread.some((u) => u.at[0] < a[1] && a[0] < u.at[1])) t.unread.push({ at: a, why }); };

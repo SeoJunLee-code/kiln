@@ -1,0 +1,16 @@
+달팽이가 상추를 먹으며 새를 피하는 게임
+하늘에서 내리는 별을 바구니로 받아 30점을 모으면 승리
+해적선이 대포를 쏴서 적의 배를 모두 침몰시키면 이긴다
+미로에서 치즈를 찾는 생쥐, 고양이에게 잡히면 끝
+발판을 밟고 올라가 꼭대기에 도착하는 게임, 떨어지면 진다
+1분 안에 쓰레기 스무 개를 줍는 로봇
+두더지가 땅을 파서 지렁이를 먹고 농부를 피한다
+두 사람이 번갈아 돌을 놓아 먼저 다섯 개를 이으면 이기는 게임
+A rabbit hops between lily pads to reach the island without touching the water.
+Defend the castle from dragons for two minutes.
+Collect 20 stars before the timer ends, but black holes cost 3 points.
+Steer the snowboarder left and right around trees; hitting one ends the game.
+Push all the crates onto the green tiles in as few moves as possible.
+Two players share a keyboard and pop bubbles; most bubbles after one minute wins.
+The ghost must scare every visitor without being seen by the guards.
+Shoot down enemy planes, but if ten get past you, it's over.

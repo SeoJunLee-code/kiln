@@ -6,10 +6,10 @@ export type V = 'take' | 'fall' | 'come' | 'shoot' | 'break' | 'push' | 'repel' 
 /** English, by the bare form. */
 export const EN: Record<string, V> = {};
 const en = (v: V, s: string): void => { for (const w of s.split(' ')) EN[w] = v; };
-en('take', 'catch collect grab get eat pick gather take snatch scoop gobble harvest swallow munch find steal mine fetch nab feed');
-en('fall', 'fall rain descend tumble plummet'); en('drop', 'drop'); en('come', 'come approach attack march swarm rush arrive appear advance invade spawn pour'); en('press', 'press activate'); en('start', 'start begin rise');
+en('take', 'catch collect grab get eat pick gather take snatch scoop gobble harvest swallow munch find steal mine fetch nab feed deliver carry visit light water plant paint paddle');
+en('fall', 'fall swoop dive rain descend tumble plummet'); en('drop', 'drop'); en('come', 'come approach attack march swarm rush arrive appear advance invade spawn pour'); en('press', 'press activate'); en('start', 'start begin rise');
 en('chase', 'chase hunt follow pursue'); en('roam', 'roam wander patrol drift float');
-en('shoot', 'shoot blast fire zap throw toss'); en('break', 'break smash destroy pop crush kill defeat explode shatter clear slay beat squash burst eliminate');
+en('shoot', 'shoot blast fire zap throw toss'); en('break', 'break smash destroy pop crush kill defeat explode shatter clear slay beat squash burst eliminate slice chop cut whack punch kick');
 en('push', 'push shove nudge'); en('repel', 'repel fend knock'); en('cover', 'cover fill');
 en('avoid', 'avoid dodge evade duck flee sidestep outrun'); en('reach', 'reach touchdown'); en('exit', 'exit escape leave'); en('cross', 'cross');
 en('open', 'open unlock'); en('survive', 'survive last endure stay live'); en('miss', 'miss');
@@ -33,6 +33,8 @@ export const nounEn = (w: string): string => { if (/ies$/.test(w) && w.length > 
 
 /** Korean: how a verb's stem begins, longest meaning first; what follows it is its ending. */
 export const KO: [RegExp, V][] = [
+  // Done to one, not by one: 쏘이다, 물리다, 치이다.
+  [/^(쏘이|쏘여|물리면|물리고|물려|물린|찔리|찔려|먹히|먹혀|치이|치여|들키|들켜|깔리|깔려|빠지|빠져(?!나))/, 'touch'],
   [/^(밀어내|밀쳐내|쫓아내|막아내|몰아내|물리치|물리쳐|물리친)/, 'repel'],
   [/^(뛰어넘|점프|뛰어오|뛰는|뛰고|뛰며|뛰어|뛰면)/, 'jump'],
   [/^(빠져나|탈출|나가|나간|나갈|벗어나)/, 'exit'],
@@ -43,7 +45,7 @@ export const KO: [RegExp, V][] = [
   [/^(쏘|쏴|쏜|쏠|발사|던지|던져|던진)/, 'shoot'], [/^(누르|눌러|누른|밟으)/, 'press'], [/^(맞히|맞혀|맞힌|맞추|맞춰|명중)/, 'touch'], [/^(바꾸|바꿔)/, 'move'],
   [/^(부수|부숴|부순|부술|깨뜨|깨트|깨는|깨고|깨면|깨서|깨며|깬|깰|터뜨리|터트리|터뜨려|파괴|격추|없애|없앤|무찌르|무찔|처치|해치)/, 'break'],
   [/^(밀어|밀고|밀면|밀며|미는|민다|밀기)/, 'push'], [/^(덮|채우|채워|올려놓|올려 놓)/, 'cover'],
-  [/^(피하|피해|피한|피할|비키|도망)/, 'avoid'], [/^(건너|횡단)/, 'cross'], [/^(도착|도달|다다르|다다라|들어가|돌아가|돌아오|돌아와|돌아간|데려다|배달|옮기|옮겨)/, 'reach'],
+  [/^(피하|피해|피한|피할|비키|도망)/, 'avoid'], [/^(건너|횡단)/, 'cross'], [/^(도착|도달|다다르|다다라|들어가|돌아가|돌아오|돌아와|돌아간|데려다|옮기|옮겨)/, 'reach'], [/^(배달|나르|날라)/, 'take'],
   [/^(열고|열면|여는|열어|연다|열기|열리)/, 'open'], [/^(버티|버텨|버틴|살아남|견디|견뎌)/, 'survive'], [/^(놓치|놓쳐|놓친)/, 'miss'],
   [/^(닿|부딪|맞으면|맞을|충돌|만나|잡히|걸리|밟|스치)/, 'touch'],
   [/^(길어지|길어져|길어진|커지|커져|늘어나|자라|자란)/, 'grow'], [/^(빨라지|빨라져|빨라진)/, 'faster'], [/^(느려지|느려져|느려진)/, 'slower'],
@@ -51,7 +53,7 @@ export const KO: [RegExp, V][] = [
   [/^(튕기|튕겨|튀기|튀는|튀며|튀어|받아치|받아쳐)/, 'bounce'],
   [/^(먹|받아|받는|받으|받고|받기|줍|주워|주우|모으|모아|모은|모을|잡|수집|얻|캐|따는|따고|따서|따면|따먹|챙기|챙겨|건지|건져|찾|담|구하|구해)/, 'take'],
   [/^(파고|파서|파는|파내|파며|파면|파기|굴착)/, 'dig'], [/^(지키|지켜|보호|방어|막아|막는|막기)/, 'guard'],
-  [/^(깎이|깎여|감점|잃)/, 'cost'], [/^(얻으|득점|내면|내는|낸|내고)/, 'gain'], [/^(떨어지기|바닥나|바닥난|다 되)/, 'runout'], [/^(켜진|켜지|빛나)/, 'lit'],
+  [/^(오르|올라|오른)/, 'climb'], [/^(가야|가는|가면|가서|간다|가기|찾아가|찾아간|걸어가)/, 'reach'], [/^(막으|막고|막은)/, 'guard'], [/^(썰|자르|잘라|베)/, 'break'], [/^(끄|꺼|켜고|켜면|켜서)/, 'take'], [/^(깎이|깎여|감점|잃)/, 'cost'], [/^(얻으|득점|내면|내는|낸|내고)/, 'gain'], [/^(떨어지기|바닥나|바닥난|다 되)/, 'runout'], [/^(켜진|켜지|빛나)/, 'lit'],
   [/^(움직|조종|몰고|모는|몰아|운전|달리|달려|헤엄|날아|나는|걸어|미끄러)/, 'move'],
 ];
 export const verbKo = (w: string): V | undefined => KO.find(([re]) => re.test(w))?.[1];
