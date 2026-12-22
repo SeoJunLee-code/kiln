@@ -51,8 +51,12 @@ test('S4x opened by its key: only the checks its proof names break, and each def
   const broken = [...out.matchAll(/^check (\d+) FAIL/gm)].map((m) => m[1]).sort(), named = defects.flatMap((d) => d.checks).sort()
   assert.ok(defects.length >= 2 && /^checks S4\.md: \d+ of 14 /m.test(out))
   assert.ok(JSON.stringify(broken) === JSON.stringify(named), 'the cases fail other checks than the proof names')
+  // Every point of the open spec played (tests/s4base.test.ts): what fails there is what was put in, nothing else.
+  const all = spawnSync(process.execPath, ['--test', '--test-reporter=tap', file('tests/s4base.test.ts')], { encoding: 'utf8', env: { ...process.env, KILN_S4_GAME: bad, NODE_TEST_CONTEXT: undefined } }).stdout
+  const wrong = [...all.matchAll(/^not ok \d+ - S4 base (\d+)/gm)].map((m) => m[1])
+  assert.ok(/^ok \d+ - S4 base/m.test(all) && wrong.length > 0 && wrong.every((n) => named.includes(n)), 'a point fails that no defect was put in for')
   for (const [i, d] of defects.entries()) {
-    const seen = await Promise.all([file(GAMES.S4), bad].map((g, k) => trial(g, d.plan, join(dir, `${i}-${k}`)))), last = seen.map((t) => t.shots.at(-1)!)
+    const seen = await Promise.all([file('proof/ttvg/s4x/base'), bad].map((g, k) => trial(g, d.plan, join(dir, `${i}-${k}`)))), last = seen.map((t) => t.shots.at(-1)!)
     assert.ok(last[0].line.includes(`"${d.right}"`) && !last[0].line.includes(`"${d.wrong}"`), `defect ${i + 1}: the right game does not show what it should`)
     assert.ok(last[1].line.includes(`"${d.wrong}"`) && !last[1].line.includes(`"${d.right}"`), `defect ${i + 1}: not seen in the text on the screen`)
     const [a, b] = last.map((x, k) => decodePng(readFileSync(join(dir, `${i}-${k}`, x.file!))))
@@ -80,6 +84,12 @@ test('judge56 --dry: 25 judges in order, the money, one command per arm, and non
   assert.match(one.out, /^\| all \| 9 \| \$3\.75 \| \$5 \|$/m)
   assert.equal(judgeab(['run', '--plan', file('bench/judge56.json'), '--only', 'S9', '--out', out, '--dry']).status, 2)
   if (sealed) { const r = judgeab(['run', '--plan', file('bench/judge56.json'), '--out', out], { KILN_CLAUDE: '/nowhere' }); assert.deepEqual([r.status, /it is sealed/.test(r.out), existsSync(out)], [2, true, false], 'nothing is judged while a game is sealed') }
+})
+
+test('judge56b --dry: six judges on S4x alone, within its cap', () => {
+  const r = judgeab(['run', '--plan', file('bench/judge56b.json'), '--out', join(tmp(), 'out'), '--dry'])
+  assert.equal(r.status, 0)
+  assert.match(r.out, /^\| all \| 6 \| \$3\.00 \| \$4\.2 \|$/m)
 })
 
 test('judge56 with a stand-in: all 25 run (16 while S4x is sealed), S4x is told apart in the ledger and in the table; the pilot can stop it', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {

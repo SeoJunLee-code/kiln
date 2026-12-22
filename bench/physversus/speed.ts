@@ -1,24 +1,29 @@
 // Speed, 3D: the whole tick of a heap falling, new processes taken in turn, with exactly the settings whose quality compare.ts measures.
-//   node bench/physversus/speed.ts [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
+//   node bench/physversus/speed.ts [--dim 2] [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
 // Kiln is WASM in Node and its tick includes its own layer; PhysX is native code: two columns, never one figure. The first
 // tick (it makes the bodies) is left out. A body asleep costs nothing and the engines let bodies sleep at different times, so
 // the figure to compare is over the ticks before the first at which any side has a body asleep: the same ticks for all, with
 // every body awake. The p95 of all ticks, as a game would see it, stands beside it. Each is the middle run (least-most).
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { HEAPS, dynamics, plain } from './scenes.ts';
+import { FLATS, HEAPS, dynamics, plain } from './scenes.ts';
 
 const opt = (k: string, d: string): string => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const here = new URL('.', import.meta.url).pathname, deps = `${here}.deps`, runs = Number(opt('runs', '5')), lines: string[] = [];
 interface Out { ms: number[]; awake: number[]; end: number[] }
-type Side = [string, (id: string, th: number) => Out];
-const px = (...a: (string | number)[]) => (id: string, th: number): Out => {
-  const [ms, awake, end] = execFileSync(`${deps}/physx`, [`${deps}/${id}.txt`, ...a.map(String), String(th)], { encoding: 'utf8', maxBuffer: 1 << 28 }).trim().split('\n').map((l) => l.trim().split(' ').map(Number));
+/** alone: it has one thread and no more, so it is timed with one and left out of the rest. */
+type Side = [string, (id: string, th: number) => Out, 'alone'?];
+const flat = opt('dim', '3') === '2', heaps = flat ? FLATS : HEAPS;
+const native = (exe: string, ...a: (string | number)[]) => (id: string, th: number): Out => {
+  const [ms, awake, end] = execFileSync(`${deps}/${exe}`, [`${deps}/${id}.txt`, ...a.map(String), String(th)], { encoding: 'utf8', maxBuffer: 1 << 28 }).trim().split('\n').map((l) => l.trim().split(' ').map(Number));
   return { ms, awake, end };
 };
-const SIDES: Side[] = [
-  ['Kiln 3D (WASM, box3d)', (id, th) => JSON.parse(execFileSync(process.execPath, [`${here}kiln.ts`, id, 'box3d', 'time'], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, KILN_PHYS_THREADS: String(th) } }))],
-  ['PhysX default (native)', px('pgs', 6, 1, 1, 0)], ['PhysX recommended (native)', px('tgs', 6, 1, 4, 0)],
+const kiln = (b: string) => (id: string, th: number): Out => JSON.parse(execFileSync(process.execPath, [`${here}kiln.ts`, id, b, 'time'], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, KILN_PHYS_THREADS: String(th) } }));
+const SIDES: Side[] = flat ? [
+  ['Kiln 2D (WASM, box2d)', kiln('box2d')], ['Box2D 2.4 default (native, 1 thread)', native('box2d2', 8, 3, 1, 0), 'alone'], ['Box2D 2.4 recommended (native, 1 thread)', native('box2d2', 10, 8, 4, 0), 'alone'], ['Box2D 3.2 (native)', native('box2d3-run', 4)],
+] : [
+  ['Kiln 3D (WASM, box3d)', kiln('box3d')],
+  ['PhysX default (native)', native('physx', 'pgs', 6, 1, 1, 0)], ['PhysX recommended (native)', native('physx', 'tgs', 6, 1, 4, 0)],
 ];
 const mid = (xs: number[]): string => { const a = [...xs].sort((x, y) => x - y), f = (x: number): string => x.toPrecision(3); return `${f(a[a.length >> 1])} (${f(a[0])}-${f(a[a.length - 1])})`; };
 const sorted = (ms: number[], to: number): number[] => ms.slice(1, to).sort((x, y) => x - y), p95 = (a: number[]): number => a[Math.ceil(0.95 * a.length) - 1];
@@ -33,18 +38,21 @@ function state(end: number[], edge: number): { deep: number; out: number } {
   return { deep, out };
 }
 console.log('| scene | threads | side | all awake for all: ticks | p95 ms | slowest ms | as shipped, all ticks: p95 ms | slowest ms | fewest awake | in the floor, mm | out of the yard |\n|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|');
-for (const id of opt('scenes', Object.keys(HEAPS).join(',')).split(',')) {
-  const s = HEAPS[id](), count = dynamics(s).length, edge = s.bodies[0].half[0];
+for (const id of opt('scenes', Object.keys(heaps).join(',')).split(',')) {
+  const s = heaps[id](), count = dynamics(s).length, edge = s.bodies[0].half[0];
   writeFileSync(`${deps}/${id}.txt`, plain(s));
   for (const th of opt('threads', '1,4').split(',').map(Number)) {
-    const got: Out[][] = SIDES.map(() => []);
+    const got: Out[][] = SIDES.map(() => []), out = (i: number): boolean => th > 1 && SIDES[i][2] === 'alone';
     for (let r = 0; r < runs; r++) for (let k = 0; k < SIDES.length; k++) {
-      const i = (k + r) % SIDES.length, o = SIDES[i][1](id, th);
+      const i = (k + r) % SIDES.length;
+      if (out(i)) continue;
+      const o = SIDES[i][1](id, th);
       if (o.ms.length !== s.ticks || o.awake.length !== s.ticks || o.end.length !== 13 * count) throw new Error(`${id} on ${SIDES[i][0]}: not a whole run`);
       got[i].push(o);
     }
     const until = Math.min(...got.flat().map((o) => { const t = o.awake.findIndex((n) => n < count); return t < 0 ? s.ticks : t; }));
     got.forEach((g, i) => {
+      if (out(i)) return;
       const rows = g.map((o, run) => { const a = sorted(o.ms, until), b = sorted(o.ms, s.ticks); return { scene: id, threads: th, side: SIDES[i][0], run, until, p95: p95(a), max: a[a.length - 1], allP95: p95(b), allMax: b[b.length - 1], awake: Math.min(...o.awake), ...state(o.end, edge) }; });
       lines.push(...rows.map((x) => JSON.stringify(x)));
       console.log(`| ${id} | ${th} | ${SIDES[i][0]} | ${until - 1} | ${mid(rows.map((x) => x.p95))} | ${mid(rows.map((x) => x.max))} | ${mid(rows.map((x) => x.allP95))} | ${mid(rows.map((x) => x.allMax))} | ${Math.min(...rows.map((x) => x.awake))} of ${count} | ${rows[0].deep.toPrecision(3)} | ${rows[0].out} |`);

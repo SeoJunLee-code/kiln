@@ -11,7 +11,7 @@
 using namespace physx;
 
 struct B { int dyn, ball; float h[3], p[3], turn, density, e, v[3]; int ccd, axis; float lo, hi, speed; };
-struct H { int a, b, ball; float p[3], limit, speed, torque; };
+struct H { int a, b, kind; float p[3], limit, speed, torque, length, stiff; }; // kind: 0 pin about z, 1 ball, 2 rope, 3 spring
 static PxFilterFlags filter( PxFilterObjectAttributes a0, PxFilterData d0, PxFilterObjectAttributes a1, PxFilterData d1, PxPairFlags& flags, const void* c, PxU32 n )
 {
 	PxFilterFlags f = PxDefaultSimulationFilterShader( a0, d0, a1, d1, flags, c, n );
@@ -29,7 +29,7 @@ int main( int argc, char** argv )
 	for ( B& b : bs )
 		if ( fscanf( in, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %d %d %f %f %f", &b.dyn, &b.ball, b.h, b.h + 1, b.h + 2, b.p, b.p + 1, b.p + 2, &b.turn, &b.density, &b.e, b.v, b.v + 1, b.v + 2, &b.ccd, &b.axis, &b.lo, &b.hi, &b.speed ) != 19 ) return 2;
 	for ( H& h : hs )
-		if ( fscanf( in, "%d %d %f %f %f %f %f %f %d", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque, &h.ball ) != 9 ) return 2;
+		if ( fscanf( in, "%d %d %f %f %f %f %f %f %d %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque, &h.kind, &h.length, &h.stiff ) != 11 ) return 2;
 	const bool tgs = !strcmp( argv[2], "tgs" ), artic = atoi( argv[6] ) && nh;
 	const PxU32 pos = atoi( argv[3] ), vel = atoi( argv[4] );
 	const int sub = atoi( argv[5] ), threads = argc > 7 ? atoi( argv[7] ) : 0;
@@ -97,7 +97,17 @@ int main( int argc, char** argv )
 	else for ( const H& h : hs )
 	{
 		const PxTransform at( PxVec3( h.p[0], h.p[1], h.p[2] ), PxQuat( -PxHalfPi, PxVec3( 0, 1, 0 ) ) );
-		if ( h.ball )
+		if ( h.kind > 1 ) // Unity's Spring Joint is this one
+		{
+			PxDistanceJoint* j = PxDistanceJointCreate( *px, as[h.b], PxTransform( PxIdentity ), as[h.a], PxTransform( PxIdentity ) );
+			j->setMaxDistance( h.length );
+			if ( h.kind == 3 ) { j->setMinDistance( h.length ); j->setDistanceJointFlag( PxDistanceJointFlag::eMIN_DISTANCE_ENABLED, true ); j->setStiffness( h.stiff ); j->setDamping( 0 ); j->setDistanceJointFlag( PxDistanceJointFlag::eSPRING_ENABLED, true ); }
+			else j->setDistanceJointFlag( PxDistanceJointFlag::eMIN_DISTANCE_ENABLED, false );
+			j->setTolerance( 0 );
+			j->setConstraintFlag( PxConstraintFlag::eCOLLISION_ENABLED, false );
+			continue;
+		}
+		if ( h.kind )
 		{
 			PxSphericalJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
 			continue;
