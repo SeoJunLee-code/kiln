@@ -410,7 +410,9 @@ function cuts(a: Body, b: Body): boolean {
           const ex = q[i2] - q[i1], ey = q[i2 + 1] - q[i1 + 1], ez = q[i2 + 2] - q[i1 + 2], hx = m[0] - q[i1], hy = m[1] - q[i1 + 1], hz = m[2] - q[i1 + 2];
           return (ey * hz - ez * hy) * (uy * wz - uz * wy) + (ez * hx - ex * hz) * (uz * wx - ux * wz) + (ex * hy - ey * hx) * (ux * wy - uy * wx);
         };
-        if (w(x, y) > 0 && w(y, z) > 0 && w(z, x) > 0) return true;
+        // On the seam of two triangles counts: a square bar in the middle of a square face goes through its diagonal.
+        const seam = -1e-9 * ((uy * wz - uz * wy) ** 2 + (uz * wx - ux * wz) ** 2 + (ux * wy - uy * wx) ** 2);
+        if (w(x, y) >= seam && w(y, z) >= seam && w(z, x) >= seam) return true;
       }
     }
     return false;
@@ -671,7 +673,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       const about = axisOf(p, 'ring')[0];
       if (about !== undefined && n > 1) for (const a of A3) if (a !== about) {
         const on = words.map((q) => index.get(q.of!)!).find((q) => q !== undefined && q !== i);
-        near(middle(i, a), on !== undefined ? mid(on, a) : a === 1 ? S[1].mul(0.5) : new Lin(0), on !== undefined ? 9 : 40);
+        near(middle(i, a), on !== undefined ? mid(on, a) : a === 1 ? S[1].mul(0.5) : new Lin(0), 40);
         // As wide as what it stands on; a second circle on the same thing goes inside the first.
         if (on !== undefined && single(on) && !posts[i] && !c.pat.spoke && !holds(on).includes(i)) near(size(i, a), size(on, a).mul(all.some((q) => q < i && axisOf(P[q], 'ring').includes(about) && refOf(q).includes(on)) ? 0.45 : 0.85), 2);
       }
@@ -725,16 +727,22 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   };
   const finish = (C: Choice[], hard: Row[]): Row[] | null => {
     const nice = looks(C), need = A3.filter((a) => fixed[a]).flatMap((a) => [[a, -1], [a, 1]] as const);
+    // Both ends of an axis are given out together: one at a time, the first would pull a part off its middle.
+    const wide = A3.filter((a) => fixed[a]);
     const step = (k: number, rows: Row[]): Row[] | null => {
-      if (k === need.length) return rows;
-      const [a, s] = need[k], options: { row: Row; cost: number }[] = [];
-      for (const i of all) {
-        const row = reach(C, a, s, i), x = lp.solve([...rows, row]);
-        if (x) options.push({ row, cost: lp.cost(rows, x) });
+      if (k === wide.length) return rows;
+      const a = wide[k], tried = (more: Row[]): number => { const x = lp.solve([...rows, ...more]); return x ? lp.cost(rows, x) : Infinity; };
+      const best = (s: number): number[] => all.map((i) => ({ i, cost: tried([reach(C, a, s, i)]) })).filter((o) => o.cost < Infinity).sort((p, q) => p.cost - q.cost).map((o) => o.i);
+      const lows = best(-1), highs = best(1), options: { more: Row[]; cost: number }[] = [];
+      // The likely pairs first; every pair when none of those can be.
+      for (const few of [true, false]) if (!options.length) for (const i of lows) for (const q of highs) {
+        if ((i === q || (lows.indexOf(i) < 3 && highs.indexOf(q) < 3)) !== few) continue;
+        const more = [reach(C, a, -1, i), reach(C, a, 1, q)], cost = tried(more);
+        if (cost < Infinity) options.push({ more, cost });
       }
-      for (const o of options.sort((p, q) => p.cost - q.cost).slice(0, 3)) {
+      for (const o of options.sort((p, q) => p.cost - q.cost).slice(0, 4)) {
         if (++tries > 900 || lp.work > limit) return null;
-        const got = step(k + 1, [...rows, o.row]);
+        const got = step(k + 1, [...rows, ...o.more]);
         if (got) return got;
       }
       return null;
@@ -779,7 +787,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   };
   let found: { C: Choice[]; rows: Row[] } | null = null;
   // The work is counted, not timed, so a slow machine gives the same answer.
-  for (const care of cares) if (!found) { tries = 0; limit = lp.work + 6e8; found = search(care); }
+  for (const care of cares) if (!found) { tries = 0; limit = lp.work + 1.2e9; found = search(care); }
   if (!found) return null;
   const { C } = found;
   let rows = found.rows, x = lp.solve(rows)!, cost = lp.cost(rows, x);
@@ -904,8 +912,8 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       list.push(body(round3(c, h, s.about, cut(8, h)), spare, undefined, undefined, 0.36));
     }
     const extra: [number, number][] = [];
-    let serial = 0;
-    for (let guard = 0; guard < 80; guard++) {
+    let serial = 0, last = '';
+    for (let guard = 0; guard < 300; guard++) {
       const id = tied(list, extra);
       if (new Set(id).size < 2) break;
       let best: { d: number; a: number; b: number; p: Body['matter'][0]; q: Body['matter'][0] } | undefined;
@@ -913,6 +921,9 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         const d = A3.reduce((s, k) => s + Math.max(0, p.lo[k] - q.hi[k], q.lo[k] - p.hi[k]), 0);
         if (!best || d < best.d - 1e-9) best = { d, a, b, p, q };
       }
+      // The strut just made did not join these two: leave them, rather than make it again.
+      if (last === `${best!.a} ${best!.b}`) { extra.push([best!.a, best!.b]); continue; }
+      last = `${best!.a} ${best!.b}`;
       const { a, b, p, q } = best!, t = Math.min(0.009 * L, ...A3.flatMap((k) => [(p.hi[k] - p.lo[k]) * 0.4, (q.hi[k] - q.lo[k]) * 0.4])) * (1 - 0.007 * (serial % 13));
       const from: V3 = [0, 0, 0], to: V3 = [0, 0, 0], way: number[] = [];
       for (const k of A3) {
@@ -931,6 +942,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       for (const k of way) {
         const w3 = t * (1 - 0.05 * (serial % 7) / 7 - 0.03 * way.indexOf(k)), lo = at.map((v) => v - w3) as V3, hi = at.map((v) => v + w3) as V3;
         lo[k] = Math.min(from[k], to[k]) - w3 * 1.02; hi[k] = Math.max(from[k], to[k]) + w3 * 1.02;
+        for (const c of A3) { lo[c] = Math.max(lo[c], low[c] + 1e-4 * L); hi[c] = Math.min(hi[c], high[c] - 1e-4 * L); }
         list.push(body(block(lo.map((v, c) => (v + hi[c]) / 2) as V3, lo.map((v, c) => (hi[c] - v) / 2) as V3, w3 * 0.2), spare, undefined, undefined, 0.15));
         at[k] = to[k]; serial++;
       }
