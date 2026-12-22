@@ -413,6 +413,8 @@ if (cmd === 'mcp') {
   let fields: string | undefined, json = false;
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
+    const valueOptions = ['--input', '--trace', '--out', '--before', '--edition', '--watch', '--at', '--code', '--against', '--focus', '--keep', '--set', '--spec', ...(cmd === 'schema' ? ['--fields'] : []), ...(cmd === 'tune' ? ['--step', '--min', '--max'] : [])];
+    if (valueOptions.includes(k) && (rest[i + 1] === undefined || rest[i + 1].startsWith('--'))) { console.log(`E K002 ${k} needs a value`); process.exit(2); }
     if (!k.startsWith('--')) {
       // profile GAME.kiln INPUT: the input may follow the scene without --input.
       if (a.file === undefined) a.file = k;
