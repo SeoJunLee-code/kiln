@@ -652,9 +652,10 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
       const on = (more: number): V3[] => [[p, e, A], [e, p, B]].map(([x, y, P]) => (x as V3).map((c, a) => c - ((y as V3)[a] - c) / d * (open[q.findIndex((o) => o.p.role === (P as Piece).role)] ? Math.min(more, 0.03) : more) * long) as V3);
       // A bar is big enough to count in every file it may be in, by the surface of the whole object.
       for (const least of [0.0011 * total, 0]) for (const [edge, fat, more] of [[0.3, 1, 0.01], [0, 1, 0.01], [0.3, 1, 0.05], [0.3, 1.4, 0.1], [1, 2, 0.1], [1, 3, 0.1], [1, 4, 0.1]]) for (const [from, to] of bar ? [] : [on(more), [deep(p, A), deep(e, B)], [middle(A), middle(B)]].slice(0, more > 0.01 ? 1 : 3)) {
-        const r = 0.012 * long * fat, l = [0, 1, 2].map((a) => Math.min(lo[a] + edge * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - edge * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
+        // Every bar is a little thinner or thicker than the last, so that two ends never have a corner at one place.
+        const r = 0.012 * long * fat * (fat > 1 || more > 0.01 ? 1 + 0.011 * (extras % 9) : 1), l = [0, 1, 2].map((a) => Math.min(lo[a] + edge * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - edge * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
         const mesh = rod(hold(from), hold(to), r, lo, hi);
-        if (area(mesh) >= least && sound(mesh, long) && gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
+        if (area(mesh) >= least && sound(mesh, long) && !pieces.some((y) => meets(y, { index: 0, color: extra, mesh, ...bounds(mesh) }, 2e-5 * long)) && gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
       }
       if (!bar) return;
       set.push(bar);
