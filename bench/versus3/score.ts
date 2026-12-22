@@ -22,7 +22,7 @@ export async function score(game: string, way: Way, dir: string, o: { tools?: To
   const one = async (c: typeof checks[number], again = o.untilFail ? 0 : 2): Promise<void> => {
     const began = performance.now(), stage = new Stage(installed, `check-${c.n}-${again}`, (p) => { starts = true; if (o.untilFail || again === 2) o.shot?.(c.n, p); });
     let v: Kept['v'] = 'pass', why: string | undefined;
-    try { why = await c.run(stage) || undefined; if (why) v = 'fail'; } catch (e) { v = e instanceof Unreached ? 'unreached' : 'fail'; why = (e as Error).message.split('\n')[0]; }
+    try { why = await c.run(stage) || undefined; if (why) v = 'fail'; } catch (e) { if (e instanceof ReferenceError) throw e; /* the checker's own fault, never the game's */ v = e instanceof Unreached ? 'unreached' : 'fail'; why = (e as Error).message.split('\n')[0]; }
     try { await stage.close(); } catch { /* the check's own answer stands */ }
     for (const e of stage.errors) errors.add(e.slice(0, 300));
     if (v === 'unreached' && again && starts) return one(c, again - 1);

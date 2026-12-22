@@ -50,7 +50,7 @@ export const checks: Check[] = [
   } },
   { says: 'walking against a wall at a slant slides along it', async run(s) {
     await begin(s); await hold(s, 'Right', QUARTER / 2); await hold(s, 'Up', 30); const a = s.picture; await hold(s, 'Up', 30);
-    if (change(a, s.picture) < 0.03) return 'the player sticks to the wall'; void w;
+    if (change(a, s.picture) < 0.03) return 'the player sticks to the wall';
   } },
   { says: 'the key is seen, taken by walking into its cell, and shown', async run(s) {
     const w = await begin(s); await w.go(TO_KEY.slice(0, -1)); await w.turn(0); await s.look();
