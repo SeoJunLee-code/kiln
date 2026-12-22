@@ -10,7 +10,7 @@
   "files": ["package.json", "README.md", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE", "THIRD-PARTY.md", "bin", "src", "web", "backends", "examples", "templates", "!**/node_modules"],
   "scripts": {
     "kiln": "node src/cli.ts",
-    "test": "node --test tests/*.test.ts",
+    "test": "node scripts/runtests.ts",
     "test:affected": "node scripts/repomap.ts --affected --run"
   }
 }
