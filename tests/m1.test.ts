@@ -366,7 +366,7 @@ test('new: a fresh game folder checks, solves, and points an agent at the engine
   const { newGame } = await import('../src/new.ts');
   const { readFileSync: read } = await import('node:fs');
   const dir = join(mkdtempSync(join(tmpdir(), 'kiln-new-')), 'mygame');
-  assert.deepEqual(newGame(dir), ['game.kiln', 'kiln.json', 'CHECKS.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json']);
+  assert.deepEqual(newGame(dir), ['game.kiln', 'won.kiln', 'won.input', 'kiln.json', 'CHECKS.md', 'AGENTS.md', 'CLAUDE.md', '.mcp.json']);
 
   assert.equal((await command('check', { file: join(dir, 'game.kiln') })).code, 0);
   const solved = await command('solve', { file: join(dir, 'game.kiln') });
