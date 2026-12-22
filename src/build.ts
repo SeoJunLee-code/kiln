@@ -19,7 +19,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** The files made from a model file (`sky lod`, `sky vram`), by their extension after the model's name: `play` serves them, `build` writes them. */
 export const SIDE: Record<string, (file: string) => Uint8Array> = { lod: lodOf, bc: (f) => vramOf(f, 'bc'), etc2: (f) => vramOf(f, 'etc2') };
 /** What a game folder may contribute to a build. Anything else (dotfiles, notes, keys) stays out of the published folder. */
-export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?)$/i;
+export const ASSETS = /^[^.][^/\\]*\.(kiln|input|ts|svg|png|jpe?g|webp|gif|obj|gltf|glb|gdshader|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?)$/i;
 
 /** How long `build` waits for a scene's scripts to load in a process of their own (ms) before it guesses. */
 export const SCRIPT_MS = 30_000;
@@ -272,6 +272,7 @@ export const MARKS = [
   'rows',
   'rules',
   'shade',
+  'shaders',
   'sparks',
   'spot',
   'stay',
@@ -375,6 +376,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         field cone (.cone, cone: or cone=), or a model file has a KHR_lights_punctual light of type spot
  *   shade  lamps' shadows (web/shade.ts, and its hooks marked in world.ts, web/gpu.ts, web/cluster.ts and web/view3.ts): some
  *         scene's light has shadow= (or a sixth value), or a script names a field shadow (.shadow, shadow: or shadow=)
+ *   shaders  shaders the game writes (src/shader.ts, web/shaderfiles.ts, web/shader2.ts and, in a game with the part 3d,
+ *         web/shader3.ts; its hooks marked in the player, the 3D view and the two renderers): some scene or script has `shader`
  *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
  *   vram  not a module: each model's images go with it compressed, a `.bc` and an `.etc2` file (src/vram.ts): some scene's sky has vram= above 0, or a script names 'vram'
  *   crowd  not a module: the step's faster ways through many movers, many moving solids and many events (src/sim.ts,
@@ -407,10 +410,10 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'src/shader.ts': 'shaders', 'web/shaderfiles.ts': 'shaders', 'web/shader2.ts': 'shaders', 'web/shader3.ts': 'shaders', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
-const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['art', 'art'], ['pad', 'pad']];
+const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['art', 'art'], ['pad', 'pad'], ['shaders', 'shader']];
 const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`, 'm')] as const);
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 

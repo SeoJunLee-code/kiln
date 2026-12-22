@@ -4,6 +4,7 @@
 
 import { boxMatrix, cube, fit, frameOf, parseObj, planes, seen, SHADOW_SIZE } from './mesh.ts';
 import type { Box3, Renderer3, Stats } from './mesh.ts';
+import type { ShadersGl } from './shader3.ts';
 
 export { parseObj } from './mesh.ts';
 export type { Box3, Renderer3 } from './mesh.ts';
@@ -151,30 +152,41 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   // (its mesh, its first box in the buffer, how many); the runs from `split` on are the view's.
   // They stand as they are in the buffer while the boxes do and what the camera and the sun take
   // in does (`fresh`; the two matrices they were made for are in `made`): then nothing is sent.
-  const instances = gl.createBuffer(), runs: [Mesh, number, number][] = [], made = new Float32Array(32);
+  const instances = gl.createBuffer(), runs: [Mesh, number, number/*shaders*/, Box3['fx']?/*/shaders*/][] = [], made = new Float32Array(32);
   let data = new Float32Array(256 * 20), n = 0, split = 0, fresh = false;
   /*play*/const stats: Stats = { drawn: 0, shadow: 0, culled: 0, bytes: 0, cpu: 0, gpu: -1 };
   let all: boolean | undefined;/*/play*/
-  const list = (boxes: Box3[]): void => {
+  /*shaders*/// Shaders the game writes (web/shader3.ts), once the part is loaded; `bends`: a box a vertex() bends.
+  let own: ShadersGl | undefined, bends: Mesh | undefined, given: (at: (name: string) => WebGLUniformLocation | null, light: boolean) => void = () => {};
+  /*/shaders*/const list = (boxes: Box3[]): void => {
     const from = runs.length;
     for (const b of boxes) {
-      const m = (b.mesh && meshes.get(b.mesh)) || box, last = runs[runs.length - 1];
-      if (runs.length > from && last[0] === m) last[2]++; else runs.push([m, n, 1]);
+      const m = (b.mesh && meshes.get(b.mesh)) || /*shaders*/(b.fx?.sh.vertex && bends) || /*/shaders*/box, last = runs[runs.length - 1];
+      if (runs.length > from && last[0] === m/*shaders*/ && last[3] === b.fx/*/shaders*/) last[2]++; else runs.push([m, n, 1/*shaders*/, b.fx/*/shaders*/]);
       data.set(b.color, n * 20);
       /*paved*/data[n * 20 + 3] = b.paved || 0;/*/paved*/
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };
   // Boxes are drawn in the order they come, as one call per box would draw them.
-  const pass = (from: number, to: number): void => {
+  const pass = (from: number, to: number/*shaders*/, seen?: boolean/*/shaders*/): void => {
     gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    /*shaders*/const light = !seen;
+    let behind = light;/*/shaders*/
     for (let i = from; i < to; i++) {
-      const [m, first, count] = runs[i];
+      const [m, first, count/*shaders*/, fx/*/shaders*/] = runs[i];
+      /*shaders*/if (!light && !behind && own?.glass(fx)) { behind = true; own.sky(); }
+      const mine = fx && own ? own.begin(fx, light) : 0;
+      if (mine < 0) continue;
+      if (!mine && own) gl.useProgram(light ? depth : main);
+      gl.bindBuffer(gl.ARRAY_BUFFER, instances);/*/shaders*/
       gl.bindVertexArray(m.vao);
       for (let k = 0; k < 5; k++) gl.vertexAttribPointer(2 + k, k ? 4 : 3, gl.FLOAT, false, 80, first * 80 + k * 16);
       /*paved*/gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);/*/paved*/
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
+      /*shaders*/if (mine) own!.end(fx!);/*/shaders*/
     }
+    /*shaders*/if (!behind) own?.sky();/*/shaders*/
   };
 
   return {
@@ -185,6 +197,12 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       if (mesh.length) meshes.set(name, upload(mesh));
       fresh = false;
     },
+    /*shaders*/shaders(part) {
+      own = part.makeShadersGl(gl, VS, FS, FS_DEPTH, (at, light) => given(at, light));
+      bends = upload(part.fine(cube()));
+      fresh = false;
+      return own;
+    },/*/shaders*/
     draw(boxes, eye, target, fovDeg, _, sky, same) {
       /*play*/const began = performance.now();
       stats.bytes = 0;/*/play*/
@@ -208,11 +226,20 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
         runs.length = n = 0;
         list(cast);
         split = runs.length;
-        list(shown);
+        list(/*shaders*/own ? own.sorted(shown, eye) : /*/shaders*/shown);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         if (n) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * 20);
         /*play*/stats.bytes = n * 80;/*/play*/
       }
+      /*shaders*/given = (find, light) => {
+        gl.uniformMatrix4fv(find('u_vp'), false, light ? lightVp : vp);
+        if (light) return;
+        gl.uniformMatrix4fv(find('u_light'), false, lightVp);
+        gl.uniform4fv(find('u_eye'), e);
+        gl.uniform3fv(find('u_sun'), sun);
+        gl.uniform4fv(find('u_sky'), sky, 0, 4);
+        gl.uniform1i(find('u_map'), 0);
+      };/*/shaders*/
       gl.enable(gl.DEPTH_TEST);
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -235,7 +262,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
-      pass(split, runs.length);
+            pass(split, runs.length/*shaders*/, true/*/shaders*/);
+      /*shaders*/own?.whole();/*/shaders*/
       /*play*/stats.cpu = performance.now() - began;/*/play*/
     },
   };

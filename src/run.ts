@@ -18,6 +18,7 @@ import './clips.ts';
 import './ui.ts';
 import './widgets.ts';
 import './art.ts';
+import './shader.ts';
 import { arrive, back, more, saves, stored, write } from './stay.ts';
 
 export interface RunResult {

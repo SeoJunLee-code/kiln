@@ -31,7 +31,7 @@ const NAMED: Record<string, string> = { ' ': 'space', Escape: 'escape', Tab: 'ta
 const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-z0-9]$/.test(key) ? key : undefined);
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const canvas = $('view') as HTMLCanvasElement;
-const g = canvas.getContext('2d')!;
+let g = canvas.getContext('2d')!;
 const canvas3 = $('view3d') as HTMLCanvasElement;
 // The 3D renderer, asked for on first use so 2D scenes never touch the GPU. WebGPU is
 // preferred and WebGL2 is the fallback; ?renderer=webgl2 or ?renderer=webgpu picks one.
@@ -209,6 +209,10 @@ try {
   // The 2D view drawn in one style (src/art.ts): the part `art`, for a scene with an `art`.
   /*art*/const ar = await import('../src/art.ts');
   let art: ReturnType<typeof ar.artOf> = null;/*/art*/
+  // Shaders the game writes (the part `shaders`): the files, and the 2D view's side; web/view3.ts has the 3D view's.
+  /*shaders*/const shaders = await import('./shaderfiles.ts');
+  shaders.start(GAME, loading, (text) => { $('error').textContent = text; });
+  const fx = (await import('./shader2.ts')).makeShader2();/*/shaders*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -537,8 +541,12 @@ try {
     /*ui*/view.cells = L;/*/ui*/
     /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
-    for (const [far, id] of inOrder(world, view)) {
+    for (const [far, id] of /*shaders*/fx.order(/*/shaders*/inOrder(world, view)/*shaders*/, {
+      world, g, dpr, cw, ch, hud, along: share, rect, on: (to) => { g = to; }, under: () => { g.globalAlpha = 1; tiles(); tiles = () => {}; dots?.draw(g, world, view.scale, view.ox, view.oy, image); },
+      image: (id) => { const p = world.get(id, 'sprite')?.image as string, im = p ? image(p) : null, an = im && world.get(id, 'anim'), n = Math.max(1, (an?.frames as number) || 1), c = Math.min(n, (an?.cols as number) || n); return im ? [im.naturalWidth / c, im.naturalHeight / Math.ceil(n / c)] : undefined; },
+    })/*/shaders*/) {
       if (far >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
+      /*shaders*/if (fx.drawn(id)) continue;/*/shaders*/
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
@@ -593,7 +601,7 @@ try {
     }
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
     tiles();
-    dots?.draw(g, world, view.scale, view.ox, view.oy, image);
+    /*shaders*/if (!fx.done) /*/shaders*/dots?.draw(g, world, view.scale, view.ox, view.oy, image);
     /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
     for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/

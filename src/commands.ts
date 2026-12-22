@@ -24,6 +24,7 @@ import { observe, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
+import { shaderFaults } from './shadercheck.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
@@ -888,7 +889,10 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
           if (bone !== undefined && !model.rig.nodes.some((n) => n.name === bone)) said(`mesh '${mesh}' has no node '${bone}' for ik (it has: ${model.rig.nodes.map((n) => n.name).filter(Boolean).join(', ') || 'none'})`);
         } catch (e) { said(`mesh '${mesh}' cannot be read: ${(e as Error).message}`); }
       }
+      const shaders = a.scene === undefined ? shaderFaults(s, file, said, (name) => { try { return readFileSync(join(dirname(file), name), 'utf8'); } catch { return null; } }) : { errors: [], warnings: [] };
+      warnings.push(...shaders.warnings);
       for (const d of warnings) out.push(fmtWarn(d));
+      if (shaders.errors.length) return out.push(...shaders.errors.map(fmtDiag), `fail errors=${shaders.errors.length}`), done(2);
       // The edition is worked out from what the scene uses. Over the ceiling, each use is an error.
       // A box turned in 3D is Standard only where something meets it turned; the scripts are read for that as build reads them.
       const scripts: [string, string][] = a.scene === undefined ? s.uses.map((u) => [u, readFileSync(join(dirname(file), u), 'utf8')]) : [];
