@@ -3,6 +3,7 @@
 // scripts/firstscreen.ts, so that a busier screen that hides the game does not count as a better one.
 //
 //   node scripts/contrast.ts LABEL=LIST [LABEL=LIST ...] [--each]     LIST: a line each, NAME SCENE
+//   node scripts/contrast.ts --boxes FILE DIR     DIR: NAME.png of games with no scene to ask; FILE: what is where in them (scripts/contrast-human.boxes)
 //
 // wide  a text's letters against what is 4 to 9 pixels off them; a thing's body against the 10 pixels around its box
 // edge  a text's letters against what touches them, their outline too; a thing's body or its rim against what is around it
@@ -10,10 +11,12 @@
 // A board (forty cells or more of one size) is told by its lines instead: how much they differ from the cells, and how alike they are.
 // Enough is 4.5 for a text and 3 for a thing (WCAG 2.2, 1.4.3 and 1.4.11, which take an outline as the edge it is).
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch } from '../src/chrome.ts';
 import { loadMods } from '../src/load.ts';
 import { GPU_SWITCHES, look } from '../src/look.ts';
+import { decodePng } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
 import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
@@ -100,6 +103,19 @@ export function ofBoard(p: Picture, cells: Rect[]): { line: number; even: number
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), each = args.includes('--each'), sets = args.filter((a) => a.includes('='));
+  // Pictures of games with no list of their things: where each is, by a file of `screen thing x y w h`.
+  if (args[0] === '--boxes') {
+    const got: { wide: number; edge: number }[] = [];
+    for (const l of readFileSync(args[1], 'utf8').split(/\r?\n/)) {
+      const [name, thing, ...n] = l.split(' ');
+      if (!thing || name === '#') continue;
+      const [x, y, w, h] = n.map(Number), r = ofThing(decodePng(readFileSync(join(args[2], `${name}.png`))), { x, y, w, h })!;
+      got.push(r);
+      console.log(`${name} ${thing} wide=${r.wide.toFixed(1)} edge=${r.edge.toFixed(1)}`);
+    }
+    console.log(`thing n=${got.length} wide=${median(got.map((x) => x.wide)).toFixed(2)} edge=${median(got.map((x) => x.edge)).toFixed(2)}`);
+    process.exit(0);
+  }
   if (!sets.length) { console.log('usage: node scripts/contrast.ts LABEL=LIST [LABEL=LIST ...] [--each]'); process.exit(2); }
   const browser = await launch({ args: GPU_SWITCHES });
   try {
