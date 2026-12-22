@@ -778,7 +778,7 @@
       "title": "Sentence P1: second reading of the sentence to screen checks, replay, planted defects, varied play, all in 5 s; lab/sentence-proof ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnS8nXXwGgzyxSLYZuC"
     },
     {
@@ -982,7 +982,7 @@
       "title": "Physics reviewer 2: #498, #526, #520, the joined character fixes, then every physics pull request, with scenes the makers do not see ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRewxZ41SXRxbKtyo9"
     },
     {
@@ -991,6 +991,20 @@
       "lane": "physics-wasm",
       "state": "queued",
       "id": "session_013tULnPecpXcuCZCn9dQbKg"
+    },
+    {
+      "title": "Physics reviewer 3a: the two that change the wasm, #498 (3D threads in the browser) and #532 (character fixes on the new joints) ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnSZECwMMnAjvGATVfi"
+    },
+    {
+      "title": "Physics reviewer 3b: tiles, surfaces and springs, #529, #526, #520, then #382 and the later ones ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnRdF2mNRuabXb79reu"
     }
   ]
 }
