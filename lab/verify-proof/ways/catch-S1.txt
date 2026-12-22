@@ -1,0 +1,15 @@
+2 expects 0/14 runs-2026-12-03/S1-1/game
+5 expects 3/14 runs-2026-12-03/S1-2/game
+4 expects 4/14 runs-2026-12-03/S1-3/game
+1 expects 1/14 v1/S1-kiln-2/run/game
+1 expects 0/14 v1/S1-kiln-3/run/game
+1 expects 0/14 v12/S1-kiln-1/run/game
+1 expects 0/14 v12/S1-kiln-2/run/game
+1 expects 0/14 v12/S1-kiln-3/run/game
+41 expects 7/14 S1-kiln-1/run/game
+0 expects 0/14 S1-kiln-2/run/game
+41 expects 11/14 S1-kiln-3/run/game
+40 expects 10/14 S1-kiln-4/run/game
+45 expects 6/14 S1-kiln-5/run/game
+38 expects 3/14 S1-kiln-6/run/game
+few (<=9): 8/126 in 9 games  many (>=16): 37/70 in 5 games

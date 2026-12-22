@@ -1,0 +1,46 @@
+-    pairs rare: A pair that was already found can be clicked again and is counted once more. [0 lines, 0 chars, 256 ms]
+-    pairs other: A wrong try covers every card again, also the pairs already found. [0 lines, 0 chars, 233 ms]
+DIFF raft after: After falling off, Enter on the end screen only opens the same end screen again. [7 lines, 403 chars, 271 ms]
+      + fell again→ fell: You fell off the platform. You los | Enter: play again
+-    defence text: The cannon button says 40 gold, but a cannon costs 50. [6 lines, 454 chars, 704 ms]
+-    lander text: The sideways speed is shown in green however fast the ship drifts to the left. [0 lines, 0 chars, 454 ms]
+-    stack control: One press of Space drops block after block for as long as the key is down. [0 lines, 0 chars, 125 ms]
+-    farm rare: 비가 와서 젖은 밭에 씨를 심으면 그 밭이 말라 버려 물을 또 주어야 한다. [6 lines, 314 chars, 636 ms]
+-    farm missing: 물을 주지 않아도 자고 나면 작물이 자란다. [6 lines, 314 chars, 673 ms]
+-    fourbeat after: Played again, the song goes on counting from the score of the last play instead of 0. [7 lines, 509 chars, 96 ms]
+DIFF haunted other: Climbing the stairs with the lantern in hand still ends in the fall in the dark. [15 lines, 1534 chars, 80 ms]
+      + lantern pick→ dark: You fell in the dark | A step is missing. You never saw i | Choices made: 1
+-    haunted text: The good ending tells you that the house keeps you and to try another way. [16 lines, 1664 chars, 95 ms]
+DIFF haunted missing: The number of choices made is lost in the kitchen: it shows 0 there although a choice was  [13 lines, 1331 chars, 89 ms]
+      + hall pick→ kitchen: The Kitchen | A pot boils with nobody near it. | Choices made: 0 | 1: Take the lantern | 2: Open the pantry door
+      + kitchen pick→ lantern: The Hall, with a light | The lantern throws long shadows. | Choices made: 0 | 1: Climb the stairs | 2: Pull at the front door
+-    invasion after: Playing again after a fight, the new one begins at the wave where the last one ended, not  [8 lines, 549 chars, 349 ms]
+-    noughts other: The computer blocks your line even when it could finish its own three and win. [0 lines, 0 chars, 353 ms]
+DIFF parking text: 2단계 화면에도 1단계라고 적혀 있다. [8 lines, 369 chars, 148 ms]
+      + lot1 parked→ lot2: 1단계 / 2단계 | 남은 범퍼 2 | 남은 시간 50초
+DIFF parking after: 1단계에서 박은 것이 이어지지 않고 2단계가 범퍼 3으로 새로 시작한다. [8 lines, 369 chars, 240 ms]
+      + lot1 parked→ lot2: 2단계 / 2단계 | 남은 범퍼 3 | 남은 시간 50초
+-    snake edge: The right wall is one square off: the snake runs into it without a crash and comes out on  [0 lines, 0 chars, 582 ms]
+DIFF tagyard text: 남은 아이 수가 "잡은 아이"라고 적혀 있어, 잡을수록 잡은 아이가 준다. [4 lines, 253 chars, 68 ms]
+      + late again→ yard: 술래 | 민수 | 잡은 아이: 3 | 남은 시간: 30초 | 도망 다니는 셋을 30초 안에 모두 잡아요
+      + won again→ yard: 술래 | 민수 | 잡은 아이: 3 | 남은 시간: 30초 | 도망 다니는 셋을 30초 안에 모두 잡아요
+-    hill_cannon rare: At an angle of 70 degrees the ball leaves much flatter than the barrel points; the other h [0 lines, 0 chars, 265 ms]
+-    hill_cannon text: The numbers behind "Shots left" and "Targets left" are the wrong way round. [0 lines, 0 chars, 192 ms]
+-    water_pipes text: The number shown as the count of turns is the number of pieces with water in them. [0 lines, 0 chars, 341 ms]
+-    water_pipes rare: Water never runs through the side arm of a T piece, only straight through it. [0 lines, 0 chars, 376 ms]
+-    slime_castle after: Room 2 starts with four full hearts, whatever was left at the end of room 1. [8 lines, 438 chars, 172 ms]
+-    juice_stand text: The signs under juice and milk on the counter have each other's names. [0 lines, 0 chars, 131 ms]
+-    ice_fishing rare: While a fish hangs on the hook, jellyfish do not cut the line. [0 lines, 0 chars, 301 ms]
+-    ice_fishing text: The score is shown as "of 8" although ten fish are needed. [0 lines, 0 chars, 318 ms]
+-    ghost_maze rare: There is a hole in the right wall, in the long corridor, and the hero can walk out of the  [4 lines, 192 chars, 176 ms]
+DIFF pocket_golf after: A new round goes on with the strokes of the round before. [17 lines, 860 chars, 199 ms]
+      + hole1 again→ hole1: Hole 1 of 3 | Strokes 1/12
+      + hole1 holed→ hole2: Hole 2 of 3 | Strokes 3/12
+DIFF pocket_golf text: The third hole is called "Hole 2 of 3". [10 lines, 560 chars, 211 ms]
+      + hole2 holed→ hole3: Hole 2 of 3 | Strokes 3/12
+      + hole2 holed→ hole3: Hole 2 of 3 | Strokes 1/12
+-    pocket_golf rare: A ball that goes into the pond on a later stroke is put back at the tee, not where it was  [10 lines, 560 chars, 255 ms]
+DIFF flip_robot after: Playing again after the end goes on counting the tries of the game before. [5 lines, 204 chars, 162 ms]
+      + win again→ run: EXIT | Try 2
+      + win again→ run: EXIT | Try 1
+9 median chars 253 max 1664

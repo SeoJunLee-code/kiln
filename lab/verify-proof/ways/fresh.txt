@@ -1,0 +1,201 @@
+#1 /home/user/kiln/lab/verify-proof/practice/gold gold.kiln:12 `ctrl 5 0` 0 + 1 => `ctrl 5 1`
+  now 0: 
+  w1 IN of 1 (246 ms)
+  w4 0 (35 chars, 14 ms): 
+  w5 0 (0 chars, 53 ms): 
+#2 /scratchpad/nx/proof/ttvg/v12/S4-kiln-1/run/game life.ts:77 `else if (name === 'clear') { alter((a) => a.fill('0')); g.gen = 0; g.run = 0; }` 0 + 1 => `else if (name === 'clear') { alter((a) => a.fill('0')); g.gen = 0; g.run = 1; }`
+  now 0: 
+  w1 - of 23 (3137 ms)
+  w4 0 (0 chars, 837 ms): 
+  w5 2 (500 chars, 919 ms): life: "Generation #" b_step 1; click 1; b_clear -12 or -8; n 1 // life: by itself: "" → "Stable"
+#3 chpad/nx/proof/compare/runs-2026-12-03/S1-2/game runner.ts:145 `setText(w, 'p_over', g.st === 2 ? 'Run_over' : '');` === !== => `setText(w, 'p_over', g.st !== 2 ? 'Run_over' : '');`
+  now 0: 
+  w1 IN of 37 (1937 ms)
+  w4 0 (0 chars, 40 ms): 
+  w5 1 (337 chars, 118 ms): main: by itself: "Run over" → ""
+#4 /scratchpad/nx/proof/ttvg/v12/S2-kiln-1/run/game race.ts:191 `if (g.phase === 0) m = t <= 60 ? '3' : (t <= 120 ? '2' : '1');` 0 + 1 => `if (g.phase === 1) m = t <= 60 ? '3' : (t <= 120 ? '2' : '1');`
+  now 1: without it the game play| and 19 more
+  w1 IN of 90 (14852 ms)
+  w4 2 (94 chars, 356 ms): main start→ race: Lap 1/3 | 0.0 | 2nd | 0 km/h // title start→ race: Lap 1/3 | 0.0 | 2nd | 0 km/h
+  w5 3 (242 chars, 517 ms): race: "#" up 0.1; enter 0.1; right 0.1; down 0.1 // race: by itself: "3" → "" // race: by itself: "" → "1"
+#5 /scratchpad/nx/proof/ttvg/v12/S4-kiln-2/run/game life.kiln:20 `like cell` taken out => ``
+  now 0: 
+  w1 - of 19 (699 ms)
+  w4 0 (0 chars, 1506 ms): 
+  w5 4 (450 chars, 1670 ms): life: "Alive #" click 1 or -1 or -47; z -2 or 1 or 5; r 437 or 365 or 436; b_clear -312 or -12 // life: "Cell #,#" click -22,-1 or -9,-9 or 24,-2 // life: click: "Cell -" → "Cell 39,26" // life: click: "Cell 7,4" → "Cell -"
+#6 chpad/nx/proof/compare/runs-2026-12-03/S4-2/game life.ts:70 `if (name === 'cell') {` === !== => `if (name !== 'cell') {`
+  now 0: 
+  w1 - of 17 (1048 ms)
+  w4 0 (0 chars, 3697 ms): 
+  w5 0 (0 chars, 3047 ms): 
+#7 827494183/scratchpad/effort/x/S4-kiln-6/run/game life.ts:101 `case 'faster': if (g.speed < 4) g.speed += 1; break;` 1 + 1 => `case 'faster': if (g.speed < 4) g.speed += 2; break;`
+  now 0: 
+  w1 - of 37 (1850 ms)
+  w4 0 (0 chars, 1065 ms): 
+  w5 2 (468 chars, 896 ms): life: "Speed #" plus 25 or 4 or 8; minus -3 or -1; slower -3 or -1; faster 25 // life: plus: "Speed 10" → "Speed undefined"
+#8 /scratchpad/nx/proof/ttvg/v12/S4-kiln-1/run/game life.ts:159 `for (let i = 0; i < N; i++) if (g.cells[i] === '1') alive++;` 0 + 1 => `for (let i = 1; i < N; i++) if (g.cells[i] === '1') alive++;`
+  now 0: 
+  w1 IN of 23 (3002 ms)
+  w4 0 (0 chars, 714 ms): 
+  w5 1 (463 chars, 755 ms): life: "Alive #" b_random 392 or 384; click -1 or 1 or -60; b_step 29 or -6; b_undo -28 or -392 or -2
+#9 827494183/scratchpad/effort/x/S1-kiln-3/run/game runner.ts:33 `const t = (w.tick * 2 + id * 37) % 120, tri = t < 60 ? t : 120 - t;` < >= => `const t = (w.tick * 2 + id * 37) % 120, tri = t >= 60 ? t : 120 - t;`
+  now 1: without it the game play| runner.ts:33 `const t = (w.tick * 2 + id * 37) % 120, tri = t >= 60 ? t...` ('>=' as '<')
+  w1 IN of 29 (1640 ms)
+  w4 0 (292 chars, 45 ms): 
+  w5 0 (65 chars, 92 ms): 
+#10 atchpad/nx/proof/ttvg/v1-void/S4-kiln-1/run/game life.ts:33 `if (dx || dy) if (b[((y + dy + H) % H) * W + ((x + dx + W) % W)] === '1') n++;` === !== => `if (dx || dy) if (b[((y + dy + H) % H) * W + ((x + dx + W) % W)] !== '1') n++;`
+  now 0: 
+  w1 - of 15 (327 ms)
+  w4 0 (0 chars, 3149 ms): 
+  w5 5 (273 chars, 2997 ms): life: "Alive #" random 418; escape -10; r -86 or -10; 0 -322 // life: "Generation #" escape 1; clear -3; r 1; 0 1 // life: 0: "Pause" → "Play" // life: clear: "Stable" → ""
+#11 3/scratchpad/nx/proof/ttvg/v1/S4-kiln-2/run/game life.ts:110 `} else if (nm === 'play') {` === !== => `} else if (nm !== 'play') {`
+  now 0: 
+  w1 - of 15 (931 ms)
+  w4 0 (0 chars, 101 ms): 
+  w5 3 (423 chars, 542 ms): life: "Generation #" cell168 1; cell619 1; cell263 1; by itself 1 // life: random: "Play" → "Pause" // life: cell481: "Stable" → ""
+#12 3/scratchpad/nx/proof/ttvg/v1/S4-kiln-1/run/game life.ts:44 `let n = 0;` 0 + 1 => `let n = 1;`
+  now 0: 
+  w1 - of 30 (5909 ms)
+  w4 0 (0 chars, 3612 ms): 
+  w5 3 (405 chars, 3305 ms): life: "Alive #" cell45 5 or 1; undo -5; cell100 4 or 1; step 4 or -23 // life: undo: "Stable" → "" // life: cell709: "" → "Stable"
+#13 /scratchpad/nx/proof/ttvg/v12/S4-kiln-1/run/game life.ts:41 `w.add(id, 'pos', { x: k.fx(i % W) + k.fx(0.04), y: k.fx(Math.floor(i / W)) + k.fx(0.04), z` 0.04 + 1 => `w.add(id, 'pos', { x: k.fx(i % W) + k.fx(1.04), y: k.fx(Math.floor(i / W)) + k.fx(0.04), z`
+  now 0: 
+  w1 IN of 23 (2704 ms)
+  w4 0 (0 chars, 776 ms): 
+  w5 1 (463 chars, 1221 ms): life: "Alive #" b_random 393 or 385; click -1 or 1 or -57; b_step 28 or -6; b_undo -27 or -393 or -2
+#14 827494183/scratchpad/effort/x/S1-kiln-2/run/game run.ts:25 `const u = (ticks * 3 + i * 37) % 240, tri = u < 120 ? u : 240 - u;` 3 + 1 => `const u = (ticks * 4 + i * 37) % 240, tri = u < 120 ? u : 240 - u;`
+  now 0: 
+  w1 - of 6 (268 ms)
+  w4 0 (0 chars, 38 ms): 
+  w5 0 (439 chars, 113 ms): 
+#15 /scratchpad/nx/proof/ttvg/v12/S2-kiln-1/run/game race.ts:92 `if (!air && Math.abs(sp) > fx(1.5)) {` 1.5 + 1 => `if (!air && Math.abs(sp) > fx(2.5)) {`
+  now 0: 
+  w1 IN of 91 (14655 ms)
+  w4 0 (102 chars, 353 ms): 
+  w5 1 (249 chars, 470 ms): race: "# km/h" up 1 or 2 or -2; enter -1 or -2 or 1; down -2 or 1 or -1; 1 -1
+#16 827494183/scratchpad/effort/x/S1-kiln-4/run/game runner.ts:14 `const p = w.get(id, 'pos'), b = w.get(id, 'box'), kind = w.rand() % 3, h = fx(3 + (w.rand(` 3 + 1 => `const p = w.get(id, 'pos'), b = w.get(id, 'box'), kind = w.rand() % 4, h = fx(3 + (w.rand(`
+  now 0: 
+  w1 - of 21 (1124 ms)
+  w4 0 (239 chars, 31 ms): 
+  w5 0 (65 chars, 78 ms): 
+#17 /scratchpad/nx/proof/ttvg/v12/S2-kiln-1/run/game race.ts:139 `if (Math.abs(v.x) + Math.abs(v.z) < fx(0.3)) { v.x = 0; v.z = 0; r.spin = 0; }` + - => `if (Math.abs(v.x) - Math.abs(v.z) < fx(0.3)) { v.x = 0; v.z = 0; r.spin = 0; }`
+  now 0: 
+  w1 IN of 91 (14046 ms)
+  w4 0 (102 chars, 390 ms): 
+  w5 0 (251 chars, 633 ms): 
+#18 827494183/scratchpad/effort/x/S1-kiln-6/run/game runner.ts:32 `w.get(w.ids.get('cam'), 'pos').x = hp.x + fx(8);` + - => `w.get(w.ids.get('cam'), 'pos').x = hp.x - fx(8);`
+  now 0: 
+  w1 IN of 24 (1209 ms)
+  w4 0 (236 chars, 60 ms): 
+  w5 0 (83 chars, 108 ms): 
+#19 x/proof/compare/runs-2026-12-03/H3-noroll-3/game level3.kiln:109 `when fell reset:all` taken out => ``
+  now 0: 
+  w1 - of 47 (1314 ms)
+  w4 0 (285 chars, 53 ms): 
+  w5 2 (495 chars, 546 ms): level3: "Score: #" by itself 1 // level3: "Time: #" up -1; right -1; left -1; down -1
+#20 /scratchpad/nx/proof/ttvg/v12/S4-kiln-1/run/game life.ts:114 `const pat = PATS[g.sel - 1];` 1 + 1 => `const pat = PATS[g.sel - 2];`
+  now 0: 
+  w1 - of 23 (2736 ms)
+  w4 0 (0 chars, 609 ms): 
+  w5 0 (463 chars, 1137 ms): 
+#21 827494183/scratchpad/effort/x/S4-kiln-5/run/game life.ts:125 `if (g.cells[i] !== v) { setCell(g, i, v); g.stable = 0; }` !== === => `if (g.cells[i] === v) { setCell(g, i, v); g.stable = 0; }`
+  now 0: 
+  w1 - of 16 (576 ms)
+  w4 0 (0 chars, 630 ms): 
+  w5 1 (412 chars, 898 ms): life: "Alive #" click 1 or -1 or 4; r 421 or 390 or 404; bclear -421 or -10; n -1 or -3 or -15
+#22 x/proof/compare/runs-2026-12-03/H3-noroll-2/game level2.kiln:58 `trigger ball fell` taken out => ``
+  now 0: 
+  w1 - of 57 (1093 ms)
+  w4 0 (191 chars, 76 ms): 
+  w5 2 (443 chars, 591 ms): level2: "Score: #" by itself 1 // level2: "Time: #" up -1; right -1; left -1; down -1
+#23 chpad/nx/proof/compare/runs-2026-12-03/S1-3/game runner.ts:26 `g.mode = 1; g.tick = 0; g.scroll = 0; g.py = FLOOR - PS; g.vy = 0; g.coins = 0; g.newbest ` 0 + 1 => `g.mode = 1; g.tick = 0; g.scroll = 1; g.py = FLOOR - PS; g.vy = 0; g.coins = 0; g.newbest `
+  now 0: 
+  w1 IN of 37 (1231 ms)
+  w4 0 (0 chars, 171 ms): 
+  w5 0 (450 chars, 299 ms): 
+#24 3/scratchpad/nx/proof/ttvg/v1/S2-kiln-1/run/game race.ts:315 `const ft = (t) => { const d = Math.trunc((t * 10) / 60); return Math.trunc(d / 10) + '.' +` + - => `const ft = (t) => { const d = Math.trunc((t * 10) / 60); return Math.trunc(d / 10) + '.' -`
+  now 1: (time for 146 of 174 such lines and conditions| time for 146 of 174 such lines and conditions)
+  w1 - of 29 (15277 ms)
+  w4 0 (0 chars, 1626 ms): 
+  w5 1 (472 chars, 567 ms): main: "Time #" down 10 or -1; right -1 or 10; up -1 or 10; Space -1 or 10
+#25 chpad/nx/proof/compare/runs-2026-12-03/S2-3/game race.ts:106 `const mv = Math.min(asp, F(8));` 8 + 1 => `const mv = Math.min(asp, F(9));`
+  now 2: without it the game play| and 23 more ; (time for 97 of 105 such lines and conditions| time for 97 of 105 such lines and conditions)
+  w1 - of 51 (15409 ms)
+  w4 0 (51 chars, 868 ms): 
+  w5 0 (232 chars, 1333 ms): 
+#26 x/proof/compare/runs-2026-12-03/H3-noroll-1/game level1.kiln:73 `tally fell 3 -1 then=dead` -1 + 1 => `tally fell 3 0 then=dead`
+  now 1: without it the game play| level1.kiln:73 `tally fell 3 0 then=dead`
+  w1 IN of 45 (1186 ms)
+  w4 0 (285 chars, 44 ms): 
+  w5 2 (532 chars, 533 ms): level1: "Score: #" right 1 or -1 or -3; left 1 or -1; up -1 or 1; down 1 or -1 or -2 // level1: "Time: #" up -1 or 1; right 1 or 2 or -1; down 1 or -1 or 2; left -1 or 1
+#27 827494183/scratchpad/effort/x/S1-kiln-1/run/game run.kiln:62 `like bar` taken out => ``
+  now 0: 
+  w1 - of 39 (1671 ms)
+  w4 0 (292 chars, 49 ms): 
+  w5 0 (65 chars, 104 ms): 
+#28 atchpad/nx/proof/ttvg/v1-void/S4-kiln-1/run/game life.ts:47 `for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {` < >= => `for (let y = 0; y < H; y++) for (let x = 0; x >= W; x++) {`
+  now 0: 
+  w1 - of 15 (282 ms)
+  w4 0 (0 chars, 2 ms): 
+  w5 0 (0 chars, 12 ms): 
+#29 x/proof/compare/runs-2026-12-03/H3-noroll-2/game level1.kiln:56 `tally fell 3 -1 then=dead` 3 + 1 => `tally fell 4 -1 then=dead`
+  now 1: without it the game play| level1.kiln:56 `tally fell 4 -1 then=dead`
+  w1 IN of 57 (1098 ms)
+  w4 2 (191 chars, 72 ms): level1 won→ level2: Lives: 4 | Score: 1 | Time: 60 // menu go→ level1: Lives: 4 | Score: 0 | Time: 60
+  w5 3 (555 chars, 356 ms): level1: "Time: #" up -1 or 1 or 2; left -1 or 3; down -1 or 2; right -1 or 2 // level1: "Score: #" left -1 or 1; right 1; up -1; by itself 1 or -1 // level1: "Lives: #" up -1; left -1; down -1; right -1
+#30 3/scratchpad/nx/proof/ttvg/v1/S4-kiln-2/run/game life.ts:41 `out += (alive ? n === 2 || n === 3 : n === 3) ? '1' : '0';` === !== => `out += (alive ? n === 2 || n === 3 : n !== 3) ? '1' : '0';`
+  now 0: 
+  w1 - of 15 (855 ms)
+  w4 0 (0 chars, 94 ms): 
+  w5 0 (351 chars, 410 ms): 
+#31 /scratchpad/nx/proof/ttvg/v12/S4-kiln-1/run/game life.ts:61 `if (dx === 0 && dy === 0) continue;` === !== => `if (dx !== 0 && dy === 0) continue;`
+  now 0: 
+  w1 - of 23 (2803 ms)
+  w4 0 (0 chars, 792 ms): 
+  w5 1 (463 chars, 769 ms): life: "Alive #" b_random 393 or 385; click -1 or 1 or -29; b_step 30 or -6; b_undo -29 or -393 or -2
+#32 chpad/nx/proof/compare/runs-2026-12-03/S1-3/game runner.ts:23 `const hit = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + ` + - => `const hit = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + `
+  now 3: without it the game play| runner.ts:56 `if (kind === 0) { bw = 1500 ; without it the game play| bh = 3000 + (Math.floor(h / ...` ('===' as '!==') ; without it the game play| and 11 more
+  w1 IN of 33 (1061 ms)
+  w4 0 (0 chars, 148 ms): 
+  w5 1 (427 chars, 204 ms): runner: enter: "Coins 0" → ""
+#33 x/proof/compare/runs-2026-12-03/H3-noroll-3/game level3.kiln:58 `like crate` taken out => ``
+  now 0: 
+  w1 - of 50 (1141 ms)
+  w4 1 (285 chars, 55 ms): level3 won→ win: You win | Final score: 3
+  w5 0 (526 chars, 334 ms): 
+#34 827494183/scratchpad/effort/x/S4-kiln-4/run/game life.ts:47 `for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {` <= < => `for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx < 1; dx++) {`
+  now 1: without it the game play| dx < 1...` ('<=' as '>')
+  w1 IN of 32 (2380 ms)
+  w4 0 (0 chars, 3139 ms): 
+  w5 2 (458 chars, 3147 ms): life: "Alive #" click 1 or -1 or -60; z -2 or 2 or 1; r 415 or 410 or 414; clear -4 or -12 // life: by itself: "" → "Stable"
+#35 x/proof/compare/runs-2026-12-03/H3-noroll-2/game level1.kiln:71 `when dead load:gameover.kiln` taken out => ``
+  now 0: 
+  w1 - of 57 (1118 ms)
+  w4 0 (191 chars, 65 ms): 
+  w5 3 (559 chars, 502 ms): level1: "Time: #" up -1 or 1 or 2; left -1 or 3 or 1; down 1 or -1 or 2; right 2 or -1 or 1 // level1: "Score: #" left -1 or 1; right 1; up -1; down 1 // level1: "Lives: #" up -1; down -1; left -1; right -1
+#36 atchpad/nx/proof/ttvg/v1-void/S4-kiln-1/run/game life.ts:32 `for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {` <= < => `for (let dy = -1; dy < 1; dy++) for (let dx = -1; dx <= 1; dx++) {`
+  now 0: 
+  w1 - of 15 (265 ms)
+  w4 0 (0 chars, 2814 ms): 
+  w5 1 (319 chars, 2125 ms): life: "Alive #" random 418; escape -59 or -51; 0 -53 or -16 or -51; clear -178 or -16 or -64
+#37 chpad/nx/proof/compare/runs-2026-12-03/S1-2/game runner.ts:148 `setText(w, 'p_best', g.st === 2 ? 'Best:_' + g.best + '_m' : '');` === !== => `setText(w, 'p_best', g.st !== 2 ? 'Best:_' + g.best + '_m' : '');`
+  now 0: 
+  w1 IN of 37 (2019 ms)
+  w4 0 (0 chars, 91 ms): 
+  w5 0 (333 chars, 139 ms): 
+#38 chpad/nx/proof/compare/runs-2026-12-03/S1-2/game runner.ts:141 `setText(w, 'hud_coins', run ? 'Coins:_' + g.coins : '');` taken out => ``
+  now 0: 
+  w1 - of 37 (2026 ms)
+  w4 0 (0 chars, 52 ms): 
+  w5 0 (285 chars, 132 ms): 
+#39 /scratchpad/nx/proof/ttvg/v12/S2-kiln-1/run/game race.ts:97 `sp = Math.trunc(sp / 2);` 2 + 1 => `sp = Math.trunc(sp / 3);`
+  now 0: 
+  w1 IN of 91 (14893 ms)
+  w4 0 (102 chars, 343 ms): 
+  w5 1 (249 chars, 907 ms): race: "# km/h" up 1 or 2 or -2; enter -1 or -2 or 1; down -2 or 1 or -1; 1 -1
+#40 chpad/nx/proof/compare/runs-2026-12-03/S1-1/game runner.ts:84 `if (g.py < 0) { g.py = 0; g.vy = 0; }` 0 + 1 => `if (g.py < 1) { g.py = 0; g.vy = 0; }`
+  now 0: 
+  w1 - of 11 (330 ms)
+  w4 0 (0 chars, 68 ms): 
+  w5 0 (360 chars, 124 ms): 
+40 {"now":8,"w1":16,"lot":2.947921421800436,"w4":3,"w5":23}
