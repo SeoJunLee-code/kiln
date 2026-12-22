@@ -4,7 +4,7 @@
 // State lives in the `life` component on the entity `game` (no variables outside it).
 export default (k) => {
   k.component('life', 'the board editor', [
-    ...['run', 'gen', 'alive', 'speed', 'paint', 'held', 'last', 'cx', 'cy'].map((name) => ({ name, type: 'int', def: 0 })),
+    ...['run', 'gen', 'alive', 'speed', 'paint', 'held', 'lx', 'ly', 'cx', 'cy'].map((name) => ({ name, type: 'int', def: 0 })),
     { name: 'undo', type: 'str', def: '' }, // earlier boards, '|' between, newest last (20 at most)
   ]);
   const SPEEDS = [1, 2, 5, 10, 30]; // generations a second; speed is an index here
@@ -49,25 +49,25 @@ export default (k) => {
       g.undo = all.join('|');
     }
 
-    // The mouse: a click flips a cell, a drag paints every cell it passes to what the first became.
+    // The mouse: a click flips a cell, a drag paints every cell it passes to what the first became. A quick hand
+    // is several cells further a tick later, so the cells between where it was (lx, ly) and where it is are painted too.
     const bp = w.get(w.ids.get('board'), 'pos'), at = w.pointer;
     g.cx = -1; g.cy = -1;
-    if (at) {
-      const x = Math.floor((at.x - bp.x) / k.ONE), y = Math.floor((at.y - bp.y) / k.ONE);
-      if (y >= 0 && y < rows.length && x >= 0 && x < rows[0].length) g.cx = x, g.cy = y;
-    }
-    const down = w.on('mouse');
-    if (down && g.cx >= 0) {
-      const cell = g.cy * 1000 + g.cx;
-      if (!g.held) remember(w, g), g.paint = rows[g.cy][g.cx] === '#' ? 0 : 1;
-      if (!g.held || cell !== g.last) {
-        const r = rows[g.cy];
-        rows[g.cy] = r.slice(0, g.cx) + (g.paint ? '#' : '.') + r.slice(g.cx + 1);
-        w.emit('paint', 0, 0);
+    const x = at ? Math.floor((at.x - bp.x) / k.ONE) : -1, y = at ? Math.floor((at.y - bp.y) / k.ONE) : -1;
+    const on = (cx, cy) => cy >= 0 && cy < rows.length && cx >= 0 && cx < rows[0].length;
+    if (on(x, y)) g.cx = x, g.cy = y;
+    const down = at && w.on('mouse');
+    if (down && !g.held && on(x, y)) remember(w, g), g.paint = rows[y][x] === '#' ? 0 : 1, g.lx = x, g.ly = y, g.held = 2;
+    if (down && g.held) {
+      const dx = x - g.lx, dy = y - g.ly, far = Math.max(Math.abs(dx), Math.abs(dy));
+      let painted = 0;
+      for (let i = g.held === 2 ? 0 : 1; i <= far; i++) {
+        const cx = g.lx + (far && Math.floor((2 * dx * i + far) / (2 * far))), cy = g.ly + (far && Math.floor((2 * dy * i + far) / (2 * far)));
+        if (on(cx, cy)) rows[cy] = rows[cy].slice(0, cx) + (g.paint ? '#' : '.') + rows[cy].slice(cx + 1), painted = 1;
       }
-      g.last = cell;
-    }
-    g.held = down ? 1 : 0;
+      if (painted) w.emit('paint', 0, 0);
+      g.lx = x; g.ly = y; g.held = 1;
+    } else if (!down) g.held = 0;
 
     // Running: one generation every hz / speed ticks.
     if (g.run && w.tick % Math.max(1, Math.trunc(w.hz / SPEEDS[g.speed])) === 0) rows = next(rows), g.gen += 1;

@@ -1,0 +1,15 @@
+# Two quick drags on a cleared board: six cells on in one tick, then out over the edge.
+5 clear tap
+10 pointer 5.5 5.5
+12 mouse down
+14 pointer 11.5 5.5
+16 mouse up
+20 pointer 2.5 8.5
+22 mouse down
+24 pointer -3.5 8.5
+26 mouse up
+
+# check 2: every cell between is painted
+expect at 13 count.label.text == Alive_1
+expect at 18 count.label.text == Alive_7
+expect at 28 count.label.text == Alive_10
