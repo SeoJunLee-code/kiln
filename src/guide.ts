@@ -178,7 +178,9 @@ The load is what holds the body up: its mass times (change of speed - gravity) l
 pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density 1 under
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
-is emitted once, for when/tally.`,
+is emitted once, for when/tally.
+Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
+the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',
