@@ -3,7 +3,7 @@ import type { Clip } from './clips.ts';
 import { clipsOf } from './clips.ts';
 import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
-import { INPUTS } from './sim.ts';
+import { INPUTS, refsOf } from './sim.ts';
 import { registry } from './world.ts';
 import { lapOf } from './expect.ts';
 import './stay.ts';
@@ -130,6 +130,26 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (read.has(f)) return;
     read.add(f);
     for (const d of faults?.(f) ?? []) warn(d.code, `${by}, ${d.msg}`, d.hint);
+  };
+
+  // `pass`: a name or #tag that nothing has, in the scene, its prefabs or its scripts.
+  const prefabs = [...scene.prefabs ?? []], tagged = new Set([...w.comps.get('tag')?.values() ?? []].map((t) => t.name as string));
+  for (const [, lines] of prefabs) for (const { tok } of lines) if (tok[0] === 'tag' && tok[1]) tagged.add(tok[1].replace(/^name=/, ''));
+  const passes = (who: string, what: string, ref: string): void => {
+    const tag = ref.startsWith('#'), bare = tag ? ref.slice(1) : ref, named = [...w.ids.keys(), ...prefabs.map((p) => p[0])];
+    if ((tag ? tagged.has(bare) : named.includes(bare)) || new RegExp(`['"\`]${bare.replace(/[^\w-]/g, '\\$&')}['"\`]`).test(scripts)) return;
+    const other = tag ? (named.includes(bare) ? bare : undefined) : tagged.has(bare) ? `#${bare}` : undefined;
+    warn('K386', `pass on '${who}' lists '${ref}', but ${tag ? 'no entity has that tag' : 'no entity has that name'}, so it still blocks`,
+      other ? `write 'pass ${what.split(',').map((r) => (r === ref ? other : r)).join(',')}'` : suggest(ref, tag ? [...tagged].map((t) => `#${t}`) : named) ?? (tag ? `add 'tag ${bare}' to what it goes through` : 'names and #tags, joined by commas'));
+  };
+  for (const [p, lines] of prefabs) for (const { tok } of lines) if (tok[0] === 'pass' && tok[1]) {
+    const what = tok[1].replace(/^what=/, '');
+    for (const ref of refsOf(what)) if (!w.match(ref).length) passes(p, what, ref);
+  }
+  /** Whether `a` may stop `b`: it is a wall, or a rigid body, and `b` moves. */
+  const holds = (a: number, b: number): boolean => {
+    const rigid = (i: number): boolean => w.has(i, 'rigid'), moves = rigid(b) || w.has(b, 'push') || (w.has(b, 'vel') && !w.has(b, 'solid'));
+    return (w.has(a, 'solid') || w.has(a, 'tiles') || rigid(a)) && moves;
   };
 
   w.names.forEach((name, id) => {
@@ -350,6 +370,17 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     // One-way platforms and a pause menu (the parts `oneway` and `pause`).
     const ow = w.get(id, 'oneway');
     if (ow && !(tl ? ow.chars : w.has(id, 'solid'))) warn('K369', tl ? `'oneway' on '${name}' names no characters, so none of its tiles is one-way` : `'oneway' on '${name}', which is not solid, does nothing`, tl ? `e.g. oneway chars=- (the tiles that block only from above)` : `add solid to '${name}'`);
+    // Box2D and Box3D cannot keep a rigid body apart from what it goes through yet: the run stops (src/rigid.ts).
+    if (w.has(id, 'rigid') && (w.physics === 'box2d' || w.physics === 'box3d') && (w.has(id, 'pass') || w.query('pass').some((o) => refsOf(w.get(o, 'pass')!.what as string).some((r) => w.match(r).includes(id))))) {
+      warn('K387', `'${name}' is rigid and ${w.has(id, 'pass') ? 'has pass' : 'a pass lists it'}, which physics=${w.physics} cannot do yet: the run stops there`, 'write physics=rapier on the world line, or drop the pass (movers, solids and tiles can have it on any backend)');
+    }
+    const ps = w.get(id, 'pass');
+    if (ps) for (const ref of refsOf(ps.what as string)) {
+      const met = w.match(ref);
+      if (!met.length) passes(name, ps.what as string, ref);
+      // Two that nothing holds apart in the first place. (A script may make one of them solid or rigid.)
+      else if (!scene.uses.length && !met.some((o) => holds(id, o) || holds(o, id))) warn('K386', `pass on '${name}' lists '${ref}', but neither is solid, tiles or rigid, and movers never block each other, so it does nothing`, `drop ${ref} from the line; a trigger says when they touch`);
+    }
     if (w.has(id, 'menu') && !scene.uses.length && !['trigger', 'button', 'timer', 'when'].some((c) => [...w.comps.get(c)?.values() ?? []].some((v) => /(^|\+)pause(\+|$)/.test(v.action as string)))) {
       warn('K370', `'${name}' is a pause menu, but nothing in the scene pauses the game, so it is never drawn or heard`, `add a button with action=pause, e.g. 'button paused pause escape'`);
     }

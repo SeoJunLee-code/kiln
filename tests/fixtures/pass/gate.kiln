@@ -1,0 +1,80 @@
+# Seen from above, no gravity, no script: what goes through what. The gate is solid with
+# `pass #ghost`: two ghosts and a guard come at it at the same speed, and only the guard is stopped.
+# Movers that are not solid never block each other, so the three need no `pass` for that. The hedge
+# is tiles with `pass hero`: it stops a ghost, and the hero walks through it to the exit.
+# Holding right is enough.
+world hz=60
+
+prefab ghost
+  box 0.8 0.8
+  vel 3 0
+  tag ghost
+  sprite G white
+
+entity hero
+  pos 1.1 8.1
+  box 0.8 0.8
+  vel
+  ctrl 4
+  sprite @ gold
+  camera 24 12
+
+entity ghost1
+  pos 2 2.1
+  like ghost
+
+entity ghost2
+  pos 2 4.1
+  like ghost
+
+entity ghost3
+  pos 2 8.1
+  like ghost
+
+entity guard
+  pos 2 3.1
+  box 0.8 0.8
+  vel 3 0
+  sprite B tomato
+
+entity map
+  pos 0 0
+  tiles paint=#:slategray
+    ######################
+    #........#...........#
+    #....................#
+    #....................#
+    #....................#
+    #........#...........#
+    ######################
+    #....................#
+    #....................#
+    #....................#
+    ######################
+
+entity gate
+  pos 9 2
+  box 1 3
+  solid
+  pass #ghost
+  sprite = orchid
+
+entity hedge
+  pos 13 7
+  tiles solid=h paint=h:seagreen
+    hh
+    hh
+    hh
+  pass hero
+
+entity exit
+  pos 19 8
+  box 1 1
+  trigger hero out
+  sprite > white
+
+expect reach hero exit by 600
+expect at 300 ghost1.pos.x > 15
+expect at 300 ghost2.pos.x > 15
+expect at 300 guard.pos.x < 9
+expect at 300 ghost3.pos.x < 13

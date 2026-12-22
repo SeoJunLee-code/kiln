@@ -7,6 +7,7 @@
 // the same way. Loaded when a game uses `nav`; others do not carry it.
 import { ONE } from './fx.ts';
 import { ask, blockers, boxOf, buildIndex, find, nav, now, round as outline, tileRows } from './sim.ts';
+/*pass*/import { passKey } from './sim.ts';/*/pass*/
 import type { Hits, SolidIndex } from './sim.ts';
 import type { Comp, World } from './world.ts';
 
@@ -398,8 +399,9 @@ class Known {
 // can), and with it what was found open on it, for each kind of mover (`kinds`, by the SIG it is asked by).
 // A wary mover's ground holds what moves too, so what it finds is its own, and kept only while it searches.
 // `more`: what side and mesh walkers found on it, by their kind.
-interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[]; more: Map<string, Side | Mesh> }
-/** What was found open for one kind of mover: SIG[1] to SIG[7] when it was asked. */
+// `lets`: what the solids and maps say of who goes through them (`pass`, and the tags one may list).
+interface Still { w: World; index: SolidIndex; maps: number[]; tiles: unknown[]; kinds: Kind[]; more: Map<string, Side | Mesh>/*pass*/; lets: string/*/pass*/ }
+/** What was found open for one kind of mover: SIG[1] to SIG[7] and SIG[9] when it was asked. */
 interface Kind { sig: unknown[]; known: Known }
 let STILL: Still | undefined;
 const SIG: unknown[] = [], TILE_KEYS = ['rows', 'size', 'solid', 'plane', 'depth'], BOX_THEN: number[] = [0, 0, 0, 0, 0, 0, 0];
@@ -426,8 +428,9 @@ function still(w: World): Still {
   for (let i = 0; i < found.length; i++) if (!w.has(found[i], 'vel')) solids[n++] = found[i];
   cut(solids, n);
   const maps = find(w, MAPS), tiles = tilesOf(w, maps, TILES);
+  /*pass*/const lets = w.comps.get('pass')?.size ? [...solids, ...maps].map((s) => `${w.get(s, 'pass')?.what ?? ''} #${w.get(s, 'tag')?.name ?? ''}`).join('\n') : '';/*/pass*/
   const old = STILL;
-  let same = !!old && old.w === w && old.index.ids.length === solids.length && old.tiles.length === tiles.length;
+  let same = !!old && old.w === w && old.index.ids.length === solids.length && old.tiles.length === tiles.length/*pass*/ && old.lets === lets/*/pass*/;
   for (let i = 0; same && i < tiles.length; i++) same = old!.tiles[i] === tiles[i];
   for (let i = 0; same && i < solids.length; i++) {
     const r = old!.index.box[i], t = boxOf(w, solids[i], BOX_THEN);
@@ -441,7 +444,7 @@ function still(w: World): Still {
     if (!kept) old!.maps = maps.slice();
     return old!;
   }
-  return (STILL = { w, index: buildIndex(w, solids), maps: maps.slice(), tiles: tiles.slice(), kinds: [], more: new Map() });
+  return (STILL = { w, index: buildIndex(w, solids), maps: maps.slice(), tiles: tiles.slice(), kinds: [], more: new Map()/*pass*/, lets/*/pass*/ });
 }
 
 /** Stops a walker: no speed along the floor, and not on its way to a cell. */
@@ -542,21 +545,22 @@ function steer(w: World): void {
       } else {
         // Whether a cell is open is the same for every mover of this size, at this height, on this ground:
         // what one found is kept for the next (that is every mover but a wary one, whose ground holds itself).
-        const sig = SIG;
-        if (sig[0] !== on || sig[1] !== g.size[0] || sig[2] !== g.size[1] || sig[3] !== g.size[2] || sig[4] !== g.third || sig[5] !== g.fall || sig[6] !== cell || sig[7] !== v || sig[8] !== (n.wary ? id : -1)) {
-          sig[0] = on; sig[1] = g.size[0]; sig[2] = g.size[1]; sig[3] = g.size[2]; sig[4] = g.third; sig[5] = g.fall; sig[6] = cell; sig[7] = v; sig[8] = n.wary ? id : -1;
+        // (`through`: what lets this walker through, where something goes through something.)
+        const sig = SIG, through = /*pass*/passKey(w, id) || /*/pass*/'';
+        if (sig[0] !== on || sig[1] !== g.size[0] || sig[2] !== g.size[1] || sig[3] !== g.size[2] || sig[4] !== g.third || sig[5] !== g.fall || sig[6] !== cell || sig[7] !== v || sig[8] !== (n.wary ? id : -1) || sig[9] !== through) {
+          sig[0] = on; sig[1] = g.size[0]; sig[2] = g.size[1]; sig[3] = g.size[2]; sig[4] = g.third; sig[5] = g.fall; sig[6] = cell; sig[7] = v; sig[8] = n.wary ? id : -1; sig[9] = through;
           if (n.wary) KNOWN = new Known();
           else {
             let kind: Kind | undefined;
             for (let k = 0; !kind && k < ground.kinds.length; k++) {
               const ks = ground.kinds[k].sig;
-              if (ks[0] === sig[1] && ks[1] === sig[2] && ks[2] === sig[3] && ks[3] === sig[4] && ks[4] === sig[5] && ks[5] === sig[6] && ks[6] === sig[7]) kind = ground.kinds[k];
+              if (ks[0] === sig[1] && ks[1] === sig[2] && ks[2] === sig[3] && ks[3] === sig[4] && ks[4] === sig[5] && ks[5] === sig[6] && ks[6] === sig[7] && ks[7] === through) kind = ground.kinds[k];
             }
             // (A ground that stays for long lets go of what it holds past a million cells of a kind, or 64 kinds:
             // movers at ever new heights, say.)
             if (!kind) {
               if (ground.kinds.length >= 64) ground.kinds.length = 0;
-              ground.kinds.push((kind = { sig: sig.slice(1, 8), known: new Known() }));
+              ground.kinds.push((kind = { sig: [...sig.slice(1, 8), through], known: new Known() }));
             } else if (kind.known.pages.size > 1024) kind.known = new Known();
             KNOWN = kind.known;
           }
@@ -1001,7 +1005,7 @@ function sideWalk(w: World, id: number, n: Comp, vel: Comp, g: Ground, cu: numbe
     return;
   }
   const s: SideGround = { g, cell, speed, jump: n.jump as number, gy: w.gy, hz: w.hz };
-  const kind = `side ${g.size.join(' ')} ${g.third} ${cell} ${speed} ${n.jump} ${w.gy} ${w.hz}`;
+  const kind = `side ${g.size.join(' ')} ${g.third} ${cell} ${speed} ${n.jump} ${w.gy} ${w.hz}`/*pass*/ + passKey(w, id)/*/pass*/;
   let side = ground.more.get(kind) as Side | undefined;
   if (!side || side.edges.size > 1 << 20) {
     if (ground.more.size >= 64) ground.more.clear();
@@ -1305,7 +1309,7 @@ function meshNext(w: World, id: number, n: Comp, g: Ground, ground: Still | unde
   const climb = tall ? ((w.get(id, 'body')?.step as number | undefined) ?? 0) : 0;
   let mesh: Mesh | undefined;
   if (ground) {
-    const kind = `mesh ${g.size.join(' ')} ${tall ? 'tall' : g.third} ${g.fall} ${cell} ${g.v} ${climb}`;
+    const kind = `mesh ${g.size.join(' ')} ${tall ? 'tall' : g.third} ${g.fall} ${cell} ${g.v} ${climb}`/*pass*/ + passKey(w, id)/*/pass*/;
     mesh = ground.more.get(kind) as Mesh | undefined;
     if (!mesh || mesh.cols.size > 1 << 20) {
       if (ground.more.size >= 64) ground.more.clear();
