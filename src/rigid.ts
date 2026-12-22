@@ -445,8 +445,8 @@ const RIM = [0.015, 0.05];
  * n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on before the stretch and after it,
  * 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall, 32 that it is a block by itself.
  * With a `surface` a stretch also ends where the other ground begins (`skins`: 1 where a cell has the surface; 64 and 128: it ends so
- * before and after, 256: the body has the surface). There each of the two goes on under the other's face, falling away from the edge
- * (not where a backend takes boxes alone).
+ * before and after, 256: the body has the surface). There each of the two goes on under the other's face, falling away from the edge:
+ * a hull on every backend, as boxes that end flush there stop a crate.
  */
 function outline(cells: Uint8Array, wide: number, deep: boolean/*surface*/, skins?: Uint8Array/*/surface*/): { ids: Int32Array; what: Float64Array } {
   const ids: number[] = [], what: number[] = [], end = cells.length - wide;
@@ -543,15 +543,12 @@ function lay(w: World, link: Link, m: number): void {
     if (kind > 5) { if (deep) { a0 += rim; a1 -= rim; b0 += rim; b1 -= rim; } } else if (world.boxes) {
       if (!(marks & 5)) a0 += rim;
       if (!(marks & 10)) a1 -= rim;
-      // A box cannot fall away under the other ground: the two end at the edge, and a crate that goes over it is often caught.
-      /*surface*/if (marks & 64) a0 = first;
-      if (marks & 128) a1 = first + n;/*/surface*/
     }
     // Half its size, and its middle from the map's corner: along x and along the rows' way, in units; `z`, half its depth.
     const u = ((down ? b1 - b0 : a1 - a0) / 2) * s, v = ((down ? a1 - a0 : b1 - b0) / 2) * s, x = ((down ? b0 + b1 : a0 + a1) / 2 - 1) * s, y = ((down ? a0 + a1 : b0 + b1) / 2 - 1) * s;
     const z = depth / 2 - (deep && kind < 6 && !(marks & 32) ? under : 0);
     pts.length = 0;
-    if (kind < 4 && !world.boxes && (!(marks & 5 && marks & 10)/*surface*/ || marks & 192/*/surface*/)) {
+    if (kind < 4 && (!world.boxes && !(marks & 5 && marks & 10)/*surface*/ || marks & 192/*/surface*/)) {
       // The far side is shorter by what is drawn in at a corner of the outline.
       const e = UNDER * s, f = kind & 1 ? -1 : 1, to = down ? v : u, o = f * (down ? u : v), l = marks & 5 ? to : to - e, g = marks & 10 ? to : to - e;
       for (let d = -z; d <= z; d += 2 * z) {
