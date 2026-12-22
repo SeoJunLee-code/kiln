@@ -61,6 +61,36 @@ Fixed-point simulation on x, y and z; swept box collision; polygons (`poly`, cor
 
 Claude Code has built games with Kiln over its MCP server ([proof/lite](proof/lite/RUN.md), [proof/compare](proof/compare/README.md)). A comparison with Godot on held-out specs is under way and has no verdict yet. No human has play-tested a game yet. The detailed status is the [scoreboard](docs/PARITY.md); the maintainers' working notes and known limits are in [docs/STATE.md](docs/STATE.md) (Korean).
 
+## Download
+
+**[Get the latest release](https://github.com/SeoJunLee-code/kiln/releases/latest)**: unzip and run. Node is inside, there is nothing to install.
+
+| Your computer | Kiln and Node | With the drawing engine |
+|---|---|---|
+| Windows (x64) | `kiln-VERSION-win32-x64.zip`, 38 MB | `kiln-VERSION-win32-x64-engine.zip`, 197 MB |
+| macOS (Apple silicon) | `kiln-VERSION-darwin-arm64.zip`, 43 MB | `kiln-VERSION-darwin-arm64-engine.zip`, 164 MB |
+| Linux (x64) | `kiln-VERSION-linux-x64.zip`, 48 MB | `kiln-VERSION-linux-x64-engine.zip`, 172 MB |
+
+Take the small one if Chrome or Edge is installed: only commands that draw a picture (`look`, `trial`) need a browser. The `-engine` one brings Electron for that. Intel Macs and arm64 Windows or Linux have no zip; use a checkout ([Try it](#try-it)). Then, in the unzipped folder (on Windows `.\kiln.cmd` in place of `./kiln`):
+
+```
+./kiln new mygame
+./kiln solve mygame/game.kiln --out mygame/game.input
+./kiln test mygame
+```
+
+**Kiln is not signed**, so the system may stop the first start:
+
+- **Windows**: at "Windows protected your PC", choose More info, then Run anyway. Or, before unzipping: right-click the zip, Properties, tick Unblock.
+- **macOS**: run `xattr -dr com.apple.quarantine kiln-*` once, where you unzipped it.
+- **Linux**: no warning. Unpack with `unzip`, which keeps the programs executable.
+
+To check that a zip is the one the release was made with, compare its SHA-256 with its line in the release's `SHA256SUMS.txt`:
+
+- Windows (PowerShell): `Get-FileHash kiln-*.zip`
+- macOS: `shasum -a 256 kiln-*.zip`
+- Linux: `sha256sum --ignore-missing -c SHA256SUMS.txt` (it prints OK)
+
 ## Try it
 
 Needs Node 24 or newer. No dependencies, no build step. (A 2D scene's rigid bodies run on Box2D, which needs nothing installed; scenes with `physics=rapier`, every 3D physics scene, need one optional package: `npm ci --prefix backends/rapier`.)
