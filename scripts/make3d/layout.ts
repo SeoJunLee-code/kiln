@@ -513,9 +513,12 @@ export function measure(spec: Spec, pieces: Piece[], tol = TOL, least = 0.0005):
       }
     }
   }
-  if (groups(pieces, 0.01 * long).length > 1) out.push('pieces do not touch');
+  if (groups(pieces.filter((p) => p.role || area(p.mesh) >= least * total), 0.01 * long).length > 1) out.push('pieces do not touch');
   return out;
 }
+
+/** No face is worn down to a line, as a rod cut off by the edge of the box can be. */
+const sound = (m: Mesh, long: number): boolean => { for (let i = 0; i < m.idx.length; i += 3) if (area({ pos: m.pos, idx: m.idx.slice(i, i + 3) }) < 1e-8 * long * long) return false; return true; };
 
 /** Pieces that touch, gathered. */
 function groups(pieces: Piece[], within: number): Piece[][] {
@@ -565,7 +568,7 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
   const pieces: Piece[] = [], solid: Box[] = [];
   const shape = (k: number, i: number, b: Box, turn: number): Mesh => {
     const p = q[k], P = pick[k], s = [0, 1, 2].map((a) => b.hi[a] - b.lo[a]), small = Math.min(...s), cut = small * (0.06 + 0.007 * (k % 7) + 0.0013 * (i % 5)) * 0.94 ** turn;
-    if (open[k]) return hollow(b.lo, b.hi, { ...open[k]!, wall: open[k]!.wall * 0.97 ** turn });
+    if (open[k]) return hollow(b.lo, b.hi, { ...open[k]!, wall: Math.min(open[k]!.wall, 0.25 * small) * 0.97 ** turn });
     if (pick[k].bar) {
       const [u, v] = plane(P.axis), d = dir(P.phase + i * 360 / p.n), c = Math.abs(d[0]), e = Math.abs(d[1]), den = c * c - e * e;
       // Back from the box to the bar's length and width; a bar at 45 degrees is taken as long as it can be.
@@ -646,12 +649,12 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
       const { p, q: e, A, B, d } = best!, deep = (x: V3, P: Piece): V3 => { const c = middle(P), k = Math.sqrt(far(x, c)) || 1, w = Math.min(1, 0.03 * long / k); return x.map((y, a) => y + (c[a] - y) * w) as V3; };
       let bar: Piece | undefined;
       // Along the gap and on into what is solid (an open box would only be pierced), as far as asked.
-      const on = (more: number): V3[] => [[p, e, A], [e, p, B]].map(([x, y, P]) => (x as V3).map((c, a) => c - ((y as V3)[a] - c) / d * (open[q.findIndex((o) => o.p.role === (P as Piece).role)] ? 0.01 : more) * long) as V3);
+      const on = (more: number): V3[] => [[p, e, A], [e, p, B]].map(([x, y, P]) => (x as V3).map((c, a) => c - ((y as V3)[a] - c) / d * (open[q.findIndex((o) => o.p.role === (P as Piece).role)] ? Math.min(more, 0.03) : more) * long) as V3);
       // A bar is big enough to count in every file it may be in, by the surface of the whole object.
-      for (const least of [0.0011 * total, 0]) for (const [edge, fat, more] of [[0.3, 1, 0.01], [0, 1, 0.01], [0.3, 1, 0.05], [0.3, 1.4, 0.1], [0, 2, 0.1]]) for (const [from, to] of bar ? [] : [on(more), [deep(p, A), deep(e, B)], [middle(A), middle(B)]].slice(0, more > 0.01 ? 1 : 3)) {
+      for (const least of [0.0011 * total, 0]) for (const [edge, fat, more] of [[0.3, 1, 0.01], [0, 1, 0.01], [0.3, 1, 0.05], [0.3, 1.4, 0.1], [1, 2, 0.1], [1, 3, 0.1], [1, 4, 0.1]]) for (const [from, to] of bar ? [] : [on(more), [deep(p, A), deep(e, B)], [middle(A), middle(B)]].slice(0, more > 0.01 ? 1 : 3)) {
         const r = 0.012 * long * fat, l = [0, 1, 2].map((a) => Math.min(lo[a] + edge * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - edge * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
         const mesh = rod(hold(from), hold(to), r, lo, hi);
-        if (area(mesh) >= least && gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
+        if (area(mesh) >= least && sound(mesh, long) && gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
       }
       if (!bar) return;
       set.push(bar);

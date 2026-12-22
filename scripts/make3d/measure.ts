@@ -344,8 +344,8 @@ function touch(a: Piece, b: Piece, gap: number): boolean {
   return false;
 }
 /** The pieces in groups that touch (the largest group first). */
-function groups(m: Model): Piece[][] {
-  const gap = 0.02 * longest(m), left = new Set(m.pieces), out: Piece[][] = [];
+function groups(m: Model, pieces = m.pieces): Piece[][] {
+  const gap = 0.02 * longest(m), left = new Set(pieces), out: Piece[][] = [];
   while (left.size) {
     const first = left.values().next().value!, group = [first];
     left.delete(first);
@@ -450,7 +450,8 @@ export function measureObject(glb: Uint8Array, spec: Spec): Report {
       add(4, label(w), why);
     } else add(4, label(w), placed(w, m, mine, count, want));
   }
-  const g = groups(m);
+  // STRICT: a piece too small to count holds nothing together, and is not to float either.
+  const g = [groups(m), groups(m, m.pieces.filter((p) => p.area >= SMALL * m.area))].sort((a, b) => b.length - a.length)[0];
   add(3, 'the pieces touch', g.slice(1).map((ps) => { const b = boxOf(ps); return `${ps.map((p) => p.color).slice(0, 4).join('+')} from ${show(b.lo)} to ${show(b.hi)} is more than ${n3(0.02 * longest(m))} from the rest`; }));
   return report(checks);
 }
@@ -522,7 +523,9 @@ export async function measureScene(folder: string, spec: Spec): Promise<Report> 
   else if (all) {
     const area = parts.reduce((s, p) => s + p.model.area, 0), a = [0, 1, 2].map((k) => all.hi[k] - all.lo[k]), b = [0, 1, 2].map((k) => whole!.hi[k] - whole!.lo[k]);
     const why = a.every((v, k) => near(v, b[k])) ? [] : [`together ${show(a)}, object.glb ${show(b)}`];
-    add('together they are object.glb', [...why, ...same(tally(parts.flatMap((p) => p.model.pieces), area), tally(whole.pieces, whole.area))]);
+    add('together they are object.glb', [...why, ...same(tally(parts.flatMap((p) => p.model.pieces), area), tally(whole.pieces, whole.area)),
+      // STRICT: a piece counts by the surface of all of them, and also by that of its own file.
+      ...same(parts.map((p) => tally(p.model.pieces, p.model.area)).reduce((a, b) => { for (const k in b) a[k] = (a[k] ?? 0) + b[k]; return a; }, {} as Record<string, number>), tally(whole.pieces, whole.area)).map((l) => `${l}, each GLB by its own surface`)]);
     // Not asked by the contract: whether each color is where object.glb has it.
     for (const color of new Set(whole.pieces.map((p) => p.color))) {
       const there = parts.flatMap((p) => p.model.pieces.filter((x) => x.color === color).map((x) => ({ p, x }))), here = boxOf(whole.pieces.filter((p) => p.color === color));
