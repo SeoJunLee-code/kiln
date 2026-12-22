@@ -7,7 +7,7 @@
  *  `script` a sum or a number of a script. The verdict needs the first three; of the last, as many as there is time for:
  *  what a script adds and by how much is as often a size or a place as a rule. `thing`: a text or a picture taken away, a
  *  place or a size changed: played only for a promise about that thing. `value`, `by`: the number changed, and by how much. */
-export interface Copy { id: number; kind: 'rule' | 'cond' | 'number' | 'script' | 'thing'; block?: string; value?: number; by?: 1 | -1; file: string; line: number; was: string; now: string; what: string; at?: [number, number] }
+export interface Copy { id: number; kind: 'rule' | 'cond' | 'number' | 'script' | 'thing'; block?: string; value?: number; by?: 1 | -1; /** the name before it, of `laps=3` */ key?: string; file: string; line: number; was: string; now: string; what: string; at?: [number, number] }
 
 /** Lines that make something happen. Those that only place, size or draw a thing are not among them. */
 const RULES = new Set(['trigger', 'tally', 'when', 'button', 'push', 'race', 'ctrl', 'drive', 'car', 'solid', 'timer', 'bounce', 'nav', 'pace', 'body', 'impulse', 'force', 'rigid', 'vel', 'thing', 'rule']);
@@ -32,7 +32,7 @@ export function sceneCopies(file: string, text: string): Omit<Copy, 'id'>[] {
       for (const by of [1, -1] as const) {
         if (by < 0 && v <= 0) continue;
         const now = l.slice(0, n.index) + String(v < 0 ? v - by : v + by) + l.slice(n.index + n[0].length);
-        out.push({ kind: 'number', block: who, value: Math.abs(v), by, file, line: i + 1, was: l, now, what: `${who}: '${l.trim()}' -> '${now.trim()}'` });
+        out.push({ kind: 'number', block: who, value: Math.abs(v), by, key: /(\w+)=$/.exec(l.slice(0, n.index))?.[1], file, line: i + 1, was: l, now, what: `${who}: '${l.trim()}' -> '${now.trim()}'` });
       }
     }
   });

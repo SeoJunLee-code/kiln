@@ -66,7 +66,8 @@ export function demands(n: number, row: string, asks: string[], copies: Copy[], 
   const lacks: Lack[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
   const timed = /\bseconds?\b|\bsec\b|초/i.test(row);
   for (const v of numbersIn(row, keys)) {
-    const numbers = must.filter((k) => k.kind === 'number'), has = numbers.filter((k) => k.value === v), akin = numbers.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), near = has.filter((k) => [...touches(k)].some((w) => said.has(w))), use = near.length ? near : names.size ? [] : has.filter((k) => k.file.endsWith('.kiln'));
+    // A number with a name that the row says (`laps=3`, "three laps") is the one meant, and no other of the same line.
+    const all = must.filter((k) => k.kind === 'number'), named = all.filter((k) => k.key && said.has(stem(k.key))), numbers = named.length ? named : all, has = numbers.filter((k) => k.value === v), akin = numbers.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), near = has.filter((k) => [...touches(k)].some((w) => said.has(w))), use = near.length ? near : names.size ? [] : has.filter((k) => k.file.endsWith('.kiln'));
     if (use.length) for (const by of [1, -1] as const) { const one = use.filter((k) => k.by === by); if (one.length) list.push({ n, kind: 'number', copies: one, says: String(v) }); }
     // The number is nowhere: neither a rule of the game nor what an expect asks for (a time is shown by when its event came).
     else if ((!has.length || akin.length) && !values.includes(v) && !(timed && came.some((t) => Math.abs(t - v) <= 0.1))) lacks.push({ v, at: akin.find((k) => k.value !== v) });
