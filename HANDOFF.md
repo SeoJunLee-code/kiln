@@ -10,7 +10,7 @@
 - **작업자 8/8(12-22 00:10 UTC, 보고는 허브 20)**: 문장 M1 `session_013tULnPhb9y3HNqx2XSUa2n`, 문장 P1 `session_013tULnS8nXXwGgzyxSLYZuC`, 문장 검토자 R `session_013tULnPnnhFGqNMfqFDi8pH`, 물리 C1(한계 표 → 시제품) `session_013tULnRksAKi5z6Rq33MWyL`, 개발 속도 + 릴리스 #353 `session_013tULnSrSJ2wrNVxirXKdw1`, 5.6 판정 쪽 `session_013tULnRGPev8YJKvepzGX7M`, Box2D #325(도구만) `session_013tULnRuMtJ8iFjVPRCitZy`, S2 재측정 `session_013tULnSifjPwSpVn47uozak`(#341, 상한 $22). 멈춤: 5.6 허브 도구 `session_013tULnQdimnf7kug5yznjEN`, Forge F0 `session_013tULnQEXzgbf9PXjEWqhdy`(결정 10), 옛 3D(깨우지 않음).
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
 - **먼저(12-21 23:56 UTC, 사용자가 허브 20에 직접)**: **한 문장 → 0.1초에 플레이 → 5초에 증명, AI 판정 0번.** 정본 `docs/SENTENCE-2026-12-22.ko.md`(방법, 확인법, 봉인 문장 20개, 관문 셋). 제작부터 뜯는다. 100배 숫자는 참고, 꼼수 금지 8개는 유효(`docs/STRUCTURE-2026-12-22.ko.md`). 작업자는 묻지 않고 열고 닫는다(동시 8, $77). **사용자에게 묻는 것은 넷뿐**: 외부 공개, $77 넘는 돈, main 구조 교체, 물리 품질·검증 기준 낮추기. 유튜브는 뒤로.
-- **바로 할 일(허브 20)**: 한 문장 목표만이 아니라 **여덟 분야를 함께**(12-21 23:57 사용자, `docs/GOALS-2026-12-22.ko.md`: 분야마다 지금 값·목표·맡은 곳·막힌 것, 빈자리에 넣는 순서). ① M1의 뜻 표 형식을 P1과 맞춰 고정 ② #351의 1~4번 PR 검토·병합 ③ #325는 도구·표·한계만 병합 ④ 카드가 끝나면 바로 그 순서의 다음 카드 ⑤ 끝에 5.6 한 장 보고(결정 15).
+- **바로 할 일(허브 20)**: 한 문장 목표만이 아니라 **여덟 분야를 함께**(12-21 23:57 사용자, `docs/GOALS-2026-12-22.ko.md`: 분야마다 지금 값·목표·맡은 곳·막힌 것, 빈자리에 넣는 순서). ① **병합 순서 #350 → #354(허브 도구, 검토함, CI 대기) → #352** ② #351의 1~4번 PR 검토·병합 ③ #325는 도구·표·한계만 병합 ④ 카드가 끝나면 바로 그 순서의 다음 카드 ⑤ 끝에 5.6 한 장 보고(결정 15).
 - **push 전에**: `export GIT_AUTHOR_NAME=Claude GIT_AUTHOR_EMAIL=noreply@anthropic.com GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com`(저장소가 서명 확인을 요구, 환경은 작성자를 사용자 계정으로 둠). Node 24: `export PATH=/opt/node24/bin:$PATH`.
 - **검증**: `npm run test:affected` → push 전 `npm test`, `node scripts/hashes.ts --check`.
 - **허브 규칙**: `docs/HUB.ko.md`(작업자 최대 8, `node scripts/hub.ts`). 한도(사용자 2026-12-19): 구간 수 상한 없음, 5시간 한도 경고면 저장·예약·멈춤, 주간 한도는 다 써도 됨(`docs/HUB.ko.md` "5시간 한도 넘기기").
@@ -38,21 +38,15 @@
 - 맨 위 "여기서 시작"은 30줄 이내, 다음 세션이 그것만으로 일을 시작할 수 있게(지금 상태, 도는 것, 바로 할 일, 지켜야 할 규칙). 세션을 끝낼 때 반드시 고친다.
 - 그 아래 세션 요약 절은 하나(2,000자 이하: 한 일은 PR·커밋, 확인하지 않은 것, 남은 것). 전에 있던 절은 전문 그대로 `docs/history/HANDOFF-YYYY-MM.md` 맨 앞으로. 코드 설명은 커밋·PR 본문에. 크기는 `node scripts/ctxbudget.ts --check`.
 
-## 모델 작업 대기열
-
-담당이 아닌 모델이 고치려다 훅에 막힌 일. 담당 모델은 세션을 시작하면 자기 줄을 처리하고(제안 파일은 참고용, 그대로 적용할 필요 없음) 줄과 제안 파일을 지운다.
-
-(비어 있음)
-
 ## 다음 일
 
-**2026-12-02 정리. 이 목록이 현재 순서다.** 모델 몫의 할 일은 여기에 다시 적지 않는다: 맨 위 "모델 작업 대기열"이 정본이고, 그다음은 담당 모델의 가장 최근 세션 절 "남은 것"이다. 끝난 일은 지운다.
+**2026-12-02 정리. 이 목록이 현재 순서다.** 끝난 일은 지운다.
 
 0. **목표(2026-12-16): 2027-01-16까지 Godot 수준** — [`docs/GOAL-2027-01-16.ko.md`](docs/GOAL-2027-01-16.ko.md)(정의·갈래 ①~⑥, 수준을 낮추지 않는다).
    **통합 계획(2026-12-16)**: [`docs/PLAN-2026-12-16.ko.md`](docs/PLAN-2026-12-16.ko.md)(통째로 읽지 말고 절만). 우선순위는 16장 P0(TTVG에서 진 곳: S2 시작 장면·3D 주행, S1 판정 시간) → P1. 허브·작업자 운영은 [`docs/HUB.ko.md`](docs/HUB.ko.md).
    **야망(2026-12-08, 12-09 개정)**: 목표는 [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md)의 A·B·C이고 거기 적힌 기법은 열린 조사다(정해진 구현 아님). 실패는 [`IMPOSSIBLE.md`](IMPOSSIBLE.md)에.
 1. **사용자**: H1·H2·H3 화면 판정(판정 전에는 `auto-results.json`·`answer.json`을 열지 않는다), `PRETEST-RESULT.ko.md` "사용자가 정할 것" 중 남은 것.
-2. **모델**: 대기열의 자기 줄 → 자기 몫의 가장 최근 세션 절 "남은 것". 분담은 `docs/STATE.md`의 "작업 규칙".
+2. **모델**: `node scripts/hub.ts list`와 `docs/GOALS-2026-12-22.ko.md`의 순서.
 3. **그 뒤**: 봉인 S3·S5·S6으로 Godot 비교(12-21 사용자; S1·S2·S4에서 옮김), 사람 판정 뒤 자동 판정 일치율, `solve` 남은 한계, `docs/PARITY.md`의 남은 행. 외부에 보이는 순서와 완료 조건은 `ROADMAP.md`(2026-12-04)이고, 단계를 마치면 같은 PR에서 그 줄을 고친다.
 4. **문맥 비용**: 2026-12-03에 계정 플러그인 23개를 프로젝트 `.claude/settings.json`에서 껐다(헤드리스 첫 호출 50,020 → 39,277토큰, `docs/CONTEXT-2026-12-03.ko.md`). `node scripts/sessioncost.ts`로 새 세션의 첫 호출을 보고 대화형 값을 기록한다.
 5. **엔진 구조(2026-12-03)**: `docs/BORROW.ko.md` 24 → 25 → 3+26 → 27·28(프로파일러, 병렬 도구, 격자, 3D 컬링, 보간). 무엇이 이미 있는지는 `docs/ENGINES-2026-12-03.ko.md`.
