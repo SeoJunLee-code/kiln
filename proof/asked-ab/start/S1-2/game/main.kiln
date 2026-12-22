@@ -1,0 +1,81 @@
+world hz=60 gravity=0,0
+use ./run.ts
+
+entity bg
+  pos 0 0
+  box 24 12
+  sprite color=#1b2a4a
+
+entity cam
+  pos 11.5 5.5
+  box 1 1
+  camera 24 12
+  sprite color=black alpha=0
+
+entity game
+  game
+
+entity hero
+  pos 3 5
+  box 0.8 0.8
+  sprite color=yellow glyph=@
+
+entity o0
+  pos 30 0
+  box 1 1
+  obs
+  sprite color=tomato glyph=#
+entity o1
+  pos 30 0
+  box 1 1
+  obs
+  sprite color=tomato glyph=#
+entity o2
+  pos 30 0
+  box 1 1
+  obs
+  sprite color=tomato glyph=#
+entity o3
+  pos 30 0
+  box 1 1
+  obs
+  sprite color=tomato glyph=#
+entity c0
+  pos 30 0
+  box 0.6 0.6
+  coinp
+  sprite color=gold glyph=o
+entity c1
+  pos 30 0
+  box 0.6 0.6
+  coinp
+  sprite color=gold glyph=o
+entity c2
+  pos 30 0
+  box 0.6 0.6
+  coinp
+  sprite color=gold glyph=o
+entity c3
+  pos 30 0
+  box 0.6 0.6
+  coinp
+  sprite color=gold glyph=o
+
+entity hud
+  pin top-left 0.3 0.3
+  label _
+entity hud2
+  pin top-right -0.3 0.3
+  label _
+entity l1
+  pin center 0 -2
+  label _
+entity l2
+  pin center 0 -1
+  label _
+entity l3
+  pin center 0 0
+  label _
+entity l4
+  pin center 0 1
+  label _

@@ -9,6 +9,7 @@ import { findChrome, launch } from '../src/chrome.ts';
 import type { Browser } from '../src/chrome.ts';
 import { GPU_SWITCHES, openPlayer } from '../src/look.ts';
 import { Game, Player } from '../src/prove.ts';
+import { run } from '../src/run.ts';
 
 const skip = findChrome() ? false : 'no Chrome or Chromium found';
 let browser: Browser;
@@ -102,5 +103,24 @@ test('browser: a key held since the scene before goes on in this one, as src/pro
       kiln.runTo(3); key('keydown', true); kiln.runTo(5); key('keydown', true); kiln.runTo(9); key('keyup', false); kiln.runTo(12);
       return kiln.inputLog();
     })()`), '3 right down\n9 right up');
+  } finally { await player.close(); }
+});
+
+for (const [what, end] of [['the window loses the focus', "dispatchEvent(new Event('blur'))"], ['Cmd comes up', "key('keyup', 'Meta', 'MetaLeft')"]]) test(`browser: keys held when ${what} are let go: their own letting go never comes`, { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-blur-')), file = join(dir, 'w.kiln');
+  writeFileSync(file, WALK);
+  const player = await openPlayer(file, { browser });
+  try {
+    const r = await player.page.eval<{ log: string; held: string[]; hash: string }>(`(() => {
+      const key = (type, key, code) => dispatchEvent(new KeyboardEvent(type, { key, code }));
+      kiln.runTo(2); key('keydown', 'd', 'KeyD'); kiln.runTo(6); ${end};
+      kiln.runTo(10); key('keydown', 'ArrowRight', 'ArrowRight'); kiln.runTo(14); key('keyup', 'ArrowRight', 'ArrowRight');
+      kiln.runTo(20);
+      return { log: kiln.inputLog(), held: [...kiln.world.pressed], hash: kiln.hash() };
+    })()`);
+    // Before, the D left behind held the way right for ever, whatever the arrow did.
+    assert.equal(r.log, '2 right down\n2 d down\n6 right up\n6 d up\n10 right down\n14 right up');
+    assert.deepEqual(r.held, []);
+    assert.equal(run(WALK, { input: `${r.log}\n`, ticks: 20 }).hash, r.hash);
   } finally { await player.close(); }
 });

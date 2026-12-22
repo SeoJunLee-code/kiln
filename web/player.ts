@@ -24,7 +24,7 @@ const KEYS: Record<string, string> = {
 };
 // A key's own name as a game asks for it (src/sim.ts KEY_NAMES), held together with its action.
 const NAMED: Record<string, string> = { ' ': 'space', Escape: 'escape', Tab: 'tab', Shift: 'shift', Backspace: 'backspace', Delete: 'delete', '-': 'minus', '_': 'minus', '+': 'plus', '=': 'plus', ',': 'comma', '.': 'period', '/': 'slash' };
-const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-zC-Z0-9]$/.test(key) ? key.toLowerCase() : undefined);
+const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-z0-9]$/.test(key) ? key : undefined);
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const canvas = $('view') as HTMLCanvasElement;
 const g = canvas.getContext('2d')!;
@@ -904,12 +904,17 @@ try {
     downs.set(id, gives);
     for (const a of gives) press(a, true);
   });
-  addEventListener('keyup', (e) => {
-    const id = e.code || e.key, gives = downs.get(id) ?? [];
-    downs.delete(id);
-    // Another key that gives the same holds it still (D and the right arrow).
-    for (const a of gives) if (![...downs.values()].flat().includes(a)) press(a, false);
-  });
+  // One key let go, or all: what is held when the window loses the focus (another window, another tab) never comes up here,
+  // nor, on a Mac, what is let go while Cmd is down.
+  const letGo = (one?: string): void => {
+    for (const [id, gives] of downs) if (!one || id === one) {
+      downs.delete(id);
+      // Another key that gives the same holds it still (D and the right arrow).
+      for (const a of gives) if (![...downs.values()].flat().includes(a)) press(a, false);
+    }
+  };
+  addEventListener('keyup', (e) => letGo(e.key === 'Meta' ? '' : e.code || e.key));
+  addEventListener('blur', () => letGo());
   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
   const point = (e: PointerEvent): void => {
