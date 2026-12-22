@@ -379,6 +379,14 @@ export default (c: Checks): void => {
     if (newBest && !s.has(RE_NEW)) miss.push('`New best`');
     return miss;
   };
+  /** The panel's distance against the ones the run itself showed as it ended (`seen`): what is wrong with it. */
+  const otherDistance = (s: Seen, seen: Seen[]): string | undefined => {
+    const said = distOf(s), ran = seen.map(distOf).filter((d): d is number => d !== undefined);
+    if (said === undefined || !ran.length) return undefined;
+    // A run may go on for the LAG after the touch; the panel may name either end of it, and a step more.
+    const lo = Math.min(...ran), hi = Math.max(...ran), step = Math.max(1, ...ran.slice(1).map((d, i) => d - ran[i]));
+    return said < lo - step || said > hi + step ? `the panel says ${said} m, and the run had shown ${hi} m when it ended` : undefined;
+  };
   /** After the run ended: does the world stand still for half a second? */
   const stopped = (q: Player): string | undefined => {
     const a = q.screen(), f = q.fork();
@@ -388,9 +396,10 @@ export default (c: Checks): void => {
     return mv.length ? `${mv.length} things still move left after the run ended` : undefined;
   };
   /** Judges the end of a run as row 6 says (q is at the frame the run ended). */
-  const endsAsIn6 = (q: Player, what: string): Verdict => {
+  const endsAsIn6 = (q: Player, what: string, seen: Seen[]): Verdict => {
     q.until((s) => panelMissing(s, true).length === 0, 1);
-    const s = q.screen(), miss = panelMissing(s, true), st = stopped(q);
+    const s = q.screen(), miss = panelMissing(s, true), st = stopped(q), other = otherDistance(s, seen);
+    if (other) return q.fail(`${what}; ${other}${miss.length ? `; it lacks ${miss.join(', ')}` : ''}: ${snip(s)}`);
     if (miss.length) return q.fail(`${what}; the panel lacks ${miss.join(', ')}: ${snip(s)}`);
     if (st) return q.fail(`${what}; ${st}`);
     return q.pass(`${what}; scrolling stops, the panel shows ${snip(s)}`);
@@ -417,7 +426,7 @@ export default (c: Checks): void => {
         prev = s;
         keepLast(seen, s);
       });
-      if (hit && ((vy.get(hit.id) ?? 0) > 0.3) === moving) return endsAsIn6(q, `touching nothing, the run ended on ${name} (${hit.kind} ${hit.color} ${Math.round(hit.w)}x${Math.round(hit.h)} px at ${Math.round(hit.x)},${Math.round(hit.y)})`);
+      if (hit && ((vy.get(hit.id) ?? 0) > 0.3) === moving) return endsAsIn6(q, `touching nothing, the run ended on ${name} (${hit.kind} ${hit.color} ${Math.round(hit.w)}x${Math.round(hit.h)} px at ${Math.round(hit.x)},${Math.round(hit.y)})`, seen);
       q.dispose();
     }
     // 2. From the long run: steer into one of the obstacles of that kind it passed.
@@ -445,7 +454,7 @@ export default (c: Checks): void => {
         if (!over(q.screen())) run(q, LAG + 0.1, see);
         if (by?.id !== t.id) { q.dispose(); continue; }
         // The play is the first run of a fresh program; carry it on a copy of the row's own program.
-        return endsAsIn6(q, `steered into ${name} (it ${moving ? 'moved up and down' : 'kept its height'}) at ${distOf(q.screen()) ?? '?'} m`);
+        return endsAsIn6(q, `steered into ${name} (it ${moving ? 'moved up and down' : 'kept its height'}) at ${(seen.length ? distOf(seen[seen.length - 1]) : undefined) ?? '?'} m`, seen);
       }
       base.dispose();
     }
@@ -605,9 +614,12 @@ export default (c: Checks): void => {
     const r = beam(p, { choices: CH, step: STEP, seconds: 200, width: 10, tries: 20000, fig, alive: (s) => !over(s), goal: (s) => (distOf(s) ?? 0) >= d0 + 30 });
     const q = replayPath(p, { choices: CH, step: STEP }, r.path);
     setKeys(q, [SP], []);
-    if (!q.until(over, 150)) return q.fail(`the first run did not end: ${snip(q.screen())}`);
+    const seen: Seen[] = [];
+    if (run(q, 150, (s) => { if (over(s)) return false; keepLast(seen, s); })) return q.fail(`the first run did not end: ${snip(q.screen())}`);
     q.wait(0.3);
-    const p1 = q.screen(), d1 = distOf(p1) ?? NaN;
+    const p1 = q.screen(), d1 = distOf(p1) ?? NaN, other = otherDistance(p1, seen);
+    // With another distance than the run's, nothing of the best and of the second run can be told.
+    if (other) return q.fail(`after the first run ${other}: ${snip(p1)}`);
     const s2 = nextRun(q);
     if (!s2) return q.fail(`Enter on the panel did not start a new run: ${snip(q.screen())}`);
     // Its numbers may be the last run's for a frame, before the new one's rules have run: nobody sees that.

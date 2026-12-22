@@ -331,4 +331,13 @@ test('the S1 checks: a game whose end is another scene (the runner starter) is r
   assert.match(again, /^7 pass .*new run from 0 m, 0 coins/);
   assert.match(same, /^8 pass both runs ended at 17 m against the same obstacle/);
   assert.match(pause, /^9 pass P at 12 m: "Paused/);
+  // A panel with another distance than the run's: that is the reason given, not what follows from it.
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-runner-')), script = readFileSync(join(made, 'runner.ts'), 'utf8'), was = 'g.last = g.dist;';
+  assert.ok(script.includes(was));
+  cpSync(made, dir, { recursive: true });
+  writeFileSync(join(dir, 'runner.ts'), script.replace(was, 'g.last = 0;'));
+  for (const r of (await prove(dir, at('proof/prove/checks/S1.ts'), { only: [6, 7] })).rows) {
+    assert.equal(r.v, 'fail');
+    assert.match(r.why, /the panel says 0 m, and the run had shown \d\d m when it ended/);
+  }
 });
