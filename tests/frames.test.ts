@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { plan } from '../bench/draw3d.ts';
 import { build } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
-import type { Browser } from '../src/chrome.ts';
+import type { Browser, Page } from '../src/chrome.ts';
 import { GPU_SWITCHES, openPlayer } from '../src/look.ts';
 import { compress } from '../src/vram.ts';
 import { decode } from './blocks.ts';
@@ -257,7 +257,9 @@ window.T = {
     view.canvas = canvas; view.loading = loading;
     return (this.views[key] = view);
   },
-  async pic(view, w, along) {
+  async pic(view, w, along) { for (const all = this.draws(view, w, '', along);;) { const { done, value } = await all.next(); if (done) return value; } },
+  // The same, stopping after every draw with the name of what is drawn (see \`asked\`).
+  async *draws(view, w, name, along) {
     const eye = w.query('eye', 'pos')[0];
     const once = async () => {
       view.draw(w, eye, along);
@@ -267,7 +269,8 @@ window.T = {
       return g.getImageData(0, 0, c.width, c.height).data;
     };
     let p = await once();
-    for (let seen = -1; seen !== view.loading.length;) { seen = view.loading.length; await Promise.all(view.loading); p = await once(); }
+    yield name;
+    for (let seen = -1; seen !== view.loading.length;) { seen = view.loading.length; await Promise.all(view.loading); p = await once(); yield name; }
     return p;
   },
   // The picture of the tick as it is, by a view that never draws anything else.
@@ -277,6 +280,20 @@ window.T = {
   async run(w, t) { const { step } = await import('./engine/src/sim.ts'); while (w.tick < t) step(w, new Map()); },
   wait: (ms) => new Promise((done) => setTimeout(done, ms)),
 };`;
+
+/**
+ * What a generator's body in the page returns, asked for one draw at a time: the body stops at each \`yield\`, and going on is a
+ * new call. Many pictures in one call took 9 s on an idle machine and over the 30 s a call may take on a busy one (CI, 2026-12-22).
+ * A call that does not answer says which part it was in and after which draw.
+ */
+const asked = async (page: Page, part: string, body: string): Promise<Record<string, unknown>> => {
+  await page.eval(`void (window.asked = (async function* () {${body}})())`);
+  for (let n = 1, last = 'the start'; ; n++) {
+    const r = await page.eval<{ done?: boolean; value: any }>(`/* ${part}: draw ${n}, after ${last} */ asked.next()`);
+    if (r.done) return r.value;
+    last = r.value;
+  }
+};
 
 const MOVERS = `world hz=60 gravity=0,0
 entity hero
@@ -413,7 +430,7 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
     // Culling on the GPU (`sky cull`, web/cull.ts): the same pictures as with every box drawn, with
     // the camera moved between them and the boxes not (so the instances are not built again), after
     // drawing on the CPU in between, and after things moved; a turn of the camera sends no instances.
-    if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
+    if (renderer === 'webgpu') zeros(await asked(player.page, 'culling on the GPU', `
       const out = {}, scenes = ${JSON.stringify(scenes)}, view = await T.view('g'), sky = '\\nentity heavens\\n  sky cull=1\\n';
       for (const [name, text, tick] of [['plan', scenes.plan, 0], ['rig3d', scenes.rig, 15], ['movers', scenes.movers, 20], ['row', ${JSON.stringify(ROW)}, 0], ['orrery3d', ${JSON.stringify(readFileSync(ex('orrery3d.kiln'), 'utf8'))}, 100]]) {
         const w = await T.world(text + sky);
@@ -421,53 +438,53 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
         const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye'), cameras = [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]];
         const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
         const picked = [], sent = [];
-        for (const c of cameras) { at(c); picked.push(await T.pic(view, w)); sent.push(view.stats.bytes); }
+        for (const c of cameras) { at(c); picked.push(yield* T.draws(view, w, name)); sent.push(view.stats.bytes); }
         view.stats.all = true;
-        for (const [k, c] of cameras.entries()) { at(c); out[name + ' ' + c + ': picked on the GPU = all boxes drawn'] = T.diff(picked[k], await T.pic(view, w)); }
+        for (const [k, c] of cameras.entries()) { at(c); out[name + ' ' + c + ': picked on the GPU = all boxes drawn'] = T.diff(picked[k], yield* T.draws(view, w, name)); }
         view.stats.all = false;
         // Picked on the GPU again after the renderer wrote the instances itself, and after things moved.
         at(cameras[1]);
-        out[name + ': picked again after every box was drawn = picked before'] = T.diff(picked[1], await T.pic(view, w));
+        out[name + ': picked again after every box was drawn = picked before'] = T.diff(picked[1], yield* T.draws(view, w, name));
         await T.run(w, tick + 7);
-        const moved = await T.pic(view, w);
+        const moved = yield* T.draws(view, w, name);
         view.stats.all = true;
-        const all = await T.pic(view, w);
+        const all = yield* T.draws(view, w, name);
         out[name + ': things moved, picked on the GPU = all boxes drawn'] = T.diff(moved, all);
         view.stats.all = false;
         // A frame with temporal upscaling culls on the CPU into the same buffer; the next without it picks on the GPU from all of them again.
         const heavens = w.get(w.query('sky')[0], 'sky');
         at(cameras[0]);
         view.stats.all = true;
-        const near = await T.pic(view, w);
+        const near = yield* T.draws(view, w, name);
         view.stats.all = false;
         heavens.taa = 32768;
-        await T.pic(view, w);
+        yield* T.draws(view, w, name);
         out['(' + name + ' culled on the CPU with temporal upscaling)'] = view.stats.culled;
         heavens.taa = 0;
-        out[name + ': picked on the GPU after a frame culled on the CPU = all boxes drawn'] = T.diff(await T.pic(view, w), near);
+        out[name + ': picked on the GPU after a frame culled on the CPU = all boxes drawn'] = T.diff(yield* T.draws(view, w, name), near);
         out[name + ': the camera moved, no instances sent'] = sent.slice(1).filter((b) => b !== 0).length;
         out['(' + name + ' bytes sent per camera)'] = sent.join(' ');
       }
       return out;
-    })()`), 'webgpu culling on the GPU');
+    `), 'webgpu culling on the GPU');
 
     // Levels of detail (`sky lod`): picked by the compute pass, the same pictures as picked on the
     // CPU, with the camera moved and nothing sent; the levels are drawn (not the full model) away
     // from the camera, and with lod=0 every box takes the full model again.
-    if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
+    if (renderer === 'webgpu') zeros(await asked(player.page, 'levels of detail', `
       const out = {}, view = await T.view('l'), w = await T.world(${JSON.stringify(ROCKS)});
       await T.run(w, 0);
       const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye'), heavens = w.get(w.query('sky')[0], 'sky');
       const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
       const full = [];
       heavens.lod = 0;
-      for (const c of [[1, 0, 0], [3, 30, 0]]) { at(c); full.push(await T.pic(view, w)); }
+      for (const c of [[1, 0, 0], [3, 30, 0]]) { at(c); full.push(yield* T.draws(view, w, 'lod=' + heavens.lod)); }
       heavens.lod = 1;
       for (const [k, c] of [[1, 0, 0], [3, 30, 0], [0.5, 200, 0], [0.3, 135, 80]].entries()) {
         at(c);
-        const picked = await T.pic(view, w), sent = view.stats.bytes;
+        const picked = yield* T.draws(view, w, 'lod=' + heavens.lod), sent = view.stats.bytes;
         view.stats.all = true;
-        out[c + ': levels picked on the GPU = picked on the CPU'] = T.diff(picked, await T.pic(view, w));
+        out[c + ': levels picked on the GPU = picked on the CPU'] = T.diff(picked, yield* T.draws(view, w, 'lod=' + heavens.lod));
         view.stats.all = false;
         if (k) out[c + ': the camera moved, no instances sent'] = sent;
         if (k < 2) out[c + ': levels drawn, not the full model'] = T.diff(picked, full[k]) > 0 ? 0 : 'the same';
@@ -475,9 +492,9 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
       }
       heavens.lod = 0;
       at([3, 30, 0]);
-      out['lod=0: the full model again'] = T.diff(await T.pic(view, w), full[1]);
+      out['lod=0: the full model again'] = T.diff(yield* T.draws(view, w, 'lod=' + heavens.lod), full[1]);
       return out;
-    })()`), 'webgpu levels of detail');
+    `), 'webgpu levels of detail');
 
     // A frame where nothing changed sends no instances: not with every box drawn either (the
     // plan's 1,000-odd boxes), and again after the camera or a thing moved.
