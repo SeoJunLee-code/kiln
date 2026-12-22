@@ -6,7 +6,7 @@
 
 | PR | 가지 | head | 상태 |
 |---|---|---|---|
-| #498 브라우저 3D 스레드 | `claude/box3d-web-threads` | fd5c81bf | main(#513) 합침. CI와 재검토를 기다림. **Safari의 가장 느린 틱이 열두 짝 가운데 둘에서 한 스레드보다 나쁘다**(느린 CI 기계 하나). 받아들일지 사용자가 정한다 |
+| #498 브라우저 3D 스레드 | `claude/box3d-web-threads` | b5577903 | main(#399) 합침, 가라앉은 세계는 1스레드로 돌아간다. **`glue.c`와 `kbox3d.wasm`이 바뀌었다**: #409 쪽과 합칠 때 wasm은 다시 짓는다. CI와 재검토를 기다림. **Safari의 가장 느린 틱이 열두 짝 가운데 둘에서 한 스레드보다 나쁘다**(느린 CI 기계 하나). 받아들일지 사용자가 정한다 |
 | #399 관절 | `claude/box3d-joints` | f9de369a | 사용자 답 기다림 |
 | #409 접촉·히어로(3D) | `claude/box3d-contacts` | aa821e4a | 검토 통과, 사용자 답 기다림. **밀지 말 것** |
 | #450 히어로(2D), #409 위 | `claude/box2d-hero` | e61ebb12 | 검토 통과, 사용자 답 기다림. **밀지 말 것** |
@@ -58,6 +58,8 @@ PR 없이 밀어 둔 가지: `claude/box3d-hero-casts` c460feaa(#409 뒤 작은 
 
 경로가 이 세션의 폴더를 가리키는 것이 많다. 쓰기 전에 고친다.
 
+스크립트의 `S=/tmp/claude-0/s/137160407198/scratchpad`는 내 작업 폴더다. 그대로 올렸으니 돌리기 전에 자기 폴더로 바꾼다(`stuck.sh`는 그 안의 `g5/`에 쓰고 `bh/`의 `movergate.ts`를 부른다. `chv.sh`는 `rv3/lab/chain399.ts`를 부른다).
+
 | 파일 | 재는 것 |
 |---|---|
 | `par2.mjs` | 작은 세계의 1스레드 대 고르는 장치, 한 틱씩 번갈아 |
@@ -67,5 +69,9 @@ PR 없이 밀어 둔 가지: `claude/box3d-hero-casts` c460feaa(#409 뒤 작은 
 | `slope2.mjs` | 비탈의 상자, 이론과 견줌 |
 | `dsl4.mjs`, `dsl5.mjs`, `wtd.mjs` | 던진 인형이 잠드는 때, 혼자 도는 부위, 다른 인형 60개의 틱 |
 | `spr.mjs` | 용수철의 주기 |
-| `jcv.mjs`, `hj.mjs` | 관절 칸의 벌어짐, 관절 장면의 해시 |
-| `hero.sh`, `hb*.mjs`, `pop*.mjs`, `heroes.mjs` | 히어로의 자 모음(검토자의 `lab/review-409`, `lab/review-450`도 필요) |
+| `jcv.mjs`(부르는 것 `jc.mjs`), `hj.mjs` | 관절 칸의 벌어짐, 관절 장면의 해시 |
+| 무작위 사슬 900판 | `jc.mjs`의 `wild` 세 칸(공·경첩·밧줄) × 300판, 씨앗 9: `for h in 60 30 120; do HZ=$h ONLY=wild J=2 node jcv.mjs 300 9 main=<main 폴더> new=<새 폴더>; done`. `ONLY=wild`에는 `wild fixed beam` 칸도 걸리는데 그 칸은 900에 넣지 않았다 |
+| `dt.mjs`(인형), `jt.mjs`(고리 20개 사슬 40줄) | 관절 장면의 p50/p95. 한 번에 한 프로세스, `bash tm.sh dt.mjs 31 "main=<폴더>" "new=<폴더>"`가 번갈아 돌려 가운데값을 낸다(`폴더|wasm 폴더`로 wasm만 바꿀 수 있다). `KILN_BOX3D_BUILD=compat`로 잰다 |
+| `chv.sh ROOT HZ WEIGHT`, `chain399.ts` | 검토자의 `lab/review-399/chain.ts`를 돌려 날아간 판을 센다 |
+| `wts.mjs`, `seen.mjs` | 무거운 추 사슬 60줄·인형 60개의 틱, 사슬이 1,920틱의 저 자신과 얼마나 다른가 |
+| `hero.sh`(부르는 것 `stuck.sh`), `hb*.mjs`, `pop*.mjs`, `heroes.mjs` | 히어로의 자 모음(검토자의 `lab/review-409`, `lab/review-450`도 필요) |

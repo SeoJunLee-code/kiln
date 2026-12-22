@@ -1,0 +1,4 @@
+// joints tick time: 40 chains of 20 links
+const [root]=process.argv.slice(2); const {run}=await import(root+'/src/run.ts'); const {freeLink,loadBackend}=await import(root+'/src/physics.ts'); await loadBackend('box3d');
+let t='world hz=60 gravity=0,10 physics=box3d\nentity far\n  pos 0 500 50\n  box 1 1 1\n  solid\n'; for(let c=0;c<40;c++)for(let i=0;i<20;i++)t+=`entity l${c}x${i}\n  pos ${i} 0 ${c}\n  box 0.9 0.2 0.2\n  rigid box\n  joint hinge ${i?`l${c}x${i-1}`:'world'} -0.5 0 axis=z\n`;
+const ts=[];let last=performance.now();const {world,hash}=run(t,{ticks:600,input:'',each:w=>{const n=performance.now();if(w.tick>30)ts.push(n-last);last=performance.now();}});freeLink(world);ts.sort((a,b)=>a-b);console.log(root.slice(-6),'p50',ts[ts.length>>1].toFixed(3),'p95',ts[Math.floor(ts.length*.95)].toFixed(3),hash);
