@@ -112,10 +112,10 @@ node bench/physversus/compare.ts          # 약 1분
 
 ## 1.2 캐릭터 (3D)
 
-`node bench/physversus/walkers.ts`. 답이 하나인 것만 쟀다. 턱 0.3m와 비탈 한계 45도를 양쪽에 같게 준다. 상대는 PhysX의 캡슐 컨트롤러이고 Unity가 아니다. 접촉 여유는 0.03(Unity 문서의 권고: 반지름의 10%). 원자료 `results/walkers-390-2026-12-22.md`는 **아직 병합되지 않은 #390(82d1773)**으로 잰 것이다.
+`node bench/physversus/walkers.ts`. 답이 하나인 것만 쟀다. 턱 0.3m와 비탈 한계 45도를 양쪽에 같게 준다. 상대는 PhysX의 캡슐 컨트롤러이고 Unity가 아니다. 접촉 여유는 0.03(Unity 문서의 권고: 반지름의 10%). 원자료 `results/walkers-2026-12-22.md`(#390이 든 main `ca767c1d`).
 
 - **같음**(차이 0.02mm 아래): 평지 걷기, 30도 비탈 오르기·서 있기·내려가기, 발판에 실려 가기, 벽 이음매를 따라 미끄러지기, 모서리에 밀어붙이기(떨림 0).
-- **상자 줄 걷기**: #390은 붙은 줄과 2cm 틈 모두 12m를 걷는다(모자람 0.3mm 아래, 위아래 0.24mm. PhysX는 0.001mm와 0.01~0.17mm). 고치기 전 main은 2cm 틈에서 9.2m 모자라고 1m 꺼진다.
+- **상자 줄 걷기**: #390은 붙은 줄과 2cm 틈 모두 12m를 걷는다(모자람 0.3mm 아래, 위아래 0.24mm. PhysX는 0.001mm와 0.01~0.17mm). #390 전의 main은 2cm 틈에서 9.2m 모자라고 1m 꺼진다.
 - **못 견줌**: 턱 높이(Kiln은 정확히 30cm까지, PhysX 캡슐은 둥근 밑 때문에 59cm까지 오른다), 45도 넘는 비탈(Kiln에는 각도 한계를 정하는 말이 없다). 2D 캐릭터: 읽을 수 있던 Unity 문서에서 2D 전용 컨트롤러를 찾지 못했다.
 
 ## 1.3 2D: Box2D
@@ -241,7 +241,7 @@ Unity(`https://docs.unity3d.com/` 아래): [U1] 6000.6/Documentation/Manual/2d-p
 
 | | 판 | 확인 |
 |---|---|---|
-| Kiln | main `a6b857c`, box2d·box3d 기본(4스텝) | 저장소 |
+| Kiln | main `a6b857c`에서 처음 쟀고, 질과 캐릭터는 `ca767c1d`에서 다시 돌려 같음을 확인. box2d·box3d 기본(4스텝) | 저장소 |
 | PhysX | 5.9.1, 태그 `110.3-omni-and-physx-5.9.1`, 커밋 `4f5f47733d72bc0966af6b1e469eb76acbae7d69` | 깃 커밋(SHA-1). 우리 드라이버 실행 파일의 SHA-256은 빌드마다 `.deps/BUILD-INFO.txt`에 |
 | Box2D | 2.4.2 `411acc32eb6d4f2e96fc70ddbdf01fe5f9b16230`, 3.2.0 `178495ba35695aefe9c321e569d2277f06db3b90` | 깃 커밋 |
 | 컴파일러 | gcc 13.3.0, `-O3`, release, CPU만 | |
@@ -250,4 +250,4 @@ Unity(`https://docs.unity3d.com/` 아래): [U1] 6000.6/Documentation/Manual/2d-p
 
 ## 4. 남은 것
 
-Godot(2D 물리, Jolt, Godot Physics)과 브라우저 비교, 관절·쌓기 장면의 속도, #390·#399가 병합된 main으로 전체 다시 재기, 문서 전문을 보고 "모름" 칸 채우기.
+Godot(2D 물리, Jolt, Godot Physics)과 브라우저 비교, 관절·쌓기 장면의 속도, 관절 고침 #399가 병합된 main으로 전체 다시 재기, 문서 전문을 보고 "모름" 칸 채우기.
