@@ -8,13 +8,14 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ofBoard, ofThing } from '../scripts/contrast.ts';
 import { stats } from '../scripts/firstscreen.ts';
-import { KINDS, PICTURES, boardsOf, pictureOf, titleOf } from '../src/art.ts';
+import { KINDS, PICTURES, boardsOf, movers, pictureOf, titleOf } from '../src/art.ts';
 import { build, usedParts } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
-import { look } from '../src/look.ts';
+import { GPU_SWITCHES, look } from '../src/look.ts';
 import { firstScreen, looksOf, tellLooks } from '../src/looks.ts';
 import { run } from '../src/run.ts';
+import { compare } from '../src/png.ts';
 import { parseScene } from '../src/scene.ts';
 import { labelText } from '../src/sim.ts';
 import { boundsOf, screenOf } from '../src/screen.ts';
@@ -158,6 +159,48 @@ test('art: the lines of a board are as alike as they were, with a sheet under it
       assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02, JSON.stringify({ sheet, was, now }));
     }
   } finally { await browser.close(); }
+});
+
+test('art: in 3D what stands still has slabs, the same in both renderers; what moves or is met has none', { skip }, async () => {
+  // Without the switches a newer Chrome gives no WebGL in software, and the view is the 2D one.
+  const browser = await launch({ args: GPU_SWITCHES });
+  try {
+    // One box that fills the view, so that nothing else is in the picture.
+    const dir = mkdtempSync(join(tmpdir(), 'kiln-slab-')), at = async (scene: string, renderer = 'webgl2', tick = 5) => {
+      const file = join(dir, 'a.kiln');
+      writeFileSync(file, scene);
+      const r = await look(file, { tick, browser, query: `renderer=${renderer}` });
+      assert.deepEqual(r.errors, []);
+      if (renderer === 'webgl2') assert.equal(r.renderer, 'webgl2');
+      return r;
+    };
+    const eye = 'entity cam\n  pos 0 0 0\n  eye 0 -6 5\n', LOOK = 'entity look\n  art hills\n', box = (more = ''): string => `${eye}entity a\n  pos -20 1 -20\n  box 40 1 40\n  sprite color=#4a7043\n${more}`;
+    const plain = (await at(box('  solid\n'))).picture, laid = await at(box('  solid\n') + LOOK);
+    assert.ok(compare(plain, laid.picture, 4).changed > 0.05, 'the ground has no slabs');
+    for (const more of ['  vel\n', '  trigger look hit\n']) assert.equal(compare((await at(box(more))).picture, (await at(box(more) + LOOK)).picture).changed, 0, `slabs on a box with ${more}`);
+    // One that only a script moves: none from the first picture on, whether it has moved by then or not.
+    const slid = `use ./a.ts\n${box()}`;
+    writeFileSync(join(dir, 'a.ts'), "export default (k: any) => { k.system((w: any) => { if (w.tick > 3) w.get(w.ids.get('a'), 'pos').x += 6000; }); };\n");
+    for (const tick of [1, 9]) assert.equal(compare((await at(slid, 'webgl2', tick)).picture, (await at(slid + LOOK, 'webgl2', tick)).picture).changed, 0, `slabs on what a script moves, tick ${tick}`);
+    const gpu = await at(box('  solid\n') + LOOK, 'webgpu');
+    if (gpu.renderer === 'webgpu') assert.ok(compare(laid.picture, gpu.picture, 8).changed <= 0.005, `WebGPU differs in ${compare(laid.picture, gpu.picture, 8).changed}`);
+    // The post effects write the same shader again with parts of their own.
+    const sky = 'entity s\n  sky #87b5e8 bloom=1 ao=1 taa=1\n', both = await at(box('  solid\n') + LOOK + sky, 'webgpu'), bare = await at(box('  solid\n') + sky, 'webgpu');
+    if (both.renderer === 'webgpu') assert.ok(compare(both.picture, bare.picture, 4).changed > 0.05, 'no slabs under the post effects');
+  } finally { await browser.close(); }
+});
+
+test('art: what moves in 3D is known before it has moved, by the scene and by what its scripts name', () => {
+  const names = ['door', 'cone7', 'red_body', 'lift2', 'arm', 'fan', 'top', 'floor', 'wall_note'], extra: Record<string, string> = { arm: '  parent door\n', fan: '  rot 0 axis=y spin=90\n', top: '  quat sy=60\n' };
+  const w = parseScene(names.map((n) => `entity ${n}\n  pos 0 0 0\n  box 1 1 1\n${extra[n] ?? ''}`).join('')).world, id = (n: string): number => w.ids.get(n)!;
+  const script = `// 'floor' is only spoken of\nk.system((w) => { w.get(w.ids.get('door'), 'pos'); for (const i of [7]) w.ids.get(\`cone\${i}\`); w.ids.get(car + '_body'); w.ids.get('lift' + n); });`;
+  assert.deepEqual(names.filter((n) => movers(script)(w, id(n))), names.slice(0, 7));
+  assert.deepEqual(names.filter((n) => movers('')(w, id(n))), ['arm', 'fan', 'top']);
+  // Once said, it stays: a script that gives a wall a speed in the middle of a game takes no slabs off it.
+  const moves = movers('');
+  assert.equal(moves(w, id('floor')), false);
+  w.add(id('floor'), 'vel', { x: 0, y: 0, z: 0 });
+  assert.deepEqual([moves(w, id('floor')), movers('')(w, id('floor'))], [false, true]);
 });
 
 test('art: a board that moves or grows as one, its cells as many, takes its sheet with it', () => {

@@ -214,13 +214,65 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
 // only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
 // which is not a part: a game with a physics backend or that names one of them carries it. The mirrors of backends that hand their bodies over in one block (`block`) in src/rigid.ts, not a part either: a game with box2d or box3d carries them. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player. The player's lines that ask for nav.ts, kin.ts (`parent`), rules.ts, clips.ts (`clips`), car.ts and netplay.ts (`net`). A game without the part does not carry it.
-const MARKED = /\/\*(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|ray|pause|art|synth|block|make)\*\/([^]*?)\/\*\/\1\*\//g;
+/** Every mark, one a line in the order of the alphabet: two changes that each add one then seldom meet. */
+export const MARKS = [
+  'alpha',
+  'arm',
+  'art',
+  'block',
+  'blocked',
+  'body',
+  'capsule',
+  'car',
+  'caret',
+  'chain',
+  'clips',
+  'crowd',
+  'dof',
+  'edit',
+  'env',
+  'exit',
+  'fog',
+  'gltf',
+  'gltfx',
+  'grade',
+  'hover',
+  'limit',
+  'lines',
+  'make',
+  'meshopt',
+  'mix',
+  'nav',
+  'net',
+  'oneway',
+  'pad',
+  'parallax',
+  'parent',
+  'pass',
+  'pause',
+  'paved',
+  'pose',
+  'ray',
+  'rows',
+  'rules',
+  'shade',
+  'sparks',
+  'spot',
+  'stay',
+  'synth',
+  'tint',
+  'turned',
+  'ui',
+  'vram',
+  'widgets',
+];
+const MARKED = new RegExp(`/\\*(${MARKS.join('|')})\\*/([^]*?)/\\*/\\1\\*/`, 'g'), LONE = new RegExp(`/\\*/?(${MARKS.join('|')})\\*/`);
 // A mark may hold another (a model's spot, `spot` in `gltfx`): what is kept is unmarked in turn.
 const unmark = (js: string, parts: Set<string>): string => js.replace(MARKED, (_, name: string, body: string) => (parts.has(name) ? unmark(body, parts) : ''));
 const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string => {
   const out = unmark(js.replace(PLAY, ''), parts);
   if (/\/\*\/?play\*\//.test(out)) throw new Error(`${rel}: a /*play*/ mark without its /*/play*/`);
-  const lone = /\/\*\/?(vram|meshopt|crowd|sparks|pose|nav|mix|stay|ui|hover|pad|capsule|tint|lines|spot|shade|turned|parent|body|car|rules|clips|net|arm|caret|edit|rows|widgets|chain|gltfx|grade|fog|dof|limit|alpha|parallax|oneway|pass|ray|pause|art|synth|block|make)\*\//.exec(out)?.[1];
+  const lone = LONE.exec(out)?.[1];
   if (lone) throw new Error(`${rel}: a /*${lone}*/ mark without its /*/${lone}*/`);
   return out;
 };
@@ -230,7 +282,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Engine modules a game may do without, and the part each belongs to. A game ships a
  * part only if it uses it (docs/EDITIONS.md, rule 4):
  *   3d    the 3D view and the two renderers: some scene or script has `eye`
- *   gltf  the glTF reader: a model file is in the game folder
+ *   gltf  the glTF reader, and what the 3D view and its WebGPU renderer do with a model (marked): a model file is in the game
+ *         folder
  *   meshopt  its decoder of compressed buffer views (web/meshopt.ts): some model file uses EXT_ or KHR_meshopt_compression
  *   tint  not a module: vertex colours in the glTF reader and the renderer (marked): some model file has COLOR_0
  *   lines  not a module: points and lines drawn as small solids in the glTF reader (marked): some model file has a
@@ -315,9 +368,15 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         scene has `oneway`, or a script names 'oneway'
  *   pass  not a module: what goes through what (the component `pass`, marked in world.ts, the step, the kernel, src/rigid.ts,
  *         src/turnbox.ts, src/car.ts and src/nav.ts): some scene has `pass`, or a script names 'pass'
+ *   blocked  not a module: movers that say what stopped each of their sides (the component `blocked`, marked in world.ts, the
+ *         step and the kernel): some scene has `blocked`, or a script names 'blocked'
+ *   exit  not a module: a trigger that says who leaves it (the field `exit`, marked in world.ts, the step and rules.ts):
+ *         some scene's trigger has exit= (or a fourth value), or a script names 'trigger' and exit
  *   ray   rays between two places (src/ray.ts, and `ray` in world.ts, marked): a script calls .ray(
  *   make    not a module: a script's spawn gives a prefab's components (marked in world.ts and scene.ts): some scene has
  *         a prefab and some script calls spawn
+ *   paved  not a module: slabs on what stands still in a 3D view (marked in web/view3.ts and the two renderers): a game with
+ *         both `3d` and `art`
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
  *         `paused`; marked in world.ts, scene.ts, the step and the player): some scene has `menu` or a trigger, button,
  *         timer or when whose action is pause or resume, or a script names 'menu', 'pause', 'resume' or .paused
@@ -338,10 +397,10 @@ const IN_SCENE = NAMED.map(([part, n]) => [part, new RegExp(`^\\s+(${n})(\\s|$)`
 const IN_SCRIPT = NAMED.map(([part, n]) => [part, new RegExp(`['"\`](${n})['"\`]`)] as const);
 
 /**
- * Every part a build can carry: the modules above, the marks (MARKED), the levels of detail beside each model (`lod`)
+ * Every part a build can carry: the modules above, the marks (MARKS), the levels of detail beside each model (`lod`)
  * and the physics backend (`rapier`). `build --edition standard` carries all of them, the whole engine.
  */
-export const EVERY: string[] = [...new Set([...Object.values(PARTS).filter((p) => p !== 'play only'), ...MARKED.source.slice(5, MARKED.source.indexOf(')')).split('|'), 'lod', ...Object.keys(BACKEND_FILES)])].sort();
+export const EVERY: string[] = [...new Set([...Object.values(PARTS).filter((p) => p !== 'play only'), ...MARKS, 'lod', ...Object.keys(BACKEND_FILES)])].sort();
 /**
  * The parts only a Standard game brings, by what brings them (src/edition.ts `needs`): a physics backend and its side
  * (rigid bodies, shapes, bodies on a plane, their definitions), a glTF model and what its reader does, the sky fields of
@@ -448,7 +507,9 @@ export function usedParts(file: string, text: string): string[] {
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (script ? /['"`]oneway['"`]/.test(code) : /^\s+oneway(\s|$)/m.test(code)) found.push('oneway');
+  if (script ? /['"`]trigger['"`]/.test(code) && /\bexit\b/.test(code) : /^[ \t]+trigger\b([^\n]*[ \t]exit=|([ \t]+(?!#(?![\w-]))[^\s=]+){4})/m.test(code)) found.push('exit');
   if (script && /\.ray\s*\(/.test(code)) found.push('ray');
+  if (script ? /['"`]blocked['"`]/.test(code) : /^\s+blocked(\s|$)/m.test(code)) found.push('blocked');
   if (script ? /['"`]pass['"`]/.test(code) : /^\s+pass(\s|$)/m.test(code)) found.push('pass');
   if (script ? /\.paused\b|['"`](menu|pause|resume)['"`]/.test(code) : /^\s+menu(\s|$)|^\s+(trigger|button|timer|when)\b.*[\s=+](pause|resume)(\s|\+|$)/m.test(code)) found.push('pause');
   // The 2D view's three small parts (2026-12-17): the camera held inside the level, a sprite's opacity, its parallax.
@@ -483,7 +544,28 @@ export function remoteFiles(text: string): string[] {
   return [...new Set(found ?? [])].sort();
 }
 
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+/**
+ * A service worker (sw.js beside the page) for a host that sends no headers of its own choosing, as GitHub Pages: it answers
+ * every request of the page from the network with the headers that make the page cross-origin isolated, which threads need.
+ * It keeps nothing. `coep`: require-corp, which every browser knows; credentialless lets a picture of another site in.
+ */
+export const isolator = (coep: 'require-corp' | 'credentialless'): string => `addEventListener('install',()=>skipWaiting());addEventListener('activate',e=>e.waitUntil(clients.claim()));
+addEventListener('fetch',e=>{const q=e.request;if(new URL(q.url).origin!==location.origin)return;
+e.respondWith(fetch(q).then(r=>{if(!r.status||r.type==='opaque')return r;const h=new Headers(r.headers);h.set('Cross-Origin-Opener-Policy','same-origin');h.set('Cross-Origin-Embedder-Policy','${coep}');h.set('Cross-Origin-Resource-Policy','same-origin');return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h})}))});
+`;
+// The page's half: the first visit starts the worker and opens the page once more, now through it. Once a tab: where that does not
+// isolate the page (a browser without the header, a host that already refuses), the game runs on one thread. Not in a frame,
+// which its outer page would have to isolate.
+const ISOLATE = `<script>
+  if (!self.crossOriginIsolated && self.isSecureContext && navigator.serviceWorker && self === top) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    let first = false;
+    try { first = !sessionStorage.getItem('kiln isolated'); sessionStorage.setItem('kiln isolated', '1'); } catch { /* nothing kept: it could go on for ever */ }
+    if (first) location.reload();
+  }).catch(() => {});
+</script>
+`;
+
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -553,6 +635,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
+  if (parts.has('3d') && parts.has('art')) parts.add('paved');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game
   // with a backend or that names one of them.
   const marks = new Set(parts);
@@ -588,7 +671,13 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     }
   }
 
-  put('index.html', readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js'));
+  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
+  const page = readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js');
+  if (opts.isolate) {
+    if (!parts.has('box2d') && !parts.has('box3d')) throw new Error('--isolate is for the threads of rigid bodies on Box2D or Box3D, and this game has none');
+    put('sw.js', isolator(remote.length ? 'credentialless' : 'require-corp'));
+  }
+  put('index.html', opts.isolate ? page.replace('<head>\n', `<head>\n${ISOLATE}`) : page);
   put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), parent: parts.has('parent'), rules: parts.has('rules'), clips: parts.has('clips'), car: parts.has('car'), round: parts.has('round'), turnbox: parts.has('turnbox'), particles: parts.has('particles'), panel: !!opts.panel }));
   parts.delete('rigid'); // it is the backend's other half, not a part of its own
 
@@ -628,6 +717,5 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
   writeFileSync(join(outDir, MANIFEST), text);
   written.push(MANIFEST);
-  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
   return { written, skipped, remote, warnings, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }

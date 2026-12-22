@@ -57,6 +57,7 @@ const DEPTH = /*shader*/ `${FRAME}
 //     a spot's (`spot`) to nothing at its cone's edge; less what its shadow (`shade`) hides.
 //   `fn shadowed(lamp: Lamp, to: vec3f) -> f32 {`: How much of a lamp reaches the point `to` from it, by the layer of web/shade.ts that holds
 //     it (k > 0: of six, the face the way from the lamp goes through; k < 0: one); the point is drawn a fiftieth nearer the lamp, against acne.
+//   `fn paved(f: Varying) -> vec3f {`: The slabs of a box that has them, as in web/gl.ts.
 //   `fn neutral(c: vec3f) -> vec3f {`: Khronos PBR Neutral tone mapping: light above 1 rolls off towards white instead of being
 //     cut, so a bright highlight keeps its hue; below about 0.76 colors pass as they are, less a small toe.
 //   `fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f`: Cook-Torrance: GGX distribution, Smith-Schlick visibility, Schlick Fresnel. What a
@@ -85,7 +86,8 @@ struct Varying {
   @builtin(position) clip: vec4f,
   @location(0) normal: vec3f, @location(1) world: vec3f, @location(2) shadow: vec4f, @location(3) color: vec3f,
   @location(4) uv: vec2f,
-};
+  /*paved*/@location(8) q: vec2f, @location(9) @interpolate(flat) seed: f32,
+/*/paved*/};
 const PI = 3.14159265;
 const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);
 const GROUND_LIGHT = vec3f(0.12, 0.11, 0.10);
@@ -135,7 +137,12 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let specular = fresnel * (d * g / (4.0 * nl * nv + 0.0001));
   return ((1.0 - fresnel) * diffuse / PI + specular) * nl;
 }
-@vertex fn vs(v: Vertex) -> Varying {
+/*paved*/fn paved(f: Varying) -> vec3f {
+  let i = floor(f.q); let w = fwidth(f.q) + 0.0001; let l = (abs(f.q - i - 0.5) - 0.48) / w + 0.5;
+  let t = fract(dot(vec3f(i, f.seed), vec3f(0.7549, 0.5698, 0.618)));
+  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+}
+/*/paved*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
   let stretch = vec3f(dot(v.m0.xyz, v.m0.xyz), dot(v.m1.xyz, v.m1.xyz), dot(v.m2.xyz, v.m2.xyz));
   var o: Varying;
@@ -145,7 +152,10 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   o.clip = frame.vp * world;
   o.color = v.color.rgb/*tint*/ * pow(v.tint.rgb, vec3f(1.0 / 2.2))/*/tint*/;
   o.uv = v.uv;
-  return o;
+  /*paved*/let side = abs(v.normal); let p = v.pos * sqrt(stretch);
+  o.q = select(select(p.xy, p.zy, side.x > 0.5), p.xz, side.y > 0.5);
+  o.seed = v.color.a;
+/*/paved*/  return o;
 }
 @fragment fn fs(f: Varying, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(colorMap, textureSampler, f.uv) * material.color;
@@ -185,7 +195,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
       let to = frame.lamps[i].at.xyz - f.world;
       lamps += reach(frame.lamps[i], to) * max(dot(n, normalize(to)), 0.0);
     }
-    let c = f.color * (vec3f(0.30 + 0.66 * sun + 0.12 * fill) * frame.sky.a + lamps);
+    let c = f.color * /*paved*/paved(f) * /*/paved*/(vec3f(0.30 + 0.66 * sun + 0.12 * fill) * frame.sky.a + lamps);
     return vec4f(mix(c, haze, fog), 1.0);
   }
 
@@ -237,7 +247,7 @@ export const heightFog = (eye: number[], at: number[], reach: number, h: number)
 };
 /*/fog*/
 
-// Draws a texture's level into the next smaller one; run down the chain it makes the mipmaps.
+/*gltf*/// Draws a texture's level into the next smaller one; run down the chain it makes the mipmaps.
 const SHRINK = /*shader*/ `
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var blur: sampler;
@@ -249,7 +259,7 @@ struct Out { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
   o.uv = vec2f(p.x, 1.0 - p.y);
   return o;
 }
-@fragment fn fs(f: Out) -> @location(0) vec4f { return textureSample(source, blur, f.uv); }`;
+@fragment fn fs(f: Out) -> @location(0) vec4f { return textureSample(source, blur, f.uv); }`;/*/gltf*/
 
 /**
  * Resolves to null when WebGPU is not available; the caller then falls back to WebGL2.
@@ -305,8 +315,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   };
   // What a box draws as: a name is a list of meshes, one per material.
   const meshes = new Map<string, Mesh[]>();
-  // Models that can move: a pose has vertex buffers of its own (see Model.poses).
-  const moving = new Map<string, Poses<Mesh[]>>();
+  /*gltf*/// Models that can move: a pose has vertex buffers of its own (see Model.poses).
+  const moving = new Map<string, Poses<Mesh[]>>();/*/gltf*/
 
   const buffers = [
     {
@@ -346,7 +356,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
 
   // --- materials and textures ---
   const materialLayout = groups[1];
-  const shrinkModule = device.createShaderModule({ code: SHRINK });
+  /*gltf*/const shrinkModule = device.createShaderModule({ code: SHRINK });
   const shrinkers = new Map<string, any>();
   const smooth = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   /** Fill in every smaller level of a texture from the one above it. */
@@ -371,7 +381,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       pass.end();
     }
     device.queue.submit([encoder.finish()]);
-  };
+  };/*/gltf*/
   /** A one-pixel texture, for a material that has no image in that slot. */
   const pixel = (rgba: number[]): any => {
     const texture = device.createTexture({ size: [1, 1], format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST });
@@ -484,6 +494,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     else {
       boxMatrix(instances, at, b);
       instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
+      /*paved*/instances[at + 19] = b.paved || 0;/*/paved*/
       if (b.fixed) b.m = instances.slice(at, at + INSTANCE_FLOATS);
     }
     post?.put(b, instances, at, at / INSTANCE_FLOATS);
@@ -522,14 +533,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       for (const b of boxes) {
         const v = /*play*/stats.all || /*/play*/g || seen(view, b), s = v || suns.some((l) => seen(l, b))/*shade*/ || cast.some((l) => seen(l, b))/*/shade*/;
         const t = lod * b.s.reduce((n, x, i) => n + (b.p[i] + x / 2 - eye[i]) ** 2, 0), r = b.s[0] ** 2 + b.s[1] ** 2 + b.s[2] ** 2;
-        for (const mesh of (b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!, b.aim)) || (b.mesh && meshes.get(b.mesh)) || box) {
+        for (const mesh of /*gltf*/(b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!, b.aim)) || /*/gltf*/(b.mesh && meshes.get(b.mesh)) || box) {
           if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
           // On the GPU every level has every box, and the compute pass picks.
           if (mesh.band && !g && (t < r * mesh.band[0] || t >= r * mesh.band[1])) continue;
           if (s) { (v ? mesh.seen : mesh.dark).push(b); total++; }/*play*/ else stats.culled++;/*/play*/
         }
       }
-      for (const poses of moving.values()) poses.sweep();
+      /*gltf*/for (const poses of moving.values()) poses.sweep();/*/gltf*/
       if (total * INSTANCE_FLOATS > instances.length) {
         instances = new Float32Array(Math.max(total, instances.length / INSTANCE_FLOATS * 2) * INSTANCE_FLOATS);
         instanceBuffer.destroy();
@@ -640,7 +651,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (data.length) meshes.set(name, [upload(withUv(data), PLAIN)]);
       fresh = 0;
     },
-    async environment(png: Uint8Array, show = true) {
+    /*env*/async environment(png: Uint8Array, show = true) {
       const bitmap = await createImageBitmap(new Blob([png as BlobPart], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
       const texture = device.createTexture({ size: [bitmap.width, bitmap.height], format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST | TEX.RENDER_ATTACHMENT });
       device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
@@ -648,7 +659,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       hasEnv = 1;
       if (show) backdrop = (await import('./sky.ts')).makeBackdrop(device, mainDesc, groups[0], MAIN, format);
       if (boundTo) bindMain();
-    },
+    },/*/env*/
     more: () => post?.more(),
     bloom(part) {
       made = part.makePost(device, mainDesc, MAIN, format, frame);
@@ -670,7 +681,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       lampViews = shade.buffer;
       if (boundTo) bindMain();
     },/*/shade*/
-    async addModel(name: string, model: Model) {
+    /*gltf*/async addModel(name: string, model: Model) {
       // Each image becomes a texture per color space it is used in: color and glow are sRGB, the rest are plain numbers.
       const made = new Map<string, Promise<any>>();
       const view = (index: number, srgb: boolean, fallback: any): Promise<any> => {
@@ -721,7 +732,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         () => parts.map((p) => ({ ...upload(new Float32Array(p.count * 8), p.material)/*tint*/, tint: p.tint/*/tint*/ })),
         (into, data) => into.forEach((mesh, i) => device.queue.writeBuffer(mesh.buffer, 0, data[i])),
       ));
-    },
+    },/*/gltf*/
     draw(boxes, eye, target, fovDeg, lamps, sky, same) {
       last = [boxes, eye, target, fovDeg, lamps, sky];
       // Boxes that are no longer as they were need their instances made again, by whichever frame is drawn next.

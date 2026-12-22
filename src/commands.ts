@@ -18,6 +18,7 @@ import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
+import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
@@ -466,13 +467,14 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     const said = tellLooks(notes);
     if (said) lines.push(said);
   }
+  // Before the rest is told, which takes the time that is left.
+  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
   // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
   if (why && !open.length) {
-    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4600 - (performance.now() - began)));
+    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4200 - (performance.now() - began)));
     if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
   }
   // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
-  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
   if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
@@ -513,7 +515,9 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
 }
 
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
-export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
+export const command = (cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> => owning(() => answer(cmd, a));
+
+async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [], began = performance.now();
   /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
   const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {

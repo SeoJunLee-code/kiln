@@ -1847,6 +1847,39 @@ test('browser: a built 2D game whose page cannot start workers steps a big world
   }
 });
 
+// A built page goes back by the input it recorded, to the states a run of that input has. (Until
+// 2026-12-22 nothing tested that in a build.)
+test('browser: a built page goes back to an earlier tick and on again, and takes other input from there', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { run } = await import('../src/run.ts');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const text = 'world hz=60 gravity=0,20\nentity cam\n  pos 0 0\n  camera 24 16\nentity floor\n  pos -12 6\n  box 24 1\n  solid\n  sprite white\nentity hero\n  pos 0 5\n  box 1 1\n  vel\n  body\n  ctrl 5 9\n  sprite red\nentity go\n  pos 4 -6\n  box 4 2\n  button Go reset:hero\n';
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-back-')), out = join(dir, 'out');
+  writeFileSync(join(dir, 'g.kiln'), text);
+  build(join(dir, 'g.kiln'), out);
+  const site = await host(out, false);
+  try {
+    const page = await openSite(browser, site, '?paused&offscreen', { width: 640, height: 400 });
+    const key = (type: string, k: string): string => `dispatchEvent(new KeyboardEvent('${type}', { key: '${k}' }))`, now = '[kiln.world.tick, kiln.hash()]';
+    const click = "(() => { const c = document.getElementById('view'), r = c.getBoundingClientRect(); for (const t of ['pointermove', 'pointerdown', 'pointerup']) c.dispatchEvent(new PointerEvent(t, { clientX: r.left + 450, clientY: r.top + 80, bubbles: true })); })()";
+    await page.eval(`kiln.runTo(10), ${key('keydown', 'ArrowRight')}, kiln.runTo(30), ${key('keydown', 'z')}, kiln.runTo(40), ${key('keyup', 'z')}, ${click}, kiln.runTo(70), ${key('keyup', 'ArrowRight')}, kiln.runTo(100), 0`);
+    const input = await page.eval<string>('kiln.inputLog()');
+    assert.match(input, /^10 right down\n30 a down\n.*\n40 .*70 right up$/s);
+    const at = (t: number, i = input): [number, string] => [t, run(text, { input: i, ticks: t, file: 'g.kiln' }).hash];
+    assert.deepEqual(await page.eval(now), at(100));
+    for (const t of [35, 90, 0, 60]) assert.deepEqual(await page.eval(`kiln.seek(${t}), ${now}`), at(t), `at ${t}`);
+    // From 60 on another way: what was pressed after it is forgotten.
+    await page.eval(`${key('keydown', 'ArrowLeft')}, kiln.runTo(80), ${key('keyup', 'ArrowLeft')}, kiln.runTo(120), 0`);
+    const other = await page.eval<string>('kiln.inputLog()');
+    assert.match(other, /60 left down\n80 left up$/);
+    assert.deepEqual(await page.eval(now), at(120, other));
+    assert.deepEqual(await page.eval(`kiln.seek(50), kiln.seek(110), ${now}`), at(110, other));
+    assert.deepEqual(page.errors(), []);
+  } finally { site.close(); }
+});
+
 // 2026-12-22: a 3D game on physics=box3d ships one build of Box3D, the threaded one. A plain page runs it on one thread with a
 // memory of its own, a cross-origin isolated one on up to 4 threads, and one whose workers cannot start on the stepping
 // thread; each reaches the hash headless Node does. `crates` has bodies enough to be handed to the threads.
@@ -2400,19 +2433,21 @@ test('browser: two pages play one game through the relay of play, and stay in st
     await joins(one, 1);
     const two = await other.open(url, { width: 640, height: 400 }, { serve: site.files });
     await joins(two, 2);
-    // Player 2 holds right for a while: player 1 sees it move.
+    // Player 2 holds right for 60 ticks from when it pressed (until tick 60, a page slow to start held it too
+    // short to get there): player 1 sees it move.
     const PLAY2 = `(async () => {
       const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
       await wait(() => window.kiln?.net());
+      const from = kiln.world.tick;
       dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
-      await wait(() => window.kiln?.world.tick > 60);
+      await wait(() => kiln.world.tick > from + 60);
       dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight' }));
-      await wait(() => window.kiln?.world.tick > 120 && kiln.net()?.confirmed > 100);
+      await wait(() => kiln.net().inputText().includes('right up') && kiln.net().confirmed > 100);
       const s = kiln.net();
       return { desync: s.desync, text: s.inputText(), tick: kiln.world.tick };
     })()`;
     const WATCH = `(async () => {
-      for (let i = 0; i < 1500 && !(window.kiln?.net() && kiln.world.tick > 120 && kiln.net().confirmed > 100); i++) await new Promise((r) => setTimeout(r, 20));
+      for (let i = 0; i < 1500 && !(window.kiln?.net() && kiln.net().inputText().includes('right up') && kiln.net().confirmed > 100); i++) await new Promise((r) => setTimeout(r, 20));
       const s = kiln.net();
       return { desync: s.desync, text: s.inputText(), tick: kiln.world.tick, b: kiln.world.get(kiln.world.ids.get('b'), 'pos').x };
     })()`;
