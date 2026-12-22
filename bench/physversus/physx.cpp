@@ -1,0 +1,107 @@
+// PhysX driver of the physics comparison (public SDK, CPU only). This is PhysX, the engine under Unity's 3D physics. It is not Unity.
+//   physx SCENE.txt SOLVER(pgs|tgs) POSITION_ITERATIONS VELOCITY_ITERATIONS SUBSTEPS ARTICULATE(0|1|2: and its hinges without friction)
+// Reads scenes.ts `plain`, prints the 13 numbers of each dynamic body after every tick, a line a tick.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+#include "PxPhysicsAPI.h"
+using namespace physx;
+
+struct B { int dyn, ball; float h[3], p[3], turn, density, e, v[3]; int ccd; };
+struct H { int a, b; float p[3]; };
+static PxFilterFlags filter( PxFilterObjectAttributes a0, PxFilterData d0, PxFilterObjectAttributes a1, PxFilterData d1, PxPairFlags& flags, const void* c, PxU32 n )
+{
+	PxFilterFlags f = PxDefaultSimulationFilterShader( a0, d0, a1, d1, flags, c, n );
+	flags |= PxPairFlag::eDETECT_CCD_CONTACT; // sweeps only for bodies that ask for it
+	return f;
+}
+int main( int argc, char** argv )
+{
+	if ( argc < 7 ) return 2;
+	FILE* in = fopen( argv[1], "r" );
+	if ( !in ) return 2;
+	int ticks, nb, nh; float mu;
+	if ( fscanf( in, "%d %f %d %d", &ticks, &mu, &nb, &nh ) != 4 ) return 2;
+	std::vector<B> bs( nb ); std::vector<H> hs( nh );
+	for ( B& b : bs )
+		if ( fscanf( in, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %d", &b.dyn, &b.ball, b.h, b.h + 1, b.h + 2, b.p, b.p + 1, b.p + 2, &b.turn, &b.density, &b.e, b.v, b.v + 1, b.v + 2, &b.ccd ) != 15 ) return 2;
+	for ( H& h : hs )
+		if ( fscanf( in, "%d %d %f %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2 ) != 5 ) return 2;
+	const bool tgs = !strcmp( argv[2], "tgs" ), artic = atoi( argv[6] ) && nh;
+	const PxU32 pos = atoi( argv[3] ), vel = atoi( argv[4] );
+	const int sub = atoi( argv[5] );
+
+	static PxDefaultAllocator alloc; static PxDefaultErrorCallback err;
+	PxFoundation* fnd = PxCreateFoundation( PX_PHYSICS_VERSION, alloc, err );
+	PxPhysics* px = PxCreatePhysics( PX_PHYSICS_VERSION, *fnd, PxTolerancesScale() );
+	PxInitExtensions( *px, nullptr );
+	PxSceneDesc d( px->getTolerancesScale() ); // everything not set below is the SDK's default
+	d.gravity = PxVec3( 0, -10, 0 );
+	d.cpuDispatcher = PxDefaultCpuDispatcherCreate( 0 ); // on the calling thread
+	d.filterShader = filter;
+	d.solverType = tgs ? PxSolverType::eTGS : PxSolverType::ePGS;
+	d.flags |= PxSceneFlag::eENABLE_CCD;
+	PxScene* sc = px->createScene( d );
+
+	std::vector<PxRigidActor*> as( nb, nullptr );
+	PxArticulationReducedCoordinate* art = artic ? px->createArticulationReducedCoordinate() : nullptr;
+	if ( art ) { art->setSolverIterationCounts( pos, vel ); art->setArticulationFlag( PxArticulationFlag::eFIX_BASE, true ); }
+	PxArticulationLink* root = art ? art->createLink( nullptr, PxTransform( PxIdentity ) ) : nullptr;
+	if ( root ) PxRigidBodyExt::setMassAndUpdateInertia( *root, 1.0f );
+	std::vector<PxTransform> pose( nb );
+	for ( int i = 0; i < nb; i++ )
+	{
+		const B& b = bs[i];
+		pose[i] = PxTransform( PxVec3( b.p[0], b.p[1], b.p[2] ), PxQuat( b.turn, PxVec3( 0, 0, 1 ) ) );
+		PxMaterial* m = px->createMaterial( mu, mu, b.e );
+		PxShape* s = b.ball ? px->createShape( PxSphereGeometry( b.h[0] ), *m, true ) : px->createShape( PxBoxGeometry( b.h[0], b.h[1], b.h[2] ), *m, true );
+		const H* h = nullptr;
+		for ( const H& x : hs ) if ( x.a == i ) h = &x;
+		if ( !b.dyn ) as[i] = px->createRigidStatic( pose[i] );
+		else if ( art )
+		{
+			PxArticulationLink* up = h->b < 0 ? root : as[h->b]->is<PxArticulationLink>();
+			PxArticulationLink* l = art->createLink( up, pose[i] );
+			const PxTransform at( PxVec3( h->p[0], h->p[1], h->p[2] ), PxQuat( -PxHalfPi, PxVec3( 0, 1, 0 ) ) ); // x onto z
+			PxArticulationJointReducedCoordinate* j = l->getInboundJoint();
+			j->setJointType( PxArticulationJointType::eREVOLUTE );
+			j->setMotion( PxArticulationAxis::eTWIST, PxArticulationMotion::eFREE );
+			j->setParentPose( ( h->b < 0 ? PxTransform( PxIdentity ) : pose[h->b] ).transformInv( at ) );
+			if ( atoi( argv[6] ) == 2 ) j->setFrictionCoefficient( 0 ); // a free hinge, as the scenes say; the SDK's default is 0.05
+			j->setChildPose( pose[i].transformInv( at ) );
+			as[i] = l;
+		}
+		else as[i] = px->createRigidDynamic( pose[i] );
+		as[i]->attachShape( *s );
+		if ( !b.dyn ) { sc->addActor( *as[i] ); continue; }
+		PxRigidBody* r = as[i]->is<PxRigidBody>();
+		PxRigidBodyExt::updateMassAndInertia( *r, b.density );
+		r->setAngularDamping( 0 ); // the scenes have none (PhysX's own default is 0.05)
+		r->setLinearDamping( 0 );
+		if ( b.ccd ) r->setRigidBodyFlag( PxRigidBodyFlag::eENABLE_CCD, true );
+		if ( art ) continue;
+		PxRigidDynamic* y = as[i]->is<PxRigidDynamic>();
+		y->setSolverIterationCounts( pos, vel );
+		sc->addActor( *y );
+		y->setLinearVelocity( PxVec3( b.v[0], b.v[1], b.v[2] ) );
+	}
+	if ( art ) sc->addArticulation( *art );
+	else for ( const H& h : hs )
+	{
+		const PxTransform at( PxVec3( h.p[0], h.p[1], h.p[2] ), PxQuat( -PxHalfPi, PxVec3( 0, 1, 0 ) ) );
+		PxRevoluteJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
+	}
+	for ( int t = 0; t < ticks; t++ )
+	{
+		for ( int k = 0; k < sub; k++ ) { sc->simulate( 1.0f / 60.0f / sub ); sc->fetchResults( true ); }
+		for ( int i = 0; i < nb; i++ ) if ( bs[i].dyn )
+		{
+			const PxTransform p = as[i]->getGlobalPose(); const PxRigidBody* r = as[i]->is<PxRigidBody>();
+			const PxVec3 v = r->getLinearVelocity(), w = r->getAngularVelocity();
+			printf( "%.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g ", p.p.x, p.p.y, p.p.z, p.q.x, p.q.y, p.q.z, p.q.w, v.x, v.y, v.z, w.x, w.y, w.z );
+		}
+		printf( "\n" );
+	}
+	return 0;
+}

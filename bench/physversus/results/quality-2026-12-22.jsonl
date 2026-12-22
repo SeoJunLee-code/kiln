@@ -1,0 +1,65 @@
+{"scene":"slope","side":"Kiln 2D","errors":{"lets go, degrees off":0.43494882292201,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":0.00024246670088738567,"pull at 45 degrees, %":0.0006103557533704827}}
+{"scene":"slope","side":"Kiln 3D","errors":{"lets go, degrees off":0.43494882292201,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":0.001892130908404367,"pull at 45 degrees, %":0.0006103557533704827}}
+{"scene":"slope","side":"PhysX default","errors":{"lets go, degrees off":1.06505117707799,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":0.01650216896594416,"pull at 45 degrees, %":0.012238557443181836}}
+{"scene":"slope","side":"PhysX Unity-like","errors":{"lets go, degrees off":1.06505117707799,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":0.015640396908377846,"pull at 45 degrees, %":0.011975963351428025}}
+{"scene":"slope","side":"PhysX TGS","errors":{"lets go, degrees off":0,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":0.009223519929135138,"pull at 45 degrees, %":0.0037375123119388824}}
+{"scene":"slope","side":"PhysX TGS x4","errors":{"lets go, degrees off":0,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":0.0005141905391422176,"pull at 45 degrees, %":0.00047860313047690475}}
+{"scene":"slope","side":"(bad on purpose)","errors":{"lets go, degrees off":2.56505117707799,"creep at 15 degrees in 4 s, mm":0,"pull at 35 degrees, %":2.184748274796898,"pull at 45 degrees, %":0.7165060724688437}}
+{"scene":"bounce","side":"Kiln 2D","errors":{"first rebound at e=0, % of the fall":0,"first rebound at e=0.3, % of the fall":0.33001708891242654,"first rebound at e=0.5, % of the fall":0.3302001953125,"first rebound at e=0.8, % of the fall":0.329711913131181,"first rebound at e=1, % of the fall":0.3302001953125}}
+{"scene":"bounce","side":"Kiln 3D","errors":{"first rebound at e=0, % of the fall":0,"first rebound at e=0.3, % of the fall":0.26928710844367654,"first rebound at e=0.5, % of the fall":0.26947021484375,"first rebound at e=0.8, % of the fall":0.268981932662431,"first rebound at e=1, % of the fall":0.26947021484375}}
+{"scene":"bounce","side":"PhysX default","errors":{"first rebound at e=0, % of the fall":0,"first rebound at e=0.3, % of the fall":0.34747080099996275,"first rebound at e=0.5, % of the fall":0.868080152222328,"first rebound at e=0.8, % of the fall":3.1955970182229176,"first rebound at e=1, % of the fall":5.083367868889006}}
+{"scene":"bounce","side":"PhysX Unity-like","errors":{"first rebound at e=0, % of the fall":0,"first rebound at e=0.3, % of the fall":0.34747080099996275,"first rebound at e=0.5, % of the fall":0.868080152222328,"first rebound at e=0.8, % of the fall":3.1955970182229176,"first rebound at e=1, % of the fall":5.083367868889006}}
+{"scene":"bounce","side":"PhysX TGS","errors":{"first rebound at e=0, % of the fall":0.0000011999999994083042,"first rebound at e=0.3, % of the fall":0.014535979888905537,"first rebound at e=0.5, % of the fall":0.3646742037163042,"first rebound at e=0.8, % of the fall":1.2856631406649388,"first rebound at e=1, % of the fall":1.9177070401261709}}
+{"scene":"bounce","side":"PhysX TGS x4","errors":{"first rebound at e=0, % of the fall":0.000002380000048021226,"first rebound at e=0.3, % of the fall":0.12502788000141485,"first rebound at e=0.5, % of the fall":0.2083778400020453,"first rebound at e=0.8, % of the fall":0.33342646000819265,"first rebound at e=1, % of the fall":0.4167826800084029}}
+{"scene":"bounce","side":"(bad on purpose)","errors":{"first rebound at e=0, % of the fall":0,"first rebound at e=0.3, % of the fall":0.34747080099996275,"first rebound at e=0.5, % of the fall":0.868080152222328,"first rebound at e=0.8, % of the fall":3.1955970182229176,"first rebound at e=1, % of the fall":5.083367868889006}}
+{"scene":"pendulum","side":"Kiln 2D","errors":{"angle after 2 s, degrees":0.31041594727445365,"angle after 10 s, degrees":0.31041594727445365,"energy lost at 10 s, %":0.3368453742597488,"energy gained, %":0.33710938451424255,"pin open, mm":0.6195157896457718}}
+{"scene":"pendulum","side":"Kiln 3D","errors":{"angle after 2 s, degrees":0.9033675340206531,"angle after 10 s, degrees":11.831714386593276,"energy lost at 10 s, %":0,"energy gained, %":13.49341945258492,"pin open, mm":102.42160935712396}}
+{"scene":"pendulum","side":"PhysX default","errors":{"angle after 2 s, degrees":3.6283612588659415,"angle after 10 s, degrees":39.77161151871376,"energy lost at 10 s, %":24.436032460425814,"energy gained, %":0,"pin open, mm":2.022227455174471}}
+{"scene":"pendulum","side":"PhysX Unity-like","errors":{"angle after 2 s, degrees":3.628325853218597,"angle after 10 s, degrees":39.77145277790537,"energy lost at 10 s, %":24.436009966149463,"energy gained, %":0,"pin open, mm":2.022223314004347}}
+{"scene":"pendulum","side":"PhysX TGS","errors":{"angle after 2 s, degrees":1.3033087265863148,"angle after 10 s, degrees":1.3033087265863148,"energy lost at 10 s, %":1.2238205950731285,"energy gained, %":1.4318098858521822,"pin open, mm":0.14419462602896094}}
+{"scene":"pendulum","side":"PhysX TGS x4","errors":{"angle after 2 s, degrees":0.327266494524851,"angle after 10 s, degrees":0.327266494524851,"energy lost at 10 s, %":0.28469623126583077,"energy gained, %":0.37692469090371716,"pin open, mm":0.009641665227769576}}
+{"scene":"pendulum","side":"PhysX articulation","errors":{"angle after 2 s, degrees":10.241146104339803,"angle after 10 s, degrees":85.57774833932282,"energy lost at 10 s, %":65.16076804944579,"energy gained, %":0,"pin open, mm":0.0009479303572358295}}
+{"scene":"pendulum","side":"PhysX articulation x4","errors":{"angle after 2 s, degrees":10.08287718233831,"angle after 10 s, degrees":84.876979802196,"energy lost at 10 s, %":65.40541561177356,"energy gained, %":0,"pin open, mm":0.0009282122197696425}}
+{"scene":"pendulum","side":"PhysX articulation x4, free","errors":{"angle after 2 s, degrees":0.3267207169712591,"angle after 10 s, degrees":0.32733983095109725,"energy lost at 10 s, %":0.3074773943495801,"energy gained, %":0.3581972447799764,"pin open, mm":0.0009297710764986233}}
+{"scene":"pendulum","side":"(bad on purpose)","errors":{"angle after 2 s, degrees":3.6283621176704366,"angle after 10 s, degrees":39.77160530179355,"energy lost at 10 s, %":24.43602823648389,"energy gained, %":0,"pin open, mm":2.0220689976680624}}
+{"scene":"chain_light","side":"Kiln 2D","errors":{"joint open at worst, mm":28.481898006612546,"joint open in the last second, mm":9.91214672386549,"energy gained, %":0}}
+{"scene":"chain_light","side":"Kiln 3D","errors":{"joint open at worst, mm":209.8651114728357,"joint open in the last second, mm":197.88240931518916,"energy gained, %":26.58032503612648}}
+{"scene":"chain_light","side":"PhysX default","errors":{"joint open at worst, mm":176.5583080081212,"joint open in the last second, mm":41.39402490284876,"energy gained, %":0}}
+{"scene":"chain_light","side":"PhysX Unity-like","errors":{"joint open at worst, mm":165.0132902940383,"joint open in the last second, mm":30.41335784356469,"energy gained, %":0}}
+{"scene":"chain_light","side":"PhysX TGS","errors":{"joint open at worst, mm":48.52300707227524,"joint open in the last second, mm":17.6577386502541,"energy gained, %":0}}
+{"scene":"chain_light","side":"PhysX TGS x4","errors":{"joint open at worst, mm":8.702189141491413,"joint open in the last second, mm":3.713914350894478,"energy gained, %":0}}
+{"scene":"chain_light","side":"PhysX articulation","errors":{"joint open at worst, mm":0.0014390105411088993,"joint open in the last second, mm":0.0006268128467379936,"energy gained, %":2367149067.1521378}}
+{"scene":"chain_light","side":"PhysX articulation x4","errors":{"joint open at worst, mm":0.0013895353508423937,"joint open in the last second, mm":0.0011989427920271255,"energy gained, %":0}}
+{"scene":"chain_light","side":"PhysX articulation x4, free","errors":{"joint open at worst, mm":0.0013253899255151178,"joint open in the last second, mm":0.0009251270811864616,"energy gained, %":22.03618998983413}}
+{"scene":"chain_light","side":"(bad on purpose)","errors":{"joint open at worst, mm":407.980228351658,"joint open in the last second, mm":101.00192224771108,"energy gained, %":0}}
+{"scene":"chain","side":"Kiln 2D","errors":{"joint open at worst, mm":65.88897943118087,"joint open in the last second, mm":41.44118498958887,"energy gained, %":0}}
+{"scene":"chain","side":"Kiln 3D","errors":{"joint open at worst, mm":1060.6440677034452,"joint open in the last second, mm":686.7872277185259,"energy gained, %":2.683376170086224}}
+{"scene":"chain","side":"PhysX default","errors":{"joint open at worst, mm":10070.95915151173,"joint open in the last second, mm":8788.536336656542,"energy gained, %":788.8672656221431}}
+{"scene":"chain","side":"PhysX Unity-like","errors":{"joint open at worst, mm":29948.230128687672,"joint open in the last second, mm":5472.984834529566,"energy gained, %":7483.310035014743}}
+{"scene":"chain","side":"PhysX TGS","errors":{"joint open at worst, mm":243.25444025188418,"joint open in the last second, mm":83.50037610346718,"energy gained, %":2.7628764182582395}}
+{"scene":"chain","side":"PhysX TGS x4","errors":{"joint open at worst, mm":35.827655276206336,"joint open in the last second, mm":15.392049561589962,"energy gained, %":0}}
+{"scene":"chain","side":"PhysX articulation","errors":{"joint open at worst, mm":0.0013636165819029284,"joint open in the last second, mm":0.001314601999269892,"energy gained, %":1.5760131107370448}}
+{"scene":"chain","side":"PhysX articulation x4","errors":{"joint open at worst, mm":0.0013673544498799591,"joint open in the last second, mm":0.0013673544498799591,"energy gained, %":0}}
+{"scene":"chain","side":"PhysX articulation x4, free","errors":{"joint open at worst, mm":0.001403730162615171,"joint open in the last second, mm":0.001403730162615171,"energy gained, %":1.7049542808755909}}
+{"scene":"chain","side":"(bad on purpose)","errors":{"joint open at worst, mm":16614.042670852185,"joint open in the last second, mm":9944.883913793476,"energy gained, %":101.15127829644663}}
+{"scene":"tower_light","side":"Kiln 2D","errors":{"top sunk, mm":31.524658203125,"pushed aside, mm":6.3018798828125,"still moving in the last second, mm/s":0}}
+{"scene":"tower_light","side":"Kiln 3D","errors":{"top sunk, mm":25.054931640625,"pushed aside, mm":7.141912040706198,"still moving in the last second, mm/s":0}}
+{"scene":"tower_light","side":"PhysX default","errors":{"top sunk, mm":73.15636000000048,"pushed aside, mm":629.4894427838032,"still moving in the last second, mm/s":169.93535774906317}}
+{"scene":"tower_light","side":"PhysX Unity-like","errors":{"top sunk, mm":44.698719999999525,"pushed aside, mm":305.09892619307533,"still moving in the last second, mm/s":0}}
+{"scene":"tower_light","side":"PhysX TGS","errors":{"top sunk, mm":9.039879999999556,"pushed aside, mm":34.446028941857016,"still moving in the last second, mm/s":0}}
+{"scene":"tower_light","side":"PhysX TGS x4","errors":{"top sunk, mm":0.5521799999996801,"pushed aside, mm":2.0403388175538653,"still moving in the last second, mm/s":0}}
+{"scene":"tower_light","side":"(bad on purpose)","errors":{"top sunk, mm":9001.657873,"pushed aside, mm":8387.401939574043,"still moving in the last second, mm/s":36.737943331783065}}
+{"scene":"tower","side":"Kiln 2D","errors":{"top sunk, mm":791.32080078125,"pushed aside, mm":9.521484375,"still moving in the last second, mm/s":0}}
+{"scene":"tower","side":"Kiln 3D","errors":{"top sunk, mm":638.24462890625,"pushed aside, mm":30.37781181120048,"still moving in the last second, mm/s":0}}
+{"scene":"tower","side":"PhysX default","errors":{"top sunk, mm":9000.070631999999,"pushed aside, mm":184136.75318307648,"still moving in the last second, mm/s":97018.37361264248}}
+{"scene":"tower","side":"PhysX Unity-like","errors":{"top sunk, mm":9000.017256,"pushed aside, mm":116624.44550570578,"still moving in the last second, mm/s":99541.05630170838}}
+{"scene":"tower","side":"PhysX TGS","errors":{"top sunk, mm":9000.003576,"pushed aside, mm":8264.969911109605,"still moving in the last second, mm/s":0}}
+{"scene":"tower","side":"PhysX TGS x4","errors":{"top sunk, mm":11.78836999999966,"pushed aside, mm":35.556489629700316,"still moving in the last second, mm/s":51.858206031617314}}
+{"scene":"tower","side":"(bad on purpose)","errors":{"top sunk, mm":9000.823348999998,"pushed aside, mm":71923.85219349313,"still moving in the last second, mm/s":87068.43658720823}}
+{"scene":"bullet","side":"Kiln 2D","errors":{"balls through the wall":0}}
+{"scene":"bullet","side":"Kiln 3D","errors":{"balls through the wall":0}}
+{"scene":"bullet","side":"PhysX default","errors":{"balls through the wall":0}}
+{"scene":"bullet","side":"PhysX Unity-like","errors":{"balls through the wall":0}}
+{"scene":"bullet","side":"PhysX TGS","errors":{"balls through the wall":0}}
+{"scene":"bullet","side":"PhysX TGS x4","errors":{"balls through the wall":0}}
+{"scene":"bullet","side":"(bad on purpose)","errors":{"balls through the wall":0}}

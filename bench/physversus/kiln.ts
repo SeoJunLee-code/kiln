@@ -1,0 +1,43 @@
+// One Kiln run of a scene, in a process of its own: prints what the game sees (pos, quat, vel) after every tick, as `Run`.
+//   node bench/physversus/kiln.ts SCENE box2d|box3d
+// Kiln has y down and turns the other way about z; a hinge is placed from its body's centre. A solid's friction is 0.5 and
+// its bounce 0, with pairs mixed as root and greatest, so the scenes' pair friction of 0.5 and their e come out as asked.
+import { parseScene } from '../../src/scene.ts';
+import { step } from '../../src/sim.ts';
+import { loadBackend } from '../../src/physics.ts';
+import '../../src/round.ts';
+import { SCENES, dynamics } from './scenes.ts';
+import type { Scene } from './scenes.ts';
+
+const n = (x: number): string => String(+x.toFixed(6));
+export function textOf(s: Scene, backend: string): string {
+  const flat = backend === 'box2d', out = [`world hz=60 gravity=0,10 physics=${backend}`], by = new Map(s.bodies.map((b) => [b.name, b]));
+  if (s.mu !== 0.5) throw new Error('a solid in Kiln has friction 0.5 and no other');
+  for (const b of s.bodies) {
+    const c = [b.at[0], -b.at[1], b.at[2]], a = -(b.turn ?? 0), k = flat ? 2 : 3;
+    out.push(`entity ${b.name}`, `  pos ${c.slice(0, k).map((x, i) => n(x - b.half[i])).join(' ')}`, `  box ${b.half.map((h) => n(2 * h)).join(' ')}`);
+    if (b.kind === 'static') { if (a) out.push(`  rot ${n(a)}`); out.push('  solid'); continue; }
+    if (a) out.push(flat ? `  rot ${n(a)}` : `  quat 0 0 ${n(Math.sin((a * Math.PI) / 360))} ${n(Math.cos((a * Math.PI) / 360))}`);
+    if (b.vel) out.push(`  vel ${n(b.vel[0])} ${n(-b.vel[1])}${flat ? '' : ` ${n(b.vel[2])}`}`);
+    out.push(`  rigid ${b.shape} density=${n(b.density ?? 1)} bounce=${n(b.e ?? 0)} friction=${s.mu}${b.ccd ? ' ccd=1' : ''}`);
+    const h = s.hinges.find((x) => x.a === b.name);
+    if (h) out.push(`  joint hinge ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])} axis=z`);
+  }
+  // Off z = 0 on purpose and far away, so that a 3D backend takes the scene as 3D.
+  if (!flat) out.push('entity deep', '  pos 0 500 50', '  box 1 1 1', '  solid');
+  return out.join('\n') + '\n';
+}
+if (import.meta.main) {
+  const s = SCENES[process.argv[2]](), backend = process.argv[3];
+  await loadBackend(backend);
+  const w = parseScene(textOf(s, backend)).world as any, ONE = 65536, DEG = Math.PI / 180, list = dynamics(s);
+  const ids = list.map((b) => w.ids.get(b.name)), rows: number[][] = [];
+  for (let t = 0; t < s.ticks; t++) {
+    step(w);
+    rows.push(ids.flatMap((id: number, i: number) => {
+      const p = w.get(id, 'pos'), q = w.get(id, 'quat'), v = w.get(id, 'vel'), h = list[i].half, f = (x: number): number => (x ?? 0) / ONE;
+      return [f(p.x) + h[0], -(f(p.y) + h[1]), f(p.z) + (backend === 'box2d' ? 0 : h[2]), -f(q.x), f(q.y), -f(q.z), f(q.w), f(v.x), -f(v.y), f(v.z), -f(q.sx) * DEG, f(q.sy) * DEG, -f(q.sz) * DEG];
+    }));
+  }
+  process.stdout.write(JSON.stringify(rows), () => process.exit(0));
+}
