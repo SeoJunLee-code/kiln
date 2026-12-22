@@ -42,6 +42,20 @@ export const LEAST = 10;
 /** A browser that gives a page no frame for this long (ms) has stopped drawing it: an error, not a slow machine. */
 const STALLED = 20000;
 
+/**
+ * The first reading of a page's thread clock that says something. On Windows it now and then says 0 for some 50 ms from when it
+ * is first asked, and then all the thread has used since it began. Taken from such a 0, the 280 to 600 ms that opening the page
+ * took were counted as the frames' (8 of 501 pages, windows-latest, 2026-12-22): 18 and 19 ms a frame where there are 3.
+ */
+export async function clockSet(read: () => Promise<number>, wait = 10): Promise<number> {
+  for (const since = performance.now(); ;) {
+    const ms = await read();
+    if (ms > 0) return ms;
+    if (performance.now() - since > STALLED) throw new Error(`the page's thread clock says 0 for ${STALLED / 1000} s`);
+    await sleep(wait);
+  }
+}
+
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const two = (v: number): number => Math.round(v * 100) / 100;
 
@@ -62,7 +76,7 @@ export async function ciframes(seconds = 4, scenes = SCENES): Promise<CiFrames> 
         await sleep(1000);
         await page.send('Performance.enable');
         const threadTime = async (): Promise<number> => (await page.send('Performance.getMetrics')).metrics.find((m: { name: string }) => m.name === 'ThreadTime').value * 1000;
-        const threadFrom = await threadTime();
+        const threadFrom = await clockSet(threadTime);
         await page.eval('bench.start()');
         await sleep(seconds * 1000);
         // One more than LEAST: a frame's time is from the one before it.
