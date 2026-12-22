@@ -207,7 +207,7 @@ export interface Link {
   /** The kinematic bodies of `order` (src/rigid.ts `movingOf`), and the `order` they were taken from. Not saved. */
   moving?: number[];
   movingFor?: number[];
-  /** Where each mover was sent last tick, as the backend holds it, so that the next tick need not ask. Not saved. */
+  /** Where each mover was sent last tick. The backend's own place is that too, but for one it let fall asleep, which it moves only once it is sent far enough: so it is saved. */
   placed: Map<number, Float32Array>;
   /** Whether the bodies are kept on the x/y plane (src/flat.ts): decided at the first tick, and again after a restore. Not saved. */
   flat?: boolean;
@@ -236,8 +236,10 @@ export interface Link {
 export interface Passes { refs: Set<string>; groups: string[]; of: Map<number, Lets>; stamp: unknown[] }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
 export interface Tie { made: unknown[]; drive: unknown[]; to: number | null }
-export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; pass?: Passes }
+export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; placed?: Map<number, Float32Array>; pass?: Passes }
 /*pass*/const copyOf = (p: Passes | undefined): Passes | undefined => p && { refs: new Set(p.refs), groups: p.groups.slice(), of: new Map(p.of), stamp: [] };/*/pass*/
+
+/*body*/const placesOf = (m?: Map<number, Float32Array>): Map<number, Float32Array> => new Map([...(m ?? [])].map(([k, v]) => [k, v.slice()]));/*/body*/
 
 function backendOf(w: World): Backend {
   const backend = loaded.get(w.physics);
@@ -263,11 +265,11 @@ export const physicsHash = (w: World): string => {
 export function saveLink(w: World): SavedLink | null {
   const link = w.link as Link | undefined;
   if (!link) return null;
-  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints)/*pass*/, pass: copyOf(link.pass)/*/pass*/ };
+  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints)/*body*/, placed: placesOf(link.placed)/*/body*//*pass*/, pass: copyOf(link.pass)/*/pass*/ };
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*/ } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*/ } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

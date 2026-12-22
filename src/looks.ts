@@ -100,8 +100,5 @@ export async function looksOf(file: string, source: string): Promise<LookNote[]>
   return out;
 }
 
-/** What `done` prints: the first note alone, in one line, and how many wait behind it. */
-export const tellLooks = (notes: LookNote[]): string | null => {
-  const n = notes[0], more = notes.length - 1;
-  return n ? `seen, not judged: ${n.file}:${n.line} ${n.say}. To change it: ${n.fix}${more ? ` (${more} more after this one)` : ''}` : null;
-};
+/** What `done --seen` prints: a line for each note. Not said unasked: it stood in 87 of 95 saved games, right ones too (docs/EXP-LOOKUSE-2026-12-22.ko.md). */
+export const tellLooks = (notes: LookNote[]): string[] => notes.map((n) => `seen, not judged: ${n.file}:${n.line} ${n.say}. To change it: ${n.fix}`);

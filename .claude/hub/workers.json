@@ -677,7 +677,8 @@
     {
       "title": "Box2D spring joint without stiff= gives no force at all (main has it too, found in #325) while Rapier pulls the partner along: find the default, make both backends agree, test ($0; after #325)",
       "kind": "core",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPPcvK7nyj423u8JVu"
     },
     {
       "title": "Kiln hub 19",
@@ -853,7 +854,7 @@
       "title": "Look and sound: how a first screen is told from a person's game, measured, then parts that close the gap ($0)",
       "kind": "feature",
       "lane": "look",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPTw8VP4rFxrCzYH48"
     },
     {
@@ -867,7 +868,8 @@
       "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
       "kind": "core",
       "lane": "engine",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnQbR7BRGRYYLCYrvD4"
     },
     {
       "title": "Editor template: title, generation count and help are cut off in a 1080p window; fix and test at 1080p ($0)",
@@ -906,7 +908,7 @@
       "title": "Packaging gives up on one 5xx answer while it fetches a pinned file (502 from GitHub in CI job 157247785929): ask again a few times with a pause for 5xx and a cut connection only, the SHA check stays, and say what to do when it still fails ($0)",
       "kind": "mechanical",
       "lane": "release",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Packaging README after #290 (box3d is the 3D default): what a packaged 3D game holds and weighs now ($0)",
@@ -925,7 +927,8 @@
       "title": "Godot demos: read the 37 still unknown, a script that makes the order table from the document's rows, then a design for shaders the game writes ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnPofHf5kE6zNTcSDCN"
     },
     {
       "title": "Translation tables (lang): one table per game for words, pictures, sounds and right-to-left layout; design on branch claude/godot-order-script, check first what a script already does ($0)",
@@ -972,7 +975,7 @@
       "title": "Development speed 2: the first pull request CI without macOS, then the 10-minute drill again, timed step by step ($0)",
       "kind": "feature",
       "lane": "devspeed",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPfZd69W92E2CLtoH4"
     },
     {
@@ -998,7 +1001,7 @@
       "title": "Physics words an agent lacks: layers and masks, then ray and shape queries, on every backend, 2D and 3D ($0)",
       "kind": "core",
       "lane": "core",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR7QQPTKqCTUbyWn2p"
     },
     {

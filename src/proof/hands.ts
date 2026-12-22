@@ -31,6 +31,8 @@ export class Hands {
     if (this.closed) return undefined;
     const w = this.free.pop() ?? (await new Promise<Worker>((ok) => this.wait.push(ok))), beat = this.beats.get(w)!;
     if (this.closed) return undefined;
+    // It waited for a thread until its time was up.
+    if (now() > j.until) { this.give(w); return { id: -1, played: [], late: true }; }
     return new Promise((ok) => {
       let last = Atomics.load(beat, 0), since = now();
       const end = (r?: Reply): void => {
