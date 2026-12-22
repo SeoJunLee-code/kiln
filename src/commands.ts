@@ -470,7 +470,10 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4600 - (performance.now() - began)));
     if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
   }
-  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (no one has looked at the screen yet: look, or a person)`);
+  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
+  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
+  if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
+  lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
 

@@ -21,6 +21,8 @@ export type Comp = Record<string, number | string>;
 export type Vals = Record<string, any>;
 export interface GameEvent { tick: number; name: string; a: string; b: string }
 export type System = (w: World) => void;
+/** What a ray met: the entity (a tile's map), where, which way its side faces there (length 65536), and how far that is. All fixed-point. */
+export interface Hit { id: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; dist: number }
 
 /** What `rigid` and `joint` accept. */
 export const SHAPES = ['box', 'ball', 'capsule', 'cylinder', 'cone', 'hull', 'mesh'];
@@ -225,6 +227,15 @@ export class World {
   prefabs?: Prefabs;
   /** Puts a prefab's components on an entity a script made. Set by src/scene.ts, which reads component lines. */
   static take?: (w: World, id: number, name: string, lines: { tok: string[]; line: number }[]) => void;/*/make*/
+
+  /*ray*//**
+   * For scripts: the nearest thing that blocks between two places (an entity's id: its middle; or [x, y, z] in fixed-point), or
+   * null. Solids, solid tiles and rigid bodies block. `pass` lists what it goes through and `also` what it meets besides (names
+   * and #tags, as in a `pass` component). Not met: the two entities, what the first goes through itself, a thing the ray begins in.
+   */
+  ray(from: number | number[], to: number | number[], how?: { pass?: string; also?: string }): Hit | null { return World.cast!(this, from, to, how); }
+  /** Set by src/ray.ts. */
+  static cast?: (w: World, from: unknown, to: unknown, how?: { pass?: string; also?: string }) => Hit | null;/*/ray*/
 
   /**
    * A new entity, for scripts. A prefab's name: it has the prefab's components, and is named as the prefab, or
