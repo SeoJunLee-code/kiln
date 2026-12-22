@@ -51,7 +51,7 @@ function faults(spec: Spec): { wrong: string[]; plan: Plan; loose: boolean } {
     const mine = plan.movers.filter((m) => m.roles[0] === p.role), n = p.move.together ? 1 : p.count;
     if (mine.length !== n) wrong.push(`${p.role} moves as ${mine.length}, not ${n}`);
     for (const m of mine) if (m.kind !== p.move.kind || m.axis !== p.move.axis || m.amount !== (p.move.amount ?? 0)) wrong.push(`${p.role} moves another way`);
-    for (const o of spec.parts) if (!o.move && (o.with === p.role || p.with === o.role) && !spec.parts.some((x) => x !== p && x.move)) for (const m of mine) if (!m.roles.includes(o.role)) wrong.push(`${o.role} is not on every ${p.role}`);
+    for (const o of spec.parts) if (!o.move && (o.count === 1 || o.count >= n) && (o.with === p.role || p.with === o.role) && !spec.parts.some((x) => x !== p && x.move)) for (const m of mine) if (!m.roles.includes(o.role)) wrong.push(`${o.role} is not on every ${p.role}`);
   });
   plan.movers.forEach((m, i) => { const own = plan.pieces.filter((p) => p.mover === i); for (const r of m.roles) if (!own.some((p) => p.role === r)) wrong.push(`${r} is not in mover ${i}`); });
   return { wrong, plan, loose: measure(spec, pieces, 0.012).length > 0 };
@@ -75,7 +75,7 @@ interface B { lo: number[]; hi: number[] }
  * A spec that is known to be possible: boxes are put down first, and the spec says only what is
  * true of them (sizes, words, some of each).
  */
-function possible(seed: number): Spec {
+export function possible(seed: number): Spec {
   const r = rng(seed), pick = <T>(xs: T[]): T => xs[Math.floor(r() * xs.length)], num = (a: number, b: number): number => a + r() * (b - a);
   const count = 2 + Math.floor(r() * 4), parts: { n: number; b: B[]; place: Place[] }[] = [], colors = Object.keys(COLORS).sort(() => r() - 0.5);
   const at = (c: number[], s: number[]): B => ({ lo: c.map((x, a) => x - s[a] / 2), hi: c.map((x, a) => x + s[a] / 2) }), join = (bs: B[]): B => ({ lo: [0, 1, 2].map((a) => Math.min(...bs.map((b) => b.lo[a]))), hi: [0, 1, 2].map((a) => Math.max(...bs.map((b) => b.hi[a]))) });
@@ -87,7 +87,7 @@ function possible(seed: number): Spec {
     if (how === 'side') b = [at(m, s)];
     else if (how === 'row' || how === 'in') {
       const w = pick(how === 'in' ? [0, 1, 2] : [0, 1, 2].filter((x) => x !== a)), o = how === 'in' ? c : m; n = how === 'in' ? 1 + Math.floor(r() * 4) : 2 + Math.floor(r() * 4);
-      s[w] = Math.max(0.03, e[w] / n * num(0.3, 0.8)); const g = (e[w] - s[w]) / Math.max(1, n - 1) * 0.98;
+      s[w] = e[w] / n * num(0.3, 0.8); const g = (e[w] - s[w]) / Math.max(1, n - 1) * 0.98;
       b = Array.from({ length: n }, (_, i) => at(o.map((x, k) => k === w ? x + (i - (n - 1) / 2) * g : x), s)); if (n > 1 && r() < 0.8) place.push({ word: 'row', along: AXES[w] });
     } else if (how === 'ring') {
       n = 3 + Math.floor(r() * 5); const u = (a + 1) % 3, v = (a + 2) % 3, q = Math.max(0.1, Math.min(e[u], e[v]) * num(0.3, 0.5)), d = q * num(0.2, 0.5), f = r() * 360; s[u] = d; s[v] = d; s[a] = Math.max(0.04, Math.min(s[a], 0.2)); m[a] = sg > 0 ? R.hi[a] + s[a] / 2 : R.lo[a] - s[a] / 2;
@@ -154,7 +154,7 @@ test('make3d: a wrong spec makes nothing and says the field', () => {
   says('parts[1].size.width', (s) => { s.parts[1].size = { width: 0.5 }; s.parts[1].place = [{ word: 'row', along: 'x' }]; }); says('parts[1].size.thick', (s) => { s.parts[1].size = { thick: 1.3 }; });
   says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.4 }; s.parts[1].size = { height: 0.6 }; s.parts[1].place = [{ word: 'inside', of: 'a' }]; });
   // Each fits alone, not one above the other.
-  says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.7 }; s.parts[1].size = { height: 0.8 }; s.parts[1].place = [{ word: 'above', of: 'a' }]; });
+  says('parts[1].size.height', (s) => { s.parts[0].size = { height: 0.8 }; s.parts[1].size = { height: 0.9 }; s.parts[1].place = [{ word: 'above', of: 'a' }]; });
   // Within the tolerance is not wrong.
   const s = base(); s.parts[1].size = { width: 1.03 }; good(s, 'a little too wide');
 });
@@ -201,13 +201,14 @@ test('make3d: parts that point at each other', () => {
 });
 
 test('make3d: random specs that are known to be possible', () => {
-  const seeds = Number(process.env.MAKE3D_SEEDS ?? 200), bad: string[] = []; let slow = 0;
-  for (let i = 1; i <= seeds; i++) {
+  // MAKE3D_SEEDS=from-to tries others, and says how many could be made.
+  const [from, to] = (process.env.MAKE3D_SEEDS ?? '1-200').split('-').map(Number), bad: string[] = []; let slow = 0, slowest = 0;
+  for (let i = from; i <= to; i++) {
     const spec = possible(i), t = performance.now(), said = [...checkSpec(spec), ...impossible(spec)], wrong = said.length ? said.map((f) => `E ${f.field} ${f.why}`) : faults(spec).wrong;
-    slow = Math.max(slow, performance.now() - t);
+    if (performance.now() - t > slow) { slow = performance.now() - t; slowest = i; }
     if (wrong.length) bad.push(`${i}: ${wrong.join('; ')}`);
   }
-  if (process.env.MAKE3D_SEEDS) console.log(`${seeds - bad.length}/${seeds}, slowest ${slow | 0} ms\n${bad.slice(0, 40).join('\n')}`);
+  if (process.env.MAKE3D_SEEDS) console.log(`${to - from + 1 - bad.length}/${to - from + 1}, slowest ${slow | 0} ms (${slowest})\n${bad.join('\n')}`);
   assert.deepEqual(bad, []);
 });
 

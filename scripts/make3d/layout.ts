@@ -80,9 +80,9 @@ function simplex(rules: Rule[], vars: number[]): number[] {
 }
 
 class Model {
-  vars = 0; rules: Rule[] = []; memo = new Map<string, number[]>(); solved = 0;
+  vars = 0; rules: Rule[] = []; memo = new Map<string, number[]>(); solved = 0; ids = 0;
   v(): Lin { return { c: 0, t: [[this.vars++, 1]] }; }
-  rule(e: Lin, eq: boolean, w: number): Rule { const r = { id: this.rules.length, e, eq, w }; this.rules.push(r); return r; }
+  rule(e: Lin, eq: boolean, w: number): Rule { const r = { id: this.ids++, e, eq, w }; this.rules.push(r); return r; }
   ge(a: Lin, b: Lin, w: number): Rule { return this.rule(minus(a, b), false, w); }
   eq(a: Lin, b: Lin, w: number): Rule { return this.rule(minus(a, b), true, w); }
   /** Splits the rules into groups that share no unknown; a group already solved is not solved again. */
@@ -113,10 +113,10 @@ class Model {
 // ---- What the spec says of each part ----
 
 interface Rel { a: number; s: number; ref: number; soft: boolean }
-interface Pick { thick?: number; long?: number; kind: 'one' | 'row' | 'ring' | 'corners' | 'sides' | 'grid'; axis: number; phase: number }
+interface Pick { thick?: number; long?: number; kind: 'one' | 'row' | 'ring' | 'corners' | 'sides' | 'grid'; axis: number; phase: number; /** A bar pointing out from the ring's middle, not an upright box. */ bar?: boolean }
 interface Info {
   p: Part; n: number; rels: Rel[]; sides: number[]; inside: number[]; corners: number[]; row: number; ring: number;
-  size: (number | undefined)[]; thick?: number; long?: number; spin: number; home: number; holds: number[]; radial: boolean; picks: Pick[];
+  size: (number | undefined)[]; thick?: number; long?: number; spin: number; root: boolean; home: number; holds: number[]; radial: boolean; picks: Pick[];
 }
 const WORD: Record<string, [number, number]> = { above: [1, 1], below: [1, -1], right: [0, 1], left: [0, -1], front: [2, 1], back: [2, -1] };
 const plane = (a: number): [number, number] => a === 0 ? [2, 1] : a === 1 ? [0, 2] : [0, 1];
@@ -130,13 +130,14 @@ function read(spec: Spec, L: number): Info[] {
       sides: of('sides'), inside: of('inside'), corners: of('corners'),
       row: AXES.indexOf(w.find((x) => x.word === 'row')?.along as never), ring: AXES.indexOf(w.find((x) => x.word === 'ring')?.about as never),
       size: DIMS.map((d) => s[d] === undefined ? undefined : s[d]! / L), thick: s.thick === undefined ? undefined : s.thick / L, long: s.long === undefined ? undefined : s.long / L,
-      spin: p.move?.kind === 'spin' ? AXES.indexOf(p.move.axis) : -1, home: -1, holds: [], radial: false, picks: [],
+      spin: p.move?.kind === 'spin' ? AXES.indexOf(p.move.axis) : -1, root: false, home: -1, holds: [], radial: false, picks: [],
     };
   });
   // The part the others hang from: the one most pointed at among those with no place of their own.
   const seen = info.map((_, i) => info.reduce((k, q) => k + [...q.rels.map((r) => r.ref), ...q.sides, ...q.inside, ...q.corners].filter((r) => r === i).length + (at(q.p.with) === i ? 0.5 : 0), 0));
   const free = info.map((q, i) => i).filter((i) => !info[i].rels.length && !info[i].sides.length && !info[i].inside.length && !info[i].corners.length);
   const root = free.length ? free.reduce((a, b) => seen[b] > seen[a] ? b : a) : -1;
+  info[root >= 0 ? root : seen.indexOf(Math.max(...seen))].root = true;
   info.forEach((q, i) => {
     q.inside.forEach((r) => info[r].holds.push(i));
     if (q.inside.length) q.home = q.inside[0];
@@ -151,7 +152,7 @@ function read(spec: Spec, L: number): Info[] {
 }
 
 /** The ways to lay a part out, best first. */
-function picks(q: Info, T: number[]): Pick[] {
+function picks(q: Info, T: number[], fixed: (number | undefined)[]): Pick[] {
   const { n } = q, dirs = q.rels.map((r) => r.a), pats: Pick[] = [];
   const row = (axis: number): Pick => ({ kind: 'row', axis, phase: 0 });
   if (n === 1) pats.push({ kind: 'one', axis: 0, phase: 0 });
@@ -162,7 +163,8 @@ function picks(q: Info, T: number[]): Pick[] {
     if (q.ring === 1 && n === 4 && !q.radial && !q.corners.length) ph = [45, 0, 90];
     const even = (f: number): number => { const x = Array.from({ length: n }, (_, i) => dir(f + i * 360 / n)[u === 0 ? 0 : 1]); return Math.abs(x.filter((c) => c > 0.01).length - n / 2) + x.filter((c) => Math.abs(c) <= 0.01).length; };
     if (q.sides.length && q.ring !== 0) ph = ph.concat([30, 60, 15]).map((f, i) => ({ f, i, k: even(f) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.f);
-    for (const phase of [...new Set(ph)]) pats.push({ kind: 'ring', axis: q.ring, phase });
+    for (const phase of [...new Set(ph)]) pats.push({ kind: 'ring', axis: q.ring, phase, bar: q.radial });
+    if (q.radial) pats.push(...pats.map((p) => ({ ...p, bar: false })));
     void v;
   } else if (q.row >= 0) pats.push(row(q.row));
   else if (q.corners.length && n >= 4) pats.push({ kind: 'corners', axis: 1, phase: 0 });
@@ -180,17 +182,20 @@ function picks(q: Info, T: number[]): Pick[] {
   const small = [0, 1, 2].sort((a, b) => T[a] - T[b] || a - b);
   const sorted = (score: (a: number) => number): number[] => small.map((a, i) => ({ a, k: score(a) + i * 0.01 })).sort((x, y) => x.k - y.k).map((x) => x.a);
   const free = [0, 1, 2].filter((a) => q.size[a] === undefined), close = (x: number): boolean => q.size.some((s) => s !== undefined && Math.abs(s - x) <= x * 0.03);
+  const out: Pick[] = [];
+  for (const p of pats) {
+    const bar = p.bar;
   let thin: (number | undefined)[] = [undefined], far: (number | undefined)[] = [undefined];
   if (q.thick !== undefined) {
-    thin = q.radial ? [q.ring] : sorted((a) => (q.spin === a ? -9 : 0) + (q.row === a && (q.inside.length || !leg) ? -5 : 0) + (leg ? (a === 1 ? 5 : -1) : 0) + (dirs.includes(a) ? -3 : 0) + (q.sides.length && a === 0 ? -3 : 0)).filter((a) => free.includes(a));
+    thin = bar ? [q.ring] : sorted((a) => (q.spin === a ? -9 : 0) + (q.row === a && (q.inside.length || !leg) ? -5 : 0) + (leg ? (a === 1 ? 5 : -1) : 0) + (dirs.includes(a) ? -3 : 0) + (q.sides.length && a === 0 ? -3 : 0)).filter((a) => free.includes(a));
     if (close(q.thick) || !thin.length) thin.unshift(undefined);
   }
   if (q.long !== undefined) {
-    far = q.radial ? [undefined] : sorted((a) => (q.spin === a ? 9 : 0) + (q.row === a ? 4 : 0) + (leg ? (a === 1 ? -5 : 1) : 0) + (dirs.includes(a) ? 2 : 0) + (q.sides.length && a === 0 ? 2 : 0) - T[a]).filter((a) => free.includes(a));
+    far = bar ? [undefined] : sorted((a) => (q.spin === a ? 9 : 0) + (q.row === a ? 4 : 0) + (leg ? (a === 1 ? -5 : 1) : 0) + (dirs.includes(a) ? 2 : 0) + (q.sides.length && a === 0 ? 2 : 0) - T[a]).filter((a) => free.includes(a) && (fixed[a] === undefined || q.long! * (1 - TOL) <= fixed[a]! * (1 + TOL)));
     if (close(q.long) || !far.length) far.unshift(undefined);
   }
-  const out: Pick[] = [];
-  for (const p of pats) for (const l of far) for (const t of thin) if (t === undefined || t !== l || q.thick === q.long) out.push({ ...p, thick: t, long: l });
+  for (const l of far) for (const t of thin) if (t === undefined || t !== l || q.thick === q.long) out.push({ ...p, thick: t, long: l });
+  }
   return out.length ? out : pats;
 }
 
@@ -198,7 +203,7 @@ function picks(q: Info, T: number[]): Pick[] {
 
 interface Solved { boxes: Box[][]; hard: number; cost: number; solves: number }
 
-function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: number[], loose: boolean): Solved {
+function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: number[], loose: boolean, grow: string[] = []): Solved {
   const M = new Model(), give = loose ? 0.8 * TOL : 0, wall = Math.min(0.035, ...T0.map((t) => t * 0.12));
   const T = T0.map((t, a) => {
     if (fixed[a] === undefined || !loose) return con(t);
@@ -235,14 +240,15 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       for (let i = 0; i < n; i++) { const side = i % 2, count = side ? n >> 1 : n + 1 >> 1; add(i, 0, x.e, side ? 1 : -1); if (x.g) add(i, P.axis, x.g, (i >> 1) - (count - 1) / 2); }
     }
     const s: Lin[] = [], S1: Lin[][] = [];
-    if (p.radial) {
+    if (pick[k].bar) {
       const [u, v] = plane(P.axis), one = p.long === undefined ? M.v() : undefined, wid = M.v(), t = M.v();
       x.wid = wid; x.len = []; s[P.axis] = t;
       for (let i = 0; i < n; i++) {
         const [c, d] = dir(P.phase + i * 360 / n).map(Math.abs), len = one ?? M.v(), b: Lin[] = [];
         b[P.axis] = t; b[u] = sum([len, c], [wid, d]); b[v] = sum([len, d], [wid, c]);
         if (!one) M.eq(c >= d ? b[u] : b[v], con(p.long!), HARD);
-        if (p.thick !== undefined) M.ge(c >= d ? b[v] : b[u], con(p.thick), HARD);
+        if (p.thick !== undefined) { M.ge(b[u], con(p.thick), HARD); M.ge(b[v], con(p.thick), HARD); }
+        if (!one) M.ge(con(p.long!), c >= d ? b[v] : b[u], HARD);
         x.len.push(len); S1.push(b);
       }
       M.ge(wid, con(0.02), HARD); if (one) M.ge(one, con(0.04), HARD);
@@ -251,7 +257,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       const v = s[a]; if (!v) continue;
       const exact = p.size[a] ?? (P.thick === a ? p.thick : P.long === a ? p.long : undefined);
       M.ge(v, con(0.004), HARD);
-      if (exact === undefined) { M.ge(v, con(0.04), 100); if (p.thick !== undefined) M.ge(v, con(p.thick * (1 - give)), HARD); if (p.long !== undefined) M.ge(con(p.long * (1 + give)), v, HARD); } else if (loose) { M.ge(v, con(exact * (1 - give)), HARD); M.ge(con(exact * (1 + give)), v, HARD); M.eq(v, con(exact), 50); } else M.eq(v, con(exact), HARD);
+      if (exact === undefined) { if (grow.includes(p.p.role)) M.ge(v, con(0.13), 2000); M.ge(v, con(0.04), 100); if (p.thick !== undefined) M.ge(v, con(p.thick * (1 - give)), HARD); if (p.long !== undefined) M.ge(con(p.long * (1 + give)), v, HARD); } else if (loose) { M.ge(v, con(exact * (1 - give)), HARD); M.ge(con(exact * (1 + give)), v, HARD); M.eq(v, con(exact), 50); } else M.eq(v, con(exact), HARD);
     }
     spread.push(x); S.push(S1); C.push(o.map((d) => d.map((l, a) => plus(m[a], l))));
   });
@@ -270,8 +276,8 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     const P = pick[k], n = p.n, x = spread[k];
     for (let a = 0; a < 3; a++) {
       const w = fixed[a] === undefined ? 60 : HARD;
-      for (const i of p.radial ? all(k) : [ext(k, a, false)]) M.ge(L(k, i, a), con(0), w);
-      for (const i of p.radial ? all(k) : [ext(k, a, true)]) M.ge(T[a], H(k, i, a), w);
+      for (const i of pick[k].bar ? all(k) : [ext(k, a, false)]) M.ge(L(k, i, a), con(0), w);
+      for (const i of pick[k].bar ? all(k) : [ext(k, a, true)]) M.ge(T[a], H(k, i, a), w);
     }
     // The contract's words.
     for (const r of p.rels) {
@@ -284,8 +290,8 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       M.ge(e, con(-give), HARD); M.ge(e, con(0.015), 200); if (i < 2) want(signed(s > 0 ? L(k, i, 0) : H(k, i, 0), farOf(r, 0, s), s), con(-0.003), 30);
     }
     for (const r of p.inside) for (let a = 0; a < 3; a++) {
-      for (const i of p.radial ? all(k) : [ext(k, a, false)]) { M.ge(L(k, i, a), off(lo[r][a], -give), HARD); M.ge(L(k, i, a), off(lo[r][a], 0.005), 200); }
-      for (const i of p.radial ? all(k) : [ext(k, a, true)]) { M.ge(off(hi[r][a], give), H(k, i, a), HARD); M.ge(off(hi[r][a], -0.005), H(k, i, a), 200); }
+      for (const i of pick[k].bar ? all(k) : [ext(k, a, false)]) { M.ge(L(k, i, a), off(lo[r][a], -give), HARD); M.ge(L(k, i, a), off(lo[r][a], 0.005), 200); }
+      for (const i of pick[k].bar ? all(k) : [ext(k, a, true)]) { M.ge(off(hi[r][a], give), H(k, i, a), HARD); M.ge(off(hi[r][a], -0.005), H(k, i, a), 200); }
     }
     for (const r of p.corners) for (const i of all(k)) for (const a of [0, 2]) {
       const s = value(C[k][i][a], ones) > value(centre(k, a), ones) ? 1 : -1, e = sum([signed(C[k][i][a], centre(r, a), s), 1], [span(r, a), -0.25]);
@@ -293,7 +299,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       want(sum([signed(s > 0 ? hi[k][a] : lo[k][a], centre(r, a), s), 1], [span(r, a), -0.5]), con(0), 5);
     }
     // What only looks better. The part it hangs from says how wide and how tall.
-    const home = p.home, main = p.rels[0]?.ref ?? p.sides[0] ?? p.corners[0] ?? -1, dirs = new Set(p.rels.map((r) => r.a)); if (p.sides.length) dirs.add(0);
+    const home = p.home, main = p.root ? -1 : p.rels[0]?.ref ?? p.sides[0] ?? p.corners[0] ?? -1, dirs = new Set(p.rels.map((r) => r.a)); if (p.sides.length) dirs.add(0);
     const step = (a: number): Lin | undefined => {
       if (P.kind === 'row' || (P.kind === 'ring' && p.row === a)) return a === P.axis ? x.g : undefined;
       if (P.kind === 'corners' || P.kind === 'grid') { const [u, v] = P.axis === 1 ? [0, 2] : plane(P.axis); return a === u ? sum([x.e!, 2]) : a === v ? sum([x.e2!, 2]) : x.g; }
@@ -303,9 +309,9 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     const known = (a: number): boolean => !S[k].length || p.size[a] !== undefined || P.thick === a || P.long === a;
     const floorIn = (r: number, a: number): Lin => sum([span(r, a), 1], [con(2 * wall - 0.004), -1]);
     const busy = p.rels.reduce((m, r) => Math.max(m, crowd(k, r)), 0), swing = p.p.move && p.p.move.kind === 'turn' && p.p.move.axis !== 'y';
-    const leg = n > 1 && (p.corners.length > 0 || (p.ring === 1 && !p.radial) || p.rels.some((r) => r.a === 1 && r.s < 0));
+    const leg = n > 1 && (p.corners.length > 0 || (p.ring === 1 && !pick[k].bar) || p.rels.some((r) => r.a === 1 && r.s < 0));
     const base = Math.min(T0[0], T0[2]), hinge = p.p.move?.kind === 'turn' ? plane(AXES.indexOf(p.p.move.axis)) : undefined, flat = hinge ? T0[hinge[0]] < T0[hinge[1]] ? hinge[0] : hinge[1] : -1;
-    if (p.radial) {
+    if (pick[k].bar) {
       const [u, v] = plane(P.axis);
       for (const l of x.len!) { M.ge(sum([x.r!, 1], [l, -0.5]), con(0.015), 200); want(sum([x.r!, 1], [l, -0.5]), con(0.05), 6); }
       want(sum([x.r!, 2]), con(0.5 * Math.min(T0[u], T0[v])), 1); want(x.wid!, sum([x.r!, n > 6 ? 0.25 : 0.45]), 2); M.ge(sum([x.r!, Math.min(1.6, 5.2 / n)]), x.wid!, 60);
@@ -314,6 +320,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       const s = S[k][0][a], g = step(a);
       if (g && n > 1) M.ge(g, sum([s, 1.02], [con(0.004), 1]), APART);
       if (known(a)) continue;
+      M.ge(s, con(T0[a] * 0.1), 0.3);
       if (p.spin >= 0 && p.ring < 0) {
         const [u, v] = plane(p.spin);
         if (a === p.spin) want(s, sum([S[k][0][u], home >= 0 ? 0.8 : 0.3]), 2);
@@ -327,7 +334,8 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       else want(s, a === flat ? con(0.08) : T[a], a === flat ? 2 : 1);
       if (p.thick !== undefined && leg && a !== 1) want(s, con(p.thick), 4);
     }
-    if (!p.radial && P.kind === 'ring' && p.row !== P.axis) { const [u, v] = plane(P.axis); want(sum([x.r!, 2], [S[k][0][u], 1]), con(Math.min(T0[u], T0[v])), 1); }
+    if (!pick[k].bar && P.kind === 'ring' && p.row !== P.axis) { for (const a of plane(P.axis)) if (n > 1) M.ge(sum([x.r!, 2 * dir(180 / n)[1]]), sum([S[k][0][a], 1.1]), APART); }
+    if (!pick[k].bar && P.kind === 'ring' && p.row !== P.axis) { const [u, v] = plane(P.axis); want(sum([x.r!, 2], [S[k][0][u], 1]), con(Math.min(T0[u], T0[v])), 1); }
     for (let a = 0; a < 3; a++) {
       const g = step(a), host = home >= 0 ? home : main;
       if (g && n > 1 && !p.corners.length) {
@@ -338,7 +346,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
         if (n === 1 && !dirs.has(a) && a === 1) want(lo[k][1], off(lo[home][1], wall - 0.002), 6); else if (!dirs.has(a)) want(centre(k, a), centre(home, a), 5);
         M.ge(lo[k][a], off(lo[home][a], wall - 0.004), 20); M.ge(off(hi[home][a], 0.004 - wall), hi[k][a], 20);
       } else if (!dirs.has(a) && host >= 0) {
-        want(centre(k, a), centre(host, a), a === 1 && p.sides.length ? 1 : 5);
+        if (!p.root) want(centre(k, a), centre(host, a), a === 1 && p.sides.length ? 1 : 5);
         if (p.rels.length) { const c = centre(k, a); M.ge(c, off(lo[host][a], 0.02), 25); M.ge(off(hi[host][a], -0.02), c, 25); }
         if (a === 1) want(lo[k][1], lo[host][1], 0.5);
       } else if (host < 0) { if (a === 1) want(lo[k][1], con(0), 0.5); else want(centre(k, a), sum([T[a], 0.5]), 3); }
@@ -347,10 +355,11 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
 
   // The whole box is met: on each side the part that can reach it most cheaply does.
   let now = M.solve();
-  const reach = (): void => {
+  const held = new Set<string>(), reach = (): void => {
     for (let a = 0; a < 3; a++) if (fixed[a] !== undefined) for (const top of [false, true]) {
       const short = (k: number): number => Math.abs(top ? value(minus(T[a], hi[k][a]), now.x) : value(lo[k][a], now.x));
-      if (q.some((_, k) => short(k) < 1e-6)) continue;
+      if (held.has(`${a}${top}`) && q.some((_, k) => short(k) < 1e-6)) continue;
+      held.add(`${a}${top}`);
       let best: ReturnType<Model['peek']> | undefined;
       for (let k = 0; k < q.length; k++) { const t = M.peek(() => { M.eq(top ? hi[k][a] : lo[k][a], top ? T[a] : con(0), REACH); }); if (t.r.hard <= now.hard + 1e-7 && t.r.cost < (best?.r.cost ?? now.cost + 2500)) best = t; }
       if (best) { M.rules.push(...best.rules); now = best.r; }
@@ -386,7 +395,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
 // ---- The contract's ruler ----
 
 /** What the contract would find wrong with these pieces, in its own way of measuring. */
-export function measure(spec: Spec, pieces: Piece[], tol = TOL): string[] {
+export function measure(spec: Spec, pieces: Piece[], tol = TOL, least = 0.0005): string[] {
   const out: string[] = [], join = (bs: Box[]): Box => ({ lo: [0, 1, 2].map((a) => Math.min(...bs.map((b) => b.lo[a]))) as V3, hi: [0, 1, 2].map((a) => Math.max(...bs.map((b) => b.hi[a]))) as V3 });
   const whole = join(pieces), ext = (b: Box): number[] => [0, 1, 2].map((a) => b.hi[a] - b.lo[a]), W = ext(whole), long = Math.max(...W), e = tol * long;
   const total = pieces.reduce((s, p) => s + area(p.mesh), 0), off = (v: number, w: number): boolean => Math.abs(v - w) > tol * w + 1e-9;
@@ -396,7 +405,7 @@ export function measure(spec: Spec, pieces: Piece[], tol = TOL): string[] {
     const own = pieces.filter((x) => x.role === p.role);
     boxes.set(p.role, p.count === 1 ? [join(own)] : own);
     if (p.count > 1 && own.length !== p.count) out.push(`${p.role} count ${own.length}`);
-    for (const x of own) if (area(x.mesh) < 0.001 * total) out.push(`${p.role} too small to count`);
+    for (const x of own) if (area(x.mesh) < least * total) out.push(`${p.role} too small to count`);
   }
   for (const p of spec.parts) {
     const b = boxes.get(p.role)!, n = p.count, c = b.map((x) => x.lo.map((l, a) => (l + x.hi[a]) / 2)), say = (w: string): void => { out.push(`${p.role} ${w}`); };
@@ -479,7 +488,7 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
   const shape = (k: number, i: number, b: Box, turn: number): Mesh => {
     const p = q[k], P = pick[k], s = [0, 1, 2].map((a) => b.hi[a] - b.lo[a]), small = Math.min(...s), cut = small * (0.06 + 0.007 * (k % 7) + 0.0013 * (i % 5)) * 0.94 ** turn;
     if (open[k]) return hollow(b.lo, b.hi, { ...open[k]!, wall: open[k]!.wall * 0.97 ** turn });
-    if (p.radial) {
+    if (pick[k].bar) {
       const [u, v] = plane(P.axis), d = dir(P.phase + i * 360 / p.n), c = Math.abs(d[0]), e = Math.abs(d[1]), den = c * c - e * e;
       // Back from the box to the bar's length and width; a bar at 45 degrees is taken as long as it can be.
       let len = Math.abs(den) > 1e-6 ? (c * s[u] - e * s[v]) / den : 0, wid = Math.abs(den) > 1e-6 ? (c * s[v] - e * s[u]) / den : 0;
@@ -509,8 +518,8 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
         if (cap === Infinity) for (const c of pairs) if (own[c.i] < 0 && !load[c.j]) { own[c.i] = c.j; load[c.j]++; }
         for (const c of pairs) if (own[c.i] < 0 && load[c.j] < cap) { own[c.i] = c.j; load[c.j]++; }
       }
-      for (let j = 0; j < m; j++) if (own.includes(j) && !movers[base + j].roles.includes(p.p.role)) movers[base + j].roles.push(p.p.role);
     }
+    for (let j = 0; j < m; j++) if (own.includes(j) && !movers[base + j].roles.includes(p.p.role)) movers[base + j].roles.push(p.p.role);
     list.forEach((b, i) => {
       const mesh = shape(k, i, b, 0), x: Piece = { role: p.p.role, index: i, color: COLORS[p.p.color], mesh, lo: b.lo, hi: b.hi };
       if (m > 0) x.mover = base + own[i]; else if (open[k]) solid.push(...walls(b.lo, b.hi, open[k]!)); else solid.push(b);
@@ -527,14 +536,14 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
   for (let a = 0; a < 3; a++) for (const top of [false, true]) {
     const end = top ? Math.max(...pieces.map((p) => p.hi[a])) : Math.min(...pieces.map((p) => p.lo[a])), goal = top ? hi[a] : lo[a];
     if (Math.abs(end - goal) < 1e-4 * long) continue;
-    const from = pieces.filter((p) => Math.abs((top ? p.hi[a] : p.lo[a]) - end) < 0.02 * long).sort((x, y) => Number(x.mover !== undefined) - Number(y.mover !== undefined))[0], c = middle(from), r = 0.02 * long, l: V3 = [0, 0, 0], h: V3 = [0, 0, 0];
+    const from = pieces.filter((p) => Math.abs((top ? p.hi[a] : p.lo[a]) - end) < 0.02 * long).sort((x, y) => Number(x.mover !== undefined) - Number(y.mover !== undefined))[0], c = middle(from), r = (0.02 + 0.0013 * extras) * long, l: V3 = [0, 0, 0], h: V3 = [0, 0, 0];
     for (let b = 0; b < 3; b++) { const w = Math.min(r, (from.hi[b] - from.lo[b]) * 0.4); l[b] = Math.max(lo[b], c[b] - w); h[b] = Math.min(hi[b], c[b] + w); }
     if (top) h[a] = goal; else l[a] = goal;
     join(box(l, h, Math.min(...[0, 1, 2].map((b) => h[b] - l[b])) * 0.11), from.mover);
   }
   // A ring that moves as one gets a hub.
   q.forEach((p, k) => {
-    if (!p.radial || (!p.p.move?.together && p.p.move)) return;
+    if (!pick[k].bar || (!p.p.move?.together && p.p.move)) return;
     const a = pick[k].axis, [u, v] = plane(a), c = boxes[k].map(middle), m = [0, 1, 2].map((b) => c.reduce((s, x) => s + x[b], 0) / c.length), inner = Math.max(...boxes[k].map((b, i) => { const d = dir(pick[k].phase + i * 360 / p.n); return (c[i][u] - m[u]) * d[0] + (c[i][v] - m[v]) * d[1] - Math.max(Math.abs(d[0]) * (b.hi[u] - b.lo[u]), Math.abs(d[1]) * (b.hi[v] - b.lo[v])) / 2; }));
     const r = Math.min(Math.max(inner, 0.01 * long) + 0.02 * long, m[u] - lo[u], hi[u] - m[u], m[v] - lo[v], hi[v] - m[v]), l: V3 = [0, 0, 0], h: V3 = [0, 0, 0], t = (boxes[k][0].hi[a] - boxes[k][0].lo[a]) * 0.12;
     if (r < 0.005 * long) return;
@@ -555,8 +564,8 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
       }
       const { p, q: e, A, B, d } = best!, deep = (x: V3, P: Piece): V3 => { const c = middle(P), k = Math.sqrt(far(x, c)) || 1, w = Math.min(1, 0.03 * long / k); return x.map((y, a) => y + (c[a] - y) * w) as V3; };
       let bar: Piece | undefined;
-      for (const [from, to] of [[p.map((x, a) => x - (e[a] - x) / d * 0.01 * long) as V3, e.map((x, a) => x + (x - p[a]) / d * 0.01 * long) as V3], [deep(p, A), deep(e, B)], [middle(A), middle(B)]]) {
-        const r = 0.012 * long, l = [0, 1, 2].map((a) => Math.min(lo[a] + 0.3 * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - 0.3 * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
+      for (const edge of [0.3, 0]) for (const [from, to] of bar ? [] : [[p.map((x, a) => x - (e[a] - x) / d * 0.01 * long) as V3, e.map((x, a) => x + (x - p[a]) / d * 0.01 * long) as V3], [deep(p, A), deep(e, B)], [middle(A), middle(B)]]) {
+        const r = 0.012 * long, l = [0, 1, 2].map((a) => Math.min(lo[a] + edge * r, (lo[a] + hi[a]) / 2)), h = [0, 1, 2].map((a) => Math.max(hi[a] - edge * r, (lo[a] + hi[a]) / 2)), hold = (x: V3): V3 => x.map((y, a) => Math.min(h[a], Math.max(l[a], y))) as V3;
         const mesh = rod(hold(from), hold(to), r, lo, hi);
         if (gap(mesh, A.mesh, 0.003 * long).d <= 0.002 * long && gap(mesh, B.mesh, 0.003 * long).d <= 0.002 * long) { bar = join(mesh, mover); break; }
       }
@@ -638,28 +647,39 @@ function scale(spec: Spec): { L: number; fixed: (number | undefined)[]; T0: numb
 
 export interface Tried { plan: Plan; wrong: string[]; tries: number }
 /** The best plan found, and what the ruler still finds wrong with it (nothing, when it is right). */
-export function attempt(spec: Spec, limit = 160): Tried {
+export function attempt(spec: Spec, limit = 60): Tried {
   const { L, fixed, T0 } = scale(spec), q = read(spec, L);
-  for (const p of q) p.picks = picks(p, T0);
-  let tries = 0, best: (Tried & { score: number }) | undefined;
+  for (const p of q) p.picks = picks(p, T0, fixed);
+  let tries = 0, spent = 0, last = Infinity, best: (Tried & { score: number }) | undefined;
   const seen = new Set<string>();
   const go = (at: number[], loose: boolean): boolean => {
-    const key = `${loose}${at}`; if (seen.has(key) || tries >= limit) return false; seen.add(key); tries++;
-    const pick = at.map((i, k) => q[k].picks[i]), s = solve(q, pick, fixed, T0, loose);
-    if (s.hard > 1e-5 && best && s.hard >= best.score - 1) return false;
-    const plan = build(spec, q, pick, s.boxes, L, fixed, T0), wrong = measure(spec, plan.pieces, loose ? 0.96 * TOL : 0.2 * TOL), score = wrong.length ? 1 + wrong.length + s.hard : 0;
+    const key = `${loose}${at}`; last = Infinity; if (seen.has(key) || tries - spent >= limit) return false; seen.add(key); tries++;
+    const pick = at.map((i, k) => q[k].picks[i]);
+    return one(pick, loose) || (tiny.length > 0 && one(pick, loose, tiny));
+  };
+  // Parts so small that the contract would not count them are asked to be bigger.
+  let tiny: string[] = [];
+  const one = (pick: Pick[], loose: boolean, grow?: string[]): boolean => {
+    tiny = [];
+    const s = solve(q, pick, fixed, T0, loose, grow);
+    last = Math.min(last, 1 + s.hard * 20 + (s.hard > 1e-5 ? 1 : 0));
+    if (s.hard > 1e-5 && best && 1 + s.hard * 20 >= best.score) return false;
+    const plan = build(spec, q, pick, s.boxes, L, fixed, T0), wrong = measure(spec, plan.pieces, loose ? 0.96 * TOL : 0.2 * TOL, 0.0007), small = ' too small to count', score = wrong.length ? 1 + wrong.length + s.hard * 20 : 0;
+    last = Math.min(last, score);
+    tiny = [...new Set(wrong.filter((w) => w.endsWith(small)).map((w) => w.slice(0, -small.length)))];
     if (!best || score < best.score) best = { plan, wrong, tries, score };
     return !wrong.length;
   };
   for (const loose of [false, true]) {
-    let at = q.map(() => 0);
-    if (go(at, loose)) break;
-    let done = false;
-    // One part laid out another way, then two.
-    for (let k = 0; k < q.length && !done; k++) for (let i = 1; i < q[k].picks.length && !done; i++) { const b = [...at]; b[k] = i; done = go(b, loose); }
-    for (let j = 0; j < q.length && !done; j++) for (let k = j + 1; k < q.length && !done; k++) for (let i = 1; i < q[j].picks.length && !done; i++) for (let l = 1; l < q[k].picks.length && !done; l++) { const b = [...at]; b[j] = i; b[k] = l; done = go(b, loose); if (tries >= limit * (loose ? 1 : 0.5)) break; }
+    // One part laid out another way at a time, keeping what comes nearer; then two at once.
+    let at = q.map(() => 0), done = go(at, loose), nearest = last;
+    for (let more = !done; more && !done;) {
+      more = false; const from = at;
+      for (let k = 0; k < q.length && !done; k++) for (let i = 0; i < q[k].picks.length && !done; i++) { const b = [...from]; b[k] = i; if ((done = go(b, loose))) break; if (last < nearest) { nearest = last; at = b; more = true; } }
+    }
+    for (let j = 0; j < q.length && !done; j++) for (let k = j + 1; k < q.length && !done; k++) for (let i = 0; i < q[j].picks.length && !done; i++) for (let l = 0; l < q[k].picks.length && !done; l++) { const b = [...at]; b[j] = i; b[k] = l; done = go(b, loose); }
     if (done) break;
-    at = [];
+    spent = tries;
   }
   return { plan: best!.plan, wrong: best!.wrong, tries };
 }
