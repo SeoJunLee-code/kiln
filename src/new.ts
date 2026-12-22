@@ -156,6 +156,14 @@ ${node} ${cli} share .          # a link that holds the whole game (guide share)
 - A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
 `;
 
+/** The starter whose rows a CHECKS.md has and no other: it says nothing of what was asked for. */
+export function starterOf(checks: string): string | undefined {
+  const rows = (t: string): string[] => t.split(/\r?\n/).filter((l) => /^\|\s*\d+\s*\|/.test(l)).map((l) => l.replace(/\s+/g, ' ').trim()), mine = rows(checks);
+  if (!mine.length) return undefined;
+  const all = [['new', CHECKS], ...Object.keys(STARTERS).map((n) => [n, join(TEMPLATES, n, 'CHECKS.md')]).filter(([, f]) => existsSync(f)).map(([n, f]) => [n, readFileSync(f, 'utf8')])];
+  return all.find(([, t]) => { const its = new Set(rows(t)); return mine.every((r) => its.has(r)); })?.[0];
+}
+
 /** Create a game folder that an agent can start working in: a starter scene (or, with `from`, a
  * starter template's whole game), instructions, and the MCP server wired up. */
 export function newGame(dir: string, from?: string): string[] {
