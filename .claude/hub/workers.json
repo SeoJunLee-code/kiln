@@ -403,7 +403,7 @@
       "title": "Forge F0: Bob parts to glTF-Validator, kiln check, rigid scene, hashes",
       "kind": "core",
       "lane": "forge",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnQEXzgbf9PXjEWqhdy"
     },
     {
@@ -689,7 +689,7 @@
       "title": "5.6 audit fixes, judge side (#351 items 1-5, 14-17, S4x): price table, arm names, invalid verdicts, Claude Code version, models named in records, a negative-control game ($0)",
       "kind": "feature",
       "lane": "models56",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnRGPev8YJKvepzGX7M"
     },
     {
@@ -876,7 +876,8 @@
       "title": "3D compare, scorer: 20 sealed phrases and one script that scores both arms blind; no part in making ($0)",
       "kind": "verify",
       "lane": "compare3d",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnTMbVBqftqGVHzEGc9"
     },
     {
       "title": "3D compare, block 1, arm A: one session owns the whole mission (still objects, 10 phrases; stop at $45 of usage or 6 h; API $0)",
