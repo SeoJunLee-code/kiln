@@ -1,0 +1,32 @@
+name: expsolve
+# An experiment, not to be merged: solve with one thread, with the default of main, and with the default as changed, on macOS.
+on:
+  push:
+    branches: [claude/exp-mac-solve]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - shell: bash
+        run: |
+          cp -R . ../new && cp lab/x/new.ts ../new/src/solvethreads.ts
+          node -p "'cores ' + require('os').availableParallelism()"
+          cat > five.mjs <<'X'
+          import { spawnSync as x } from 'node:child_process';
+          const go = (d, f, a) => { const t = performance.now(), r = x(process.execPath, ['src/cli.ts', 'solve', f, '--budget', '300', ...a], { cwd: d, encoding: 'utf8' }); return [performance.now() - t, r.stdout]; };
+          const med = (a) => [...a].sort((p, q) => p - q)[a.length >> 1];
+          for (const spec of process.argv.slice(2)) {
+            const [f, ...st] = spec.split(' '), T = [[], [], []]; let ref, same = true;
+            for (let i = 0; i < 5; i++) [['../new', [...st, '--threads', '1']], ['.', st], ['../new', st]].forEach(([d, a], k) => { const [ms, o] = go(d, f, a); T[k].push(ms); ref ??= o; same &&= o === ref; });
+            const [a, b, c] = T.map(med);
+            console.log('R', f, 'one', (a / 1e3).toFixed(2), 'old', (b / 1e3).toFixed(2), (b / a).toFixed(2) + 'x', 'new', (c / 1e3).toFixed(2), (c / a).toFixed(2) + 'x', same ? 'same' : 'DIFF', 'new', T[2].map((v) => (v / 1e3).toFixed(1)).join(' '));
+          }
+          X
+          node five.mjs proof/demos/platformer/level1.kiln proof/demos/platformer/level2.kiln proof/demos/platformer/level3.kiln proof/demos/rpg/game.kiln "proof/demos/dodge/play.kiln --step 20" bench/find/repair/value-bounce.kiln examples/ferry.kiln examples/bounce.kiln examples/sokoban.kiln proof/lite/game/level2.kiln
