@@ -462,8 +462,8 @@ function grazes(world: Link['world'], go: number, a: number, b: number, c: numbe
   const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
   if (!by) return false;
   if (by.dist <= go * sign) return true;
-  // The sweep met it already.
-  if (by.key === stopped) return false;
+  // The sweep of this tick found that already, if it was stopped.
+  if (stopped !== undefined) return sign * (stopped - was[a]) - half[a] + REACH > by.dist + LEEWAY;
   // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
   WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
   const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
@@ -515,7 +515,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   // (into a wall, say) and spring back; a mover that followed it all the way would end up inside it.
   const go = Math.max(0, Math.floor(hit.dist * ONE) - SKIN);
   if (go >= want * sign) return null;
-  if (world.near && !lift) ((w.link as Link).stopped ??= new Map()).set(4 * id + a, hit.key);
+  if (world.near && !lift) ((w.link as Link).stopped ??= new Map()).set(4 * id + a, from[a] + sign * (half[a] + hit.dist));
   world.read(hit.key, out);
   const closing = ((pace * w.hz) / ONE - out[7 + a]) * sign;
   // A mover that is only being moved aside (pace 0) does not strike what it comes up against.
