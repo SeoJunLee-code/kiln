@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - { os: macos-latest, browser: safari }
-          #           - { os: ubuntu-latest, browser: firefox }
+          - { os: ubuntu-latest, browser: firefox }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -33,4 +33,4 @@ jobs:
           node-version: 24
       - if: matrix.browser == 'safari'
         run: sudo safaridriver --enable
-      - run: node scripts/browsers.ts ${{ matrix.browser }} --cores 1,2,3,4,2,3,4,1
+      - run: node scripts/browsers.ts ${{ matrix.browser }}
