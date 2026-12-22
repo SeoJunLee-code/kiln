@@ -30,6 +30,7 @@ export function cloneWorld(w: World): World {
   c.events = [...w.events];
   c.pre = w.pre;
   c.post = w.post;
+  c.prefabs = w.prefabs;
   return c;
 }
 
@@ -339,7 +340,7 @@ export function solve(sceneText: string, opts: SolveOptions = {}): SolveResult {
 // A cell of the way-finding grid against a solid whose outline is not its box (`round`, `poly`,
 // `poly turned`): the engine's own overlap test is asked, of the solid's components and a box
 // for the cell, alone in a world of their own, so that no world of the search is touched.
-const lab = new World(), labCell = lab.spawn('cell'), labWall = lab.spawn('wall');
+const lab = new World(), labCell = lab.born('cell'), labWall = lab.born('wall');
 const labPos = lab.add(labCell, 'pos', { x: 0, y: 0, z: 0 }), labBox = lab.add(labCell, 'box', { w: 0, h: 0, d: 0 });
 const SHAPE = ['pos', 'box', 'solid', 'round', 'poly', 'rot', 'quat'], AXES = ['x', 'y', 'z'], SIZES = ['w', 'h', 'd'];
 // What a field is made from (see `guard` in `prepare`): the outline of each wall, crate and pacing floor, and how it paces.

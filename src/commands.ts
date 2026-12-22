@@ -835,9 +835,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     }
     if (cmd === 'check') {
       // The scene and its expect lines are read together, so one reply names what is wrong in both.
-      const s = read(text, file);
+      const s = read(text, file), said = s.uses.map((u) => { try { return readFileSync(join(dirname(file), u), 'utf8'); } catch { return ''; } }).join('\n');
       // Files can only be checked when the scene came from disk.
-      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)));
+      const warnings = lint(s, file, a.scene === undefined ? (name) => existsSync(join(dirname(file), name)) : undefined, text, (name) => faultsOf(join(dirname(file), name)), said);
       // A model is read the way the player will read it, so what it would lose shows up here.
       const isModel = (id: number): boolean => /\.(gltf|glb)$/i.test((s.world.get(id, 'sprite')?.mesh as string) ?? '');
       for (const id of s.world.query('clip')) if (!isModel(id)) warnings.push({ code: 'K315', file, line: s.at.get(`${id} clip`) ?? 0, msg: `'clip' on '${s.world.names[id]}' needs a glTF mesh` });
@@ -901,7 +901,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         // The search starts with every key up, so the joined input lets go of what was still held.
         const held = [...pre.world.pressed].sort();
         pre.world.pressed.clear();
-        from = serialize(pre.world, scene.expects, scene.uses);
+        from = serialize(pre.world, scene.expects, scene.uses, true);
         lead = [...input.split(/\r?\n/).filter((l) => /^\s*\d+\s/.test(l)).map((l) => l.trim()), ...held.map((k) => `${pre.world.tick} ${k} up`)].join('\n') + '\n';
       }
       // A scene tried several ways (3D, a rolled ball) has its ways run side by side, each on a
@@ -1124,7 +1124,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     if (a.observe) out.push(observe(r.world).trimEnd());
     if (a.view) out.push(view(r.world).trimEnd());
     if (a.top) out.push(view(r.world, 'xz').trimEnd());
-    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses));
+    if (a.out) writeFileSync(a.out, serialize(r.world, [], r.uses, true));
     if (a.before !== undefined) {
       if (a.scene !== undefined || a.follow) return out.push('E K002 before needs a scene file and no follow'), done(2);
       const { divergence } = await import('./before.ts');

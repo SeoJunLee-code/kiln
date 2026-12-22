@@ -61,7 +61,7 @@ export class Edits {
         if (diags.length) return `E ${diags[0].code} edit ${diags[0].msg}${diags[0].hint ? ` (hint: ${diags[0].hint})` : ''}`;
       }
       const b = before(w, cmd.name, []);
-      w.spawn(cmd.name);
+      w.born(cmd.name);
       for (const [c, v] of Object.entries(comps)) {
         const e = this.set(w, cmd.name, c, v);
         if (e) { w.despawn(w.ids.get(cmd.name)!); return e; }
@@ -105,7 +105,7 @@ export class Edits {
     // A despawned entity comes back in its own place (ids are never given again), so the scene reads as before.
     if (id === undefined) {
       id = d.before.id;
-      if (w.names[id] !== null) id = w.spawn(name);
+      if (w.names[id] !== null) id = w.born(name);
       else { w.names[id] = name; w.ids.set(name, id); w.version++; }
     }
     for (const [c, v] of Object.entries(comps)) {

@@ -40,7 +40,7 @@ function restore(w: World, ref: string, cause: string): void {
   for (const oid of from) {
     const name = o.names[oid]!;
     let id = w.ids.get(name);
-    if (id === undefined) id = w.spawn(name);
+    if (id === undefined) id = w.born(name);
     for (const comp of registry.keys()) {
       const then = o.get(oid, comp), now = w.get(id, comp);
       if (all && comp === 'tally' && now && then && now.event === cause) continue;
