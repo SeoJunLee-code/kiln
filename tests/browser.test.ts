@@ -1192,6 +1192,37 @@ test('browser: a saved change is shown before it is compared, and keys held or p
   } finally { await player.close(); }
 });
 
+test('browser: a picture saved again is drawn in the running game, and a save in steps ends in what was saved last', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'pic.kiln');
+  const sky = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${color}"/></svg>`;
+  const text = 'world hz=60\nuse ./pic.ts\nentity sky\n  pos 0 0\n  box 8 8\n  sprite image=sky.svg\nentity dot\n  pos 1 1\n  vel 1\n  box 1 1\n  sprite color=#0000ff\n', script = (v: number): string => `export default (k) => { k.system((w) => { w.get(w.ids.get('dot'), 'vel').x = k.fx(${v}); }); };\n`;
+  writeFileSync(scene, text); writeFileSync(join(game, 'pic.ts'), script(0)); writeFileSync(join(game, 'sky.svg'), sky('#00ff00'));
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page, wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+  // The colour in the middle of the view, as the page's own frames leave it.
+  const middle = `(() => { const c = document.getElementById('view'); return [...c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data].slice(0, 3).join(); })()`;
+  const until = async (what: string): Promise<void> => { for (let i = 0; i < 250 && !(await p.eval<boolean>(what)); i++) await wait(20); assert.ok(await p.eval<boolean>(what), `${what}: ${await p.eval<string>(middle)}`); };
+  try {
+    await until('kiln.watching()');
+    await until(`${middle} === '0,255,0'`);
+    await p.eval("document.getElementById('pause').click(), 0");
+    await until('kiln.world.tick > 5');
+    const at = await p.eval<number>('kiln.world.tick');
+    writeFileSync(join(game, 'sky.svg'), sky('#ff00ff'));
+    await until(`${middle} === '255,0,255'`);
+    assert.ok(await p.eval<number>('kiln.world.tick') > at, 'the game goes on from where it was');
+    // And a second time, and together with the scene.
+    writeFileSync(join(game, 'sky.svg'), sky('#ff0000'));
+    await until(`${middle} === '255,0,0'`);
+    writeFileSync(join(game, 'sky.svg'), sky('#00ffff')); writeFileSync(scene, `# both\n${text}`);
+    await until(`${middle} === '0,255,255'`);
+    // Cut, written 30 ms later; and a script that comes 30 ms after its scene: whatever is told on the way, the last is what plays.
+    writeFileSync(scene, ''); await wait(30); writeFileSync(scene, text.replace('entity dot', 'entity ball')); await wait(30); writeFileSync(join(game, 'pic.ts'), script(3).replace("'dot'", "'ball'"));
+    await until("kiln.world.ids.has('ball') && kiln.world.get(kiln.world.ids.get('ball'), 'vel').x === 3 * 65536");
+    assert.equal(await p.eval<string>('document.getElementById("error").textContent'), '');
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
 test('browser: rotation changes what is drawn, in 2D and by WebGPU', { skip }, async () => {
   for (const [scene, query, renderer] of [['windmill', '', '2d'], ['orrery3d', 'renderer=webgpu', 'webgpu']]) {
     const player = await openPlayer(ex(`${scene}.kiln`), { inputFile: ex(`${scene}.input`), browser, query });

@@ -79,6 +79,20 @@ const image = (path: string): HTMLImageElement | null => {
   }
   return im.complete && im.naturalWidth > 0 ? im : null;
 };
+/*play*/// Pictures saved again, from a path not asked before: the browser gives one it has by its address, whatever the
+// server says. The one before is drawn until the new one is there; of two on their way the later one counts.
+const PICTURE = /\.(svg|png|jpe?g|webp|gif)$/i, latest = new Map<string, HTMLImageElement>();
+const renew = (files: string[], base: URL): Promise<unknown> => {
+  const names = new Set(files.map((f) => new URL(f, GAME).href)), came: Promise<void>[] = [];
+  for (const path of images.keys()) if (names.has(new URL(path, GAME).href)) {
+    const made = new Image();
+    latest.set(path, made);
+    came.push(new Promise((done) => { made.onload = made.onerror = () => { if (latest.get(path) === made) images.set(path, made); done(); }; }));
+    made.src = new URL(path, base).href;
+  }
+  loading.push(...came);
+  return Promise.all(came);
+};/*/play*/
 // ?paused starts stopped at tick 0, so a check can step to an exact tick itself.
 let paused = new URLSearchParams(location.search).has('paused');
 // Events already reacted to (sound, scene change).
@@ -635,7 +649,7 @@ try {
     : `${r.at === undefined ? 'not compared: changed again' : r.at === null ? `same through tick ${r.reached}` : `differs first at tick ${r.at}`}${r.reached < r.tick ? `, ends at tick ${r.reached}` : ''}`;
   // The panel's base for a save is the scene as now read.
   let reread: ((text: string) => void) | undefined;
-  let version = 0, comparing = false, queue = Promise.resolve();
+  let version = 0, asks = 0, comparing = false, queue = Promise.resolve();
   // The new code on the screen: when its first picture was drawn and when it was at the tick the game was at.
   const news: { files: string[]; first: number; there: number }[] = [];
   type Defs = typeof registry;
@@ -644,16 +658,26 @@ try {
   const soon = (): Promise<unknown> => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 200); });
   const ends = (w: World): boolean => w.events.some((e) => e.name === 'load' && !!e.a);
   const reload = async (files: string[]): Promise<void> => {
-    const r: Reload = { files, tick: 0, reached: 0 }, mine = ++version;
-    const text0 = sceneText, mods0 = mods, defs0 = new Map(registry);
     // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
-    const base = new URL(`v/${mine}/game/`, location.href);
+    const base = new URL(`v/${++asks}/game/`, location.href), r: Reload = { files, tick: 0, reached: 0 };
+    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
+    const pictures = renew(files, base);
+    // Nothing of the state comes from a picture: only the drawing changes, and the game goes on.
+    if (files.every((f) => PICTURE.test(f))) {
+      await pictures;
+      const now = Date.now();
+      news.push({ files, first: now, there: now });
+      r.tick = r.reached = world.tick;
+      r.at = null;
+      return report();
+    }
+    const mine = ++version;
+    const text0 = sceneText, mods0 = mods, defs0 = new Map(registry);
     // The keys held go on being held: the run from the start lets go of them (`reset`), and their letting go would be lost.
     const down = [...held];
     let ran = false;
     catching = fetching = true;
     comparing = false;
-    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
     try {
       const res = await fetch(new URL(cfg.scene, base));
       if (!res.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
@@ -662,7 +686,6 @@ try {
       const t = (r.tick = world.tick);
       sceneText = text;
       mods = next;
-      images.clear();
       reread?.(text);
       ran = true;
       const n = { files, first: 0, there: 0 };
@@ -709,7 +732,7 @@ try {
     await soon();
     if (mine !== version) return;
     // Scripts of its own, from a path of their own: what one keeps in a variable (against `guide script`) is not the played game's.
-    const b: Code = [text, await scripts(text, new URL(`v/0${mine}/game/`, location.href), false), now];
+    const b: Code = [text, await scripts(text, new URL(`v/${++asks}/game/`, location.href), false), now];
     if (mine !== version) return;
     const [x, y] = [a, b].map(([text, m, defs]) => {
       define(defs);
