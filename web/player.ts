@@ -10,6 +10,8 @@ import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
 import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
+import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
+import type { Bounds, View2, Words } from '../src/view2.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*letters*/import { listen, meant } from '../src/letters.ts';/*/letters*/
@@ -122,7 +124,7 @@ const beep = (name: string/*mix*/, tick = 0, where?: () => Place | null/*/mix*/)
   osc.start(t);
   osc.stop(t + 0.2);
 };
-let bounds = { x: 0, y: 0, w: 1, h: 1 };
+let bounds: Bounds;
 
 try {
   const cfg = await (await fetch('config.json')).json();
@@ -196,8 +198,7 @@ try {
   // Boxes a rot or quat turns that something meets as turned, in a game with nothing round and no polygon (round.ts brings it).
   /*turned*/else if (cfg.turnbox) await import('../src/turnbox.ts');/*/turned*/
   // Grids, wrapped text, focus, sliders, fields and the looks of controls (src/ui.ts): only a build with the part `ui` keeps these lines.
-  /*ui*/const ui = await import('../src/ui.ts');
-  let L = new Map<number, number[]>();/*/ui*/
+  /*ui*/const ui = await import('../src/ui.ts');/*/ui*/
   // Tabs, lists, pop-ups, trees, tweens, nine-slice images and rich text (src/widgets.ts): the part `widgets`.
   /*widgets*/const wd = await import('../src/widgets.ts');/*/widgets*/
   // The 2D view drawn in one style (src/art.ts): the part `art`, for a scene with an `art`.
@@ -269,19 +270,7 @@ try {
     padWas = {};
     /*pad*/gp.clear();/*/pad*/
     heard = 0;
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const id of world.query('pos', 'box')) {
-      const p = world.get(id, 'pos')!, b = world.get(id, 'box')!;
-      x0 = Math.min(x0, p.x as number); y0 = Math.min(y0, p.y as number);
-      x1 = Math.max(x1, (p.x as number) + (b.w as number)); y1 = Math.max(y1, (p.y as number) + (b.h as number));
-    }
-    for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
-      const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!, rows = tileRows(t);
-      x0 = Math.min(x0, p.x as number); y0 = Math.min(y0, p.y as number);
-      x1 = Math.max(x1, (p.x as number) + Math.max(...rows.map((r) => r.length)) * (t.size as number));
-      y1 = Math.max(y1, (p.y as number) + rows.length * (t.size as number));
-    }
-    if (x0 <= x1) bounds = { x: x0 / ONE - 0.5, y: y0 / ONE - 0.5, w: (x1 - x0) / ONE + 1, h: (y1 - y0) / ONE + 1 };
+    bounds = boundsOf(world);
     /*art*/ar.begin(world);/*/art*/
     evalTick(world, expects);
     /*play*/changes?.(world);/*/play*/
@@ -384,31 +373,24 @@ try {
   };
   /*/arm*/
 
-  // The 2D view as last drawn: its size, the pixels of one unit, and where the world's origin is.
-  let cw = 1, ch = 1, scale = 1, ox = 0, oy = 0;
-  // Where the view's top left is, in pixels from the world's origin: a sprite's parallax moves it by a share of that.
-  /*parallax*/let px = 0, py = 0;/*/parallax*/
   // A frame drawn part of the way to the next tick (`share`) shows things that far from where
   // they were the tick before, as the 3D view does (its `ease`, which this agrees with). By id:
   // x, y in units and the turn about z in degrees, at the tick before the last one drawn (`a`),
-  // at that one (`b`), and as drawn (`d`). What is new, a world other than the one drawn, time
+  // and at that one (`b`). What is new, a world other than the one drawn, time
   // gone back, and a move further in a tick than the thing's size and a unit are drawn as they are.
-  const past = new Map<number, { n: number; a: number[]; b: number[]; d: number[] }>();
+  const past = new Map<number, { n: number; a: number[]; b: number[] }>();
   let shots = 0, span = 1, share = 1, seenTick = 0, seenWorld: World | undefined;
-  const exact = [0, 0, 0];
   const place = (id: number): number[] => {
-    const v = (c: string, f: string): number => ((world.get(id, c)?.[f] as number) ?? 0) / ONE;
-    const r = world.get(id, 'rot')/*quat*/, q = world.get(id, 'quat')/*/quat*/;
-    // A rigid body of a 2D scene turns about z only: its quaternion is that angle.
-    exact[0] = v('pos', 'x'); exact[1] = v('pos', 'y'); exact[2] = /*quat*/q ? Math.atan2(v('quat', 'z'), v('quat', 'w')) * 114.59 : /*/quat*/r && r.axis === 'z' ? (r.angle as number) / ONE : 0;
+    const d = placeOf(world, id);
     // What is pinned to the screen is where its pin says.
-    if (world !== seenWorld || world.has(id, 'pin')) return exact;
+    if (world !== seenWorld || world.has(id, 'pin')) return d;
     let e = past.get(id);
-    if (!e) past.set(id, (e = { n: shots, a: exact.slice(), b: exact.slice(), d: exact.slice() }));
-    if (e.n !== shots) { const from = e.n === shots - 1 ? e.b : exact; for (let i = 0; i < 3; i++) e.a[i] = from[i]; e.n = shots; }
-    const a = e.a, d = e.d;
-    for (let i = 0; i < 3; i++) e.b[i] = d[i] = exact[i];
-    if (share < 1 && Math.abs(d[0] - a[0]) <= span * (1 + v('box', 'w')) && Math.abs(d[1] - a[1]) <= span * (1 + v('box', 'h'))) {
+    if (!e) past.set(id, (e = { n: shots, a: d, b: d }));
+    if (e.n !== shots) { e.a = e.n === shots - 1 ? e.b : d; e.n = shots; }
+    const a = e.a;
+    e.b = d.slice();
+    const near = (i: number, side: string): boolean => Math.abs(d[i] - a[i]) <= span * (1 + num(world, id, 'box', side));
+    if (share < 1 && near(0, 'w') && near(1, 'h')) {
       d[0] = a[0] + (d[0] - a[0]) * share;
       d[1] = a[1] + (d[1] - a[1]) * share;
       // A turn goes the short way round.
@@ -417,19 +399,9 @@ try {
     return d;
   };
   /** Where an entity is on the screen as drawn: left, top, width, height, the pixels of one of its units, its turn in degrees. */
-  const rect = (id: number): number[] => {
-    // A cell is where its grid puts it, from where the outer grid is drawn, which is as big as its cells (src/ui.ts).
-    /*ui*/const c = L.get(id);
-    if (c && c[5] !== id) { const r = rect(c[5]); return c.length ? [r[0] + c[0] * r[4], r[1] + c[1] * r[4], c[2] * r[4], c[3] * r[4], r[4], 0] : [0, 0, 0, 0, 1, 0]; }/*/ui*/
-    const n = (c: string, f: string): number => /*ui*/c === 'box' && L.has(id) ? L.get(id)![f === 'w' ? 2 : 3] : /*/ui*/((world.get(id, c)?.[f] as number) ?? 0) / ONE;
-    const where = world.get(id, 'pin')?.where as string | undefined, [x, y, t] = place(id);
-    /*parallax*/const k = 1 - (world.get(id, 'sprite')?.parallax ?? 100) / 100;/*/parallax*/
-    if (where === undefined) return [x * scale + ox/*parallax*/ + k * px/*/parallax*/, y * scale + oy/*parallax*/ + k * py/*/parallax*/, n('box', 'w') * scale, n('box', 'h') * scale, scale, t];
-    // A pinned entity is placed against the edges of the view, in units the camera does not change.
-    const u = Math.min(cw, ch) / 12, w = n('box', 'w') * u, h = n('box', 'h') * u;
-    const side = (lo: string, hi: string): number => (where.includes(lo) ? 0 : where.includes(hi) ? 1 : 0.5);
-    return [(cw - w) * side('left', 'right') + n('pin', 'dx') * u, (ch - h) * side('top', 'bottom') + n('pin', 'dy') * u, w, h, u, t];
-  };
+  const rect = (id: number): number[] => rectOf(world, id, view);
+  // The 2D view as last drawn (src/view2.ts, which has the rules of what goes where).
+  let view = { scale: 1, place } as View2;
 
   // Where the pointer is over the canvas and whether it is down: a control's look (part `hover`). 0, 1 over it, 2 held
   // down: by the pointer, by its key, or by enter with the focus.
@@ -477,6 +449,12 @@ try {
     }
   };
 
+  const write = (s: string, q: Words): void => {
+    g.font = `600 ${q.px}px ui-monospace, Consolas, monospace`;
+    g.textAlign = q.align;
+    g.textBaseline = q.base;
+    g.fillText(s, q.x, q.y);
+  };
   // `along`: for a frame between ticks, the share of a tick gone by since the last one (see
   // `place`). Left out, the picture is of the tick as it is: what seek, runTo and shot show.
   // `keep` (the frame loop): a 3D picture that would come out as the one on the page is not drawn again.
@@ -492,7 +470,6 @@ try {
     /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
-    /*ui*/L = ui.layout(world);/*/ui*/
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
     // is forgotten. After several ticks in one frame the way is taken in even steps.
     const gone = world === seenWorld ? world.tick - seenTick : -1;
@@ -506,8 +483,8 @@ try {
     }
     share = along !== undefined && along < 1 ? (span - 1 + along) / span : 1;
     const dpr = window.devicePixelRatio || 1;
-    cw = canvas.clientWidth;
-    ch = canvas.clientHeight;
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    /*ui*/const L = ui.layout(world);/*/ui*/
     if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
       canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(ch * dpr);
@@ -520,28 +497,11 @@ try {
     if (!hud) {
     g.fillStyle = '#14161a';
     g.fillRect(0, 0, cw, ch);
-    // With a camera entity the view is centred on it, where it is drawn; otherwise the whole scene is fitted.
-    let vw = bounds.w, vh = bounds.h, vx = bounds.x, vy = bounds.y;
-    const cam = world.query('camera', 'pos')[0];
-    if (cam !== undefined) {
-      const c = world.get(cam, 'camera')!, cb = world.get(cam, 'box'), [cx, cy] = place(cam);
-      vw = (c.w as number) / ONE; vh = (c.h as number) / ONE;
-      vx = cx + ((cb?.w as number) ?? 0) / ONE / 2 - vw / 2;
-      vy = cy + ((cb?.h as number) ?? 0) / ONE / 2 - vh / 2;
-      // Held inside the level: what the scene spans at its start (limit=1), or the edges it names.
-      /*limit*/if (c.limit) {
-        const [l, t, r, b] = c.limit == 1 ? [bounds.x + .5, bounds.y + .5, bounds.x + bounds.w - .5, bounds.y + bounds.h - .5] : String(c.limit).split(',').map(Number);
-        vx = Math.max(l, Math.min(vx, r - vw));
-        vy = Math.max(t, Math.min(vy, b - vh));
-      }/*/limit*/
-    }
-    scale = Math.min(cw / vw, ch / vh);
-    ox = (cw - vw * scale) / 2 - vx * scale;
-    oy = (ch - vh * scale) / 2 - vy * scale;
-    /*art*/if (art) ar.back(g, art, cw, ch, vx * scale, vy * scale, world, image, scale, ox, oy);/*/art*/
-    /*parallax*/px = vx * scale; py = vy * scale;/*/parallax*/
-    tiles = () => { for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
-      const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
+    view = fit(world, bounds, cw, ch, place);
+    const { scale, ox, oy } = view;
+    /*art*/if (art) ar.back(g, art, cw, ch, view.px, view.py, world, image, scale, ox, oy);/*/art*/
+    tiles = () => { for (const m of maps(world)) {
+      const t = world.get(m, 'tiles')!, [mx, my] = placeOf(world, m);
       const size = ((t.size as number) / ONE) * scale;
       const paint = paintOf(t.paint as string);
       /*art*/const rows = art && tileRows(t), solid = (r: number, c: number): boolean => !!rows?.[r]?.[c] && (t.solid as string).includes(rows[r][c]);/*/art*/
@@ -550,7 +510,7 @@ try {
           // A painted character has its own color or image; that goes for '.' too, otherwise empty.
           const how = paint.get(row[c]), im = how?.[1] ? image(how[1]) : null;
           if (row[c] === '.' && !how) continue;
-          const x = ((p.x as number) / ONE) * scale + ox + c * size, y = ((p.y as number) / ONE) * scale + oy + r * size;
+          const x = mx * scale + ox + c * size, y = my * scale + oy + r * size;
           g.fillStyle = how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e');
           /*art*/if (art && !im) {
             if (solid(r, c)) ar.ground(g, art, x, y, size, size, size, how?.[0] || art.land, r, c, solid(r - 1, c), solid(r + 1, c), solid(r, c - 1), solid(r, c + 1), art.grass && !how?.[0]);
@@ -563,13 +523,11 @@ try {
         }
       });
     } };
-    }
+    } else view = { ...view, cw, ch, hud };
+    /*ui*/view.cells = L;/*/ui*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
-    // A pause menu (`menu`, the part `pause`) is drawn only while the game is paused.
-    const placed = (id: number): boolean => /*pause*/world.has(id, 'menu') && !world.paused ? false : /*/pause*//*ui*/L.has(id) ? L.get(id)!.length > 0 : /*/ui*/world.has(id, 'pin') || (!hud && world.has(id, 'pos'));
-    const layer = (id: number): number => /*parallax*/!world.has(id, 'pin') && (world.get(id, 'sprite')?.parallax ?? 100) < 100 ? -1 : /*/parallax*//*ui*/L.has(id) ? 3 + L.get(id)![4] : /*/ui*/(world.has(id, 'pin') ? 3 : world.has(id, 'solid') ? 0 : world.has(id, 'vel') ? 2 : 1);
-    for (const id of world.query('box').filter(placed).sort((a, b) => layer(a) - layer(b) || a - b)) {
-      if (layer(id) >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
+    for (const [far, id] of inOrder(world, view)) {
+      if (far >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
@@ -600,7 +558,7 @@ try {
       else {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
         // (check says K338). Its glyph goes in the middle of its corners: inside it, not on its slope.
-        const c = String(world.get(id, 'poly')?.pts).split(',').map(Number), n = c.length;
+        const c = cornersOf(world, id), n = c.length;
         let gx = w / 2, gy = h / 2;
         if (world.has(id, 'round')) {
           g.beginPath();
@@ -608,43 +566,35 @@ try {
           /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
           g.fill();
           /*art*/if (art) ar.shape(g, color === 'white' ? art.land : color, y, h, u);/*/art*/
-        } else if (n > 5 && !(n % 2) && !c.some(isNaN)) {
+        } else if (n) {
           g.beginPath();
-          gx = gy = 0;
-          for (let i = 0; i < n; i += 2) g.lineTo(x + c[i] * u, y + c[i + 1] * u), gx += (2 * c[i] * u) / n, gy += (2 * c[i + 1] * u) / n;
+          for (let i = 0; i < n; i += 2) g.lineTo(x + c[i] * u, y + c[i + 1] * u);
+          [gx, gy] = middleOf(c, u);
           g.fill();
           /*art*/if (art) { g.closePath(); ar.shape(g, color === 'white' ? art.land : color, y, h, u); }/*/art*/
         } else g.fillRect(x, y, w, h);
         if (/*art*/!art && /*/art*/sp?.glyph) {
           g.fillStyle = '#14161a';
-          g.font = `600 ${Math.min(w, h) * 0.7}px ui-monospace, Consolas, monospace`;
-          g.textAlign = 'center';
-          g.textBaseline = 'middle';
-          g.fillText(sp.glyph as string, x + gx, y + gy);
+          write(sp.glyph as string, { px: Math.min(w, h) * 0.7, x: x + gx, y: y + gy, align: 'center', base: 'middle' });
         }
       }
       if (turn || an) g.restore();
     }
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
     tiles();
-    dots?.draw(g, world, scale, ox, oy, image);
+    dots?.draw(g, world, view.scale, view.ox, view.oy, image);
     /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
-    for (const id of world.query('label').filter(placed)) {
+    for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
-      // Above the box; inside it on a button; and a pinned label with no box sits at its place on the screen.
-      const where = world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '', mid = where || world.has(id, 'button');
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
-      g.font = `600 ${Math.max(11, u * 0.42)}px ui-monospace, Consolas, monospace`;
-      g.textAlign = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
-      g.textBaseline = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
-      g.fillText(labelText(world, id), x + w / 2, mid ? y + h / 2 : y - 3);
+      write(labelText(world, id), wordsOf(world, id, [x, y, w, h, u]));
     }
     /*art*/if (art) ar.ink(g, false);/*/art*/
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
-    /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c))/*pause*/ && !(world.has(id, 'menu') && !world.paused)/*/pause*/) {
+    /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c)) && placed(world, id, view)) {
       const r = rect(id), s = stateOf(id, r);
       if (!s || world.get(id, 'theme')?.[s > 1 ? 'press' : 'hover']) continue;
       g.lineWidth = s + 1;
@@ -918,8 +868,8 @@ try {
   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
   const point = (e: PointerEvent): void => {
-    if (!mouse || replay !== null || !canvas3.hidden || scale <= 0) return;
-    const x = Math.round(((e.offsetX - ox) / scale) * ONE), y = Math.round(((e.offsetY - oy) / scale) * ONE);
+    if (!mouse || replay !== null || !canvas3.hidden) return;
+    const x = Math.round(((e.offsetX - view.ox) / view.scale) * ONE), y = Math.round(((e.offsetY - view.oy) / view.scale) * ONE);
     pointed(x, y);
   };
   const pointed = (x: number, y: number): void => {
@@ -942,8 +892,8 @@ try {
   // A click or tap on a button's box, as drawn, is input like a key: recorded and replayed.
   canvas.addEventListener('pointerdown', (e) => {
     for (const id of world.query('button', 'box')) {
-      const [x, y, w, h] = rect(id);
-      if (e.offsetX >= x && e.offsetX < x + w && e.offsetY >= y && e.offsetY < y + h) { wake(); press(`tap:${world.names[id]}`, true); }
+      const [x, y, w, h] = rect(id), dx = e.offsetX - x, dy = e.offsetY - y;
+      if (dx >= 0 && dx < w && dy >= 0 && dy < h) { wake(); press(`tap:${world.names[id]}`, true); }
     }
   });
   /*hover*/const at = (e: PointerEvent, d = hd) => { hx = e.offsetX; hy = e.offsetY; hd = d; };
@@ -1003,7 +953,7 @@ try {
   draw();
   requestAnimationFrame(frame);
 
-  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, spot: (x, y) => [(x - ox) / scale, (y - oy) / scale], canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], ground: (x, y, at) => view3?.ground?.(x, y, at), scene: cfg.scene, text: sceneText, wants: (k) => asksFor(named(k)!, world, askedFor), onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, spot: (x, y) => [(x - view.ox) / view.scale, (y - view.oy) / view.scale], canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], ground: (x, y, at) => view3?.ground?.(x, y, at), scene: cfg.scene, text: sceneText, wants: (k) => asksFor(named(k)!, world, askedFor), onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {
