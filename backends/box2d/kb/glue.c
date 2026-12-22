@@ -136,7 +136,7 @@ typedef struct KbCast
 {
 	double* out;
 	int count, capacity;
-	double dx, dy;
+	double dx, dy, ox, oy, hx, hy;
 } KbCast;
 
 static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fraction, void* context )
@@ -150,9 +150,20 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 	{
 		return -1.0f;
 	}
-	if ( fraction == 0.0f && (double)normal.x * c->dx + (double)normal.y * c->dy >= 0.0 )
+	if ( fraction == 0.0f )
 	{
-		return -1.0f;
+		// Box2D gives an overlap at the start no normal. The box is unturned: the axis on which it overlaps the body's
+		// bounds least is the one they meet across, and the box moves further in only if it goes along that axis
+		// towards the body (as backends/box3d/k3/glue.c castHit).
+		b2AABB b = b2Body_ComputeAABB( body );
+		double lx = ( c->ox + c->hx < b.upperBound.x ? c->ox + c->hx : b.upperBound.x ) - ( c->ox - c->hx > b.lowerBound.x ? c->ox - c->hx : b.lowerBound.x );
+		double ly = ( c->oy + c->hy < b.upperBound.y ? c->oy + c->hy : b.upperBound.y ) - ( c->oy - c->hy > b.lowerBound.y ? c->oy - c->hy : b.lowerBound.y );
+		double into = lx < ly ? ( 0.5 * ( (double)b.lowerBound.x + b.upperBound.x ) - c->ox ) * c->dx
+							  : ( 0.5 * ( (double)b.lowerBound.y + b.upperBound.y ) - c->oy ) * c->dy;
+		if ( into <= 0.0 )
+		{
+			return -1.0f;
+		}
 	}
 	if ( c->count < c->capacity )
 	{
@@ -182,7 +193,7 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	proxy.points[3] = ( b2Vec2 ){ -hx, hy };
 	proxy.count = 4;
 	proxy.radius = 0.0f;
-	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy };
+	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy, ox, oy, hx, hy };
 	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
 					   &c );
 	return c.count;

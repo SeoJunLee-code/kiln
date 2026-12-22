@@ -141,6 +141,11 @@ const views = (): void => {
 };
 const scratch = (): Float64Array => { views(); return f64; };
 
+/**
+ * Box2D's B2_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
+ * whatever is nearer than 1.25 of it at the start for touched (b2CastShape: target and tolerance).
+ */
+const SLOP = 0.005, NEAR = SLOP * 1.25;
 function fnv(bytes: Uint8Array, h = 0x811c9dc5): number {
   for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193); }
   return h >>> 0;
@@ -362,13 +367,16 @@ function wrap(s: State): BackendWorld {
       moving.add(key);
     },
     cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+      // The box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box (as the box3d backend's `cast`,
+      // where it says why). The face ahead then stops `NEAR - SLOP` too late: the way is made longer by that and the answer less.
+      const x = Math.min(NEAR, half[0] / 2), y = Math.min(NEAR, half[1] / 2), late = Math.max(0, (dir[0] ? x : y) - SLOP), way = max + late;
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
-      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
+      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1]), h = scratch();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
-        const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
+        const dist = Math.max(0, h[r + 3] * way - late), key = keyOf.get(h[r])!;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
@@ -404,23 +412,22 @@ function wrap(s: State): BackendWorld {
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }
     },
+    lifts: true,
     touching(key: number): { key: number; j: number[] }[] {
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg);
       if (!n) return NONE;
       const h = scratch();
       let count = 0;
       for (let i = 0; i < n; i++) {
-        // (r + 6: the last substep's impulse only, a quarter of the step's for a body at rest. Its size and its direction
-        // are known to be wrong for movers and are to be put right together: docs/BOX2D-MOVERS-2026-12-22.ko.md.)
         const r = S + 8 * i, aMine = keyOf.get(h[r]) === key;
         // The other body: skipped unless dynamic.
         if (h[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
-        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 6];
-        // The normal points from A to B: the impulse on ours points away from the other.
+        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 7];
+        // The normal points from A to B, so what B gives A goes against it, and what A gives B along it.
         const sign = aMine ? -1 : 1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = h[r + 4] * k * -sign; t.j[1] = h[r + 5] * k * -sign; t.j[2] = 0;
+        t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;
         touched[count++] = t;
       }
       if (!count) return NONE;
