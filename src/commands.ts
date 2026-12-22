@@ -406,7 +406,7 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   if (!names.length) return { text: `E K001 no .kiln files in ${dir}${scenesBelow(dir)}\nfail done\n`, code: 2 };
   const items: { name: string; ok: boolean; say: string; detail: string[] }[] = [];
   const item = (name: string, ok: boolean, say: string, detail: string[] = []): void => void items.push({ name, ok, say, detail: ok ? [] : detail.slice(0, 12) });
-  const reasons = (t: string): string[] => t.split('\n').filter((l) => /^why |^  (?:where|missing|try) /.test(l));
+  const reasons = (t: string): string[] => t.split('\n').filter((l) => /^why |^  (?:missing|try) /.test(l));
   const body = (t: string): string[] => t.trimEnd().split('\n').slice(0, -1).filter((l) => /(^| )(E K|FAIL |W K)/.test(l));
 
   const checked = await command('check', { file: dir, edition });
