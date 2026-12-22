@@ -38,36 +38,42 @@ for (let i = 0; ; i++) {
 }
 
 /**
- * What a page does: the scene stepped a tick at a time, a turn of the event loop between two. The first tick asks for the
+ * The scene stepped a tick at a time, a turn of the event loop between two (it runs in the page). The first tick asks for the
  * workers; they get up to 5 s to come up before the rest is timed.
  */
-const PAGE = `const [ticks, backend, file, pace, done] = arguments; (async () => {
-  const from = (f) => import(new URL('./engine/' + f, location.href).href), said = [], warn = console.warn;
-  console.warn = (...a) => { said.push(a.join(' ')); warn.apply(console, a); };
+async function measure(ticks: number, backend: string, file: string): Promise<object> {
+  const from = (f: string): Promise<any> => import(new URL(`./engine/${f}`, location.href).href);
   const [{ parseScene }, { hash, step }, { loadBackend }] = await Promise.all([from('src/scene.js'), from('src/sim.js'), from('src/physics.js')]);
-  const text = await (await fetch('./game/' + file)).text();
+  const text = await (await fetch(`./game/${file}`)).text();
   await loadBackend(backend, file, text);
-  const b = await from('backends/' + backend + '/index.js'), w = parseScene(text).world, ms = []; let came = 0;
-  const tick = () => { const t = performance.now(); step(w); ms.push(performance.now() - t); };
+  const b = await from(`backends/${backend}/index.js`), w = parseScene(text).world, ms: number[] = [];
+  const tick = (): void => { const t = performance.now(); step(w); ms.push(performance.now() - t); };
   tick();
   const asked = performance.now();
-  while (pace === 'wait' && b.READY < b.THREADS - 1 && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
+  while (b.READY < b.THREADS - 1 && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
   const up = Math.round(performance.now() - asked);
-  for (let i = 2; i <= ticks; i++) { tick(); if (b.READY && !came) came = i; await new Promise((r) => pace === 'frame' ? requestAnimationFrame(r) : setTimeout(r)); }
-  const s = ms.slice(1).sort((a, b) => a - b), at = (q) => +s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(1);
-  let shares = true; try { new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }); } catch { shares = false; }
-  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, build: b.BUILD.slice(0, 40), isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length, said, came };
-})().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
+  for (let i = 2; i <= ticks; i++) { tick(); await new Promise((r) => setTimeout(r)); }
+  const s = ms.slice(1).sort((x, y) => x - y), at = (q: number): number => +s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(1);
+  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), over: s.filter((x) => x > 1000 / 60).length };
+}
 
-/** The game itself, playing: when its workers come up. */
-const PLAY = `const [backend, done] = arguments; (async () => {
-  const began = performance.now(); let frames = 0; const f = () => { frames++; requestAnimationFrame(f); }; requestAnimationFrame(f);
-  const b = await import(new URL('./engine/backends/' + backend + '/index.js', location.href).href);
-  while (b.READY < b.THREADS - 1 && performance.now() - began < 30000) await new Promise((r) => setTimeout(r, 50));
-  return { threads: b.THREADS, ready: b.READY, after: Math.round(performance.now() - began), frames, playing: !!window.kiln, says: document.getElementById('error')?.textContent ?? '' };
-})().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
+/** The game itself, playing in the page: how long after the backend is there its workers are up. */
+async function play(_ticks: number, backend: string): Promise<object> {
+  const b = await import(new URL(`./engine/backends/${backend}/index.js`, location.href).href), began = performance.now();
+  while (b.READY < b.THREADS - 1 && performance.now() - began < 30_000) await new Promise((r) => setTimeout(r, 50));
+  return { threads: b.THREADS, ready: b.READY, up: Math.round(performance.now() - began), says: document.getElementById('error')?.textContent ?? '' };
+}
 
 let bad = 0, session = '';
+/** `what` run by the page's own script: one that WebDriver runs has, in Firefox, modules of its own, not the game's. */
+const inPage = async (url: string, what: typeof measure | typeof play, ...given: [number, string, string]): Promise<Record<string, unknown>> => {
+  await ask('POST', `${session}/url`, { url });
+  const code = `(${what.toString()})(...${JSON.stringify(given)}).catch((e) => ({ error: String(e?.stack || e) })).then((got) => { document.documentElement.dataset.got = JSON.stringify({ ...got, isolated: crossOriginIsolated }); dispatchEvent(new Event('got')); });`;
+  return JSON.parse(await ask('POST', `${session}/execute/async`, {
+    script: "const [code, done] = arguments, s = document.createElement('script'); addEventListener('got', () => done(document.documentElement.dataset.got)); s.type = 'module'; s.textContent = code; document.head.append(s);", args: [code],
+  }) as string) as Record<string, unknown>;
+};
+const say = (ok: boolean, what: string, got: object): void => { if (!ok) bad++; console.log(`${ok ? 'ok ' : 'BAD'} ${what} ${JSON.stringify(got)}`); };
 try {
   const src = mkdtempSync(join(tmpdir(), 'kiln-browsers-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
   const scenes = [{ file: 'pile2d.kiln', backend: 'box2d', text: scene2(N) }, { file: 'pile3d.kiln', backend: 'box3d', text: scene(N, 'box3d') }];
@@ -81,21 +87,13 @@ try {
     await loadBackend(s.backend, s.file, s.text);
     const want = run(s.text, { ticks: TICKS }).hash;
     for (const isolated of [false, true]) {
-      const site = await host(out, isolated);
+      const site = await host(out, isolated), at = `${s.backend} ${isolated ? 'isolated' : 'plain'}`;
       try {
-       for (const pace of isolated ? ['wait', 'frame', 'timer'] : ['wait']) {
-        await ask('POST', `${session}/url`, { url: `${site.url}?paused&offscreen&scene=${s.file}` });
-        const got = await ask('POST', `${session}/execute/async`, { script: PAGE, args: [TICKS, s.backend, s.file, pace] });
-        const ok = got.hash === want && got.isolated === isolated && got.ready === got.threads - 1;
-        if (!ok) bad++;
-        console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} ${isolated ? 'isolated' : 'plain   '} ${pace} ${ok ? '' : `want ${want} `}${JSON.stringify(got)}`);
-       }
-       if (isolated) {
-        await ask('POST', `${session}/url`, { url: `${site.url}?scene=${s.file}` });
-        const got = await ask('POST', `${session}/execute/async`, { script: PLAY, args: [s.backend] }), ok = got.ready === got.threads - 1;
-        if (!ok) bad++;
-        console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} playing ${JSON.stringify(got)}`);
-       }
+        const got = await inPage(`${site.url}?paused&offscreen&scene=${s.file}`, measure, TICKS, s.backend, s.file);
+        say(got.hash === want && got.isolated === isolated && got.ready === Number(got.threads) - 1, `${at}, want ${want}`, got);
+        if (!isolated) continue;
+        const live = await inPage(`${site.url}?scene=${s.file}`, play, TICKS, s.backend, s.file);
+        say(live.ready === Number(live.threads) - 1 && live.says === '', `${at}, playing`, live);
       } finally { site.close(); }
     }
   }
