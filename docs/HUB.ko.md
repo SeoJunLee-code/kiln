@@ -30,6 +30,14 @@
 - 끝 보고(한 번): PR 링크, 잰 값, 확인하지 않은 것, 남은 것, API 지출. 세션 사용량은 적지 않는다(허브가 카드를 닫을 때 남긴다).
 ```
 
+## 열차: 여러 PR을 한 번의 CI로 (12-22 허브 20, 허브만 쓴다)
+
+1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
+2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. **처음 세 번은 `--merge` 없이** 견준다.
+3. 떨어지면 `node scripts/train.ts halves 가지`가 반으로 가른 다음 명령을 준다. PR이 새로 push되거나 main이 움직이면 다시 만든다. 병합한 뒤 가지를 지운다.
+
+PR의 CI(macOS 포함)와 main push의 CI는 그대로다.
+
 ## 5시간 한도 넘기기
 
 **2026-12-19 사용자 지시(아래 규칙보다 앞섬, 작업자에게도 적용)**:
