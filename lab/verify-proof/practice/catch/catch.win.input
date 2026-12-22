@@ -11,6 +11,7 @@
 expect at 95 game.game.caught == 0
 expect at 97 game.game.caught == 1
 expect at 97 game.label.text == Caught_1__Missed_0
+expect at 97 fish.pos.y < 1
 
 # check 3
 expect count win == 0 at 383

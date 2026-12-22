@@ -31,6 +31,7 @@ expect at 30 ball.pos.z < 5.9
 expect at 5 score.tally.n == 0
 expect event gem by 34
 expect gone gem by 34
+expect at 137 score.tally.n == 1
 
 # check 3
 expect count win == 0 at 137

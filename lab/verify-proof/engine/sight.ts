@@ -10,7 +10,7 @@ import { drawn, paint } from '../../sentence-proof/draw.ts';
 import { SAME, lookAt } from '../../sentence-proof/see.ts';
 
 /** `moves`: the view is not always the same, so what is outside of it now is not lost. */
-export type How = 'seen' | 'covered' | 'outside' | 'blends' | 'nothing to see';
+export type How = 'seen' | 'covered' | 'outside' | 'blends' | 'clear' | 'nothing to see';
 export interface Sight { line: number; name: string; how: How; text: boolean }
 const VIEW = { width: 960, height: 540 };
 
@@ -27,7 +27,7 @@ export function eyes(w: World, dir: string): (w: World, asked: { line: number; n
       if (id === undefined) return [];
       const label = now.has(id, 'label') && !!(now.get(id, 'label')!.text as string), sprite = now.has(id, 'sprite');
       // Kept to count with, or hidden by the game itself (transparent, a menu that is shut): not a thing to be seen.
-      if ((!label && !sprite) || (now.has(id, 'menu') && !now.paused) || (sprite && !label && (now.get(id, 'sprite')!.color === 'transparent' || now.get(id, 'sprite')!.alpha === 0))) return [{ line, name, how: 'nothing to see', text: false }];
+      if ((!label && !sprite) || (now.has(id, 'menu') && !now.paused) || (sprite && !label && (now.get(id, 'sprite')!.color === 'transparent' || now.get(id, 'sprite')!.alpha === 0))) return [{ line, name, how: sprite && !label && (now.has(id, 'trigger') || now.has(id, 'ctrl')) && !now.has(id, 'menu') ? 'clear' : 'nothing to see', text: false }];
       const mine = s.items.filter((it) => it.id === id);
       let best: How = 'outside';
       for (const it of mine) {

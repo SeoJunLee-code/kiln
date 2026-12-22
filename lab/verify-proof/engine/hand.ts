@@ -15,6 +15,7 @@ import type { Diag } from '../../../src/scene.ts';
 import { hash, labelText } from '../../../src/sim.ts';
 import { registry } from '../../../src/world.ts';
 import type { World } from '../../../src/world.ts';
+import { saidWords, stem } from './about.ts';
 import { apply, copiesOf } from './copies.ts';
 import type { Copy } from './copies.ts';
 import type { Looked } from './look.ts';
@@ -46,10 +47,12 @@ function ticksOf(own: Expect[], end: number): Set<number> {
   return new Set([...Array.from({ length: n }, (_, i) => t[Math.floor((i * (t.length - 1)) / Math.max(1, n - 1))]), end]);
 }
 /** The ticks to look at: for each check and thing its `at` expects name, the first and the last; not more than eight in a play. */
-function picked(own: Expect[], c: Case): Map<number, { line: number; name: string }[]> {
+function picked(own: Expect[], c: Case, w: World): Map<number, { line: number; name: string }[]> {
   const by = new Map<string, Expect[]>(), out = new Map<number, { line: number; name: string }[]>();
   for (const e of own) if (e.kind === 'at') for (const t of c.tags) if (t.line === e.line) (by.get(`${t.n} ${e.path[0]}`) ?? by.set(`${t.n} ${e.path[0]}`, []).get(`${t.n} ${e.path[0]}`)!).push(e);
-  for (const nth of [0, -1]) for (const es of by.values()) { const e = es.at(nth)!; if (!out.has(e.by) && out.size >= 8) continue; (out.get(e.by) ?? out.set(e.by, []).get(e.by)!).push({ line: e.line, name: e.path[0] }); }
+  // What the row itself names has to be there to be seen as well, before anything is done to it.
+  for (const t of c.tags) { const e = own.find((x) => x.line === t.line); if (!e) continue; const said = saidWords(game.rows[t.n]?.text ?? ''); for (const id of w.query('pos', 'box')) { const name = w.names[id]!; if (said.has(stem(name.replace(/[-_].*$/, ''))) && (w.has(id, 'trigger') || w.has(id, 'ctrl') || w.has(id, 'button')) && !by.has(`${t.n} ${name}`)) { by.set(`${t.n} ${name}`, []); (out.get(w.tick + 1) ?? out.set(w.tick + 1, []).get(w.tick + 1)!).push({ line: t.line, name }); } } }
+  for (const nth of [0, -1]) for (const es of [...by.values()].filter((x) => x.length)) { const e = es.at(nth)!; if (!out.has(e.by) && out.size >= 8) continue; (out.get(e.by) ?? out.set(e.by, []).get(e.by)!).push({ line: e.line, name: e.path[0] }); }
   return out;
 }
 function ownEdge(w: World, e: Expect): boolean {
@@ -121,7 +124,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     const each = (w: World): void => {
       world = w;
       on();
-      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); told = w.events.length; marks = ticksOf(own, over); if (eyes) { asked = picked(own, c); if (asked.size) see = eyes(w, dir); } }
+      if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); told = w.events.length; marks = ticksOf(own, over); if (eyes) { asked = picked(own, c, w); if (asked.size) see = eyes(w, dir); } }
       if (w.tick <= over) evalTick(w, own);
       while (met.length < w.events.length) met.push([w.tick, w.events[met.length].name]);
       if (marks.has(w.tick)) at[w.tick] = fields(w);

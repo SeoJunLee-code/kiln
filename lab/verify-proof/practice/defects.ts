@@ -70,7 +70,7 @@ export const PUBLIC: Record<string, Record<number, string>> = {
   runner: { 1: 'control', 2: 'rule', 3: 'control', 4: 'rule', 5: 'lose', 6: 'rule', 7: 'control', 8: 'rule', 9: 'control', 10: 'rule', 11: 'thing' },
   race: { 1: 'control', 2: 'rule', 3: 'control', 4: 'control', 5: 'rule', 6: 'rule', 7: 'rule', 8: 'rule', 9: 'rule', 10: 'win', 11: 'thing' },
 };
-/** A second set, written after the first was scored and the prover mended by it, and before the prover was run on any of these. */
+/** A second set, written after the first was scored and the prover mended by it, and before the prover was run on any of these. (One of the forty was no defect: `reset:all` for `reset:hero` in jump plays the same. It is taken out.) */
 export const SECOND: Defect[] = [
   d('platformer', 'edge', 'two lives', 'level.kiln', ['tally fell 3 -1', 'tally fell 2 -1']),
   d('platformer', 'edge', 'a coin counts two', 'level.kiln', ['  tally coin\n', '  tally coin 0 2\n']),
@@ -104,7 +104,6 @@ export const SECOND: Defect[] = [
   d('flow', 'text', 'the home strip has the colour of the road', 'flow.kiln', ['color=limegreen', 'color=#141518']),
   d('flow', 'rare', 'the hero is hit only by the front of the car', 'flow.kiln', ['entity car1\n  pos 1 6\n  box 2 1', 'entity car1\n  pos 1 6\n  box 0.2 1']),
   d('flow', 'edge', 'the hero walks at half the speed', 'flow.kiln', ['ctrl 5 0', 'ctrl 2.5 0']),
-  d('jump', 'other', 'the hero comes back in the middle, not at the start', 'jump.kiln', ['when fell reset:hero', 'when fell reset:all']),
   d('jump', 'missing', 'the flag does nothing', 'jump.kiln', ['  trigger hero win load:won.kiln\n', '']),
   d('key', 'other', 'the chest opens without the key', 'key.kiln', ['  pos 14 4\n  box 0.4 4', '  pos 14 1\n  box 0.4 4']),
   d('key', 'text', 'the key cannot be seen', 'key.kiln', ['  sprite color=gold\n  trigger hero key', '  sprite color=transparent\n  trigger hero key']),

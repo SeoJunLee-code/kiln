@@ -28,7 +28,7 @@ export async function complete(at: string): Promise<{ put: string[]; told: strin
     }
     for (const a of v.adds ?? []) {
       const rows = text('CHECKS.md').trimEnd().split('\n'), last = rows.findLastIndex((l) => /^\|\s*\d+\s*\|/.test(l)), n = Math.max(...rows.map((l) => +(/^\|\s*(\d+)\s*\|/.exec(l)?.[1] ?? 0))) + 1, wide = /\|\s*Is\s*\|/i.test(text('CHECKS.md'));
-      rows.splice(last + 1, 0, wide ? `| ${n} | rule | as it is played | ${a.file}:${a.at} does its part | (decided) |` : `| ${n} | as it is played | ${a.file}:${a.at} does its part |`);
+      rows.splice(last + 1, 0, wide ? `| ${n} | rule | none | ${a.file}:${a.at} does its part | (decided) |` : `| ${n} | none | ${a.file}:${a.at} does its part |`);
       writeFileSync(list, `${rows.join('\n')}\n`);
       writeFileSync(join(at, a.to), `${text(a.to).trimEnd()}\n\n# check ${n}\n${a.line}\n`);
       put.push(`${a.to} new check ${n}: ${a.line}`);
