@@ -1,12 +1,13 @@
 // One Kiln run of a scene, in a process of its own: prints what the game sees (pos, quat, vel) after every tick, as `Run`.
-//   node bench/physversus/kiln.ts SCENE box2d|box3d
+//   node bench/physversus/kiln.ts SCENE box2d|box3d [time]
+// time: instead, the milliseconds of every tick and the last state (KILN_PHYS_THREADS: how many threads).
 // Kiln has y down and turns the other way about z; a hinge is placed from its body's centre. A solid's friction is 0.5 and
 // its bounce 0, with pairs mixed as root and greatest, so the scenes' pair friction of 0.5 and their e come out as asked.
 import { parseScene } from '../../src/scene.ts';
 import { step } from '../../src/sim.ts';
 import { loadBackend } from '../../src/physics.ts';
 import '../../src/round.ts';
-import { SCENES, dynamics } from './scenes.ts';
+import { HEAPS, SCENES, dynamics } from './scenes.ts';
 import type { Scene } from './scenes.ts';
 
 const n = (x: number): string => String(+x.toFixed(6));
@@ -28,16 +29,16 @@ export function textOf(s: Scene, backend: string): string {
   return out.join('\n') + '\n';
 }
 if (import.meta.main) {
-  const s = SCENES[process.argv[2]](), backend = process.argv[3];
+  const s = { ...SCENES, ...HEAPS }[process.argv[2]](), time = process.argv[4] === 'time', ms: number[] = [], backend = process.argv[3];
   await loadBackend(backend);
   const w = parseScene(textOf(s, backend)).world as any, ONE = 65536, DEG = Math.PI / 180, list = dynamics(s);
   const ids = list.map((b) => w.ids.get(b.name)), rows: number[][] = [];
   for (let t = 0; t < s.ticks; t++) {
-    step(w);
-    rows.push(ids.flatMap((id: number, i: number) => {
+    const t0 = performance.now(); step(w); ms.push(performance.now() - t0);
+    if (!time || t === s.ticks - 1) rows.push(ids.flatMap((id: number, i: number) => {
       const p = w.get(id, 'pos'), q = w.get(id, 'quat'), v = w.get(id, 'vel'), h = list[i].half, f = (x: number): number => (x ?? 0) / ONE;
       return [f(p.x) + h[0], -(f(p.y) + h[1]), f(p.z) + (backend === 'box2d' ? 0 : h[2]), -f(q.x), f(q.y), -f(q.z), f(q.w), f(v.x), -f(v.y), f(v.z), -f(q.sx) * DEG, f(q.sy) * DEG, -f(q.sz) * DEG];
     }));
   }
-  process.stdout.write(JSON.stringify(rows), () => process.exit(0));
+  process.stdout.write(JSON.stringify(time ? { ms, end: rows[0] } : rows), () => process.exit(0));
 }

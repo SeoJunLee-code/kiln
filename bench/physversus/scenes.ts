@@ -58,6 +58,17 @@ function bullet(): Scene {
   }
   return { id: 'bullet', about: '12 balls of 0.1 m at 200 m/s, continuous collision asked for, at walls 0.1 m thick: none may pass', ticks: 60, mu: 0.5, bodies, hinges: [], data: { n, wall: 10 } };
 }
+/** n x n x layers crates, a little apart, let fall in a walled yard: for speed, all of them land at about the same time. */
+function heap(n: number, layers: number): Scene {
+  const bodies: Body[] = [], w = n * 0.6 + 1, wall = (name: string, half: number[], at: number[]): void => { bodies.push({ name, kind: 'static', shape: 'box', half, at }); };
+  wall('floor', [w + 1, 0.5, w + 1], [0, -0.5, 0]);
+  [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([x, z], i) => wall(`wall${i}`, x ? [0.5, 10, w + 1] : [w + 1, 10, 0.5], [x * (w + 0.5), 10, z * (w + 0.5)]));
+  for (let k = 0; k < layers; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++)
+    bodies.push({ name: `c${k}_${i}_${j}`, kind: 'dynamic', shape: 'box', half: [0.5, 0.5, 0.5], at: [(i - (n - 1) / 2) * 1.2 + 0.1 * (k % 3), 1 + 1.3 * k, (j - (n - 1) / 2) * 1.2 + 0.1 * (k % 2)] });
+  return { id: `heap${n * n * layers}`, about: `${n * n * layers} crates fall in a walled yard, 300 ticks`, ticks: 300, mu: 0.5, bodies, hinges: [], data: {} };
+}
+/** Timed by speed.ts, not measured by the ruler. */
+export const HEAPS: Record<string, () => Scene> = { heap1000: () => heap(10, 10), heap4800: () => heap(20, 12), heap10000: () => heap(25, 16) };
 export const SCENES: Record<string, () => Scene> = { slope, bounce, pendulum, chain_light: () => chain(1), chain: () => chain(), tower_light: () => tower(1), tower: () => tower(), bullet };
 
 /** A run: for each tick after the first state (tick 0), 13 numbers for each dynamic body in scene order: place, turn x y z w, speed, spin (rad/s). */

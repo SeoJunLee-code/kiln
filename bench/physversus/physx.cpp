@@ -1,6 +1,8 @@
 // PhysX driver of the physics comparison (public SDK, CPU only). This is PhysX, the engine under Unity's 3D physics. It is not Unity.
-//   physx SCENE.txt SOLVER(pgs|tgs) POSITION_ITERATIONS VELOCITY_ITERATIONS SUBSTEPS ARTICULATE(0|1|2: and its hinges without friction)
+//   physx SCENE.txt SOLVER(pgs|tgs) POSITION_ITERATIONS VELOCITY_ITERATIONS SUBSTEPS ARTICULATE(0|1|2: and its hinges without friction) [THREADS]
+// THREADS given: prints the milliseconds of every tick on one line and the last state on the next. 1 is the calling thread, more are workers beside it.
 // Reads scenes.ts `plain`, prints the 13 numbers of each dynamic body after every tick, a line a tick.
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,7 +32,7 @@ int main( int argc, char** argv )
 		if ( fscanf( in, "%d %d %f %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2 ) != 5 ) return 2;
 	const bool tgs = !strcmp( argv[2], "tgs" ), artic = atoi( argv[6] ) && nh;
 	const PxU32 pos = atoi( argv[3] ), vel = atoi( argv[4] );
-	const int sub = atoi( argv[5] );
+	const int sub = atoi( argv[5] ), threads = argc > 7 ? atoi( argv[7] ) : 0;
 
 	static PxDefaultAllocator alloc; static PxDefaultErrorCallback err;
 	PxFoundation* fnd = PxCreateFoundation( PX_PHYSICS_VERSION, alloc, err );
@@ -38,7 +40,7 @@ int main( int argc, char** argv )
 	PxInitExtensions( *px, nullptr );
 	PxSceneDesc d( px->getTolerancesScale() ); // everything not set below is the SDK's default
 	d.gravity = PxVec3( 0, -10, 0 );
-	d.cpuDispatcher = PxDefaultCpuDispatcherCreate( 0 ); // on the calling thread
+	d.cpuDispatcher = PxDefaultCpuDispatcherCreate( threads > 1 ? threads : 0 );
 	d.filterShader = filter;
 	d.solverType = tgs ? PxSolverType::eTGS : PxSolverType::ePGS;
 	d.flags |= PxSceneFlag::eENABLE_CCD;
@@ -92,9 +94,18 @@ int main( int argc, char** argv )
 		const PxTransform at( PxVec3( h.p[0], h.p[1], h.p[2] ), PxQuat( -PxHalfPi, PxVec3( 0, 1, 0 ) ) );
 		PxRevoluteJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
 	}
+	std::vector<PxTransform> seen( nb );
 	for ( int t = 0; t < ticks; t++ )
 	{
+		const auto t0 = std::chrono::steady_clock::now();
 		for ( int k = 0; k < sub; k++ ) { sc->simulate( 1.0f / 60.0f / sub ); sc->fetchResults( true ); }
+		if ( threads )
+		{
+			for ( int i = 0; i < nb; i++ ) seen[i] = as[i]->getGlobalPose(); // a game reads them too, as Kiln's tick does
+			printf( "%.6g ", std::chrono::duration<double, std::milli>( std::chrono::steady_clock::now() - t0 ).count() );
+			if ( t < ticks - 1 ) continue;
+			printf( "\n" );
+		}
 		for ( int i = 0; i < nb; i++ ) if ( bs[i].dyn )
 		{
 			const PxTransform p = as[i]->getGlobalPose(); const PxRigidBody* r = as[i]->is<PxRigidBody>();
