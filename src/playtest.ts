@@ -17,6 +17,7 @@
 import { ONE, fmtFx } from './fx.ts';
 import { bounds, keysOf, stream } from './fuzz.ts';
 import { restore, save } from './net.ts';
+import { quietLines } from './quiet.ts';
 import { freeLink } from './physics.ts';
 import { run } from './run.ts';
 import type { Mods } from './run.ts';
@@ -492,7 +493,7 @@ export async function playtestCommand(args: string[]): Promise<{ text: string; c
     const mods = await loadMods(text, file);
     await loadBackend(physicsOf(text), file);
     const uses = parseScene(text, file).uses;
-    const g = gameOf(text, file, mods, uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n'), o.ticks);
+    const scripts = uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n'), g = gameOf(text, file, mods, scripts, o.ticks);
     if (!g.moves.some((m) => m.length)) return { text: 'fail nothing to play: no ctrl, drive or script reads a key\n', code: 1 };
     const t0 = performance.now(), r = playtest(g, { ...o, now: () => performance.now() }), ms = performance.now() - t0;
     const runs = o.runs ?? 25, name = basename(file);
@@ -505,6 +506,9 @@ export async function playtestCommand(args: string[]): Promise<{ text: string; c
       lines.push(`W ${x.f.kind} ${x.f.line} -- ${x.policy} seed ${x.seed} first, ${x.times} play${x.times === 1 ? '' : 's'}${x.alike ? ` (+${x.alike} that ended with the same entities, not searched)` : ''}; cut ${x.from} -> ${x.input ? x.input.trimEnd().split('\n').length : 0} key lines (${x.tries} tries${x.done ? '' : ', stopped'}); ${x.repro ? 'played twice more: same hash, same finding' : `NOT reproduced: ${x.why}`}`);
       if (x.input) lines.push(x.input.replace(/^/gm, '  ').trimEnd());
     }
+    // Not a fault: when a play that meets the goals has nothing to do (src/quiet.ts).
+    const quiet = quietLines(file, text, mods, scripts);
+    lines.push(...quiet.lines);
     if (out && r.findings.length) {
       mkdirSync(out, { recursive: true });
       for (const x of r.findings) {
@@ -515,8 +519,8 @@ export async function playtestCommand(args: string[]): Promise<{ text: string; c
       }
     }
     const steps = r.ticks + r.peeks, repro = r.findings.filter((x) => x.repro).length;
-    if (json) writeFileSync(json, JSON.stringify({ scene: name, ...o, runs, report: { ...r, findings: r.findings.map((x) => ({ ...x, f: { ...x.f } })) }, ms: Math.round(ms) }, null, 1) + '\n');
-    lines.push(`${r.findings.length ? 'fail' : 'ok'} playtest plays=${r.plays} findings=${r.findings.length} repro=${repro}/${r.findings.length} replayed=${r.replays - r.unequal}/${r.replays} steps=${steps} play_ms=${Math.round(r.ms)} steps/s=${r.ms > 0 ? Math.round((steps * 1000) / r.ms) : 0} total_ms=${Math.round(ms)}`);
+    if (json) writeFileSync(json, JSON.stringify({ scene: name, ...o, runs, quiet: quiet.spans, report: { ...r, findings: r.findings.map((x) => ({ ...x, f: { ...x.f } })) }, ms: Math.round(ms) }, null, 1) + '\n');
+    lines.push(`${r.findings.length ? 'fail' : 'ok'} playtest plays=${r.plays} findings=${r.findings.length} quiet=${quiet.n} repro=${repro}/${r.findings.length} replayed=${r.replays - r.unequal}/${r.replays} steps=${steps} play_ms=${Math.round(r.ms)} steps/s=${r.ms > 0 ? Math.round((steps * 1000) / r.ms) : 0} total_ms=${Math.round(ms)}`);
     return { text: lines.join('\n') + '\n', code: r.findings.length ? 1 : 0 };
   } catch (e) {
     const m = (e as Error).message;

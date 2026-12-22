@@ -32,5 +32,6 @@ colours and pictures as seen, readable, smooth, fair, fun, how it sounds, "no wa
 A field no one draws is not a text on the screen: check the label, not a flag behind it.
 done says first which rows no expect speaks of; one that cannot fail (count X >= 0) is none.
 Then break the game once (a rule off) and see that row FAIL: an expect that cannot fail shows nothing.
-kiln prove (guide prove) plays screen checks that need more than fixed ticks.`,
+kiln prove (guide prove) plays screen checks that need more than fixed ticks.
+kiln playtest SCENE plays without a model: dead ends, and seconds with nothing to do (quiet).`,
 };
