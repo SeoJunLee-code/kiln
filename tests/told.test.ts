@@ -205,3 +205,19 @@ test('what there was no time for is said: with none at all, only that is', async
     assert.doesNotMatch((await told(dir, ALL * 1000)).join('\n'), /no time|time for/);
   });
 });
+
+test('a scene without an expect is said, and the game is played all the same', async () => {
+  // A lamp that is lit by L, and an end screen that shows how often: nobody wrote an expect for the end screen, whose button goes nowhere else.
+  const lamp = (n: string, more: string): string => `world hz=60\n\nentity lamp\n  pos 0 0\n  box 1 1\n  sprite color=gold\n  button ${n}\nentity count\n  pin top\n  label Lit:_%\n  tally lit 0\n  keep tally\n${more}`;
+  await folder({ 'kiln.json': '{"start":"lamp.kiln"}', 'lamp.kiln': lamp('lit load:end.kiln key=l', '\nexpect event lit by 6\n'), 'lamp.input': '5 l down\n7 l up\n', 'end.kiln': lamp('again load:end.kiln key=enter', ''), 'end.input': '5 enter down\n7 enter up\n' }, async (dir) => {
+    const r = await done(dir), lines = r.text.trimEnd().split('\n'), at = (re: RegExp): number => lines.findIndex((l) => re.test(l));
+    assert.equal(r.code, 1);
+    assert.match(lines.at(-1)!, /^fail done open=expects/);
+    assert.match(r.text, /^ {2}end\.kiln: say what working means/m);
+    assert.match(r.text, /^the expects there are hold, which does not make the game right/m);
+    assert.match(r.text, /end\.kiln opens nothing but itself/);
+    assert.match(r.text, /lamp lit > end reads "Lit: 1"/);
+    // What only counts on its screens comes after what was found by playing.
+    assert.ok(at(/^seen, not judged/) > at(/opens nothing but itself/), r.text);
+  });
+});

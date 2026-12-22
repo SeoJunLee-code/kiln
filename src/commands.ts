@@ -458,6 +458,15 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
   const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
   if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
+  // Before the rest is told, which takes the time that is left.
+  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
+  // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
+  // A scene that has no expect is no reason to stop: what is there is played all the same.
+  if (why && open.every((i) => i.name === 'expects')) {
+    const more = await (await import('./proof/told.ts')).told(dir, budget ? budget * 1000 : Math.max(500, 4200 - (performance.now() - began)));
+    if (more.length) lines.push(`${open.length ? 'the expects there are hold' : 'every expect holds'}, which does not make the game right. Found by playing it, and stops nothing:`, ...more.map((l) => `  ${l}`));
+  }
+  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
   // What can be counted on its screens, one fact at a time (src/looks.ts): it stops nothing either.
   if (checked.code !== 2) {
     const { firstScreen, looksOf, quiet, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
@@ -467,14 +476,6 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     const said = tellLooks(notes);
     if (said) lines.push(said);
   }
-  // Before the rest is told, which takes the time that is left.
-  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
-  // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
-  if (why && !open.length) {
-    const more = await (await import('./proof/told.ts')).told(dir, budget ? budget * 1000 : Math.max(500, 4200 - (performance.now() - began)));
-    if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
-  }
-  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
   if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
