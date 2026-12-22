@@ -1,12 +1,15 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { useScript } from './api.ts';
+import { fromPackage } from './bundled.ts';
 import type { Mods } from './run.ts';
 import { KilnFail } from './scene.ts';
 import type { Diag } from './scene.ts';
 
 export type { Kiln } from './api.ts';
+
+const KILN = fileURLToPath(new URL('../', import.meta.url));
 
 // Anything that would make two runs of the same scene differ.
 export const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|\bsetInterval\b|\bprocess\b|\bfetch\b/;
@@ -36,6 +39,11 @@ export async function loadMods(sceneText: string, sceneFile: string): Promise<Mo
     });
     if (!clean) continue;
     try {
+      // A game inside Kiln's own npm package (its examples): Node strips no types there, and the package has its engine
+      // stripped already but not its games (scripts/npmpack.ts). A game of the user's is outside, and Node does it.
+      // By their real names, as Node loads them: the scene may be named through a link.
+      const real = realpathSync(path);
+      if (real.startsWith(KILN) && fromPackage(real)) await import(new URL('../bin/hooks.js', import.meta.url).href);
       const mod = await import(pathToFileURL(path).href);
       if (typeof mod.default !== 'function') err('K123', `script '${m[1]}' has no default export function`, 'export default (k) => { k.system((w) => { ... }) }');
       else {
