@@ -40,9 +40,9 @@ if [ ! -x "$GD/Godot_v4.8-stable_linux.x86_64" ]; then
   fetch Godot_v4.8-stable_linux.x86_64.zip df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893
   unzip -o -q "$GD/Godot_v4.8-stable_linux.x86_64.zip" -d "$GD"
 fi
-if [ ! -x "$GD/templates/linux_release.x86_64" ]; then
+if [ ! -x "$GD/templates/linux_release.x86_64" ] || [ ! -f "$GD/templates/web_release.zip" ]; then
   fetch Godot_v4.8-stable_export_templates.tpz b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
-  unzip -o -q -j "$GD/Godot_v4.8-stable_export_templates.tpz" templates/linux_release.x86_64 -d "$GD/templates"
+  unzip -o -q -j "$GD/Godot_v4.8-stable_export_templates.tpz" templates/linux_release.x86_64 templates/web_release.zip templates/web_nothreads_release.zip -d "$GD/templates"
   rm "$GD/Godot_v4.8-stable_export_templates.tpz"; chmod +x "$GD/templates/linux_release.x86_64"
 fi
 { echo "physx $TAG $SHA"; echo "godot 4.8-stable"; echo "box2d v2.4.2 411acc32 and v3.2.0 178495ba"; c++ --version | head -1; (cd "$DEPS" && sha256sum physx walkers box2d2 box2d3-run); } | tee "$DEPS/BUILD-INFO.txt"
