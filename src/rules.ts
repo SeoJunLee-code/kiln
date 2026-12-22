@@ -50,9 +50,14 @@ function restore(w: World, ref: string, cause: string): void {
       else if (now && comp === 'quat' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
       else if (now) w.drop(id, comp);
     }
-    // Whatever it overlapped it may meet again.
-    if (w.overlaps.size) for (const k of [...w.overlaps]) if (k.split(':').includes(name)) w.overlaps.delete(k);
+    // Whatever it overlapped it may meet again. (But a trigger with `exit` goes by where things are: it says so if this
+    // took one out of it, and nothing if it did not. When all is put back nothing has left: the scene begins again.)
+    if (w.overlaps.size) for (const k of [...w.overlaps]) {
+      const pair = k.split(':');
+      if (pair.includes(name)/*exit*/ && (all || !w.get(w.ids.get(pair[0]) ?? -1, 'trigger')?.exit)/*/exit*/) w.overlaps.delete(k);
+    }
   }
+  if (all) w.overlaps.clear();
   if (all) for (let id = 0; id < w.names.length; id++) {
     const name = w.names[id];
     if (name != null && !o.ids.has(name)) w.despawn(id);

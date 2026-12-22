@@ -1196,6 +1196,7 @@ const NEXT: number[] = [], OTHER: number[] = [];
 /**
  * A pair w.overlaps holds, if its trigger would still look at it (both are there with pos and
  * box, and the one is what the other waits for): taken out once the two no longer touch.
+ * A trigger with `exit` lets go of one it would no longer look at too: that one has left as well.
  */
 function parted(key: string): void {
   const w = now.w;
@@ -1211,15 +1212,30 @@ function parted(key: string): void {
   if (t === undefined || o === undefined || t === o) return;
   const tr: Vals | undefined = w.get(t, 'trigger'), tp: Vals | undefined = w.get(t, 'pos'), tb: Vals | undefined = w.get(t, 'box');
   const op: Vals | undefined = w.get(o, 'pos'), ob: Vals | undefined = w.get(o, 'box');
-  if (!tr || !tp || !tb || !op || !ob) return;
+  /*exit*/const says: string | undefined = tr?.exit;/*/exit*/
+  if (!tr || !tp || !tb || !op || !ob) return/*exit*/ says ? leave(w, key, t, o) : undefined/*/exit*/;
   const ref: string = tr.target;
   if (ref[0] === '#') {
     const name = w.get(o, 'tag')?.name as string | undefined;
-    if (name === undefined || name.length !== ref.length - 1 || !ref.endsWith(name)) return;
-  } else if (ref !== s[1]) return;
+    if (name === undefined || name.length !== ref.length - 1 || !ref.endsWith(name)) return/*exit*/ says ? leave(w, key, t, o) : undefined/*/exit*/;
+  } else if (ref !== s[1]) return/*exit*/ says ? leave(w, key, t, o) : undefined/*/exit*/;
   const near = overlap(tp, tb, op, ob);
-  if (!(shaped ? round.meets!(w, t, o, near) : near)) w.overlaps.delete(key);
+  if (shaped ? round.meets!(w, t, o, near) : near) return;
+  /*exit*/if (says) return leave(w, key, t, o);/*/exit*/
+  w.overlaps.delete(key);
 }
+/*exit*/
+// The pairs that parted this tick at a trigger with `exit`: trigger, then what left it.
+const LEFT: number[] = [];
+function leave(w: World, key: string, t: number, o: number): void { w.overlaps.delete(key); LEFT.push(t, o); }
+/** Says who left which trigger: by the trigger's id, then by theirs, whatever the order the pairs were kept in. */
+function farewell(w: World): void {
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < LEFT.length; i += 2) pairs.push([LEFT[i], LEFT[i + 1]]);
+  trim(LEFT, 0);
+  for (const [t, o] of pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1])) w.emit(w.get(t, 'trigger')!.exit as string, w.names[t]!, w.names[o]!);
+}
+/*/exit*/
 
 /** The triggers of `index` waiting for `ref` that `o` (at `p`, of size `b`) is at: each a pair, after the first `pairs`. Returns how many there are now. */
 function seek(w: World, index: SolidIndex, ref: string, o: number, pr: number, br: number, pairs: number): number {
@@ -1280,6 +1296,7 @@ function meet(w: World): void {
   const pt = w.comps.get('pos'), bt = w.comps.get('box');
   SEEK[0] = rd(pt, X); SEEK[1] = rd(pt, Y); SEEK[2] = rd(pt, Z); SEEK[3] = rd(bt, W_); SEEK[4] = rd(bt, H_); SEEK[5] = rd(bt, D_);
   if (w.overlaps.size) w.overlaps.forEach(parted);
+  /*exit*/if (LEFT.length) farewell(w);/*/exit*/
   /*crowd*/for (let a = 0; a < 3; a++) {
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < n; i++) { const b = index.box[i], x = b[a], y = x + b[a + 3]; lo = Math.min(lo, x, y); hi = Math.max(hi, x, y); }
