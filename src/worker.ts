@@ -20,6 +20,8 @@ import type { VaryJob } from './vary.ts';
 import { KilnFail } from './scene.ts';
 import type { Diag } from './scene.ts';
 import type { Mods } from './run.ts';
+import { betterRace, raceTry } from './racer.ts';
+import type { RaceJob, Raced } from './racer.ts';
 import { solve, solvePick, solvePlan, solveTry } from './solve.ts';
 import type { SolveOptions, SolvePlan, SolveResult } from './solve.ts';
 
@@ -27,6 +29,7 @@ import type { SolveOptions, SolvePlan, SolveResult } from './solve.ts';
 export type Job =
   | { kind: 'solve'; text: string; modsText?: string; file: string; opts: Omit<SolveOptions, 'mods'>; index: number; plan: SolvePlan }
   | { kind: 'fuzz'; text: string; file: string; opts: Omit<FuzzOptions, 'mods' | 'explain'>; runs: number[]; began: number; again: boolean }
+  | { kind: 'race'; text: string; modsText: string; file: string; job: RaceJob }
   | VaryJob
   | { kind: 'command'; cmd: string; args: CmdArgs };
 
@@ -180,6 +183,46 @@ export async function solveInThreads(text: string, opts: SolveOptions & { file: 
   });
 }
 
+/** The plain styles are tried first, in this thread; then so many drives to a seed. Where a seed finds an answer it is mostly early (docs/SOLVE-RACE-2026-12-22.ko.md). */
+const PLAIN = 12, DRIVES = 100;
+
+/**
+ * A race driven (src/racer.ts): the plain styles, then seeds 1, 2, 3, ... on `threads` threads until the budget is out.
+ * The answer is that of the first seed, in their order, that has one, so it does not depend on the number of threads.
+ */
+export async function raceInThreads(text: string, opts: { file: string; mods?: Mods; budgetMs: number; /** seeds after this one (to measure how much is chance) */ after?: number }, threads: number, modsText = text): Promise<Raced> {
+  const began = performance.now(), left = (): number => opts.budgetMs - (performance.now() - began);
+  const plain = raceTry(text, opts.file, opts.mods, { seed: 0, drives: PLAIN, budgetMs: left() });
+  if (plain.ok) return plain;
+  const got: Raced[] = [], hands = threads > 1 ? Array.from({ length: threads }, () => new Hand()) : [];
+  let next = 1, first = Infinity, stop = (): void => {};
+  // One that a long tick holds up is not waited for long after the clock is out.
+  const early = new Promise<void>((ok) => { stop = ok; }), timer = setTimeout(stop, Math.max(0, left()) + 2000);
+  const take = async (doIt: (job: RaceJob) => Promise<Raced>): Promise<void> => {
+    // A seed after the first that has an answer cannot matter any more; one before it still can.
+    while (next < first && left() > 0) {
+      const seed = next++;
+      got[seed] = await doIt({ seed: seed + (opts.after ?? 0), drives: DRIVES, budgetMs: left() });
+      if (got[seed].ok) first = Math.min(first, seed);
+      let all = 1;
+      while (all < first && got[all]) all++;
+      if (all === first) stop();
+    }
+  };
+  try {
+    const takers = Promise.all(hands.length ? hands.map((h) => take((job) => h.do<Raced>({ kind: 'race', text, modsText, file: opts.file, job }))) : [take(async (job) => raceTry(text, opts.file, opts.mods, job))]);
+    takers.catch(() => {});
+    await Promise.race([takers, early]);
+  } finally {
+    clearTimeout(timer);
+    for (const h of hands) h.stop();
+  }
+  const won = got[first], heard = got.filter(Boolean);
+  if (won) return { ...won, states: PLAIN + got.slice(1, first + 1).reduce((n, r) => n + (r?.states ?? 0), 0) };
+  const best = heard.reduce((a, b) => (betterRace(b, a) ? b : a), plain), states = PLAIN + heard.reduce((n, r) => n + r.states, 0);
+  return { ...best, states, note: `gave up after ${Math.round((performance.now() - began) / 1000)} s (${states} races driven, none that meets every expect; that does not say it cannot be done; --budget SECONDS for longer); ${best.note}` };
+}
+
 // ---- the thread's side ----
 // No top-level await here: commands.ts imports this module, and a thread that is this module
 // imports commands.ts. A module that awaited while doing so would wait for itself.
@@ -201,6 +244,7 @@ if (!isMainThread && (workerData as { hand?: boolean } | null)?.hand) {
     const mods = await ready(job.kind === 'fuzz' ? job.text : job.modsText ?? job.text, job.file);
     if (job.kind === 'vary') return (await import('./vary.ts')).varyOne(job, mods);
     if (job.kind === 'solve') return (await import('./solve.ts')).solveTry(job.text, { ...job.opts, mods }, job.index, job.plan);
+    if (job.kind === 'race') return raceTry(job.text, job.file, mods, job.job);
     const { runtimeError } = await import('./commands.ts'), { dirname } = await import('node:path');
     return (await import('./fuzz.ts')).fuzzRuns(job.text, { ...job.opts, mods, explain: (e) => runtimeError(e, dirname(job.file)) }, job.runs, job.began, job.again) satisfies FuzzRuns;
   };
