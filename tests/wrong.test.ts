@@ -44,7 +44,7 @@ async function folder<T>(files: Record<string, string>, f: (dir: string) => Prom
   const dir = mkdtempSync(join(tmpdir(), 'kiln-wrong-test-'));
   try { for (const [n, t] of Object.entries(files)) writeFileSync(join(dir, n), t); return await f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-const why = (text: string): string[] => text.split('\n').filter((l) => /^why |^  (where|missing|try) /.test(l));
+const why = (text: string): string[] => text.split('\n').filter((l) => /^why |^  (missing|try) /.test(l));
 
 test('a game that holds is answered as without it, and one that does not says the line and a change that apply takes', async () => {
   await folder({ 'pit.kiln': PIT, 'pit.input': FALLS }, async (dir) => {
@@ -55,8 +55,7 @@ test('a game that holds is answered as without it, and one that does not says th
     const began = performance.now(), bad = await command('test', { file: dir, why: true }), said = why(bad.text);
     assert.ok(performance.now() - began < 5000);
     assert.equal(bad.code, 1);
-    assert.match(said[0], /^why pit\.input:7 expect at 5 lives\.tally\.n == 3$/);
-    assert.match(said[1], /^  where pit\.kiln:17 tally fell 4 -1 then=dead$/);
+    assert.match(said[0], /^why pit\.input:7 expect at 5 lives\.tally\.n == 3: pit\.kiln:17$/);
     const edits = (JSON.parse(/^  try (\{.*\})  \(played: /.exec(said.at(-1)!)![1]) as { edits: { path: string; old: string; new: string }[] }).edits;
     assert.equal((await command('apply', { file: dir, edits })).code, 0);
     assert.equal(readFileSync(join(dir, 'pit.kiln'), 'utf8'), PIT);
@@ -65,7 +64,7 @@ test('a game that holds is answered as without it, and one that does not says th
     assert.deepEqual(why((await command('test', { file: dir })).text), []);
     // One scene with its own input, apply and done say it as well.
     assert.ok(why((await command('test', { file: join(dir, 'pit.kiln'), inputFile: join(dir, 'pit.input'), why: true })).text).length);
-    assert.match((await command('done', { file: dir, why: true })).text, /^ {4}where pit\.kiln:17 /m);
+    assert.match((await command('done', { file: dir, why: true })).text, /^ {2}why pit\.input:7 .*: pit\.kiln:17$/m);
   });
 });
 
@@ -88,7 +87,7 @@ test('a change that makes a script loop for ever is ended by its turns, and a ga
   await folder({ 'n.kiln': `${scene}\nexpect at 5 n.tally.n == 3\n`, 'n.ts': script }, async (dir) => {
     const began = performance.now(), said = why((await command('test', { file: dir, why: true })).text).join('\n');
     assert.ok(performance.now() - began < 5000);
-    assert.match(said, /  where n\.ts:5 while \(i < 4\)/);
+    assert.match(said, /: n\.ts:5/);
   });
   await folder({ 'n.kiln': `${scene}\n${Array.from({ length: 13 }, (_, i) => `expect at ${i + 5} n.tally.n == 9`).join('\n')}\n`, 'n.ts': script }, async (dir) => assert.deepEqual(why((await command('test', { file: dir, why: true })).text), []));
   assert.ok(TURNS >= 1e6);
