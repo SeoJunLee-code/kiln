@@ -1,0 +1,44 @@
+// Plays a finished game and says which parts of the request it keeps. No model, no money, and the checks do not know the way.
+//   node bench/versus3/score.ts GAME WAY DIR [--only 3,5] [--shots DIR]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { encodePng, type Picture } from '../../src/png.ts';
+import { install, type Installed, WAYS, type Tools, type Way } from './player.ts';
+import { Stage, Unreached, type Check } from './stage.ts';
+
+export interface Kept { n: number; says: string; v: 'pass' | 'fail' | 'unreached'; why?: string; seconds: number }
+export interface Score { starts: boolean; kept: number; of: number; checks: Kept[]; errors: string[] }
+
+export const checksOf = async (game: string): Promise<Check[]> => (await import(`./checks/${game}.ts`)).checks;
+
+/** `shot` is handed every picture a check looks at. `jobs` checks go at once, each in a game and a home of its own; the clock is stepped, so how many does not matter to the answer. */
+export async function score(game: string, way: Way, dir: string, o: { tools?: Tools; only?: number[]; jobs?: number; shot?: (check: number, p: Picture) => void } = {}): Promise<Score> {
+  const checks = (await checksOf(game)).map((c, i) => ({ ...c, n: i + 1 })).filter((c) => !o.only || o.only.includes(c.n)), out: Kept[] = [], errors = new Set<string>();
+  let starts = false, installed: Installed;
+  try { installed = await install(way, dir, o.tools); } catch (e) { const why = (e as Error).message.split('\n')[0]; return { starts, kept: 0, of: checks.length, checks: checks.map((c) => ({ n: c.n, says: c.says, v: 'unreached', why, seconds: 0 })), errors: [why] }; }
+  const one = async (c: typeof checks[number]): Promise<void> => {
+    const began = performance.now(), stage = new Stage(installed, `check-${c.n}`, (p) => { starts = true; o.shot?.(c.n, p); });
+    let v: Kept['v'] = 'pass', why: string | undefined;
+    try { why = await c.run(stage) || undefined; if (why) v = 'fail'; } catch (e) { v = e instanceof Unreached ? 'unreached' : 'fail'; why = (e as Error).message.split('\n')[0]; }
+    try { await stage.close(); } catch { /* the check's own answer stands */ }
+    for (const e of stage.errors) errors.add(e.slice(0, 300));
+    out.push({ n: c.n, says: c.says, v, ...(why ? { why } : {}), seconds: Math.round((performance.now() - began) / 100) / 10 });
+  };
+  try { const left = [...checks]; await Promise.all(Array.from({ length: Math.min(o.jobs ?? availableParallelism(), left.length) }, async () => { for (let c; (c = left.shift());) await one(c); })); } finally { await installed.close(); }
+  out.sort((a, b) => a.n - b.n);
+  return { starts, kept: out.filter((k) => k.v === 'pass').length, of: out.length, checks: out, errors: [...errors].slice(0, 20) };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const a = process.argv.slice(2), of = (k: string): string | undefined => { const i = a.indexOf(k); return i < 0 ? undefined : a.splice(i, 2)[1]; }, only = of('--only')?.split(',').map(Number), shots = of('--shots'), [game, way, dir] = a;
+  if (!dir || !WAYS.includes(way as Way)) { console.log('node bench/versus3/score.ts GAME web|godot|kiln DIR [--only 3,5] [--shots DIR]'); process.exit(2); }
+  let n = 0;
+  if (shots) mkdirSync(shots, { recursive: true });
+  const r = await score(game, way as Way, dir, { only, shot: shots ? (c, p) => writeFileSync(join(shots, `${c}-${String(n++).padStart(4, '0')}.png`), encodePng(p)) : undefined });
+  for (const k of r.checks) console.log(`${k.v.padEnd(9)} ${k.n} ${k.says}${k.why ? ` -- ${k.why}` : ''} (${k.seconds} s)`);
+  for (const e of r.errors) console.log(`said      ${e}`);
+  console.log(`${r.kept} of ${r.of}`);
+  process.exitCode = r.kept === r.of ? 0 : 1;
+}

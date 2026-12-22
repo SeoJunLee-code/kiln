@@ -42,3 +42,16 @@ export function patches(p: Picture, min = 30): Patch[] {
 
 export const of = (all: Patch[], c: Colour): Patch[] => all.filter((p) => p.colour === c).sort((a, b) => b.area - a.area);
 export const areaOf = (all: Patch[], c: Colour): number => all.reduce((s, p) => s + (p.colour === c ? p.area : 0), 0);
+
+/** The colour that most of a square of `size` pixels round (x, y) has, if it is one of the seven. */
+export function colourAt(p: Picture, x: number, y: number, size = 12): Colour | undefined {
+  const k = p.width / 960, n = new Array<number>(8).fill(0), half = size / 2;
+  let all = 0;
+  for (let j = Math.floor((y - half) * k); j < (y + half) * k; j++) for (let i = Math.floor((x - half) * k); i < (x + half) * k; i++) {
+    if (i < 0 || j < 0 || i >= p.width || j >= p.height) continue;
+    const at = (j * p.width + i) * 4;
+    all++; n[classOf(p.rgba[at], p.rgba[at + 1], p.rgba[at + 2])]++;
+  }
+  for (let c = 1; c < 8; c++) if (n[c] * 2 > all) return COLOURS[c - 1];
+  return undefined;
+}

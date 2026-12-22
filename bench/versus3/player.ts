@@ -36,8 +36,8 @@ export interface Play {
   errors(): string[];
   close(): Promise<void>;
 }
-/** One installation of the game: opened again, it finds what it kept the last time. */
-export interface Installed { open(): Promise<Play>; close(): Promise<void> }
+/** A game made ready. Opened with the same `home`, it finds what it kept there the last time. Several can be open at once. */
+export interface Installed { open(home: string): Promise<Play>; close(): Promise<void> }
 export interface Tools { godot?: string; /** The Kiln that builds the page: a command and its first arguments. */ kiln?: string[] }
 
 const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
@@ -79,19 +79,24 @@ const CLOCK = `(() => {
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.css': 'text/css', '.woff2': 'font/woff2' };
 
 async function pageInstalled(dir: string, drop: () => void): Promise<Installed> {
-  const root = resolve(dir), server = http((req, res) => {
+  // A home is a browser and an origin of its own: what a page keeps (localStorage and the rest) is kept there, and no page waits behind another to be painted.
+  const root = resolve(dir), homes = new Map<string, { url: string; server: ReturnType<typeof http>; browser: Browser }>(), serve = (): ReturnType<typeof http> => http((req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]), file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));
     if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' });
     res.end(readFileSync(file));
   });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-  let browser: Browser;
-  try { browser = await launch({ timeout: 60000, args: [...GPU_SWITCHES, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] }); } catch (e) { server.close(); drop(); throw e; }
+  const homeOf = async (home: string): Promise<{ url: string; browser: Browser }> => {
+    if (!homes.has(home)) {
+      const browser = await launch({ timeout: 60000, args: [...GPU_SWITCHES, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] }), server = serve();
+      await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+      homes.set(home, { server, browser, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/` });
+    }
+    return homes.get(home)!;
+  };
   return {
-    async open() {
-      const page: Page = await browser.open(url, { width: WIDTH, height: HEIGHT }, { init: CLOCK });
+    async open(home) {
+      const { url, browser } = await homeOf(home), page: Page = await browser.open(url, { width: WIDTH, height: HEIGHT }, { init: CLOCK });
       let held = false;
       const play: Play = {
         step: async (n) => { await page.eval(`__frames(${n}).then(() => 0)`); },
@@ -109,7 +114,7 @@ async function pageInstalled(dir: string, drop: () => void): Promise<Installed> 
       await play.step(10);
       return play;
     },
-    async close() { await browser.close(); server.close(); drop(); },
+    async close() { for (const h of homes.values()) { await h.browser.close(); h.server.close(); } drop(); },
   };
 }
 
@@ -199,7 +204,7 @@ function godotInstalled(game: string, godot: string): Installed {
     spawnSync(godot, ['--headless', '--path', copy, '--import'], { stdio: 'ignore', timeout: 180000 });
   } catch (e) { drop(); throw e; }
   return {
-    async open() {
+    async open(home) {
       let socket: Socket | undefined, child: ChildProcess | undefined, server: Server | undefined, said = '', have = Buffer.alloc(0), want: { n: number; ok: (b: Buffer) => void; fail: (e: Error) => void } | undefined, dead: Error | undefined;
       const feed = (): void => { if (want && have.length >= want.n) { const w = want; want = undefined; const b = have.subarray(0, w.n); have = have.subarray(w.n); w.ok(b); } };
       const die = (why: string): void => { dead ??= new Error(why); if (want) { want.fail(dead); want = undefined; } };
@@ -210,7 +215,7 @@ function godotInstalled(game: string, godot: string): Installed {
         server = tcp((s) => { clearTimeout(t); socket = s; s.setNoDelay(true); s.on('data', (d: Buffer) => { have = have.length ? Buffer.concat([have, d]) : d; feed(); }); s.on('close', () => die('the game ended')); s.on('error', () => die('the game ended')); ok(); });
         server.listen(0, '127.0.0.1', () => {
           const args = ['--path', copy, '--fixed-fps', '60', '--disable-vsync', '--audio-driver', 'Dummy', '--resolution', `${WIDTH}x${HEIGHT}`], linux = process.platform === 'linux';
-          child = spawn(linux ? 'xvfb-run' : godot, linux ? ['-a', '-s', `-screen 0 ${WIDTH}x${HEIGHT}x24`, godot, ...args] : args, { stdio: ['ignore', 'pipe', 'pipe'], detached: linux, env: { ...process.env, VERSUS3_PORT: String((server!.address() as { port: number }).port), XDG_DATA_HOME: join(dir, 'data'), XDG_CONFIG_HOME: join(dir, 'config') } });
+          child = spawn(linux ? 'xvfb-run' : godot, linux ? ['-a', '-s', `-screen 0 ${WIDTH}x${HEIGHT}x24`, godot, ...args] : args, { stdio: ['ignore', 'pipe', 'pipe'], detached: linux, env: { ...process.env, VERSUS3_PORT: String((server!.address() as { port: number }).port), XDG_DATA_HOME: join(dir, 'homes', home, 'data'), XDG_CONFIG_HOME: join(dir, 'homes', home, 'config') } });
           for (const s of [child.stdout!, child.stderr!]) s.on('data', (d: Buffer) => { said += d; });
           child.on('close', () => { die('the game ended'); clearTimeout(t); fail(new Error(`Godot ended before the game was there: ${said.slice(-400)}`)); });
         });

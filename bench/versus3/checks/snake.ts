@@ -1,0 +1,131 @@
+import { colourAt } from '../look.ts';
+import { inside, Unreached, type Check, type Stage } from '../stage.ts';
+
+type Cell = [number, number];
+const EVERY = 8, DIRS: Record<string, Cell> = { Left: [-1, 0], Right: [1, 0], Up: [0, -1], Down: [0, 1] };
+interface Board { head?: Cell; body: Cell[]; food: Cell[]; heads: number }
+
+function board(s: Stage): Board {
+  const b: Board = { body: [], food: [], heads: 0 };
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 20; x++) {
+    const c = colourAt(s.picture, 100 + 40 * x, 70 + 40 * y);
+    if (c === 'yellow') { b.head = [x, y]; b.heads++; } else if (c === 'green') b.body.push([x, y]); else if (c === 'red') b.food.push([x, y]);
+  }
+  return b;
+}
+const score = (s: Stage): number => inside(s.all, 'blue', 0, 8, 960, 44).length;
+
+class Snake {
+  dir = 'Right';
+  b!: Board;
+  readonly s: Stage;
+  constructor(s: Stage) { this.s = s; }
+  /** Into the game, and to just after a move, so that each EVERY frames from here are one move. */
+  async begin(): Promise<void> {
+    await this.s.start(); this.b = board(this.s);
+    if (!this.b.head) throw new Unreached('no yellow head on the board');
+    const was = `${this.b.head}`;
+    for (let i = 0; i < 30; i++) { await this.s.step(1); this.b = board(this.s); if (this.b.head && `${this.b.head}` !== was) { await this.s.step(2); return; } }
+    throw new Unreached('the snake does not move');
+  }
+  async move(key?: string): Promise<void> {
+    if (key) { await this.s.hold(key); await this.s.wait(2); await this.s.letGo(key); await this.s.step(EVERY - 2); const [x, y] = DIRS[key], [a, b] = DIRS[this.dir]; if (x !== -a || y !== -b) this.dir = key; } else await this.s.step(EVERY);
+    this.b = board(this.s);
+  }
+  get over(): boolean { return this.s.bar('magenta'); }
+  /** One move towards the food that runs into nothing, by the shortest free way. */
+  async towards(): Promise<void> {
+    const { head, body, food } = this.b;
+    if (!head || !food.length) throw new Unreached(head ? 'no food on the board' : 'the head is gone from the board');
+    const shut = new Set(body.map(String)), from = new Map<string, string>([[String(head), '']]), queue: Cell[] = [head], [bx, by] = DIRS[this.dir];
+    let first: string | undefined, spare: string | undefined;
+    while (queue.length && !first) {
+      const [x, y] = queue.shift()!;
+      for (const [k, [dx, dy]] of Object.entries(DIRS)) {
+        const n: Cell = [x + dx, y + dy], at = String(n);
+        if (n[0] < 0 || n[1] < 0 || n[0] > 19 || n[1] > 11 || shut.has(at) || from.has(at) || (`${[x, y]}` === `${head}` && dx === -bx && dy === -by)) continue;
+        const f = from.get(`${[x, y]}`) || k;
+        from.set(at, f); spare ??= f; queue.push(n);
+        if (at === String(food[0])) { first = f; break; }
+      }
+    }
+    const key = first ?? spare;
+    await this.move(key === this.dir ? undefined : key);
+  }
+  async eat(times: number): Promise<void> {
+    for (let n = 0; n < times; n++) {
+      const long = this.b.body.length;
+      for (let i = 0; ; i++) {
+        await this.towards();
+        if (this.over) throw new Unreached('the game ended on the way to the food');
+        if (this.b.body.length > long) break;
+        if (i > 60) throw new Unreached('the head reaches the food and the snake does not grow');
+      }
+    }
+  }
+}
+
+const show = (c?: Cell): string => (c ? `column ${c[0] + 1}, row ${c[1] + 1}` : 'nowhere');
+export const checks: Check[] = [
+  { says: 'title screen, Enter starts the game', run: (s) => s.titled() },
+  { says: 'three cells in the middle, one red food, no score', async run(s) {
+    await s.start(); const b = board(s);
+    if (b.heads !== 1) return `${b.heads} yellow cells`;
+    if (b.body.length !== 2) return `${b.body.length} green cells`;
+    if (b.food.length !== 1) return `${b.food.length} red cells`;
+    if (Math.abs(b.head![0] - 10) > 3 || Math.abs(b.head![1] - 5.5) > 2) return `the head is in ${show(b.head)}`;
+    if (score(s)) return `${score(s)} blue squares at the start`;
+    const out = s.all.filter((p) => p.colour !== 'blue' && (p.cx < 80 || p.cx > 880 || p.cy < 50 || p.cy > 530));
+    if (out.length) return `${out[0].colour} outside the board`;
+  } },
+  { says: 'a cell every 8 steps to the right', async run(s) {
+    const g = new Snake(s); await g.begin(); const from = g.b.head!;
+    for (let i = 1; i <= 4; i++) { await g.move(); if (String(g.b.head) !== String([from[0] + i, from[1]])) return `after ${8 * i} steps from ${show(from)} the head is in ${show(g.b.head)}`; }
+  } },
+  { says: 'arrows turn; the opposite direction does nothing', async run(s) {
+    const g = new Snake(s); await g.begin(); let [x, y] = g.b.head!;
+    for (const [key, dx, dy] of [['Left', 1, 0], ['Up', 0, -1], ['Down', 0, -1], ['Left', -1, 0], ['Right', -1, 0], ['Down', 0, 1], ['Up', 0, 1]] as const) {
+      await g.move(key); x += dx; y += dy;
+      if (g.over) return `${key} ended the game`;
+      if (String(g.b.head) !== String([x, y])) return `after ${key} the head is in ${show(g.b.head)}, not ${show([x, y])}`;
+    }
+  } },
+  { says: 'food makes it one longer, new food comes, one blue square each', async run(s) {
+    const g = new Snake(s); await g.begin(); const places = new Set<string>();
+    for (let n = 1; n <= 4; n++) {
+      places.add(String(g.b.food[0]));
+      await g.eat(1);
+      if (g.b.body.length !== 2 + n) return `${g.b.body.length + 1} cells after ${n} food`;
+      if (g.b.food.length !== 1) return `${g.b.food.length} red cells after ${n} food`;
+      if (score(s) !== n) return `${score(s)} blue squares after ${n} food`;
+    }
+    if (places.size < 3) return 'the food keeps coming to the same cells';
+  } },
+  { says: 'the edge ends the game; Enter begins a new one from the start', async run(s) {
+    const g = new Snake(s); await g.begin(); await g.eat(1);
+    if (g.dir === 'Down') await g.move('Right');
+    if (g.over) throw new Unreached('the game ended too early');
+    for (let i = 0; i < 14 && !g.over; i++) await g.move(i ? undefined : 'Up');
+    if (!await s.until(() => g.over, 60)) return 'no magenta bar after the head ran into the edge';
+    await s.press('Enter'); await s.step(2); const b = board(s);
+    if (g.over) return 'Enter does not leave the end screen';
+    if (b.body.length !== 2 || score(s)) return `the new game starts with ${b.body.length + 1} cells and ${score(s)} blue squares`;
+  } },
+  { says: 'the body ends the game', async run(s) {
+    const g = new Snake(s); await g.begin(); await g.eat(4);
+    // Away from the edge first, then a tight circle.
+    const free = ([x, y]: Cell): boolean => x > 2 && x < 17 && y > 2 && y < 9;
+    for (let i = 0; i < 40 && !free(g.b.head!); i++) { const [x, y] = g.b.head!, want = x <= 2 ? 'Right' : x >= 17 ? 'Left' : y <= 2 ? 'Down' : 'Up', [dx, dy] = DIRS[want], [ax, ay] = DIRS[g.dir]; await g.move(dx === -ax && dy === -ay ? (dx ? (y < 6 ? 'Down' : 'Up') : x < 10 ? 'Right' : 'Left') : want); if (g.over) throw new Unreached('the game ended too early'); }
+    for (let i = 0; i < 4 && !g.over; i++) await g.move(g.dir);
+    const turns = { Right: ['Down', 'Left', 'Up'], Left: ['Up', 'Right', 'Down'], Up: ['Right', 'Down', 'Left'], Down: ['Left', 'Up', 'Right'] }[g.dir]!;
+    if (g.over) throw new Unreached('the game ended too early');
+    for (const k of turns) await g.move(k);
+    if (!await s.until(() => g.over, 60)) return 'no magenta bar after the head ran into the body';
+  } },
+  { says: 'P stops the game and lets it go on', async run(s) {
+    const g = new Snake(s); await g.begin(); await s.press('P'); await s.look(); const was = board(s).head;
+    await s.step(50); if (String(board(s).head) !== String(was)) return 'the snake moves on after P';
+    if (s.bar('magenta') || s.bar('cyan')) return 'a bar is on the screen while the game is stopped';
+    await s.press('P'); await s.step(20); if (String(board(s).head) === String(was)) return 'the snake does not go on after the second P';
+  } },
+];
