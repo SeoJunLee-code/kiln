@@ -922,6 +922,12 @@
       "kind": "feature",
       "lane": "parity",
       "state": "queued"
+    },
+    {
+      "title": "Translation tables (lang): one table per game for words, pictures, sounds and right-to-left layout; design on branch claude/godot-order-script, check first what a script already does ($0)",
+      "kind": "feature",
+      "lane": "parity",
+      "state": "queued"
     }
   ]
 }
