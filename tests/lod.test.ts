@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { encodeLod, gather, levels, lodOf, simplify } from '../src/lod.ts';
 import { loadGltf, readLod } from '../web/gltf.ts';
 
-const ex = (f: string): string => new URL(`../examples/${f}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
 
 /** A sphere of corners (position, normal, uv), the texture wrapping round once: a seam down one side. */
 function sphere(around: number, down: number): Float32Array {

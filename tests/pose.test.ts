@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { restore, save } from '../src/net.ts';
 import '../src/pose.ts';
 import { compLine, parseScene, serialize } from '../src/scene.ts';
@@ -15,7 +16,7 @@ import { loadGltf, poseModel } from '../web/gltf.ts';
 import type { Model } from '../web/gltf.ts';
 
 const U = 65536;
-const ex = (f: string): string => new URL(`../examples/${f}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const ex = (f: string): string => fileURLToPath(new URL(`../examples/${f}`, import.meta.url));
 const run = (w: World, ticks: number): World => { for (let i = 0; i < ticks; i++) step(w); return w; };
 const clipOf = (w: World, name: string): Vals => w.get(w.ids.get(name)!, 'clip')!;
 

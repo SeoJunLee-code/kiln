@@ -143,13 +143,13 @@ test('find --fix: a slower hero gets a new input; a check never changes; a remov
   const read = (n: string) => readFileSync(new URL(n, R), 'utf8');
   for (const name of ['value-boulders3d', 'value-stroll']) {
     const scene = read(`${name}.kiln`), meta = JSON.parse(read(`${name}.json`));
-    const r = await fix(scene, { file: new URL(`${name}.kiln`, R).pathname, input: read(`${name}.input`), keep: meta.keep });
+    const r = await fix(scene, { file: fileURLToPath(new URL(`${name}.kiln`, R)), input: read(`${name}.input`), keep: meta.keep });
     assert.ok(r.ok, `${name}: ${r.text}`);
     const exp = (s: string) => s.split('\n').filter((l) => /^\s*expect\b/.test(l)).join('\n');
     assert.equal(exp(r.scene), exp(scene));
     for (const n of meta.keep) assert.equal(r.scene.split('\n')[n - 1], scene.split('\n')[n - 1]);
   }
-  const gone = await fix(read('corpus-cave-remove-goal.kiln'), { file: new URL('corpus-cave-remove-goal.kiln', R).pathname, input: read('corpus-cave-remove-goal.input') });
+  const gone = await fix(read('corpus-cave-remove-goal.kiln'), { file: fileURLToPath(new URL('corpus-cave-remove-goal.kiln', R)), input: read('corpus-cave-remove-goal.input') });
   assert.equal(gone.ok, false);
   assert.match(gone.note, /disagree/);
 });
