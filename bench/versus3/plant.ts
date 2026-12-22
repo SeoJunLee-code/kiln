@@ -32,7 +32,7 @@ export function defects(file: string, text: string): Planted[] {
     if (kiln) { if (/^ {2}\S/.test(l)) add(''); return; }
     const swap: [RegExp, string][] = [[/ < /g, ' > '], [/ > /g, ' < '], [/ <= /g, ' > '], [/ >= /g, ' < '], [/ === /g, ' !== '], [/ !== /g, ' === '], [/ == /g, ' != '], [/ != /g, ' == '], [/ \+ /g, ' - '], [/ - /g, ' + '], [/ && /g, ' || '], [/ \|\| /g, ' && '], [/ and /g, ' or '], [/ or /g, ' and '], [/\btrue\b/g, 'false'], [/\bfalse\b/g, 'true']];
     for (const [re, to] of swap) for (const m of l.matchAll(re)) add(l.slice(0, m.index) + to + l.slice(m.index + m[0].length));
-    if (file.endsWith('.gd') ? /^\t+[\w.\[\]]+(\(.*\)| [-+*\/]?= .+[^:({[,\\])$/.test(l) : /^\s*[\w.\[\]]+(\(.*\)| ?[-+*\/]?= ?.+);$/.test(l)) add(l.replace(/\S.*/, file.endsWith('.gd') ? 'pass' : ';'));
+    if (file.endsWith('.gd') ? /^\t+[\w.\[\]]+(\(.*\)| [-+*\/]?= .*[^:({[,\\])$/.test(l) : /^\s*[\w.\[\]]+(\(.*\)| ?[-+*\/]?= ?.+);$/.test(l)) add(l.replace(/\S.*/, file.endsWith('.gd') ? 'pass' : ';'));
   });
   return out;
 }

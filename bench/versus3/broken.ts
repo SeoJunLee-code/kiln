@@ -18,7 +18,7 @@ export const BROKEN: Broken[] = [
   { game: 'memory-cards', way: 'godot', file: 'main.gd', from: '\tvar some := range(6)\n', to: '\tseed(7)\n\tvar some := range(6)\n', breaks: 10, says: 'always the same order' },
   { game: 'memory-cards', way: 'kiln', file: 'memory.ts', from: 'for (let i = w.tick % 997; i > 0; i--) w.rand();', to: '', breaks: 10, says: 'the same order each time it is opened' },
   { game: 'memory-cards', way: 'kiln', file: 'memory.ts', from: 'else if (esc) {', to: 'else if (esc && g.screen === 3) {', breaks: 11, says: 'no way from the end to the menu' },
-  { game: 'bowling', way: 'web', file: 'lane.js', from: 'const gutter = ', to: 'const gutter = false && ', breaks: 6, says: 'no gutter' },
+  { game: 'bowling', way: 'web', file: 'lane.js', from: 'gutter = Math.abs(g.x) > HALF;', to: 'gutter = false;', breaks: 6, says: 'no gutter' },
   { game: 'bowling', way: 'web', file: 'lane.js', from: 'g.pins = g.pins.filter((p) => !p.down);', to: 'if (g.pins.every((p) => p.down)) g.pins = []; for (const p of g.pins) p.down = false, p.tilt = 0;', breaks: 7, says: 'pins that fell stand up again' },
   { game: 'bowling', way: 'godot', file: 'main.gd', from: 'if frame > 3:', to: 'if frame > 9:', breaks: 8, says: 'the game does not end after three frames' },
   { game: 'bowling', way: 'kiln', file: 'bowling.ts', from: '++g.roll > 240', to: '++g.roll > 560', breaks: 5, says: 'the next throw takes too long' },
