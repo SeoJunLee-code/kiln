@@ -468,7 +468,8 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     if (said) lines.push(said);
   }
   // Before the rest is told, which takes the time that is left.
-  const ask = why && checked.code !== 2 ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
+  // The variable is for the trial that asks whether this line is of any use (docs/EXP-ASKED-2026-12-22.ko.md).
+  const ask = why && checked.code !== 2 && !process.env.KILN_TRIAL_UNASKED ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
   // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
   if (why && !open.length) {
     const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4200 - (performance.now() - began)));
