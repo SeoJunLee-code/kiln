@@ -14,7 +14,7 @@ index 10f3b96..a280a2b 100644
  	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
  	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
 diff --git a/src/contact_solver.c b/src/contact_solver.c
-index 5111c91..2e3e4a3 100644
+index 5111c91..7f352b5 100644
 --- a/src/contact_solver.c
 +++ b/src/contact_solver.c
 @@ -380,7 +380,6 @@ void b3PushContacts_Overflow( b3StepContext* context )
@@ -25,17 +25,28 @@ index 5111c91..2e3e4a3 100644
  
  	for ( int i = 0; i < contactCount; ++i )
  	{
-@@ -408,6 +407,9 @@ void b3PushContacts_Overflow( b3StepContext* context )
+@@ -408,6 +407,10 @@ void b3PushContacts_Overflow( b3StepContext* context )
  		b3Vec3 dp = b3Sub( stateB->deltaPosition, stateA->deltaPosition );
  		b3Softness softness = contactConstraint->softness;
  
-+		// Kiln (k3/box3d.patch): half as fast out of what moves, see b3PushContactsW
-+		float contactSpeed = ( mA > 0.0f && mB > 0.0f ? 0.5f : 1.0f ) * context->world->contactSpeed;
++		// Kiln (k3/box3d.patch): half as fast out of what moves unless deep in it, see b3PushContactsW
++		float contactSpeed = context->world->contactSpeed;
++		float shallow = ( mA > 0.0f && mB > 0.0f ? 0.5f : 1.0f ) * contactSpeed;
 +
  		for ( int j = 0; j < manifoldCount; ++j )
  		{
  			b3ManifoldConstraint* constraint = contactConstraint->constraints + j;
-@@ -885,17 +887,17 @@ void b3WarmStartContacts_Convex( b3SolverBlock block, b3StepContext* context )
+@@ -441,7 +444,8 @@ void b3PushContacts_Overflow( b3StepContext* context )
+ 				else
+ 				{
+ 					// overlap bias is negative
+-					velocityBias = b3MaxFloat( softness.massScale * softness.biasRate * s, -contactSpeed );
++					velocityBias =
++						b3MaxFloat( softness.massScale * softness.biasRate * s, -b3MinFloat( contactSpeed, b3MaxFloat( shallow, -contactSpeed * s ) ) );
+ 					massScale = softness.massScale;
+ 					impulseScale = softness.impulseScale;
+ 				}
+@@ -885,17 +889,17 @@ void b3WarmStartContacts_Convex( b3SolverBlock block, b3StepContext* context )
  	b3WarmStartContacts_ConvexW4( block, context );
  }
  
@@ -56,7 +67,7 @@ index 5111c91..2e3e4a3 100644
  }
  
  void b3SolveContacts_Convex( b3SolverBlock block, b3StepContext* context )
-@@ -977,17 +979,17 @@ void b3WarmStartContacts_MeshWide( b3SolverBlock block, b3StepContext* context )
+@@ -977,17 +981,17 @@ void b3WarmStartContacts_MeshWide( b3SolverBlock block, b3StepContext* context )
  	b3WarmStartContacts_MeshWideW4( block, context );
  }
  
@@ -135,7 +146,7 @@ index cd889db..84936cd 100644
  void b3ApplyRestitution_MeshWideW8( b3SolverBlock block, b3StepContext* context );
  void b3StoreImpulses_MeshWideW8( b3SolverBlock block, b3StepContext* context, int workerIndex );
 diff --git a/src/contact_solver_wide.inl b/src/contact_solver_wide.inl
-index 5ad3751..6e5826c 100644
+index 5ad3751..4aa9a65 100644
 --- a/src/contact_solver_wide.inl
 +++ b/src/contact_solver_wide.inl
 @@ -130,7 +130,7 @@ typedef struct B3_WIDE( b3ContactConstraintPoint )
@@ -147,7 +158,7 @@ index 5ad3751..6e5826c 100644
  } b3ContactConstraintPointWide;
  
  typedef struct B3_WIDE( b3ContactManifold )
-@@ -1242,11 +1242,14 @@ B3_FORCE_INLINE void b3WarmStartContactsW( b3SolverBlock block, b3StepContext* c
+@@ -1242,11 +1242,15 @@ B3_FORCE_INLINE void b3WarmStartContactsW( b3SolverBlock block, b3StepContext* c
  
  // Solve the non-penetration constraints with the soft bias. No friction and no restitution.
  B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* context, void* base, const int* manifoldStarts,
@@ -157,23 +168,24 @@ index 5ad3751..6e5826c 100644
  	b3BodyState* states = context->states;
  	b3FloatW inv_h = b3SplatW( context->inv_h );
 -	b3FloatW contactSpeed = b3SplatW( -context->world->contactSpeed );
-+	// Kiln (k3/box3d.patch): two moving bodies are pushed out of each other half as fast at most as out of what nothing moves. Pushed twice a
-+	// sub-step, a heap set down in itself was thrown apart faster than with one push.
-+	b3FloatW staticContactSpeed = b3SplatW( -context->world->contactSpeed );
-+	b3FloatW dynamicContactSpeed = b3SplatW( -0.5f * context->world->contactSpeed );
++	// Kiln (k3/box3d.patch): two moving bodies less than half a unit deep are pushed apart half as fast at most as what is deeper, or in what
++	// nothing moves. Pushed twice a sub-step, a heap set down in itself was thrown apart faster than with one push.
++	b3FloatW contactSpeed = b3SplatW( context->world->contactSpeed );
++	b3FloatW fastest = b3SplatW( -context->world->contactSpeed );
++	b3FloatW movingContactSpeed = b3SplatW( -0.5f * context->world->contactSpeed );
  	b3FloatW oneW = b3SplatW( 1.0f );
  	b3FloatW zeroW = b3ZeroW();
  
-@@ -1270,6 +1273,8 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -1270,6 +1274,8 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
  		b3FloatW biasRate = b3BlendW( dynamicBiasRate, staticBiasRate, softMask );
  		b3FloatW massScale = b3BlendW( dynamicMassScale, staticMassScale, softMask );
  		b3FloatW impulseScale = b3BlendW( dynamicImpulseScale, staticImpulseScale, softMask );
 +		b3FloatW bothMove = b3AndW( b3GreaterThanW( c->invMassA, zeroW ), b3GreaterThanW( c->invMassB, zeroW ) );
-+		b3FloatW contactSpeed = b3BlendW( staticContactSpeed, dynamicContactSpeed, bothMove );
++		b3FloatW shallow = b3BlendW( fastest, movingContactSpeed, bothMove );
  
  		b3Vec3W dp = b3SubVW( bB.dp, bA.dp );
  		b3FloatW invMass = b3AddW( c->invMassA, c->invMassB );
-@@ -1281,9 +1286,15 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -1281,9 +1287,15 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
  
  			// Convert to normals to local space to reduce transform math.
  			// Read the normal rather than put on stack to avoid register spills.
@@ -192,7 +204,7 @@ index 5ad3751..6e5826c 100644
  
  			b3FloatW linearNormalVelocity = b3DotW( cm->normal, b3SubVW( bB.v, bA.v ) );
  			b3FloatW manifoldImpulse = zeroW;
-@@ -1296,18 +1307,29 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -1296,18 +1308,29 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
  				b3Vec3W rA = cp->anchorAs;
  				b3Vec3W rB = cp->anchorBs;
  
@@ -224,14 +236,14 @@ index 5ad3751..6e5826c 100644
 -				b3FloatW overlapBias = b3MaxW( b3MulW( biasRate, s ), contactSpeed );
 -				b3FloatW velocityBias = b3BlendW( overlapBias, specBias, separated );
 +					// Overlap bias - negative
-+					b3FloatW overlapBias = b3MaxW( b3MulW( biasRate, s ), contactSpeed );
++					b3FloatW overlapBias = b3MaxW( b3MulW( biasRate, s ), b3MaxW( fastest, b3MinW( shallow, b3MulW( contactSpeed, s ) ) ) );
 +					velocityBias = b3BlendW( overlapBias, specBias, separated );
 +					cp->restitutionImpulses = velocityBias;
 +				}
  
  				b3FloatW pointMassScale = b3BlendW( massScale, oneW, separated );
  				b3FloatW pointImpulseScale = b3BlendW( impulseScale, zeroW, separated );
-@@ -1409,6 +1431,7 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+@@ -1409,6 +1432,7 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
  				b3FloatW newImpulse = b3AddW( cp->normalImpulses, impulse );
  				cp->normalImpulses = newImpulse;
  				cp->totalNormalImpulses = b3AddW( cp->totalNormalImpulses, newImpulse );
@@ -239,7 +251,7 @@ index 5ad3751..6e5826c 100644
  				totalNormalImpulse = b3AddW( totalNormalImpulse, newImpulse );
  				totalTwistLimit = b3AddW( totalTwistLimit, b3MulW( cp->leverArms, newImpulse ) );
  
-@@ -1768,10 +1791,10 @@ void B3_WIDE( b3WarmStartContacts_Convex )( b3SolverBlock block, b3StepContext*
+@@ -1768,10 +1792,10 @@ void B3_WIDE( b3WarmStartContacts_Convex )( b3SolverBlock block, b3StepContext*
  	b3TracyCZoneEnd( warm_start_contact );
  }
  
@@ -252,7 +264,7 @@ index 5ad3751..6e5826c 100644
  	b3TracyCZoneEnd( push_contact );
  }
  
-@@ -1804,11 +1827,11 @@ void B3_WIDE( b3WarmStartContacts_MeshWide )( b3SolverBlock block, b3StepContext
+@@ -1804,11 +1828,11 @@ void B3_WIDE( b3WarmStartContacts_MeshWide )( b3SolverBlock block, b3StepContext
  	b3TracyCZoneEnd( warm_start_mesh_wide );
  }
  
