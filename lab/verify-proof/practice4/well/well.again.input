@@ -1,0 +1,9 @@
+60 right down
+90 right up
+120 r down
+122 r up
+
+# check 7
+expect at 100 hero.pos.x > 4
+expect event again by 125
+expect event load by 125

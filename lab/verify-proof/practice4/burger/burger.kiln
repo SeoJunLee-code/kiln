@@ -1,0 +1,183 @@
+# 햄버거 가게: 손님이 주문한 대로 재료를 쌓아 내준다. 규칙은 burger.ts에 있다.
+world hz=60 seed=21
+use ./burger.ts
+
+entity game
+  stand
+entity cam
+  pos 8 5.6
+  camera 16 14
+
+entity title
+  pos 8 0
+  font 0.8
+  label 햄버거_가게 color=#fde68a
+entity happy
+  pos 3.6 1.1
+  label 만족한_손님_0/8 color=#86efac
+entity angry
+  pos 12.4 1.1
+  label 화난_손님_0/3 color=#fca5a5
+
+entity guest
+  pos 1.2 3.4
+  box 2.6 2.6
+  sprite color=#a78bfa alpha=0
+entity guestname
+  pos 2.5 5
+  label _ color=#1f2937
+entity waitbar
+  pos 1.2 6.4
+  box 2.6 0.4
+  sprite color=#1f2937
+entity wait
+  pos 1.2 6.4
+  box 2.6 0.4
+  sprite color=#22c55e
+entity waittext
+  pos 2.5 7.5
+  label 기다리는_시간 color=#cbd5e1
+
+entity ordertext
+  pos 6.8 2
+  label 주문 color=white
+entity platetext
+  pos 12.2 2
+  label 내_버거 color=white
+entity ordertop
+  pos 5.2 2.4
+  box 3.2 0.7
+  sprite color=#d97706
+entity ordertopname
+  pos 6.8 3.05
+  label 빵
+entity orderbottom
+  pos 5.2 6.8
+  box 3.2 0.7
+  sprite color=#d97706
+entity orderbottomname
+  pos 6.8 7.45
+  label 빵
+entity order1
+  pos 5.2 5.9
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity ordername1
+  pos 6.8 6.6
+  label _
+entity order2
+  pos 5.2 5
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity ordername2
+  pos 6.8 5.7
+  label _
+entity order3
+  pos 5.2 4.1
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity ordername3
+  pos 6.8 4.8
+  label _
+entity order4
+  pos 5.2 3.2
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity ordername4
+  pos 6.8 3.9
+  label _
+entity platetop
+  pos 10.6 2.4
+  box 3.2 0.7
+  sprite color=#d97706
+entity platetopname
+  pos 12.2 3.05
+  label 빵
+entity platebottom
+  pos 10.6 6.8
+  box 3.2 0.7
+  sprite color=#d97706
+entity platebottomname
+  pos 12.2 7.45
+  label 빵
+entity plate1
+  pos 10.6 5.9
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity platename1
+  pos 12.2 6.6
+  label _
+entity plate2
+  pos 10.6 5
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity platename2
+  pos 12.2 5.7
+  label _
+entity plate3
+  pos 10.6 4.1
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity platename3
+  pos 12.2 4.8
+  label _
+entity plate4
+  pos 10.6 3.2
+  box 3.2 0.8
+  sprite color=black alpha=0
+entity platename4
+  pos 12.2 3.9
+  label _
+
+entity say
+  pos 8 8.6
+  font 0.55
+  label Enter:_가게_열기 color=#fde047
+entity rule
+  pos 8 9.4
+  label 아래부터_위로_주문과_똑같이_쌓아서_내세요 color=#cbd5e1
+
+entity put1
+  pos 0.6 10
+  box 2.3 1
+  sprite color=#7c3f1d
+  label 1_고기
+  button put1 key=1
+entity put2
+  pos 3.1 10
+  box 2.3 1
+  sprite color=#a87f00
+  label 2_치즈
+  button put2 key=2
+entity put3
+  pos 5.6 10
+  box 2.3 1
+  sprite color=#16a34a
+  label 3_양상추
+  button put3 key=3
+entity put4
+  pos 8.1 10
+  box 2.3 1
+  sprite color=#dc2626
+  label 4_토마토
+  button put4 key=4
+entity empty
+  pos 10.6 10
+  box 2.3 1
+  sprite color=#475569
+  label C_비우기
+  button empty key=c
+entity serve
+  pos 13.1 10
+  box 2.6 1
+  sprite color=#0369a1
+  label Enter_내기
+  button serve key=enter
+entity again
+  pos 6 11.4
+  box 4 0.9
+  sprite color=#334155
+  label R_처음부터
+  button again key=r
+entity fresh
+  when again reset:all

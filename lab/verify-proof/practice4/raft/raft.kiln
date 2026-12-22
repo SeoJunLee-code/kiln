@@ -1,0 +1,81 @@
+# Raft: you are the heavy ball. Shove all five crates off the floating platform before the time
+# is up, and stay on it yourself. No script: the drops are counted by a trigger far below.
+world hz=60 gravity=0,20 physics=rapier
+
+entity platform
+  pos -5 0 -5
+  box 10 1 10
+  solid
+  sprite color=#64748b
+entity mark
+  pos -2.5 -0.02 -2.5
+  box 5 0.02 5
+  sprite color=#94a3b8
+
+entity ball
+  pos -0.6 -1.3 2.6
+  box 1.2 1.2 1.2
+  rigid ball density=3 damp=0.6 spin=0.6
+  drive 45 top=6
+  sprite color=#ef4444 mesh=ball.obj
+  eye 0 -9 9
+  sky #7dd3fc fog=80
+
+prefab crate
+  tag crate
+  box 1 1 1
+  rigid box friction=0.6
+  sprite color=#d97706
+entity crate1
+  like crate
+  pos -3.2 -1 -2.6
+entity crate2
+  like crate
+  pos 2.6 -1 -3
+entity crate3
+  like crate
+  pos -0.5 -1 -1.4
+entity crate4
+  like crate
+  pos 3 -1 1
+entity crate5
+  like crate
+  pos -3.6 -1 1.4
+
+entity deep
+  pos -60 12 -60
+  box 120 2 120
+  trigger #crate splash despawn-other
+entity deeper
+  pos -60 12 -60
+  box 120 2 120
+  trigger ball fell load:fell.kiln
+
+entity left
+  pin top-left 0.3 0.4
+  font 0.55
+  label Crates_left:_% color=#0f172a
+  tally splash 5 -1 then=clear
+entity clock
+  pin top 0 0.4
+  font 0.55
+  label Time_% color=#0f172a
+  timer 45 late load:late.kiln
+entity bar
+  pin bottom
+  box 40 1.6
+  sprite color=#0f172a
+entity help
+  pin bottom 0 -0.9
+  label Shove_every_crate_off_and_stay_on_yourself
+entity keys
+  pin bottom 0 -0.3
+  label Arrows_or_WASD:_roll_the_ball color=#fde68a
+entity again
+  pin top-right -0.3 0.3
+  box 3 0.8
+  sprite color=#1e3a8a
+  label R:_restart
+  button again load:raft.kiln key=r
+entity cleared
+  when clear load:won.kiln

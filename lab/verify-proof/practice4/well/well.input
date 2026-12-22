@@ -1,0 +1,67 @@
+# 발판을 차례로 밟고 끝까지 올라간다
+20 right down
+20 up down
+21 up up
+43 right up
+53 right down
+53 up down
+54 up up
+85 up down
+86 up up
+113 right up
+118 left down
+126 up down
+127 up up
+158 left up
+158 right down
+158 up down
+159 up up
+177 right up
+184 left down
+185 left up
+187 left down
+188 left up
+189 left down
+225 left up
+225 right down
+225 up down
+226 up up
+242 right up
+251 left down
+252 left up
+253 left down
+254 left up
+256 left down
+257 left up
+258 left down
+258 up down
+259 up up
+289 left up
+291 right down
+293 up down
+294 up up
+335 up down
+336 up up
+368 right up
+368 left down
+368 up down
+369 up up
+407 up down
+408 up up
+439 left up
+439 right down
+439 up down
+440 up up
+467 right up
+471 right down
+471 up down
+472 up up
+513 up down
+514 up up
+
+# check 6
+expect at 200 hero.pos.y < 20
+expect at 440 hero.pos.y < 9
+expect never hero water
+expect event out by 600
+expect reach hero flag by 600

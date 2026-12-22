@@ -1,0 +1,25 @@
+# 첫 화면: 게임 이름, 하는 법, Enter로 시작
+world hz=60
+entity night
+  pin center
+  box 40 30
+  sprite color=#0f172a
+entity name
+  pin top 0 2
+  font 1.3
+  label 우물_탈출 color=#7dd3fc
+entity how1
+  pin center 0 -1.2
+  label 우물에_물이_차오릅니다._발판을_밟고_위로_올라가세요.
+entity how2
+  pin center 0 -0.2
+  label 왼쪽/오른쪽_(A/D):_걷기_____위_(W):_뛰기 color=#fde68a
+entity how3
+  pin center 0 0.8
+  label 물에_닿으면_실패,_깃발까지_나가면_성공
+entity start
+  pin center 0 3
+  box 6 1.2
+  sprite color=#0369a1
+  label Enter:_시작
+  button start load:well.kiln key=enter

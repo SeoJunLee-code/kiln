@@ -1,0 +1,35 @@
+# 여덟 번 틀리고, 카드 하나를 더 눌러 본 뒤 R
+20 card6 tap
+40 card1 tap
+120 card11 tap
+140 card2 tap
+220 card4 tap
+240 card1 tap
+320 card9 tap
+340 card1 tap
+420 card2 tap
+440 card1 tap
+520 card7 tap
+540 card1 tap
+620 card12 tap
+640 card1 tap
+720 card5 tap
+740 card1 tap
+800 card3 tap
+860 r down
+862 r up
+
+# check 6
+expect at 730 missed.label.text == 틀린_횟수_7/8
+expect at 730 say.label.text == 카드를_두_장_눌러_보세요
+expect at 745 missed.label.text == 틀린_횟수_8/8
+expect at 745 say.label.text == 8번_틀렸어요._졌습니다
+expect at 750 card3.label.text == ♥
+expect at 750 card12.label.text == ▲
+expect at 820 card3.card.up == 0
+expect at 820 missed.label.text == 틀린_횟수_8/8
+expect event lost by 745
+
+# check 7
+expect at 865 missed.label.text == 틀린_횟수_0/8
+expect at 865 say.label.text == 카드를_두_장_눌러_보세요

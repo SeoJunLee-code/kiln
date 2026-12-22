@@ -1,0 +1,99 @@
+# 물이 차오르는 우물: 발판(-)을 밟고 올라가 우물 밖의 깃발까지 간다.
+world hz=60 gravity=0,30
+
+# 물: 26초 동안 바닥 아래(34)에서 우물 끝(4)까지 고르게 올라온다
+entity water
+  pos 1 34
+  box 10 40
+  tween pos.y 4 26 linear
+  sprite color=#0ea5e9 alpha=75
+
+entity map
+  pos 0 0
+  tiles solid=#- paint=#:#57534e,-:#d6a35c,_:#0b1220,.:#1e293b
+    ................
+    ................
+    ................
+    ................
+    #__________#####
+    #__________#####
+    #______---_#####
+    #__________#####
+    #___---____#####
+    #__________#####
+    #---_______#####
+    #__________#####
+    #____--____#####
+    #__________#####
+    #_______---#####
+    #__________#####
+    #____--____#####
+    #__________#####
+    #---_______#####
+    #__________#####
+    #__________#####
+    #__________#####
+    #___---____#####
+    #__________#####
+    #_______---#####
+    #__________#####
+    #_____---__#####
+    #__________#####
+    #__---_____#####
+    #__________#####
+    ################
+    ################
+  oneway chars=-
+
+# 움직이는 발판: 양쪽 벽 사이를 오간다
+entity lift
+  pos 4 20
+  box 2.5 0.5
+  vel
+  solid
+  oneway
+  pace x 1 8.5 2
+  sprite color=#22c55e
+
+entity ground
+  pos 0 30
+  box 16 2
+  sprite color=#57534e
+
+entity hero
+  pos 2.1 29.1
+  box 0.8 0.9
+  vel
+  body
+  ctrl 5 12
+  camera 16 13 limit=0,-1,16,32
+  trigger water drown load:drowned.kiln
+  sprite color=#fbbf24
+
+entity flag
+  pos 13.6 2
+  box 1 2
+  trigger hero out load:out.kiln
+  sprite color=#f43f5e
+
+entity bar1
+  pin top
+  box 40 1
+  sprite color=#0f172a
+entity bar2
+  pin bottom
+  box 40 1.3
+  sprite color=#0f172a
+entity clock
+  pin top 0 0.25
+  label 물이_끝까지_차기까지_%초 color=#e0f2fe
+  timer 26 full
+entity help
+  pin bottom-left 0.3 -0.4
+  label 화살표(A/D/W):_걷고_뛰기 color=#e0f2fe
+entity again
+  pin bottom-right -0.2 -0.2
+  box 3 0.9
+  sprite color=#334155
+  label R:_처음부터
+  button again load:well.kiln key=r

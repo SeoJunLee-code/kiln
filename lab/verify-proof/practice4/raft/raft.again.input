@@ -1,0 +1,9 @@
+30 up down
+45 up up
+90 r down
+92 r up
+
+# check 7
+expect count again == 0 at 89
+expect event again by 92
+expect event load by 92

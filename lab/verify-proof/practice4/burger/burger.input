@@ -1,0 +1,100 @@
+# 여덟 손님에게 주문대로 내고, 끝난 뒤 R
+30 enter down
+31 enter up
+60 1 down
+61 1 up
+72 3 down
+73 3 up
+84 enter down
+85 enter up
+147 1 down
+148 1 up
+159 c down
+160 c up
+171 2 down
+172 2 up
+183 3 down
+184 3 up
+195 enter down
+196 enter up
+258 1 down
+259 1 up
+270 4 down
+271 4 up
+282 enter down
+283 enter up
+345 2 down
+346 2 up
+357 3 down
+358 3 up
+369 2 down
+370 2 up
+381 enter down
+382 enter up
+444 2 down
+445 2 up
+456 1 down
+457 1 up
+468 2 down
+469 2 up
+480 enter down
+481 enter up
+543 1 down
+544 1 up
+555 2 down
+556 2 up
+567 3 down
+568 3 up
+579 enter down
+580 enter up
+642 4 down
+643 4 up
+654 3 down
+655 3 up
+666 1 down
+667 1 up
+678 2 down
+679 2 up
+690 enter down
+691 enter up
+753 2 down
+754 2 up
+765 3 down
+766 3 up
+777 1 down
+778 1 up
+789 3 down
+790 3 up
+801 enter down
+802 enter up
+960 r down
+961 r up
+
+# check 1
+expect at 25 say.label.text == Enter:_가게_열기
+expect at 25 guest.sprite.alpha == 0
+expect at 40 guest.sprite.alpha == 100
+expect at 40 guestname.label.text == 손님_1
+expect at 40 ordername1.label.text == 고기
+expect at 40 ordername2.label.text == 양상추
+
+# check 4
+expect at 84 platename1.label.text == 고기
+expect at 84 platename2.label.text == 양상추
+expect at 84 happy.label.text == 만족한_손님_0/8
+expect at 90 happy.label.text == 만족한_손님_1/8
+expect at 90 say.label.text == 맛있어요!_고마워요
+expect at 150 guestname.label.text == 손님_2
+expect at 150 ordername1.label.text == 치즈
+
+# check 8
+expect at 800 happy.label.text == 만족한_손님_7/8
+expect at 805 happy.label.text == 만족한_손님_8/8
+expect at 805 say.label.text == 오늘_장사_성공!_손님_8명이_만족했어요
+expect at 950 say.label.text == 오늘_장사_성공!_손님_8명이_만족했어요
+expect at 950 guest.sprite.alpha == 0
+expect event won by 805
+
+# check 9
+expect at 965 happy.label.text == 만족한_손님_0/8
+expect at 965 say.label.text == Enter:_가게_열기

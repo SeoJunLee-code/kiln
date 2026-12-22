@@ -1,0 +1,24 @@
+# 오른쪽, 왼쪽, 제자리 뛰기
+20 right down
+50 right up
+70 left down
+90 left up
+110 up down
+114 up up
+
+# check 2
+expect at 19 hero.pos.x == 2.1
+expect at 50 hero.pos.x > 4.4
+expect at 69 hero.pos.x > 4.4
+expect at 69 hero.pos.x < 4.7
+expect at 100 hero.pos.x < 3
+expect at 109 hero.pos.y == 29.1
+expect at 130 hero.pos.y < 27
+expect at 170 hero.pos.y == 27.1
+
+# check 3
+expect at 0 water.pos.y == 34
+expect at 60 water.pos.y < 33
+expect at 170 water.pos.y < 31
+expect at 0 clock.label.text == 물이_끝까지_차기까지_%초
+expect at 170 clock.timer.left < 1400

@@ -1,0 +1,128 @@
+Every measure at commit 448fefa, 2026-12-22 02:55 to 03:09 UTC, 4 cores. From about 02:58 on an agent was writing games on the same machine, so the times are not clean.
+
+== third set (seen)
+right games 4: right 4
+FALSE PASS fitted  text    quiz: the second answer is not written
+FALSE PASS dropped text    quiz: the second answer is not written
+FALSE PASS fitted  after   quiz: after a wrong answer there is no way back
+FALSE PASS dropped after   quiz: after a wrong answer there is no way back
+FALSE PASS kept    rare    order: after one mistake the right order does not open it
+FALSE PASS fitted  rare    order: after one mistake the right order does not open it
+FALSE PASS dropped rare    order: after one mistake the right order does not open it
+
+| kind | defects | kept: right / unproved / wrong | fitted: right / unproved / wrong | dropped: right / unproved / wrong |
+|---|---:|---|---|---|
+| edge | 6 | 0 / 0 / 6 | 0 / 6 / 0 | 0 / 6 / 0 |
+| after | 4 | 0 / 2 / 2 | 1 / 3 / 0 | 1 / 3 / 0 |
+| control | 3 | 0 / 0 / 3 | 0 / 3 / 0 | 0 / 3 / 0 |
+| text | 5 | 0 / 2 / 3 | 1 / 4 / 0 | 1 / 4 / 0 |
+| rare | 1 | 1 / 0 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+| missing | 3 | 0 / 0 / 3 | 0 / 3 / 0 | 0 / 3 / 0 |
+| other | 4 | 0 / 3 / 1 | 0 / 4 / 0 | 0 / 4 / 0 |
+| all | 26 | 1 / 7 / 18 | 3 / 23 / 0 | 3 / 23 / 0 |
+
+== second set (seen)
+platformer: 3 lines put in, right by its promise
+runner: 2 lines put in, right by its promise
+race: 2 lines put in, right by its promise
+right games 12: right 12
+FALSE PASS kept    rare    runner: bars that hang from the ceiling do nothing
+FALSE PASS fitted  rare    runner: bars that hang from the ceiling do nothing
+FALSE PASS dropped rare    runner: bars that hang from the ceiling do nothing
+FALSE PASS kept    other   runner: every run is a new best
+FALSE PASS fitted  other   runner: every run is a new best
+FALSE PASS dropped other   runner: every run is a new best
+FALSE PASS kept    other   runner: two runs are not the same
+FALSE PASS fitted  other   runner: two runs are not the same
+FALSE PASS dropped other   runner: two runs are not the same
+FALSE PASS fitted  edge    race: two laps
+FALSE PASS dropped edge    race: two laps
+FALSE PASS kept    other   catch: a missed fish counts as caught too
+FALSE PASS fitted  other   catch: a missed fish counts as caught too
+FALSE PASS dropped other   catch: a missed fish counts as caught too
+FALSE PASS kept    rare    clicker: only the left half of the cookie can be clicked
+FALSE PASS fitted  rare    clicker: only the left half of the cookie can be clicked
+FALSE PASS dropped rare    clicker: only the left half of the cookie can be clicked
+
+| kind | defects | kept: right / unproved / wrong | fitted: right / unproved / wrong | dropped: right / unproved / wrong |
+|---|---:|---|---|---|
+| edge | 4 | 0 / 0 / 4 | 1 / 3 / 0 | 1 / 3 / 0 |
+| after | 4 | 0 / 2 / 2 | 0 / 3 / 1 | 0 / 3 / 1 |
+| control | 6 | 0 / 2 / 4 | 0 / 6 / 0 | 0 / 6 / 0 |
+| text | 7 | 0 / 6 / 1 | 0 / 7 / 0 | 0 / 7 / 0 |
+| rare | 3 | 2 / 0 / 1 | 2 / 1 / 0 | 2 / 1 / 0 |
+| missing | 6 | 0 / 1 / 5 | 0 / 6 / 0 | 0 / 6 / 0 |
+| other | 9 | 3 / 0 / 6 | 3 / 6 / 0 | 3 / 6 / 0 |
+| all | 39 | 5 / 11 / 23 | 6 / 32 / 1 | 6 / 32 / 1 |
+
+== first set (seen)
+right games 9: right 9
+
+== planted bugs, seeds 1 and 2
+seed 1: caught 101/128 (79%); called wrong 85, a promise broken 64
+  a line changed (35): it is the first told 28/35 (80%), among the five told 30/35 (86%); a change that mends it found 31/35 (89%), the very line back 28/35 (80%)
+  a line or a thing gone, or one too many (29): something of the same entity told 5/29 (17%), what is missing told by its name 17/29 (59%), either 19/29 (66%); a change that mends it found 14/29 (48%)
+seed 2: caught 98/128 (77%); called wrong 80, a promise broken 58
+  a line changed (29): it is the first told 18/29 (62%), among the five told 23/29 (79%); a change that mends it found 26/29 (90%), the very line back 20/29 (69%)
+  a line or a thing gone, or one too many (29): something of the same entity told 4/29 (14%), what is missing told by its name 18/29 (62%), either 19/29 (66%); a change that mends it found 14/29 (48%)
+16 kinds, 236 s in all; slowest asset-heavy-3 boulders3d 31.2 s, control-4 quarry3d 4.8 s, reference-6 quarry3d 4.8 s
+
+== times, five new processes each
+S1 must 60 of 60  rest 99 of 99 lateRows 0 ms right 494, all 1840 wall=1.9s cpu=6.3s 392MB right by its promise
+S2 must 19 of 19  rest 0 of 0 lateRows 0 ms right 2027, all 3907 wall=4.0s cpu=13.3s 653MB not proved
+S4 must 107 of 10 rest 0 of 116 lateRows 0 ms right 1276, all 5133 wall=5.3s cpu=13.3s 713MB not proved
+platformer must 23 of 23  rest 0 of 0 lateRows 0 ms right 643, all 1297 wall=1.3s cpu=2.9s 334MB not proved
+runner must 38 of 38  rest 44 of 44 lateRows 0 ms right 806, all 1697 wall=1.8s cpu=4.9s 332MB not proved
+race must 24 of 24  rest 0 of 0 lateRows 0 ms right 604, all 1543 wall=1.6s cpu=4.6s 306MB not proved
+editor must 53 of 53  rest 51 of 51 lateRows 0 ms right 435, all 951 wall=1.0s cpu=3.0s 282MB not proved
+roll must 19 of 19  rest 0 of 0 lateRows 0 ms right 600, all 1038 wall=1.5s cpu=4.1s 596MB right by its promise
+S1 must 60 of 60  rest 99 of 99 lateRows 0 ms right 472, all 1530 wall=1.6s cpu=5.3s 333MB right by its promise
+S2 must 19 of 19  rest 0 of 0 lateRows 0 ms right 1766, all 3609 wall=3.7s cpu=12.3s 730MB not proved
+S4 must 107 of 10 rest 49 of 116 lateRows 0 ms right 928, all 4811 wall=4.9s cpu=17.1s 825MB not proved
+platformer must 23 of 23  rest 0 of 0 lateRows 0 ms right 406, all 847 wall=0.9s cpu=2.6s 317MB not proved
+runner must 38 of 38  rest 44 of 44 lateRows 0 ms right 513, all 1322 wall=1.4s cpu=4.6s 338MB not proved
+race must 24 of 24  rest 0 of 0 lateRows 0 ms right 598, all 1461 wall=1.5s cpu=4.6s 306MB not proved
+editor must 53 of 53  rest 51 of 51 lateRows 0 ms right 407, all 921 wall=1.0s cpu=2.9s 281MB not proved
+roll must 19 of 19  rest 0 of 0 lateRows 0 ms right 597, all 983 wall=1.5s cpu=4.1s 494MB right by its promise
+S1 must 60 of 60  rest 99 of 99 lateRows 0 ms right 492, all 1674 wall=1.7s cpu=5.7s 347MB right by its promise
+S2 must 19 of 19  rest 0 of 0 lateRows 0 ms right 1732, all 3610 wall=3.7s cpu=12.4s 703MB not proved
+S4 must 107 of 10 rest 49 of 116 lateRows 0 ms right 958, all 4808 wall=4.9s cpu=17.0s 838MB not proved
+platformer must 23 of 23  rest 0 of 0 lateRows 0 ms right 436, all 826 wall=0.9s cpu=2.6s 333MB not proved
+runner must 38 of 38  rest 44 of 44 lateRows 0 ms right 549, all 1329 wall=1.4s cpu=4.6s 340MB not proved
+race must 24 of 24  rest 0 of 0 lateRows 0 ms right 609, all 1525 wall=1.6s cpu=4.8s 307MB not proved
+editor must 53 of 53  rest 51 of 51 lateRows 0 ms right 445, all 1076 wall=1.1s cpu=3.3s 282MB not proved
+roll must 19 of 19  rest 0 of 0 lateRows 0 ms right 843, all 1409 wall=1.8s cpu=4.0s 537MB right by its promise
+S1 must 60 of 60  rest 99 of 99 lateRows 0 ms right 731, all 2544 wall=2.6s cpu=5.9s 352MB right by its promise
+S2 must 19 of 19  rest 0 of 0 lateRows 0 ms right 2624, all 4933 wall=5.0s cpu=12.8s 655MB not proved
+S4 must 107 of 10 rest 41 of 116 lateRows 0 ms right 988, all 4809 wall=4.9s cpu=16.9s 823MB not proved
+platformer must 23 of 23  rest 0 of 0 lateRows 0 ms right 493, all 936 wall=1.0s cpu=2.9s 305MB not proved
+runner must 38 of 38  rest 44 of 44 lateRows 0 ms right 610, all 1483 wall=1.5s cpu=5.0s 340MB not proved
+race must 24 of 24  rest 0 of 0 lateRows 0 ms right 621, all 1518 wall=1.6s cpu=4.7s 307MB not proved
+editor must 53 of 53  rest 51 of 51 lateRows 0 ms right 413, all 972 wall=1.0s cpu=3.0s 285MB not proved
+roll must 19 of 19  rest 0 of 0 lateRows 0 ms right 614, all 1066 wall=1.7s cpu=4.3s 576MB right by its promise
+S1 must 60 of 60  rest 99 of 99 lateRows 0 ms right 511, all 1713 wall=1.8s cpu=5.8s 346MB right by its promise
+S2 must 19 of 19  rest 0 of 0 lateRows 0 ms right 2489, all 4907 wall=5.0s cpu=12.8s 710MB not proved
+S4 must 107 of 10 rest 5 of 116 lateRows 0 ms right 1500, all 4811 wall=4.9s cpu=13.8s 693MB not proved
+platformer must 23 of 23  rest 0 of 0 lateRows 0 ms right 439, all 1004 wall=1.0s cpu=2.8s 295MB not proved
+runner must 38 of 38  rest 44 of 44 lateRows 0 ms right 602, all 1482 wall=1.5s cpu=5.0s 344MB not proved
+race must 24 of 24  rest 0 of 0 lateRows 0 ms right 614, all 1571 wall=1.6s cpu=4.9s 308MB not proved
+editor must 53 of 53  rest 51 of 51 lateRows 0 ms right 430, all 1015 wall=1.1s cpu=3.2s 284MB not proved
+roll must 19 of 19  rest 0 of 0 lateRows 0 ms right 696, all 1113 wall=1.7s cpu=4.4s 506MB right by its promise
+
+== lines pasted unread
+S1: right by its promise; 0 lines
+S2: not proved > not proved; 3 lines; still open: check 12: rival.car.lap is 3 at 2104, and the screen says 'lap 1'
+S4: not proved > not proved; 3 lines; still open: check 3: game.life.cells is Infinity at 26, and the screen says 'cell 5' | check 4: game.life.cells is Infinity at 55, and the screen says 'cell 19' | check 5: game.life.cells is Infinity at 26, and the screen says 'cell 10' | check 6: game.life.cells is Infinity at 35, and the screen says 'cell 10' | check 7: game.life.cells is Infinity at 27, and the screen says 'cell 10' | and 4 more
+platformer: not proved > right by its promise; 3 lines
+runner: not proved > right by its promise; 2 lines
+race: not proved > right by its promise; 2 lines
+editor: not proved > not proved; 2 lines; still open: screen: title text is never on the screen | screen: gens text is never on the screen | screen: count text is never on the screen | screen: cell text is never on the screen | screen: rate text is never on the screen | and 9 more
+
+== the plain way against the fast one
+S1: 242 copies, 12 rows, 0 said otherwise
+S2: 154 copies, 17 rows, 0 said otherwise
+S4: 324 copies, 14 rows, 0 said otherwise
+platformer: 84 copies, 9 rows, 0 said otherwise
+runner: 185 copies, 11 rows, 0 said otherwise
+race: 237 copies, 11 rows, 0 said otherwise
+editor: 166 copies, 9 rows, 0 said otherwise

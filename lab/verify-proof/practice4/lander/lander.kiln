@@ -1,0 +1,105 @@
+# Moon lander. The flight itself (gravity, engines, fuel, landing) is in lander.ts;
+# the ground is the #rock boxes and the pad below: move them to make another moon.
+world hz=60
+use ./lander.ts
+
+entity game
+  flight
+entity cam
+  pos 12 8
+  camera 24 20
+
+entity space
+  pos 0 -2
+  box 24 20
+  sprite color=#0b1020
+entity earth
+  pos 19.4 1.2
+  box 2 2
+  round
+  sprite color=#3b82f6
+
+prefab rock
+  tag rock
+  sprite color=#9ca3af
+entity rock1
+  like rock
+  pos 0 13.5
+  box 5 4.5
+entity rock2
+  like rock
+  pos 5 12
+  box 3 6
+entity rock3
+  like rock
+  pos 8 8.5
+  box 2.5 9.5
+entity rock4
+  like rock
+  pos 10.5 13
+  box 3.5 5
+entity rock5
+  like rock
+  pos 14 14.5
+  box 6.5 3.5
+entity rock6
+  like rock
+  pos 20.5 11.5
+  box 3.5 6.5
+entity pad
+  pos 15.7 14.1
+  box 3.6 0.4
+  sprite color=#facc15
+
+entity ship
+  pos 2.5 2
+  box 1 1.2
+  vel 1
+  sprite color=#e5e7eb
+entity flame
+  parent ship 0 0.95
+  box 0.5 0.7
+  sprite color=#fb923c alpha=0
+entity jetl
+  parent ship -0.75 0
+  box 0.5 0.3
+  sprite color=#fdba74 alpha=0
+entity jetr
+  parent ship 0.75 0
+  box 0.5 0.3
+  sprite color=#fdba74 alpha=0
+
+entity fuel
+  pos 3.5 -0.7
+  font 0.7
+  label Fuel_100 color=#e5e7eb
+entity down
+  pos 10 -0.7
+  font 0.7
+  label Falling_0.0 color=#4ade80
+entity side
+  pos 16.2 -0.7
+  font 0.7
+  label Sideways_1.0 color=#4ade80
+entity say
+  pos 12 6.4
+  font 1
+  label _ color=#fde047
+entity help
+  pos 12 16.4
+  font 0.6
+  label Up/W:_main_engine____Left_Right/A_D:_side_jets color=#111827
+entity rule
+  pos 12 17.4
+  font 0.6
+  label Land_on_the_yellow_pad_with_both_speeds_green color=#111827
+
+entity again
+  pos 20.4 -1.6
+  box 3.2 1.1
+  font 0.6
+  sprite color=#334155
+  label R:_restart
+  button again key=r
+entity fresh
+  when again reset:all

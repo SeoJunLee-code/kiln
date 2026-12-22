@@ -1,0 +1,8 @@
+# straight on over the near edge
+30 down down
+
+# check 6
+expect at 60 ball.pos.z > 3
+expect at 110 ball.pos.y > 0
+expect event fell by 200
+expect event load by 200
