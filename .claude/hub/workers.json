@@ -684,6 +684,38 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnTSmHxC7GHmWoMPgYC"
+    },
+    {
+      "title": "c3d-plover-1",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "active",
+      "id": "session_013tULnSqE8BdYH57oURcST9"
+    },
+    {
+      "title": "c3d-plover-2",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "active",
+      "id": "session_013tULnT7DnsWzQpijLSb5Pt"
+    },
+    {
+      "title": "c3d-plover-3",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "queued"
+    },
+    {
+      "title": "c3d-plover-4",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "queued"
+    },
+    {
+      "title": "c3d-plover-5",
+      "kind": "core",
+      "lane": "c3d",
+      "state": "queued"
     }
   ]
 }
