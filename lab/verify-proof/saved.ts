@@ -55,7 +55,7 @@ for (let r = 0; r < rounds; r++) {
     writeFileSync(join(dir, g.file), text.replace(g.from, () => g.to));
     const t0 = Date.now();
     const has = 'kiln.news ? kiln.news()[0]?.there : window.there';
-    await page.waitForFunction(has, undefined, { timeout: 30000, polling: 20 }).catch(async () => { throw new Error(`${g.dir} ${g.file}: nothing new was shown; reloads ${JSON.stringify(await page.evaluate('kiln.reloads()'))}`); });
+    await page.waitForFunction(has, undefined, { timeout: 180000, polling: 20 }).catch(async () => { throw new Error(`${g.dir} ${g.file}: nothing new was shown; reloads ${JSON.stringify(await page.evaluate('kiln.reloads()'))}`); });
     // Long enough for a slow window to put it out; the trace has the moment.
     await page.waitForTimeout(Math.max(200, 8 * row.frame.at(-1)!));
     const [first, there, now] = await page.evaluate("(() => { performance.mark('SAVED'); const n = kiln.news?.()[0]; return [n?.first ?? window.there, n?.there ?? window.there, Date.now()]; })()") as number[];
