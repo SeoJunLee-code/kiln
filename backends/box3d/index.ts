@@ -82,8 +82,8 @@ const together = !!memory;
 const nav = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator;
 /**
  * The threads a big world may step on: KILN_PHYS_THREADS in Node (1 unless set); on a cross-origin isolated page one fewer than
- * the machine's cores, up to 4. Once started a worker looks for work at every step, wanted or not, so one more than there are
- * cores slows every step from then on; and Safari says 4 on a machine of 3.
+ * the machine's cores, up to 4. Once started a worker looks for work at every step of a world on more than one thread, wanted or not, so one
+ * more than there are cores slows all of those from then on; and Safari says 4 on a machine of 3.
  */
 export const THREADS = together ? Math.max(1, (isNode ? Number(env?.KILN_PHYS_THREADS ?? 1) : Math.min(4, (nav?.hardwareConcurrency ?? 1) - 1)) | 0) : 1;
 /** On a page: workers that are up and taking tasks. A world steps on this thread alone until then, to the same hash. */
@@ -137,7 +137,9 @@ const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
  * as Safari does; and a world too small for all of them, in Node too): four steps on as many as now, eight on one more or one
  * fewer, four as now, and the quicker stays, if it is quicker by a tenth. A try slower by a tenth ends after its fourth step,
  * one with a step twice as slow at once. The first try comes after LOOK steps, the next one later each time nothing changed.
- * Steps under BUSY ms are left as they are, and worlds of fewer than FEW bodies, which gained nothing from a second thread.
+ * Steps under BUSY ms (a running mean) are left as they are, and worlds of fewer than FEW bodies, which gained nothing from a
+ * second thread. A world whose steps fall under half of BUSY, as a pile that came to rest, goes back to one thread, where such
+ * steps are quickest, and is tried again from the start once they are over BUSY (between the two nothing changes back and forth).
  * (A worker too many is not ended: `terminate` stops it some time later, in the middle of a task the step then waits for.)
  * What a clock decides here is only how many threads run, which no hash sees. (KILN_BOX3D_TRY: 0 never tries, 1 tries big
  * worlds in Node too, 2 tries whatever it takes, for tests.)
@@ -145,7 +147,7 @@ const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
 const TRY = Number(env?.KILN_BOX3D_TRY ?? (env?.KILN_BOX3D_PAR_MIN ? 0 : isNode ? 0.5 : 1)), BUSY = TRY === 2 ? 0 : 1, LOOK = 4, LATEST = 3600, FEW = TRY === 2 ? 0 : 500;
 /** Threads a big world starts on: all of them in Node, where they were asked for; on a page two, until a world there found more or fewer quicker. */
 let first = isNode ? THREADS : Math.min(2, THREADS);
-interface Tries { other: number; at: number; now: number; then: number; wait: number; gap: number; fewer: boolean; whole: boolean }
+interface Tries { other: number; at: number; now: number; then: number; wait: number; gap: number; fewer: boolean; whole: boolean; mean: number }
 /**
  * Box3D's B3_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
  * whatever is nearer than 1.25 of it at the start for touched (b3ShapeCast: target and tolerance).
@@ -224,7 +226,7 @@ function hand(world: number, n: number): number {
   return n;
 }
 
-const untried = (): Tries => ({ other: 0, at: 0, now: 0, then: 0, wait: LOOK, gap: LOOK, fewer: false, whole: false });
+const untried = (): Tries => ({ other: 0, at: 0, now: 0, then: 0, wait: LOOK, gap: LOOK, fewer: false, whole: false, mean: BUSY });
 
 const JOINT_KIND: Record<string, number> = { fixed: 0, ball: 1, hinge: 2, slider: 3, rope: 4, spring: 5 };
 interface Joint { j: number; kind: number; a: number; b: number }
@@ -358,19 +360,23 @@ function wrap(st: State): BackendWorld {
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
       const big = slots.size >= PAR_MIN;
-      if (big && !st.tries.whole && THREADS > 1) { st.threads = hand(world, first); st.tries = { ...untried(), whole: true }; }
+      // (A big world that was calm goes back to as many when it is busy again. Where big worlds are not timed there is no mean to ask.)
+      if (big && !st.tries.whole && THREADS > 1 && (TRY < 1 || st.tries.mean >= BUSY)) { st.threads = hand(world, first); st.tries = { ...untried(), whole: true }; }
+      else if (slots.size < FEW && st.threads > 1 && TRY >= 0.5) { st.threads = hand(world, 1); st.tries = untried(); }
       // (Workers that are not up yet would make the more threads look slow.)
       if (THREADS === 1 || slots.size < FEW || TRY < (big ? 1 : 0.5) || (!isNode && READY < Math.max(st.threads, st.tries.other) - 1)) M._k3_world_step(world, st.dt, SUBSTEPS);
       else {
         const began = performance.now();
         M._k3_world_step(world, st.dt, SUBSTEPS);
         const ms = performance.now() - began, n = st.tries;
+        n.mean += (ms - n.mean) / 16;
         if (!n.other) {
-          n.now += ms;
-          if (--n.wait === 0) {
-            const busy = n.now > BUSY * n.gap;
+          if (n.mean < BUSY / 2 && (st.threads > 1 || n.gap > LOOK)) {
+            if (st.threads > 1) st.threads = hand(world, 1);
+            st.tries = { ...untried(), mean: n.mean };
+          } else if (--n.wait === 0) {
             n.wait = n.gap; n.now = n.then = n.at = 0;
-            if (busy) n.other = st.threads === 1 ? 2 : st.threads === THREADS || n.fewer ? st.threads - 1 : st.threads + 1;
+            if (n.mean >= (st.threads > 1 ? BUSY / 2 : BUSY)) n.other = st.threads === 1 ? 2 : st.threads === THREADS || n.fewer ? st.threads - 1 : st.threads + 1;
             // A page starts the worker it lacks now, and the try waits until it is up.
             if (n.other > st.threads) M._k3_threads?.(n.other);
           }

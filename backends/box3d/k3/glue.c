@@ -113,6 +113,9 @@ static _Atomic int taskCount;
 static _Atomic int epoch;
 static _Atomic int sleepers;
 static int poolSize = 1;
+// Threads the world now stepping runs on. With one, a task runs in its enqueue: the pool, there for other worlds or for
+// this one's busier steps, is not woken.
+static int stepWorkers = 1;
 #ifndef K3_SPIN
 #define K3_SPIN 20000
 #endif
@@ -159,7 +162,7 @@ static void* enqueueTask( b3TaskCallback* fcn, void* ctx, void* user, b3TaskType
 {
 	(void)user, (void)type;
 	int i = taskCount;
-	if ( poolSize <= 1 || i >= K3_TASKS )
+	if ( stepWorkers <= 1 || poolSize <= 1 || i >= K3_TASKS )
 	{
 		fcn( ctx );
 		return NULL;
@@ -343,6 +346,7 @@ K3 void k3_world_step( int w, float dt, int substeps )
 #ifdef __EMSCRIPTEN_PTHREADS__
 	// Every task of the last step has finished: the slots are used again.
 	taskCount = 0;
+	stepWorkers = b3World_GetWorkerCount( world->id );
 #endif
 	// The block follows the bodies that moved, written by Box3D's step itself (kilnMoved); a body asleep did not
 	// move, and its slot still holds it.
