@@ -99,20 +99,22 @@ export const clear = (g: G, c: string): string => {
 
 // ---- Boards: forty boxes or more of one size, side by side, are cells to be read and not things to be dressed ----
 
-interface Board { size: string; x: number; y: number; w: number; h: number }
+interface Board { size: string; x: number; y: number; w: number; h: number; ends: number[]; at: string }
 const boards = new WeakMap<World, { n: number; all: Board[]; first: number }>();
 const sizeOf = (w: World, i: number): string => { const b: Vals = w.get(i, 'box')!; return `${b.w} ${b.h}`; };
-/** The boards of a scene in units, and its first box in the world (`first`: the one all others are drawn over). Read again when boxes come or go. */
-function boardsOf(w: World): { all: Board[]; first: number } {
+/** Where a board's first and last cells are and how big: another string when it has moved or grown, its cells as many as they were. */
+const endsAt = (w: World, ends: number[]): string => ends.map((i) => `${w.get(i, 'pos')?.x} ${w.get(i, 'pos')?.y} ${w.get(i, 'box')?.w} ${w.get(i, 'box')?.h}`).join();
+/** The boards of a scene in units, and its first box in the world (`first`: the one all others are drawn over). Read again when boxes come or go, or a board moves. */
+export function boardsOf(w: World): { all: Board[]; first: number } {
   const n = w.comps.get('box')?.size ?? 0, was = boards.get(w);
-  if (was?.n === n) return was;
+  if (was?.n === n && was.all.every((b) => endsAt(w, b.ends) === b.at)) return was;
   const by = new Map<string, number[]>(), ids = w.query('pos', 'box', 'sprite').filter((i) => !w.has(i, 'pin') && !w.has(i, 'solid') && !w.has(i, 'vel'));
   for (const i of ids) { const k = sizeOf(w, i); if (!by.has(k)) by.set(k, []); by.get(k)!.push(i); }
   const all: Board[] = [];
   for (const [size, of] of by) if (of.length >= 40) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, area = 0;
     for (const i of of) { const p: Vals = w.get(i, 'pos')!, b: Vals = w.get(i, 'box')!, x = p.x / ONE, y = p.y / ONE, bw = b.w / ONE, bh = b.h / ONE; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + bw); y1 = Math.max(y1, y + bh); area += bw * bh; }
-    if (area > 0.5 * (x1 - x0) * (y1 - y0)) all.push({ size, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    if (area > 0.5 * (x1 - x0) * (y1 - y0)) all.push({ size, x: x0, y: y0, w: x1 - x0, h: y1 - y0, ends: [of[0], of.at(-1)!], at: endsAt(w, [of[0], of.at(-1)!]) });
   }
   const now = { n, all, first: Math.min(...ids) };
   boards.set(w, now);
