@@ -22,6 +22,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,6 +43,7 @@ jobs:
   # Box2D commit and box2d.patch (LLVM 18, as on Ubuntu 24.04).
   wasm:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -y -q clang-18 lld-18
@@ -50,6 +52,7 @@ jobs:
   compare:
     needs: hashes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -68,6 +71,7 @@ jobs:
   # backends/box3d/k3/build.sh from scratch: pinned Emscripten and Box3D plus box3d.patch; the same bytes as committed.
   box3d:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - run: bash backends/box3d/k3/build.sh --check
@@ -75,6 +79,7 @@ jobs:
   wasm3d:
     # bench/physbench/build3d.sh from scratch: pinned Emscripten, Box3D and Jolt; the outputs must equal the committed ones.
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - run: bash bench/physbench/build3d.sh
