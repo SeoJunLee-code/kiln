@@ -116,7 +116,7 @@ function menus(w: Scene['world'], id: number, name: string, warn: (code: string,
 /** The engine's own components (scripts define theirs later, when a scene loads them). */
 const ENGINE = new Set(registry.keys());
 
-export function lint(scene: Scene, file: string, exists?: (name: string) => boolean, text = '', faults?: (name: string) => Fault[]): Diag[] {
+export function lint(scene: Scene, file: string, exists?: (name: string) => boolean, text = '', faults?: (name: string) => Fault[], scripts = ''): Diag[] {
   const w = scene.world, out: Diag[] = [];
   const warn = (code: string, msg: string, hint?: string): void => void out.push({ code, file, line: 0, msg, hint });
   // A file the scene draws or plays (`by` says who): is it there (K312), and is it whole and not too big. The second is said once a file.
@@ -390,11 +390,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
   if (casting > 4) warn('K354', `${casting} lights have shadow=1, but only the 4 nearest what the eye looks at cast shadows in a frame`, 'keep shadow=1 for the lamps that matter');
   // A prefab nothing takes makes nothing. (One whose name an entity has was told above.)
   for (const p of scene.prefabs?.keys() ?? []) {
-    if (scene.took!.some((t) => t[1] === p) || w.ids.has(p)) continue;
+    // A script that calls spawn and has the name in quotes may make it.
+    if (scene.took!.some((t) => t[1] === p) || w.ids.has(p) || (/\bspawn\(/.test(scripts) && new RegExp(`['"\`]${p}['"\`]`).test(scripts))) continue;
     // A spawn table may name it and no row have its character: the table is gone once read, the text has it.
     const ch = new RegExp(`\\sspawn=(?:\\S*,)?(\\S):${p}(?=[,\\s]|$)`).exec(text)?.[1];
     if (ch) warn('K343', `prefab '${p}' is spawned by '${ch}' in a tiles spawn table, but no row has '${ch}', so it makes nothing`, `put '${ch}' in a row where one should stand`);
-    else warn('K343', `prefab '${p}' is used by no tiles spawn and no like, so it makes nothing`, `spawn it from a tiles line (spawn=CHAR:${p}), or add 'like ${p}' under an entity`);
+    else warn('K343', `prefab '${p}' is used by no tiles spawn and no like, so it makes nothing`, `spawn it from a tiles line (spawn=CHAR:${p}), add 'like ${p}' under an entity, or call w.spawn('${p}') in a script`);
   }
   // A comment that starts where a component's first text value would go was probably meant
   // as the value: `sprite # red` has no glyph. (A tiles line keeps its '#', see parseScene.)

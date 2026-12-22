@@ -53,7 +53,7 @@ export function back(text: string, file: string, handed = ''): string {
 
 /** Put `lines` (component lines) on the entity `name`: those named in `want`, or all of them. */
 function put(w: World, name: string, lines: string[], want?: string[]): void {
-  const id = w.ids.get(name) ?? (want ? undefined : w.spawn(name));
+  const id = w.ids.get(name) ?? (want ? undefined : w.born(name));
   if (id === undefined) return;
   const ok = lines.filter((l) => { const c = l.trim().split(' ')[0]; return registry.has(c) && c !== 'tiles' && (!want || want.includes(c)); });
   const from = parseScene(`entity ${name}\n${ok.join('\n')}`, 'kept').world;
@@ -106,7 +106,7 @@ export function more(w: World, file: string, handed = '', store: Store = stored(
   if (store.size) out.push(saves(store));
   const left = blocks(handed, 'left');
   // Keys held at the tick the scene was left are not held when it is opened again.
-  if (w.query('stay').length) left.set(base(file), serialize(w).replace(/^(state.*?) pressed=\S+/m, '$1').replace(/^state\n/m, '').trimEnd().split('\n').map((l) => `|${l}`));
+  if (w.query('stay').length) left.set(base(file), serialize(w, [], [], true).replace(/^(state.*?) pressed=\S+/m, '$1').replace(/^state\n/m, '').trimEnd().split('\n').map((l) => `|${l}`));
   for (const [f, l] of left) out.push(`left ${f}`, ...l);
   return out.length ? `\n${out.join('\n')}` : '';
 }
