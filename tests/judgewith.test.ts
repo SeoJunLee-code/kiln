@@ -1,6 +1,11 @@
 // The judge command's message and how it reads the reply. The model is not called here.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { packetText } from '../scripts/autojudge.ts';
 import { answerFrom, blind, message, readPacket } from '../scripts/judgewith.ts';
 
@@ -45,4 +50,16 @@ test('judgewith: the reply\'s first JSON object, or {} when there is none', () =
   assert.equal(answerFrom(log('I cannot tell.')).json, '{}');
   assert.equal(answerFrom(log('{1: pass}')).json, '{}');
   assert.equal(answerFrom('').json, '{}');
+});
+
+test('judgewith: the effort is always said, and kept beside the answer', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-judgewith-')), fake = join(dir, 'claude');
+  writeFileSync(join(dir, 'PACKET.md'), '# Judge x\n\n## Pictures\n\n## Checks\n');
+  writeFileSync(fake, `#!${process.execPath}\nconst a = process.argv; console.log(JSON.stringify({ type: 'result', subtype: 'success', total_cost_usd: 0, result: '{"1":"pass"} ' + a[a.indexOf('--effort') + 1] }))\n`);
+  chmodSync(fake, 0o755);
+  for (const [more, want] of [[[], 'high'], [['--model', 'claude-sonnet-5-6', '--effort', 'medium'], 'medium']] as const) {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/judgewith.ts', import.meta.url)), '--claude', fake, ...more, dir], { encoding: 'utf8' });
+    const a = JSON.parse(readFileSync(join(dir, 'answer.json'), 'utf8'));
+    assert.deepEqual([r.stdout.trim(), a.effort, a.reply, a.valid], ['{"1":"pass"}', want, `{"1":"pass"} ${want}`, true]);
+  }
 });

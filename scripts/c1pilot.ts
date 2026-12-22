@@ -73,7 +73,7 @@ function prep(flag: (k: string) => string | undefined, log: (s: string) => void)
   for (const p of specs) {
     const given = join(out, 'given', `${p.id}.md`);
     writeFileSync(given, givenText(readFileSync(p.file, 'utf8'), p.sealed === 'compare'));
-    const contract: Record<string, unknown> = { spec: given, name: p.id, out: join(out, `r${round}`), engine, models: 'sonnet:medium', route: 'first', repeat: 1, parallel: 1, budget: p.ceiling, timeout: 3600 };
+    const contract: Record<string, unknown> = { spec: given, name: p.id, out: join(out, `r${round}`), engine, models: 'sonnet55:medium', route: 'first', repeat: 1, parallel: 1, budget: p.ceiling, timeout: 3600 };
     if (p.id === 'S3') {
       const start = join(ROOT, 'proof', 'compare', 'runs-2026-12-03', 'S1-1', 'game');
       contract.files = Object.fromEntries(filesUnder(start).map((f) => [join('game', relative(start, f)), f]));
