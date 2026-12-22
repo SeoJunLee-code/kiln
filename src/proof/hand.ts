@@ -33,7 +33,7 @@ export interface Job {
   cases: number[]; put?: Change; first?: { case: number; line: number }; until: number;
   sigs?: Record<number, string>; to?: string; ends?: { over: number; others: string[] };
 }
-export interface Reply { id: number; played: Played[]; lines?: Record<number, Record<string, number[]>>; flips?: boolean; mends?: boolean; noticed?: boolean; changed?: boolean; late?: boolean; left?: Left[] }
+export interface Reply { id: number; played: Played[]; lines?: Record<number, Record<string, number[]>>; flips?: boolean; mends?: boolean; /** with `mends`: the `sig` of each case played */ sigs?: Record<number, string>; noticed?: boolean; changed?: boolean; late?: boolean; left?: Left[] }
 
 const { dir, tmp, beat, n: mine } = workerData as { dir: string; tmp: string; beat: Int32Array; n: number };
 /** Says that this thread is getting on: one that stops saying so is ended. */
@@ -54,17 +54,18 @@ async function modsOf(files: Map<string, string>, scene: string, changed?: strin
 /** What moves: its place is part of the play. What stands still all the time is only somewhere. */
 const MOVES = ['vel', 'ctrl', 'pace', 'rigid', 'car', 'drive', 'body', 'push', 'nav'];
 const placeOf = (w: World, id: number): string => { const p = w.get(id, 'pos'); return p ? `${p.x} ${p.y} ${p.z}` : ''; };
-/** What happened, what is read, what is there, and where that which moves is. */
-function seen(w: World, start: Map<number, string>): string {
+const boxOf = (w: World, id: number): number[] => { const b = w.get(id, 'box'); return b ? [b.w as number, b.h as number, b.d as number] : []; };
+/** What happened, what is read, what is there, and where that which moves is; `all`: where everything is, and how large. */
+function seen(w: World, start: Map<number, string>, all = false): string {
   let h = 0x811c9dc5;
   const add = (s: string): void => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); h = Math.imul(h ^ 124, 0x01000193); };
   for (const e of w.events) add(`${e.tick} ${e.name} ${e.a} ${e.b}`);
-  w.names.forEach((name, id) => { if (name != null) add(`${name} ${placeOf(w, id) !== start.get(id) || MOVES.some((c) => w.has(id, c)) ? placeOf(w, id) : ''} ${w.has(id, 'label') ? labelText(w, id) : ''} ${w.get(id, 'tiles')?.rows ?? ''}`); });
+  w.names.forEach((name, id) => { if (name != null) add(`${name} ${all ? boxOf(w, id).join(' ') : ''} ${all || placeOf(w, id) !== start.get(id) || MOVES.some((c) => w.has(id, c)) ? placeOf(w, id) : ''} ${w.has(id, 'label') ? labelText(w, id) : ''} ${w.get(id, 'tiles')?.rows ?? ''}`); });
   return `${w.tick} ${(h >>> 0).toString(16)}`;
 }
 
-/** Plays as `run` does (every expect read after every tick), to the last tick an expect names. `line`: only that expect; `stop`: at the first that fails; `keys` false: with nothing pressed. */
-async function play(files: Map<string, string>, c: Case, o: { mods: Mods; line?: number; stop?: boolean; keys?: boolean; until?: number }): Promise<Played | undefined> {
+/** Plays as `run` does (every expect read after every tick), to the last tick an expect names. `line`: only that expect; `stop`: at the first that fails; `keys` false: with nothing pressed; `all`: `sig` tells where what stands still is, too. */
+async function play(files: Map<string, string>, c: Case, o: { mods: Mods; line?: number; stop?: boolean; keys?: boolean; all?: boolean; until?: number }): Promise<Played | undefined> {
   const text = files.get(c.scene)!, file = join(dir, c.scene), out: Played = { case: c.id, failed: [], ticks: 0, events: [] }, start = new Map<number, string>();
   let world: World | undefined, own: Expect[] | undefined, late = false;
   try {
@@ -94,7 +95,7 @@ async function play(files: Map<string, string>, c: Case, o: { mods: Mods; line?:
     out.failed = own!.filter((e) => e.ok === false).map((e) => ({ line: e.line, tick: Math.min(e.kind === 'never' ? +(/tick (\d+)/.exec(e.note)?.[1] ?? world!.tick) : e.by, world!.tick), note: e.note }));
     out.ticks = world!.tick;
     out.opened = world!.events.find((e) => e.name === 'load' && e.a)?.a;
-    if (!out.failed.length) out.sig = seen(world!, start);
+    if (!out.failed.length) out.sig = seen(world!, start, o.all);
   } catch (e) {
     // A game that cannot be read, or throws, holds nothing.
     out.error = (e as Error).message.split('\n')[0];
@@ -147,10 +148,11 @@ parentPort!.on('message', async (j: Job) => {
     r.left = j.to !== undefined ? shown(legs, await leg(j.to), on) : legs.length > 1 ? across(legs, on) : [...within(l, (await play(game.files, game.cases[j.cases[0]], { mods: l.mods }))!.ticks, on), ...(j.ends ? after(l, j.ends.over, j.ends.others, on) : []), ...drag(l, on)];
   } else {
     const k = j.put!, files = new Map(game.files).set(k.file, apply(game.files.get(k.file)!, k)), mods = new Map<string, Mods>();
-    const go = async (id: number, line?: number): Promise<boolean> => {
+    const sigs: Record<number, string> = {}, go = async (id: number, line?: number): Promise<boolean> => {
       const c = game.cases[id];
       try { if (!mods.has(c.scene)) mods.set(c.scene, await modsOf(files, c.scene, k.file)); } catch { return false; }
-      const p = await play(files, c, { mods: mods.get(c.scene)!, line, stop: true, until: j.until });
+      const p = await play(files, c, { mods: mods.get(c.scene)!, line, stop: true, all: true, until: j.until });
+      if (p?.sig !== undefined && line === undefined) sigs[id] = p.sig;
       return !!p && !p.failed.length;
     };
     if (j.what === 'copy') {
@@ -166,7 +168,7 @@ parentPort!.on('message', async (j: Job) => {
       return;
     }
     r.flips = await go(j.first!.case, j.first!.line);
-    if (r.flips) { r.mends = true; for (const id of j.cases) if (!(await go(id))) { r.mends = false; break; } }
+    if (r.flips) { r.mends = true; for (const id of j.cases) if (!(await go(id))) { r.mends = false; break; } r.sigs = sigs; }
   }
   parentPort!.postMessage(r);
 });
