@@ -67,6 +67,8 @@ function seen(w: World, start: Map<number, string>, all = false): string {
   return `${w.tick} ${(h >>> 0).toString(16)}`;
 }
 
+/** The tick of the last key of an input. */
+const lasts = (input = ''): number => Math.max(0, ...[...input.matchAll(/^\s*(\d+)\s/gm)].map((m) => +m[1]));
 /** Plays as `run` does (every expect read after every tick), to the last tick an expect names, and through the scenes of its input. `mods`: a scene's scripts; `line`: only that expect; `stop`: at the first that fails; `keys` false: with nothing pressed; `all`: `sig` tells where what stands still is, too. */
 async function play(files: Map<string, string>, c: Case, o: { mods: (scene: string) => Promise<Mods>; line?: number; stop?: boolean; keys?: boolean; all?: boolean; until?: number }): Promise<Played | undefined> {
   const out: Played = { case: c.id, failed: [], ticks: 0, events: [] }, sigs: string[] = [], given = c.input === undefined ? undefined : files.get(c.input)!;
@@ -85,7 +87,8 @@ async function play(files: Map<string, string>, c: Case, o: { mods: (scene: stri
         if (!own) {
           const every = parseExpects(raw.length ? raw : parseScene(scene, p.scene).expects, w, from);
           own = o.line === undefined ? every : every.filter((e) => e.line === o.line);
-          end = Math.max(lastTick(own), w.tick); heard = w.events.length;
+          // Without an expect it is played as long as its keys go, and a second more.
+          end = Math.max(every.length ? lastTick(own) : lasts(p.text) + w.hz, w.tick); heard = w.events.length;
           w.names.forEach((n, id) => { if (n != null) start.set(id, placeOf(w, id)); });
         }
         while (out.events.length - base < w.events.length) { const e = w.events[out.events.length - base]; out.events.push([w.tick, e.name, e.a]); }
