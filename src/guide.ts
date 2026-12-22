@@ -173,8 +173,10 @@ or to world. x y z is where it holds, from this centre, as placed at the start.
   joint rope world 0 3                 joint spring world 0 3 stiff=40 damp=2
 rope, spring: from this centre to the other's (or, with world, this one's) moved by x y z;
 length=0 is the distance at the start. A spring without stiff= (or 0)
-takes 40 for each unit of mass of the heavier body, and without damp= 2: what hangs on it sinks
-gravity / 40 and swings about once a second. To take a spring away, drop the joint.
+takes 40 for each unit of mass of the heavier body, and without damp= 2. So what hangs on the
+world, a solid or a held body no heavier than itself sinks gravity / 40 and swings about once a
+second; on a heavier body it is held stiffer, and two that float swing faster. To take a spring
+away, drop the joint.
 Joined bodies do not collide with each other.
 Scripts may change motor, power, min, max, break, or drop the component.
   joint ball world 0 -0.5 0 break=60 event=snapped    lets go when it holds more than 60
