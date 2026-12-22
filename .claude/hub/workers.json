@@ -619,7 +619,7 @@
     {
       "title": "Merge #290 (3D default box3d, now with #322 7a87916): reopen if the owner agrees, run its own CI with physgate, sha-pinned merge, then a packaging README PR",
       "kind": "verify",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Box3D threaded build: the same shared-memory growth trap as #326 (about 143 memory.copy with ALLOW_MEMORY_GROWTH in kbox3d.wasm); reproduce, fix as #326 did, and add a spawn timeout to the 3D gate (bench/physbench backend3d.ts)",
@@ -898,6 +898,12 @@
     },
     {
       "title": "Packaging gives up on one 5xx answer while it fetches a pinned file (502 from GitHub in CI job 157247785929): ask again a few times with a pause for 5xx and a cut connection only, the SHA check stays, and say what to do when it still fails ($0)",
+      "kind": "mechanical",
+      "lane": "release",
+      "state": "queued"
+    },
+    {
+      "title": "Packaging README after #290 (box3d is the 3D default): what a packaged 3D game holds and weighs now ($0)",
       "kind": "mechanical",
       "lane": "release",
       "state": "queued"
