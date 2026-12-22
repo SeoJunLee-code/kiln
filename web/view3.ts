@@ -29,6 +29,8 @@ export interface View3 {
   /** The part `arm`: the input line of the way the arrow keys `held` walk, by the view as it stands (see `walk` below). */
   walk?(held: (key: string) => boolean): string;
   read: Renderer3['read'];
+  /** The part `paved`: which entities move (src/art.ts `movers`), put here by the player. */
+  still?: { moves?: (w: World, id: number) => boolean };
   /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
   renew?(files: Set<string>): Promise<string[]>;
   /** Under `play`: what the renderer's last frame took. */
@@ -181,7 +183,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
-  /*paved*/const MOVES = ['vel', 'ctrl', 'rigid', 'car', 'push', 'pace', 'nav'], lum = (c: number[]): number => 0.2126 * c[0] ** 2.2 + 0.7152 * c[1] ** 2.2 + 0.0722 * c[2] ** 2.2;/*/paved*/
+  /*paved*/const still: View3['still'] = {}, lum = (c: number[]): number => 0.2126 * c[0] ** 2.2 + 0.7152 * c[1] ** 2.2 + 0.0722 * c[2] ** 2.2;/*/paved*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -291,7 +293,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     /*paved*/if (art) {
       let sum = 0, all = 0;
       for (let i = 0; i < tiles; i++) { const b = boxes[i], a = b.s[0] * b.s[2]; all += a; sum += a * lum(b.color); }
-      for (let i = 0; i < ids.length; i++) if (!TR[i] && !SP[i]?.mesh && !MOVES.some((n) => world.has(ids[i], n))) { const a = u(B[i]!.w) * u(B[i]!.d), c = SP[i]?.color ?? 'white'; all += a; sum += a * lum(rgb(c === 'white' ? (SO[i] ? '#59616e' : '#d7dbe2') : c)); }
+      for (let i = 0; i < ids.length; i++) if (!TR[i] && !SP[i]?.mesh && !still!.moves?.(world, ids[i])) { const a = u(B[i]!.w) * u(B[i]!.d), c = SP[i]?.color ?? 'white'; all += a; sum += a * lum(rgb(c === 'white' ? (SO[i] ? '#59616e' : '#d7dbe2') : c)); }
       ground = (0.33 * (all ? sum / all : 0) + 0.05) ** 2;
     }/*/paved*/
     for (let i = 0; i < ids.length; i++) {
@@ -309,7 +311,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
       const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
-      /*paved*/const met = !!TR[i] || MOVES.some((n) => world.has(id, n)), y = !art ? 0 : lum(rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color)), paved = !art ? 0 : met ? (wall || (0.8 * y + 0.05) * (0.28 * y + 0.05) <= ground ? 0 : -1) : mesh ? 0 : 1 + (id % 999);
+      /*paved*/const met = !!TR[i] || !!still!.moves?.(world, id), y = !art ? 0 : lum(rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color)), paved = !art ? 0 : met ? (wall || (0.8 * y + 0.05) * (0.28 * y + 0.05) <= ground ? 0 : -1) : mesh ? 0 : 1 + (id % 999);
       if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
@@ -432,5 +434,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*paved*/still, /*/paved*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }
