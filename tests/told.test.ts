@@ -15,7 +15,9 @@ async function folder<T>(files: Record<string, string>, f: (dir: string) => Prom
   const dir = mkdtempSync(join(tmpdir(), 'kiln-told-test-'));
   try { if (from) cpSync(from, dir, { recursive: true }); for (const [n, t] of Object.entries(files)) writeFileSync(join(dir, n), t); return await f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-const done = (dir: string): ReturnType<typeof command> => command('done', { file: dir, why: true });
+/** Until all of it is looked at, however slow the machine: what a test asks for must not hang on the clock. */
+const ALL = 600;
+const done = (dir: string, budget: number | undefined = ALL): ReturnType<typeof command> => command('done', { file: dir, why: true, budget });
 
 /** Two scenes: a run that ends at tick 30, and a panel. As the runner starter had it (#411): `wrong` writes the panel's numbers when it is too late. */
 const run = (wrong: boolean): Record<string, string> => ({
@@ -97,7 +99,7 @@ test('what is left of the play before, a quick drag, and the other end after the
 
 test('what is told is short, and the answer comes within 5 s', async () => {
   for (const t of ['runner', 'race', 'platformer', 'editor']) {
-    const dir = fileURLToPath(new URL(`../templates/${t}`, import.meta.url)), began = performance.now(), r = await done(dir), more = r.text.length - (await command('done', { file: dir })).text.length;
+    const dir = fileURLToPath(new URL(`../templates/${t}`, import.meta.url)), began = performance.now(), r = await command('done', { file: dir, why: true }), more = r.text.length - (await command('done', { file: dir })).text.length;
     assert.equal(r.code, 0, r.text);
     assert.ok(more < 1800, `${t}: ${more} characters`);
     assert.ok(performance.now() - began < 12_000);
@@ -111,17 +113,17 @@ test('told without an answer to compare with: a key held that does it again and 
 };
 `, scene = 'use ./n.ts\nworld hz=60\n\nentity n\n  g\n  pin top-left 0 0\n  label %\n  tally drop 0\n', input = [10, 30, 50].map((t) => `${t} a down\n${t + 1} a up\n`).join('');
   for (const once of [true, false]) await folder({ 'n.kiln': scene, 'n.ts': script(once), 'n.input': `${input}\nexpect at 60 n.tally.n == 3\n` }, async (dir) => {
-    const said = (await told(dir, 8000)).join('\n');
+    const said = (await told(dir, ALL * 1000)).join('\n');
     if (once) assert.doesNotMatch(said, /held down/); else assert.match(said, /n\.kiln: 'a' is only tapped in the plays, and held down for 80 ticks it gives 'drop' 80 times \(tapped once: 1\)/);
   });
   const room = (row: string, more = ''): string => `world hz=60\n\nprefab hero\n  box 0.8 0.8\n  vel\n  ctrl 4\n\nentity maze\n  pos 0 0\n  tiles spawn=@:hero paint=#:gray\n    ########\n    #@.....#\n    #......${row}\n    ########\n${more}\nexpect at 5 hero.pos.x > 0\n`;
   for (const [text, open] of [[room('#'), false], [room('.'), true], [room('.', '\nentity door\n  pos 7 2\n  box 1 1\n  trigger hero out emit:out\n'), false]] as const) await folder({ 'm.kiln': text }, async (dir) => {
-    const said = (await told(dir, 8000)).join('\n');
+    const said = (await told(dir, ALL * 1000)).join('\n');
     if (open) assert.match(said, /m\.kiln: the walls of 'maze' are open at row 3, column 8, where nothing stands, and 'hero' can walk there/); else assert.doesNotMatch(said, /the walls of/);
   });
   const end = (to: string): Record<string, string> => ({ 'game.kiln': 'world hz=60\n\nentity t\n  timer 0.1 late load:end.kiln\n\nexpect event late by 10\n', 'end.kiln': `world hz=60\n\nentity again\n  pos 0 0\n  box 2 1\n  button again load:${to} key=enter\n\nexpect at 5 again.pos.x == 0\n` });
-  await folder(end('end.kiln'), async (dir) => assert.match((await told(dir, 8000)).join('\n'), /end\.kiln opens nothing but itself/));
-  await folder(end('game.kiln'), async (dir) => assert.doesNotMatch((await told(dir, 8000)).join('\n'), /nothing but itself/));
+  await folder(end('end.kiln'), async (dir) => assert.match((await told(dir, ALL * 1000)).join('\n'), /end\.kiln opens nothing but itself/));
+  await folder(end('game.kiln'), async (dir) => assert.doesNotMatch((await told(dir, ALL * 1000)).join('\n'), /nothing but itself/));
 });
 
 test('a number that is not handed on to the next scene is told, though every play goes on unhurt; one that no play changes is not', async () => {
@@ -130,7 +132,7 @@ test('a number that is not handed on to the next scene is told, though every pla
   const last = 'world hz=60\n\nentity said\n  pin center\n  label Done\n\nexpect at 1 said.label.text == Done\n';
   const game = (keep: boolean, falls = true): Record<string, string> => ({ 'kiln.json': '{"start":"way1.kiln"}', 'way1.kiln': way(1, true, 'way2.kiln'), 'way2.kiln': way(1, keep, 'last.kiln'), 'last.kiln': last, 'way1.input': '2 right down\n\nexpect event out by 60\n', 'way2.input': '2 right down\n\nexpect event out by 60\n', ...(falls ? { 'way1.fall.input': '2 down down\n\nexpect event fell by 60\n' } : {}) });
   for (const [files, lost] of [[game(false), true], [game(true), false], [game(false, false), false]] as const) await folder(files, async (dir) => {
-    const said = (await told(dir, 8000)).join('\n');
+    const said = (await told(dir, ALL * 1000)).join('\n');
     if (lost) assert.match(said, /lives\.tally\.n is 3 in way2\.kiln whatever it was when way1\.kiln opened it/); else assert.doesNotMatch(said, /whatever it was/);
   });
 });
@@ -149,19 +151,19 @@ test('a drag is tried in a game that reads the mouse and has no play with it', a
 };
 `, row = '    ..........\n', scene = `use ./p.ts\nworld hz=60\n\nentity board\n  pos 0 0\n  b\n  tiles paint=#:gold,.:gray\n${row.repeat(10)}\nexpect at 5 board.pos.x == 0\n`;
   for (const on of [false, true]) await folder({ 'p.kiln': scene, 'p.ts': script(on) }, async (dir) => {
-    const said = (await told(dir, 8000)).join('\n');
+    const said = (await told(dir, ALL * 1000)).join('\n');
     if (on) assert.doesNotMatch(said, /the mouse held/); else assert.match(said, /the mouse held and drawn from 0\.5 0\.5 to 6\.5 0\.5 does one thing in one step and another in ten/);
   });
 });
 
 test('the line told to ask for a text by can be put into that scene as it is, and holds', async () => {
   for (const name of ['runner', 'race']) await folder({}, async (dir) => {
-    const m = /one is asked for as `(expect at 1 .*?)` in (\S+?\.kiln)/.exec((await told(dir, 8000)).join('\n'))!, file = join(dir, m[2]);
+    const m = /one is asked for as `(expect at 1 .*?)` in (\S+?\.kiln)/.exec((await told(dir, ALL * 1000)).join('\n'))!, file = join(dir, m[2]);
     const own = file.replace(/\.kiln$/, '.input'), at = existsSync(own) && /^expect /m.test(readFileSync(own, 'utf8')) ? own : file;
     writeFileSync(at, `${readFileSync(at, 'utf8')}\n${m[1]}\n`);
     const r = await command('test', { file: dir });
     assert.equal(r.code, 0, `${name}: ${m[1]}\n${r.text}`);
-    assert.ok(!(await told(dir, 8000)).join('\n').includes(m[0]), 'asked for, it is not told again');
+    assert.ok(!(await told(dir, ALL * 1000)).join('\n').includes(m[0]), 'asked for, it is not told again');
   }, fileURLToPath(new URL(`../templates/${name}`, import.meta.url)));
 });
 
@@ -169,7 +171,7 @@ test('what is past a load is said as it is, with a number handed on, and not whe
   // Three lives, a pit that takes one in another play; the next scene is handed them, and shows them, or shows its own.
   const way = (n: number, keep: boolean, to: string): string => `world hz=60 gravity=0,0\n\nentity name\n  pin top\n  label Way_${n}\nentity hero\n  pos 1 5\n  box 1 1\n  vel\n  ctrl 6 0\nentity pit\n  pos 1 9\n  box 1 1\n  trigger hero fell\nentity exit\n  pos 5 5\n  box 1 1\n  trigger hero out load:${to}\nentity lives\n  pin top-left 0 0\n  label Lives:_%\n  tally fell 3 -1\n${keep ? '  keep tally\n' : ''}`;
   const game = (keep: boolean): Record<string, string> => ({ 'kiln.json': '{"start":"one.kiln"}', 'one.kiln': `${way(1, true, 'two.kiln')}\nexpect event out by 60\n`, 'one.input': '2 right down\n', 'one.fall.input': '2 down down\n\nexpect event fell by 60\n', 'two.kiln': `${way(2, keep, 'one.kiln')}\nexpect event out by 60\n`, 'two.input': '2 right down\n' });
-  const line = async (dir: string): Promise<string> => (await told(dir, 8000)).find((l) => l.startsWith('past a load')) ?? '';
+  const line = async (dir: string): Promise<string> => (await told(dir, ALL * 1000)).find((l) => l.startsWith('past a load')) ?? '';
   await folder(game(true), async (dir) => {
     assert.match(await line(dir), /where no expect looks \(this is what is there, not that it is right; .*\): one \(ended with lives 2\) out > two reads "Way 2" "Lives: 2"; one \(ended with lives 2\) > two out > one reads "Way 1" "Lives: 2"$/);
     // A play through both that asks something of the second scene: that load is looked at.
@@ -188,10 +190,18 @@ test('past a load the game is played from its first scene on, a way out that no 
   const room = (n: number, to: string, more = ''): string => `world hz=60 gravity=0,0\n\nentity hero\n  pos 1 5\n  box 1 1\n  vel\n  ctrl 6 0\nentity coin\n  pos 3 5\n  box 1 1\n  trigger hero coin despawn-self\nentity exit\n  pos 6 5\n  box 1 1\n  trigger hero out load:${to}\nentity n\n  pin top-left 0 0\n  label Coins:_%\n  tally coin 0\n  keep tally\n${more}\nexpect event out by 90\n`;
   const files = { 'kiln.json': '{"start":"r1.kiln"}', 'r1.kiln': room(1, 'r2.kiln'), 'r2.kiln': room(2, 'end.kiln', 'entity rule\n  when dead load:lost.kiln\n'), 'r1.input': '2 right down\n', 'r2.input': '2 right down\n', 'end.kiln': 'world hz=60\n\nentity n\n  pin top\n  label Coins:_%\n  tally coin 0\n  keep tally\nentity again\n  pos 0 0\n  box 2 1\n  button again load:r1.kiln key=enter\n\nexpect at 1 n.tally.n == 0\n', 'lost.kiln': 'world hz=60\n\nentity t\n  pin top\n  label Lost\n\nexpect at 1 t.label.text == Lost\n' };
   await folder(files, async (dir) => {
-    const said = await told(dir, 8000), line = said.find((l) => l.startsWith('past a load')) ?? '';
+    const said = await told(dir, ALL * 1000), line = said.find((l) => l.startsWith('past a load')) ?? '';
     assert.match(line, /r2 out > end reads "Coins: 2"/);
     assert.match(line, /end again > r1 reads "Coins: 2"/, 'no play presses it: the count of the last game goes on');
     const at = files['r2.kiln'].split('\n').indexOf('  when dead load:lost.kiln') + 1;
     assert.ok(said.includes(`a way out that no play takes: r2.kiln:${at} \`when dead load:lost.kiln\``), said.join('\n'));
+  });
+});
+
+test('what there was no time for is said: with none at all, only that is', async () => {
+  const files = run(true);
+  await folder(files, async (dir) => {
+    assert.match((await told(dir, 0)).join('\n'), /not all was looked at: \d+ of \d+ plays of the game found no time, so what is not said here may not have been looked for \(done --budget 60 takes the time\)/);
+    assert.doesNotMatch((await told(dir, ALL * 1000)).join('\n'), /no time|time for/);
   });
 });

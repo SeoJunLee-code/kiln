@@ -69,7 +69,8 @@ const HELP = `kiln <command> [scene] [options]
                          --preview: the diff and verdict worked out on a copy, nothing written; --keep pass: put
                          the files back when check or test fails; --undo: put back what the last apply replaced
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
-                         from the first scene, in one verdict
+                         from the first scene, in one verdict. It answers in about five seconds and says what it
+                         had no time to look at; --budget SECONDS gives it more
   map DIR                the folder in a few lines: scenes, scripts, inputs, what loads and uses what
                          (--focus NAME: the lines that define and use an entity, component or event)
   diff SCENE --input A --against B
