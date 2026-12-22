@@ -112,6 +112,8 @@ const HELP = `kiln <command> [scene] [options]
                          nothing ending the game, and goals no input can meet (softlock, by solve); each
                          finding cut down to its fewest key lines and played twice more (--out DIR writes
                          them as regression inputs, --json FILE the numbers)
+                         Where an input file wins the scene it also tells the quiet times: three seconds
+                         and more in which nothing happens and no key changes anything but where the hero is
   evidence A B           what changed between two evidence records (scripts/evidence.ts, one per CI run)
   prove DIR CHECKS.ts    judge the game by a spec's screen checks, written once per spec as a module that
                          sees only keys, clicks and the screen: pass with the play that shows it, fail with
