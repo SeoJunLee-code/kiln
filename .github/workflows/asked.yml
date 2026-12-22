@@ -1,0 +1,65 @@
+name: asked
+
+# The same saved games finished with and without the first line of `done`, no AI judge, on the repository's API key
+# (docs/EXP-ASKED-2026-12-22.ko.md). workflow_dispatch only; it costs up to `cap` dollars.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit every run is made at
+        required: true
+      cap:
+        description: Dollars at most for all the runs together
+        default: '3.50'
+      each:
+        description: Dollars at most for one run (it is looked at between requests, so the last one can pass it)
+        default: '0.25'
+
+permissions:
+  contents: read
+
+jobs:
+  runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      OUT: out/asked
+    steps:
+      - name: Key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          test -n "$KEY" || { echo "no key: nothing was sent"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: |
+          npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
+          claude --version
+      - name: Runs
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          CAP: ${{ inputs.cap }}
+          EACH: ${{ inputs.each }}
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          git rev-parse HEAD
+          # The order and the games are the seed's (scripts/askedab.ts). It stops before a run that could pass the cap.
+          node scripts/askedab.ts run --out "$OUT" --usd "$EACH" --cap "$CAP"
+      - name: Numbers
+        if: always()
+        shell: bash
+        run: |
+          node scripts/askedab.ts score "$OUT" | grep '^ASKED '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asked
+          path: out/asked

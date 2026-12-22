@@ -1,0 +1,83 @@
+world hz=60 gravity=0,0 seed=7
+use ./life.ts
+expect at 1 game.game.gen == 0
+expect at 1 game.game.running == 0
+
+entity cam
+  pos 27.5 14.5
+  box 1 1
+  camera 56 30
+
+entity game
+  game
+
+prefab btn
+  box 6.5 1.6
+  sprite color=#3a4a7a
+
+entity play
+  like btn
+  pos 41 1
+  label Play
+  button b_play key=space
+entity step
+  like btn
+  pos 48 1
+  label Step
+  button b_step key=n
+entity clear
+  like btn
+  pos 41 3
+  label Clear
+  button b_clear key=c
+entity random
+  like btn
+  pos 48 3
+  label Random
+  button b_random key=r
+entity slower
+  like btn
+  pos 41 5
+  label Slower
+  button b_slower key=minus
+entity faster
+  like btn
+  pos 48 5
+  label Faster
+  button b_faster key=plus
+entity undo
+  like btn
+  pos 41 7
+  label Undo
+  button b_undo key=z
+entity glider
+  like btn
+  pos 41 10
+  label Glider
+  button b_glider
+entity blinker
+  like btn
+  pos 48 10
+  label Blinker
+  button b_blinker
+entity block
+  like btn
+  pos 41 12
+  label Block
+  button b_block
+
+entity genl
+  pos 41 16.5
+  label Generation_0
+entity alivel
+  pos 41 18.5
+  label Alive_0
+entity celll
+  pos 41 20.5
+  label Cell_-
+entity speedl
+  pos 41 22.5
+  label Speed_5
+entity stablel
+  pos 41 24.5
+  label _
