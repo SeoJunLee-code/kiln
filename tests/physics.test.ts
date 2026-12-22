@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build, stamp } from '../src/build.ts';
+import { build, outlined, stamp } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, restoreLink, saveLink } from '../src/physics.ts';
@@ -475,6 +475,13 @@ test('build: a physics scene takes its backend along', { skip }, () => {
   for (const f of ['engine/src/physics.js', 'engine/src/rigid.js', 'engine/backends/rapier/index.js', 'engine/backends/rapier/node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs']) {
     assert.ok(written.includes(f), `${f} was not written`);
   }
+  // Its WebAssembly goes as a file of its own, the bytes the package was made from, not as base64 text in the module.
+  const dist = 'backends/rapier/node_modules/@dimforge/rapier3d-deterministic-compat/dist';
+  const module = readFileSync(root(`${dist}/rapier.mjs`), 'utf8'), shipped = readFileSync(join(out, `engine/${dist}/rapier.mjs`), 'utf8');
+  assert.ok(readFileSync(join(out, `engine/${dist}/rapier.wasm`)).equals(readFileSync(root(`${dist}/rapier_wasm3d_bg.wasm`))));
+  assert.ok(!shipped.includes('AGFzbQ') && shipped.includes('new URL("./rapier.wasm",import.meta.url)') && shipped.length < 250_000, `${shipped.length} bytes`);
+  // A package that carries it another way stops the build, and does not ship a module that cannot start.
+  for (const other of ['', module.replace('AGFzbQ', 'BGFzbQ'), module.replace('=").buffer', '=")'), module + module]) assert.throws(() => outlined(other, 'rapier.wasm'), /as one base64 text/);
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /"@dimforge\/rapier3d-deterministic-compat": "\.\/engine\/backends\/rapier\/node_modules\//);
 });
 
