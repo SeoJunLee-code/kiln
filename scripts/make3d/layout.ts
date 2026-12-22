@@ -151,17 +151,19 @@ function read(spec: Spec, L: number): Info[] {
   info[root >= 0 ? root : seen.indexOf(Math.max(...seen))].root = true;
   info.forEach((q) => {
     for (const x of [...q.rels.filter((x) => x.a === 1).map((x) => x.ref), ...q.corners]) if (q.n > 1) info[x].tray = true;
-    for (const x of [...q.rels.filter((x) => x.a !== 1).map((x) => x.ref), ...q.sides]) info[x].post = true;
+    for (const x of [...q.rels.filter((x) => x.a !== 1).map((x) => x.ref), ...q.sides]) if (at(q.p.with) !== x) info[x].post = true;
   });
   info.forEach((q, i) => {
     q.inside.forEach((r) => info[r].holds.push(i));
     if (q.inside.length) q.home = q.inside[0];
     const inPlane = q.ring >= 0 && plane(q.ring).some((a) => q.size[a] !== undefined);
-    q.radial = q.ring >= 0 && q.n >= 2 && !inPlane && !q.corners.length && (q.ring !== 1 || q.spin === 1);
+    // Upright things in a ring stand; what goes round with the ring's own axis points out from it.
+    const round = q.spin === 1 || (!q.p.move && !q.rels.length && info.some((o, j) => o.spin === 1 && (at(q.p.with) === j || at(o.p.with) === i)));
+    q.radial = q.ring >= 0 && q.n >= 2 && !inPlane && !q.corners.length && (q.ring !== 1 || round);
     if (q.corners.length && !q.rels.length && !q.inside.length) q.rels.push({ a: 1, s: -1, ref: q.corners[0], soft: true });
     if (i === root || !free.includes(i) || root < 0) return;
     const w = at(q.p.with), turn = q.ring >= 0 ? q.ring : q.spin, ref = w >= 0 ? w : root;
-    q.rels.push(turn === 2 ? { a: 2, s: 1, ref, soft: true } : turn === 0 ? { a: 0, s: 1, ref, soft: true } : w >= 0 ? { a: 2, s: 1, ref, soft: true } : { a: 1, s: q.n >= 3 && q.ring === 1 ? -1 : 1, ref, soft: true });
+    q.rels.push(turn === 2 ? { a: 2, s: 1, ref, soft: true } : turn === 0 ? { a: 0, s: 1, ref, soft: true } : w >= 0 && !(turn === 1 && q.radial) ? { a: 2, s: 1, ref, soft: true } : { a: 1, s: q.n >= 3 && q.ring === 1 && !q.radial ? -1 : 1, ref, soft: true });
   });
   return info;
 }
@@ -192,7 +194,8 @@ function picks(q: Info, T: number[], fixed: (number | undefined)[]): Pick[] {
     pats.push({ kind: 'grid', axis: dirs[0] ?? 1, phase: 0 });
   }
   // Which side is the thinnest, and which the longest.
-  const leg = n > 1 && (q.corners.length > 0 || (q.ring === 1 && !q.radial) || q.rels.some((r) => r.a === 1 && r.s < 0));
+  const plate = q.p.move && q.p.move.kind !== 'spin' ? AXES.indexOf(q.p.move.axis) : -1, hung = plate >= 0 && !q.corners.length && q.ring < 0;
+  const leg = n > 1 && !hung && (q.corners.length > 0 || (q.ring === 1 && !q.radial) || q.rels.some((r) => r.a === 1 && r.s < 0));
   const small = [0, 1, 2].sort((a, b) => T[a] - T[b] || a - b);
   const sorted = (score: (a: number) => number): number[] => small.map((a, i) => ({ a, k: score(a) + i * 0.01 })).sort((x, y) => x.k - y.k).map((x) => x.a);
   const free = [0, 1, 2].filter((a) => q.size[a] === undefined), close = (x: number): boolean => q.size.some((s) => s !== undefined && Math.abs(s - x) <= x * 0.03);
@@ -201,7 +204,7 @@ function picks(q: Info, T: number[], fixed: (number | undefined)[]): Pick[] {
     const bar = p.bar;
   let thin: (number | undefined)[] = [undefined], far: (number | undefined)[] = [undefined];
   if (q.thick !== undefined) {
-    thin = bar ? [q.ring] : sorted((a) => (q.tray && n === 1 && a === 1 ? -4 : 0) + (q.post && !q.tray && n === 1 && a === 1 ? 6 : 0) + (q.spin === a ? -9 : 0) + (q.row === a && (q.inside.length || !leg) ? -5 : 0) + (leg ? (a === 1 ? 5 : -1) : 0) + (dirs.includes(a) ? -3 : 0) + (q.sides.length && a === 0 ? -3 : 0)).filter((a) => free.includes(a));
+    thin = bar ? [q.ring] : sorted((a) => (q.tray && n === 1 && a === 1 ? -4 : 0) + (q.post && !q.tray && n === 1 && a === 1 ? 6 : 0) + (q.spin === a ? -9 : 0) + (plate === a && n > 1 ? 3 : 0) + (q.row === a && plate < 0 && (q.inside.length || !leg) ? -5 : 0) + (leg ? (a === 1 ? 5 : -1) : 0) + (dirs.includes(a) && !(hung && n > 1 && a === 1) ? -3 : 0) + (q.sides.length && a === 0 ? -3 : 0)).filter((a) => free.includes(a));
     if (close(q.thick) || !thin.length) thin.unshift(undefined);
   }
   if (q.long !== undefined) {
@@ -225,10 +228,10 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
   });
   // Every place is measured from 2 before the object's near side, so an unknown never has to be negative.
   const zero = -2;
-  const C: Lin[][][] = [], S: Lin[][][] = [], spread: { g?: Lin; r?: Lin; e?: Lin; e2?: Lin; f?: Lin; len?: Lin[]; wid?: Lin }[] = [];
+  const C: Lin[][][] = [], S: Lin[][][] = [], spread: { m: Lin[]; g?: Lin; r?: Lin; e?: Lin; e2?: Lin; f?: Lin; len?: Lin[]; wid?: Lin }[] = [];
   q.forEach((p, k) => {
     const P = pick[k], n = p.n, m = [0, 1, 2].map(() => off(M.v(), zero)), o: Lin[][] = Array.from({ length: n }, () => [con(0), con(0), con(0)]);
-    const x: (typeof spread)[0] = {}, add = (i: number, a: number, l: Lin, c: number): void => { o[i][a] = sum([o[i][a], 1], [l, c]); };
+    const x: (typeof spread)[0] = { m }, add = (i: number, a: number, l: Lin, c: number): void => { o[i][a] = sum([o[i][a], 1], [l, c]); };
     const alt = (i: number): number => i % 2 ? 1 : -1;
     if (P.kind === 'row' || (P.kind === 'ring' && p.row === P.axis)) { x.g = M.v(); M.ge(x.g, con(0.03), HARD); for (let i = 0; i < n; i++) add(i, P.axis, x.g, i - (n - 1) / 2); }
     if (P.kind === 'ring') {
@@ -281,6 +284,8 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
   const ext = (k: number, a: number, hi: boolean): number => all(k).reduce((b, i) => (hi ? value(H(k, i, a), ones) > value(H(k, b, a), ones) + 1e-9 : value(L(k, i, a), ones) < value(L(k, b, a), ones) - 1e-9) ? i : b, 0);
   const lo = q.map((_, k) => [0, 1, 2].map((a) => L(k, ext(k, a, false), a))), hi = q.map((_, k) => [0, 1, 2].map((a) => H(k, ext(k, a, true), a)));
   const span = (k: number, a: number): Lin => minus(hi[k][a], lo[k][a]), centre = (k: number, a: number): Lin => mid(lo[k][a], hi[k][a]);
+  // The middle of a ring is where it goes round, not the middle of its box.
+  const core = (k: number, a: number): Lin => pick[k].kind === 'ring' && q[k].row < 0 && pick[k].axis !== a ? spread[k].m[a] : centre(k, a);
   const near = (k: number, a: number, s: number): Lin => s > 0 ? lo[k][a] : hi[k][a], farOf = (k: number, a: number, s: number): Lin => s > 0 ? hi[k][a] : lo[k][a];
   const signed = (a: Lin, b: Lin, s: number): Lin => s > 0 ? minus(a, b) : minus(b, a);
   const want = (a: Lin, b: Lin, w: number): void => { M.eq(a, b, w); };
@@ -323,7 +328,12 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     const known = (a: number): boolean => !S[k].length || p.size[a] !== undefined || P.thick === a || P.long === a;
     const floorIn = (r: number, a: number): Lin => sum([span(r, a), 1], [con(2 * wall - 0.004), -1]);
     const busy = p.rels.reduce((m, r) => Math.max(m, crowd(k, r)), 0), swing = p.p.move && p.p.move.kind === 'turn' && p.p.move.axis !== 'y';
-    const leg = n > 1 && (p.corners.length > 0 || (p.ring === 1 && !pick[k].bar) || p.rels.some((r) => r.a === 1 && r.s < 0));
+    const goes = p.p.move !== undefined && p.p.move.kind !== 'spin', leg = n > 1 && !(goes && !p.corners.length && p.ring < 0) && (p.corners.length > 0 || (p.ring === 1 && !pick[k].bar) || p.rels.some((r) => r.a === 1 && r.s < 0));
+    // As many in the same row as what they sit on: one to each.
+    const twin = P.kind === 'row' ? q.findIndex((o, j) => j !== k && o.n === n && pick[j].kind === 'row' && pick[j].axis === P.axis && (p.p.with === o.p.role || p.rels.some((r) => r.ref === j))) : -1;
+    if (twin >= 0) { want(x.g!, spread[twin].g!, 6); want(centre(k, P.axis), centre(twin, P.axis), 5); }
+    const tied = !p.p.move && n === 1 ? q.find((o) => o.spin >= 0 && (p.p.with === o.p.role || o.p.with === p.p.role))?.spin ?? -1 : -1;
+    if (tied >= 0 && !p.rels.some((r) => r.a !== tied) && plane(tied).every((a) => p.size[a] === undefined)) want(S[k][0][plane(tied)[0]], S[k][0][plane(tied)[1]], 4);
     const base = Math.min(T0[0], T0[2]), hinge = p.p.move?.kind === 'turn' ? plane(AXES.indexOf(p.p.move.axis)) : undefined, flat = hinge ? T0[hinge[0]] < T0[hinge[1]] ? hinge[0] : hinge[1] : -1;
     if (pick[k].bar) {
       const [u, v] = plane(P.axis);
@@ -339,13 +349,13 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
       if (p.spin >= 0 && p.ring < 0) {
         const [u, v] = plane(p.spin);
         if (a === p.spin) want(s, sum([S[k][0][u], home >= 0 ? 0.8 : 0.3]), 2);
-        else { want(s, con((main < 0 && home < 0 ? 0.8 : home >= 0 ? 0.7 : 0.45) * Math.min(T0[u], T0[v])), 2); }
+        else if (n === 1 && main >= 0 && dirs.has(p.spin)) { if (T0[a] <= T0[u + v - a]) want(s, sum([span(main, a), 0.9]), 2); } else { want(s, con((main < 0 && home < 0 ? 0.8 : home >= 0 ? 0.7 : 0.45) * Math.min(T0[u], T0[v])), 2); }
       } else if (home >= 0) {
-        if (g) want(s, sum([g, 0.85]), 4); else if (n > 1 && P.kind === 'ring') want(s, sum([span(home, a), 0.2]), 2); else want(s, floorIn(home, a), q[home].holds.length > 1 && n === 1 && a === 0 ? 0.5 : 2);
-      } else if (dirs.has(a)) want(s, con(T0[a] * (a === 1 ? (busy && n === 1 && swing ? 0.7 : p.rels.some((r) => r.a === 1 && r.s < 0) || leg ? 0.5 : p.post ? 0.8 : 0.2) : a === 0 ? 0.12 : 0.15)), 2);
-      else if (g) want(s, P.kind === 'corners' || P.kind === 'grid' ? con(0.14 * (a === 1 ? T0[1] : base)) : sum([g, leg ? 0.3 : hinge ? 0.97 : 0.6]), 2);
+        if (g) want(s, sum([g, 0.85]), 4); else if (n > 1 && P.kind === 'ring') want(s, sum([span(home, a), 0.2]), 2); else if (a === flat) want(s, con(Math.min(0.06, T0[a] * 0.4)), 2); else want(s, floorIn(home, a), q[home].holds.length > 1 && n === 1 && a === 0 ? 0.5 : 2);
+      } else if (dirs.has(a)) want(s, con(T0[a] * (a === 1 ? (busy && n === 1 && swing ? 0.7 : leg ? 0.6 : p.rels.some((r) => r.a === 1 && r.s < 0) ? (swing && n === 1 ? 0.75 : 0.5) : p.post ? 0.8 : 0.2) : a === 0 ? 0.12 : 0.15)), 2);
+      else if (g) want(s, P.kind === 'corners' || P.kind === 'grid' ? con(0.14 * (a === 1 ? T0[1] : base)) : sum([g, leg ? 0.3 : goes ? 0.97 : 0.6]), 2);
       else if (P.kind === 'ring' && a !== P.axis) want(s, con(0.14 * base), 2);
-      else if (main >= 0) want(s, sum([span(main, a), p.p.with !== undefined && !p.p.move ? 0.25 : busy && n === 1 && !(a === 1) ? 0.25 : p.sides.length || p.rels[0]?.a === 1 ? (n > 1 && !p.sides.length ? 0.85 : 1) : 0.4]), 2);
+      else if (main >= 0) want(s, sum([span(main, a), p.p.with !== undefined && !p.p.move ? 0.25 : busy && n === 1 && !(a === 1) ? 0.25 : p.sides.length || p.rels[0]?.a === 1 ? (n > 1 && !p.sides.length ? 0.85 : 1) : goes ? 0.7 : 0.4]), 2);
       else if (q.some((o, j) => pick[j].bar && plane(pick[j].axis).includes(a) && o.rels.some((r) => r.ref === k && r.a === pick[j].axis))) want(s, con(T0[a] * (a === 1 ? 0.75 : 0.35)), 2);
       else if (a !== 1 && a !== flat && p.size[2 - a] !== undefined && !p.holds.length) want(s, con(Math.min(T0[a], p.size[2 - a]! * 1.2)), 2);
       else want(s, a === flat ? con(0.08) : T[a], a === flat ? 2 : 1);
@@ -355,7 +365,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
     if (!pick[k].bar && P.kind === 'ring' && p.row !== P.axis) { const [u, v] = plane(P.axis); want(sum([x.r!, 2], [S[k][0][u], 1]), con(Math.min(T0[u], T0[v])), 1); }
     for (let a = 0; a < 3; a++) {
       const g = step(a), host = home >= 0 ? home : main;
-      if (g && n > 1 && !p.corners.length) {
+      if (g && n > 1 && !p.corners.length && !(twin >= 0 && a === P.axis)) {
         const room = home >= 0 ? floorIn(home, a) : host >= 0 ? span(host, a) : T[a];
         if (home >= 0 && known(a) && P.kind === 'row') want(sum([g, n]), room, 3); else want(span(k, a), room, 1.5);
       }
@@ -363,7 +373,7 @@ function solve(q: Info[], pick: Pick[], fixed: (number | undefined)[], T0: numbe
         if (n === 1 && !dirs.has(a) && a === 1) want(lo[k][1], off(lo[home][1], wall - 0.002), 6); else if (!dirs.has(a)) want(centre(k, a), centre(home, a), 5);
         M.ge(lo[k][a], off(lo[home][a], wall - 0.004), 20); M.ge(off(hi[home][a], 0.004 - wall), hi[k][a], 20);
       } else if (!dirs.has(a) && host >= 0) {
-        if (!p.root) want(centre(k, a), centre(host, a), a === 1 && p.sides.length ? 1 : 5);
+        if (!p.root) want(core(k, a), core(host, a), a === 1 && p.sides.length ? 1 : a === 1 && q.some((o) => o.rels.some((x) => x.ref === k && x.a === 1 && !x.soft)) ? 0.4 : 5);
         if (p.rels.length) { const c = centre(k, a); M.ge(c, off(lo[host][a], 0.02), 25); M.ge(off(hi[host][a], -0.02), c, 25); }
         if (a === 1) want(lo[k][1], lo[host][1], 0.5);
       } else if (host < 0) { if (a === 1) want(lo[k][1], con(0), q.some((o) => o.rels.some((x) => x.ref === k && x.a === 1 && x.s > 0)) ? 4 : 0.5); else want(centre(k, a), sum([T[a], 0.5]), 3); }
@@ -515,6 +525,8 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
     }
     const like = (a: number, c: number): boolean => Math.abs(s[a] - s[c]) <= 0.02 * Math.max(s[a], s[c]);
     if (p.spin >= 0 && p.n >= 1 && p.ring < 0) { const [u, v] = plane(p.spin); if (like(u, v) && !(p.p.move!.together && p.n > 1)) return round(b.lo, b.hi, p.spin, Math.min(cut * 2, s[p.spin] * 0.2)); }
+    const about = p.p.move || p.n > 1 || lead[k] < 0 ? -1 : q[lead[k]].spin;
+    if (about >= 0) { const [u, v] = plane(about); if (like(u, v)) return round(b.lo, b.hi, about, cut); }
     if (p.ring === 1 && like(0, 2) && s[1] > s[0]) return round(b.lo, b.hi, 1, cut);
     if (like(0, 2) && q.some((o) => o.ring === 1 && !o.radial && o.rels.concat(p.rels).some((r) => r.a === 1 && (r.ref === k || q[r.ref] === o)))) return round(b.lo, b.hi, 1, cut);
     return box(b.lo, b.hi, cut);
@@ -601,6 +613,7 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
     m.lo = [0, 1, 2].map((b) => Math.min(...own.map((p) => p.lo[b]))) as V3; m.hi = [0, 1, 2].map((b) => Math.max(...own.map((p) => p.hi[b]))) as V3;
     const leads = own.filter((p) => p.role === m.roles[0]), body: Box = { lo: [0, 1, 2].map((b) => Math.min(...leads.map((p) => p.lo[b]))) as V3, hi: [0, 1, 2].map((b) => Math.max(...leads.map((p) => p.hi[b]))) as V3 };
     m.pivot = middle(body);
+    const all = boxes[k].map(middle), group = [0, 1, 2].map((b) => all.reduce((s, c) => s + c[b], 0) / all.length);
     if (m.kind === 'spin') { if (q[k].ring === a && leads.length > 1) m.pivot = [0, 1, 2].map((b) => leads.reduce((s, p) => s + (p.lo[b] + p.hi[b]) / 2, 0) / leads.length) as V3; return; }
     const dots: V3[] = [];
     for (const p of own) if (p.role) for (const f of [0.02, 0.35, 0.65, 0.98]) for (const g of [0.02, 0.35, 0.65, 0.98]) for (const h of [0.02, 0.35, 0.65, 0.98]) dots.push([f, g, h].map((t, b) => p.lo[b] + (p.hi[b] - p.lo[b]) * t) as V3);
@@ -629,12 +642,16 @@ function build(spec: Spec, q: Info[], pick: Pick[], solved: Box[][], L: number, 
         // A hinge sits by what stands still, at the edge a flat thing swings from, or the middle of a post's foot.
         let near = Infinity, next = Infinity;
         for (const b of solid) { const e = [0, 0, 0]; for (const c of [0, 1, 2]) { const l = c === a ? body.lo[c] : pv[c], h = c === a ? body.hi[c] : pv[c]; e[c] = Math.max(0, b.lo[c] - h, l - b.hi[c]); } const d = Math.sqrt(e[0] ** 2 + e[1] ** 2 + e[2] ** 2); if (d < near) { next = near; near = d; } else next = Math.min(next, d); }
-        if (near < Infinity) score += near / long; if (next < Infinity) score += 0.2 * next / long;
+        if (near < Infinity) score += near / long; if (next < Infinity) score += 0.05 * next / long;
         if (swivel && a === 1) score += x === 0.5 && y === 0.5 ? -0.4 : 0;
         const half = x === 0.5 && y === 0.5 ? 0 : x === 0.5 ? su : y === 0.5 ? sv : 0, whole = x === 0.5 ? sv : su;
         if (half) score += half * 2.5 < whole ? -0.05 : 0.3;
         if (u === 1 ? x === 1 : v === 1 && y === 1) score += 0.02;
-        if (a !== 2 && (u === 2 ? x === 1 : y === 1)) score += 0.01;
+        if (a !== 2 && (u === 2 ? x === 1 : y === 1)) score += 0.03;
+        // Two doors open from their outer edges, and what can go either way goes up, or to the front.
+        for (const c of [u, v]) { const mid = (body.lo[c] + body.hi[c]) / 2, way = mid - group[c]; if (c !== 1 && Math.abs(way) > 0.02 * long && (pv[c] - mid) * way < -1e-9) score += 0.04; }
+        const g = sign * m.amount, [c, s] = dir(g), eu = middle(body)[u] - pv[u], ev = middle(body)[v] - pv[v], to = [0, 0, 0]; to[u] = eu * c - ev * s - eu; to[v] = eu * s + ev * c - ev;
+        if (a === 2 ? to[1] < -1e-6 : a === 1 && to[2] < -1e-6) score += 0.004;
       }
       score += sign < 0 ? 0.001 : 0;
       if (score < best - 1e-9) { best = score; m.pivot = pv; m.sign = sign; }
