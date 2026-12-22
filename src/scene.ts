@@ -1,5 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
-import { JOINTS, SHAPES, World, registry } from './world.ts';
+import { JOINTS, NAME, SHAPES, World, registry } from './world.ts';
 import type { Comp, CompDef, Field, Vals } from './world.ts';
 
 export interface Diag {
@@ -221,7 +221,6 @@ export function fixes(diags: Diag[], file: string, text: string, path = file): {
 }
 /*/play*/
 
-const NAME = /^[A-Za-z_][\w-]*$/;
 const sig = (c: CompDef): string =>
   `${c.name}${c.fields.map((f) => ` ${f.def === undefined ? f.name : `[${f.name}=${f.type === 'fx' ? fmtFx(f.def as number) : f.def}]`}`).join('')}`;
 

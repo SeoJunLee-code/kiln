@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { command } from '../src/commands.ts';
 import { parseScene, serialize } from '../src/scene.ts';
-import { hash } from '../src/sim.ts';
+import { hash, step } from '../src/sim.ts';
 import { cloneWorld } from '../src/solve.ts';
 import { pack, unpack } from '../src/solvethreads.ts';
 
@@ -45,6 +45,29 @@ test('prefab: what is not a prefab spawns as before', async () => {
   assert.match(twice.text, /E K124 .*duplicate entity 'dot'/);
   const wrong = await command('run', { file: game('prefab cell\n  boxx 1 1\n', "w.spawn('cell');"), ticks: 2 });
   assert.match(wrong.text, /boxx/, 'a mistake in the prefab is named');
+});
+
+// (Until 2026-12-22 `w.spawn()` made an entity that was in no saved text and so in no hash, and any other name a scene could not
+// write one whose text could not be read back; to a mover with `blocked`, one without a name stood in the way as nothing.)
+test('spawn: a name is one a scene could write; else the run stops with one that is', async () => {
+  const says = async (arg: string): Promise<string> => (await command('run', { file: game(CELL, `w.spawn(${arg});`), ticks: 1 })).text;
+  for (const none of ["''", '', 'null']) assert.match(await says(none), /E K124 .*a new entity needs a name: w\.spawn\('shot' \+ w\.tick\)/, none);
+  for (const [bad, near] of [['shot 1', 'shot_1'], ['shot.1', 'shot_1'], ['#shot', 'shot'], ['a, b!', 'a_b'], ['1', 'n1'], ['-1', 'n-1'], ['총알 7', '_7']]) {
+    assert.ok((await says(`'${bad}'`)).includes(`'${bad}' cannot name an entity (letters, digits, _ or -, no digit first), its state could not be saved: write '${near}'`), await says(`'${bad}'`));
+    assert.doesNotMatch(await says(`'${near}'`), /^E/m, near);
+  }
+});
+
+test('spawn: with any name it takes, the state is written as text and goes on from it alike', () => {
+  for (const name of ['shot_1', 'shot-1', '_', 'constructor', '__proto__']) {
+    const w = parseScene('entity a\n  pos 0 0\n').world, id = w.spawn(name);
+    w.add(id, 'pos', { x: 5, y: 0, z: 0 }); w.add(id, 'vel', { x: 65536, y: 0, z: 0 });
+    step(w);
+    const v = parseScene(serialize(w)).world;
+    assert.equal(hash(v), hash(w), name);
+    step(v); step(w);
+    assert.equal(hash(v), hash(w), name);
+  }
 });
 
 test('prefab: not in the hash nor in a scene without a script; saved with one, and an old save without it is read', () => {
