@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SCENES } from '../bench/scaling.ts';
+import { freeLink, loadBackend } from '../src/physics.ts';
 import { parseScene } from '../src/scene.ts';
 import { hash, probe, step } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
@@ -100,6 +101,39 @@ for (const [name, make] of [
     if (name.startsWith('lifts') || name.startsWith('tangle')) assert.ok(near.rode > 0, 'nothing rode a lift');
   });
 }
+
+// The backend's joints are looked over only when a body came, left or changed its kind, or something wrote to a joint (src/rigid.ts `sync`):
+// 1.17 of the 1.97 ms a tick of 800 chain links took in 2D went there. A motor turned round, a stop moved, a length changed, a joint given,
+// taken away, broken and lost with its other end must all reach the backend the same tick.
+for (const backend of ['box2d', 'box3d']) test(`scaling: joints on ${backend} end alike, tick by tick, asked or scanned`, async () => {
+  await loadBackend(backend);
+  const flat = backend === 'box2d', z = flat ? '' : ' 0', d = flat ? '' : ' 1', of: string[][] = [];
+  const box = (n: string, x: number, y: number, more: string): string => `entity ${n}\n  pos ${x} ${y}${z}\n  box 1 1${d}\n  rigid\n${more}`;
+  const text = `world gravity=0,20 physics=${backend}\n${flat ? '' : 'entity view\n  pos 0 -9 0\n  eye 0 -9 30\n'}entity floor\n  pos -20 9${flat ? '' : ' -5'}\n  box 60 1${flat ? '' : ' 10'}\n  solid\n`
+    + box('wheel', 0, 0, '  joint hinge world 0 0 axis=z motor=90 power=200\n') + box('door', 4, 0, '  joint hinge world -0.5 0 axis=z min=-30 max=30\n') + box('bob', 8, 0, '  joint rope world 0 -4 length=4\n')
+    + box('a', 12, 0, '  joint fixed world\n') + box('b', 13, 0, '  joint fixed a -0.5 0 event=gone\n') + box('free', 18, 0, '') + box('c', 22, 0, '  joint fixed world\n') + box('e', 23, 0, '  joint rope c 0 0 length=1\n');
+  for (const scan of [false, true]) {
+    probe.scan = scan;
+    try {
+      const w = parseScene(text).world, id = (n: string): number => w.ids.get(n)!, each: string[] = [];
+      for (let t = 1; t <= 240; t++) {
+        if (t === 30) w.get(id('wheel'), 'joint')!.motor = -90 * 65536;
+        if (t === 50) w.get(id('door'), 'joint')!.max = 80 * 65536;
+        if (t === 70) w.get(id('bob'), 'joint')!.length = 2 * 65536;
+        if (t === 90) w.add(id('free'), 'impulse', { x: 0, y: 0, z: 0, ox: 0, oy: 0, oz: 0 });
+        if (t === 110) w.drop(id('door'), 'joint');
+        // It breaks for a load it bore till now.
+        if (t === 120) { assert.ok(w.has(id('b'), 'joint')); w.get(id('b'), 'joint')!.break = 10 * 65536; }
+        if (t === 130) w.despawn(id('c'));
+        step(w); each.push(hash(w));
+      }
+      if (!scan) assert.ok(!w.has(id('b'), 'joint') && w.has(id('bob'), 'joint'), 'one joint broke, one held');
+      freeLink(w);
+      of.push(each);
+    } finally { probe.scan = false; }
+  }
+  for (let t = 0; t < 240; t++) assert.equal(of[0]![t], of[1]![t], `tick ${t + 1}`);
+});
 
 test('scaling: with the cache check on, the index and its grid hold every box where it is', () => {
   probe.check = true;
