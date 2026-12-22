@@ -57,6 +57,9 @@ export function shareLink(sceneFile: string, site = SITE): Link {
       if (name.endsWith('.js')) data = Buffer.from(squeeze(data.toString()).replace(/((?:from|import)\s*\(?\s*)(['"])\.\/([^'"]+\.js)\2/g, '$1$2game/$3$2'));
       held.set(name, data);
     }
+    // A turned box that is met brings only src/turnbox.ts to a build, which leaves out what asks round.ts there. The page
+    // of a link has the whole engine, which does ask it, so the link says to load it.
+    cfg.round ||= cfg.turnbox;
     const packed: Packed = { scene: cfg.scene, flags: Object.fromEntries(FLAGS.map((k) => [k, !!cfg[k]])), files: held };
     const raw = layout(packed), url = `${site}#${fragment(deflateSync(raw, { level: 9 }))}`;
     const odd = [...held.keys()].filter((n) => !nameOk(n));
@@ -116,6 +119,7 @@ export function shareCommand(argv: string[]): { text: string; code: number } {
     return { text: `ok share player files=${p.files} bytes=${p.bytes} out=${o.player} (serve it with Access-Control-Allow-Origin: *, as GitHub Pages does; then kiln share GAME --site ITS_ADDRESS)\n`, code: 0 };
   }
   if (!target) return { text: 'E K002 share needs SCENE|DIR\n', code: 2 };
+  if (!target.endsWith('.kiln') || !existsSync(target)) return { text: `E K001 share: '${target.slice(0, 200)}' is not a scene or a game folder\n`, code: 2 };
   let site = SITE;
   if (o.site) {
     try { const u = new URL(o.site); if (!/^https?:$/.test(u.protocol) || u.hash || u.search) throw 0; site = u.href; } catch { return { text: `E K002 --site must be the http(s) address of a player page, not '${o.site}'\n`, code: 2 }; }
