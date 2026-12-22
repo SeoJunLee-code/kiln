@@ -27,7 +27,7 @@ import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
 import type { SolveOptions, SolveResult } from './solve.ts';
 import { raceInThreads, shareOut, solveInThreads, threadsFor } from './worker.ts';
-import { raced } from './racer.ts';
+import { raceNext, raced } from './racer.ts';
 import { SHARE_AFTER_MS, solveThreads, solveThreadsFor } from './solvethreads.ts';
 import { STAGES, hash, parseInput, probe, step } from './sim.ts';
 import { sampled } from './sample.ts';
@@ -1160,6 +1160,9 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       const own = file.replace(/\.kiln$/, '.input'), stem = basename(own, '.input');
       if (a.inputFile === undefined ? !existsSync(own) : resolve(dirname(a.inputFile)) === resolve(dirname(file)) && basename(a.inputFile).startsWith(`${stem}.`)) out.push(...await wrong(dirname(file), [{ from: basename(r.from), lines: r.expects.filter((e) => !e.ok).map((e) => e.line) }]));
     }
+    // A race that is not won: solve drives it (src/racer.ts).
+    const drive = bad && a.scene === undefined && !a.follow && !sets.length && a.before === undefined ? raceNext(text, file, r.expects.filter((e) => !e.ok)) : undefined;
+    if (drive) out.push(`next: ${drive}`);
     // The hash of a run with changes is not the scene's own: the verdict says so.
     out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
     return done(bad ? 1 : 0);

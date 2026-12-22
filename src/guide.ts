@@ -116,7 +116,7 @@ dir: heading in degrees, 0 is -z, 90 is +x.
 A race: an entity with race laps=3 gates=gate count=3 end=finish. Gates are entities tagged
 gate, in name order (gate1 is the line); a lap counts only through all of them in order.
 No car moves before Go; it emits go, lap (a: the car) and its end when the player finishes.
-Not a rival's: expect event lap of player by 1200.
+Not a rival's: expect event lap of player by 1200. solve FILE --out NAME.input drives the race.
 Show values with label: {NAME.comp.field}, :1 one decimal, :th a place (1st):
 entity hud
   pin top-left 0.3 0.3
@@ -125,8 +125,7 @@ entity call
   pin center
   label {race.race.call}             3, 2, 1, Go, then nothing
 entity over
-  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}
-A title scene first? kiln.json {"start":"title.kiln"}.`,
+  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}`,
   },
   physics: {
     about: 'falling, tumbling bodies',
