@@ -41,22 +41,22 @@ for (let i = 0; ; i++) {
  * What a page does: the scene stepped a tick at a time, a turn of the event loop between two. The first tick asks for the
  * workers; they get up to 5 s to come up before the rest is timed.
  */
-const PAGE = `const [ticks, backend, file, done] = arguments; (async () => {
+const PAGE = `const [ticks, backend, file, pace, done] = arguments; (async () => {
   const from = (f) => import(new URL('./engine/' + f, location.href).href), said = [], warn = console.warn;
   console.warn = (...a) => { said.push(a.join(' ')); warn.apply(console, a); };
   const [{ parseScene }, { hash, step }, { loadBackend }] = await Promise.all([from('src/scene.js'), from('src/sim.js'), from('src/physics.js')]);
   const text = await (await fetch('./game/' + file)).text();
   await loadBackend(backend, file, text);
-  const b = await from('backends/' + backend + '/index.js'), w = parseScene(text).world, ms = [];
+  const b = await from('backends/' + backend + '/index.js'), w = parseScene(text).world, ms = []; let came = 0;
   const tick = () => { const t = performance.now(); step(w); ms.push(performance.now() - t); };
   tick();
   const asked = performance.now();
-  while (b.READY < b.THREADS - 1 && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
+  while (pace === 'wait' && b.READY < b.THREADS - 1 && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
   const up = Math.round(performance.now() - asked);
-  for (let i = 2; i <= ticks; i++) { tick(); await new Promise((r) => setTimeout(r)); }
+  for (let i = 2; i <= ticks; i++) { tick(); if (b.READY && !came) came = i; await new Promise((r) => pace === 'frame' ? requestAnimationFrame(r) : setTimeout(r)); }
   const s = ms.slice(1).sort((a, b) => a - b), at = (q) => +s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(1);
   let shares = true; try { new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }); } catch { shares = false; }
-  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, build: b.BUILD.slice(0, 40), isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length, said };
+  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, build: b.BUILD.slice(0, 40), isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length, said, came };
 })().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
 
 let bad = 0, session = '';
@@ -75,11 +75,13 @@ try {
     for (const isolated of [false, true]) {
       const site = await host(out, isolated);
       try {
+       for (const pace of isolated ? ['wait', 'frame', 'timer'] : ['wait']) {
         await ask('POST', `${session}/url`, { url: `${site.url}?paused&offscreen&scene=${s.file}` });
-        const got = await ask('POST', `${session}/execute/async`, { script: PAGE, args: [TICKS, s.backend, s.file] });
+        const got = await ask('POST', `${session}/execute/async`, { script: PAGE, args: [TICKS, s.backend, s.file, pace] });
         const ok = got.hash === want && got.isolated === isolated && got.ready === got.threads - 1;
         if (!ok) bad++;
-        console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} ${isolated ? 'isolated' : 'plain   '} ${ok ? '' : `want ${want} `}${JSON.stringify(got)}`);
+        console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} ${isolated ? 'isolated' : 'plain   '} ${pace} ${ok ? '' : `want ${want} `}${JSON.stringify(got)}`);
+       }
       } finally { site.close(); }
     }
   }
