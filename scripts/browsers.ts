@@ -1,0 +1,80 @@
+// Rigid bodies in the browsers other than Chrome, through each one's own WebDriver (no package): real Safari on macOS, Firefox.
+//   node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N]
+//
+// A built game is opened on a plain host and on a cross-origin isolated one, and steps bench/bodies.ts's piles on Box2D and Box3D.
+// Each must reach the hash headless Kiln does (exit 1 if not); how long a tick took is printed, not judged.
+// (tests/browser.test.ts does the same in Chrome on every push.) Safari needs `sudo safaridriver --enable` once.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { scene, scene2 } from '../bench/bodies.ts';
+import { build } from '../src/build.ts';
+import { loadBackend } from '../src/physics.ts';
+import { run } from '../src/run.ts';
+import { host } from '../tests/site.ts';
+
+const args = process.argv.slice(2), opt = (k: string, or: number): number => { const i = args.indexOf(k); return i >= 0 ? Number(args[i + 1]) : or; };
+const DRIVERS: Record<string, { cmd: string[]; caps: Record<string, unknown> }> = {
+  safari: { cmd: ['safaridriver', '-p', '4460'], caps: { browserName: 'safari' } },
+  firefox: { cmd: ['geckodriver', '--port', '4460'], caps: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'] } } },
+};
+const which = DRIVERS[args[0]];
+if (!which) { console.error('node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N]'); process.exit(2); }
+const N = opt('--bodies', 10_000), TICKS = opt('--ticks', 300), WAIT = 300_000;
+
+const driver = spawn(which.cmd[0], which.cmd.slice(1), { stdio: ['ignore', 'inherit', 'inherit'] });
+driver.on('error', (e) => { console.error(`${which.cmd[0]}: ${e.message}`); process.exit(2); });
+const ask = async (method: string, path: string, body?: unknown): Promise<any> => {
+  const r = await fetch(`http://127.0.0.1:4460${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(WAIT + 30_000) });
+  const { value } = await r.json() as { value: any };
+  if (!r.ok) throw new Error(`${method} ${path}: ${value?.error}: ${value?.message}`);
+  return value;
+};
+for (let i = 0; ; i++) {
+  if (await ask('GET', '/status').then((v) => v.ready !== false, () => false)) break;
+  if (i > 100) { console.error(`${which.cmd[0]} does not answer`); driver.kill(); process.exit(2); }
+  await new Promise((r) => setTimeout(r, 200));
+}
+
+/** What a page does: the scene stepped a tick at a time, a turn of the event loop between two (workers come up in it). */
+const PAGE = `const [ticks, backend, done] = arguments; (async () => {
+  for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
+  if (!window.kiln) return { error: 'the player did not start: ' + (document.getElementById('error')?.textContent ?? '') };
+  const b = await import(new URL('./engine/backends/' + backend + '/index.js', location.href).href), ms = [];
+  let hash = '';
+  for (let i = 1; i <= ticks; i++) { const t = performance.now(); hash = kiln.runTo(i); ms.push(performance.now() - t); await new Promise((r) => setTimeout(r)); }
+  const s = ms.slice(1).sort((a, b) => a - b), at = (q) => +s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(1);
+  let shares = true; try { new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }); } catch { shares = false; }
+  return { hash, threads: b.THREADS, ready: b.READY, build: b.BUILD, isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length };
+})().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
+
+let bad = 0, session = '';
+try {
+  const src = mkdtempSync(join(tmpdir(), 'kiln-browsers-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
+  const scenes = [{ file: 'pile2d.kiln', backend: 'box2d', text: scene2(N) }, { file: 'pile3d.kiln', backend: 'box3d', text: scene(N, 'box3d') }];
+  for (const s of scenes) writeFileSync(join(src, s.file), s.text);
+  build(join(src, 'pile3d.kiln'), out);
+  const made = await ask('POST', '/session', { capabilities: { alwaysMatch: which.caps } });
+  session = `/session/${made.sessionId}`;
+  console.log(`${made.capabilities.browserName} ${made.capabilities.browserVersion}, ${N} bodies, ${TICKS} ticks`);
+  await ask('POST', `${session}/timeouts`, { script: WAIT, pageLoad: 60_000 });
+  for (const s of scenes) {
+    await loadBackend(s.backend, s.file, s.text);
+    const want = run(s.text, { ticks: TICKS }).hash;
+    for (const isolated of [false, true]) {
+      const site = await host(out, isolated);
+      try {
+        await ask('POST', `${session}/url`, { url: `${site.url}?paused&offscreen&scene=${s.file}` });
+        const got = await ask('POST', `${session}/execute/async`, { script: PAGE, args: [TICKS, s.backend] });
+        const ok = got.hash === want && got.isolated === isolated;
+        if (!ok) bad++;
+        console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} ${isolated ? 'isolated' : 'plain   '} ${ok ? '' : `want ${want} `}${JSON.stringify(got)}`);
+      } finally { site.close(); }
+    }
+  }
+} catch (e) { bad++; console.error(e); } finally {
+  if (session) await ask('DELETE', session).catch(() => null);
+  driver.kill();
+}
+process.exit(bad ? 1 : 0);

@@ -5,14 +5,17 @@
 //
 // Saving a world is Box3D's own snapshot (k3/glue.c `k3_world_save`): a restored world steps exactly as the saved one.
 //
-// Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
-// k3/glue.c, on Emscripten's pthreads). The hash does not change with K.
+// Threads: KILN_PHYS_THREADS=K (Node) gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
+// k3/glue.c, on Emscripten's pthreads); a cross-origin isolated page gives it the machine's cores, up to 4. The hash does
+// not change with K. A built game ships this one build (src/build.ts): a page that is not isolated runs it on one thread,
+// with a memory that is not shared (`alone`).
 import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-interface K3 {
-  HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; UTF8ToString(p: number): string;
+interface Heap { HEAPU8: Uint8Array; HEAP32: Int32Array; HEAPF32: Float32Array; HEAPF64: Float64Array }
+interface K3 extends Heap {
+  UTF8ToString(p: number): string;
   _k3_scratch(): number; _k3_build(): number;
   _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void; _k3_world_workers(w: number, n: number): void; _k3_threads?(n: number): void;
   _k3_world_step(w: number, dt: number, sub: number): void;
@@ -33,7 +36,7 @@ interface K3 {
   _k3_body_impulse(h: number, ix: number, iy: number, iz: number, px: number, py: number, pz: number, center: number): void;
   _k3_body_contacts(h: number): number;
   _k3_world_profile(w: number): void;
-  _malloc(n: number): number; _free(p: number): void; HEAPU8: Uint8Array;
+  _malloc(n: number): number; _free(p: number): void;
   _k3_shape_mesh(h: number, vertices: number, vertexCount: number, indices: number, triangleCount: number, friction: number, bounce: number): number;
   _k3_joint_create(w: number, kind: number, a: number, b: number, ground: number): number; _k3_joint_destroy(j: number): void;
   _k3_joint_drive(j: number, kind: number, lo: number, hi: number, speed: number, power: number): void;
@@ -42,19 +45,77 @@ interface K3 {
 }
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
-// The files a built game ships of this folder (src/build.ts writes the list here); null where the whole folder is at hand.
-const SHIPPED = null as string[] | null;
-// The build with threads needs shared memory: Node, or a page that is cross-origin isolated, and a game that ships it
-// (a build ships the compat one only, 2026-12-19). Elsewhere (or with KILN_BOX3D_BUILD=compat) the build without
-// threads, which gives the same bits.
-const deluxe = (isNode || isolated) && (!SHIPPED || SHIPPED.includes('kbox3d.wasm'));
-const compat = (env?.KILN_BOX3D_BUILD ?? (deluxe ? 'deluxe' : 'compat')) === 'compat';
-const NAME = compat ? 'kbox3d-compat.mjs' : 'kbox3d.mjs';
+// The build with threads runs on shared memory: in Node, and on a page that is cross-origin isolated. Any other page, and a
+// browser that cannot reserve that much shared memory, runs the same build alone: one thread, a memory of its own.
+// KILN_BOX3D_BUILD=alone does that in Node, KILN_BOX3D_BUILD=compat loads the build made without threads: the same bits.
+const asked = env?.KILN_BOX3D_BUILD ?? (isNode || isolated ? 'deluxe' : 'alone');
+const compat = asked === 'compat';
+const NAME = compat ? 'kbox3d-compat' : 'kbox3d';
 // KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
-const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}${NAME}` : new URL(`./${NAME}`, import.meta.url).href)).default as (opts: Record<string, unknown>) => Promise<K3>;
-const THREADS = compat ? 1 : Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
-// The pool's threads are started with the module (one less than the threads a step runs on: the caller is one).
-const M = await factory({ k3Threads: THREADS - 1 });
+const file = (ext: string): string => env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}${NAME}.${ext}` : new URL(`./${NAME}.${ext}`, import.meta.url).href;
+// As k3/build.sh links it: 256 MiB at the start, 2 GiB at most.
+const LIMITS = { initial: 4096, maximum: 32768 };
+const sharedMemory = (): WebAssembly.Memory | null => {
+  try { return new WebAssembly.Memory({ ...LIMITS, shared: true } as WebAssembly.MemoryDescriptor); } catch { return null; }
+};
+/** A module whose memory import asks for shared memory, asking for a plain one instead (atomics on a plain memory are valid): null if it has no such import. */
+export function unshared(wasm: Uint8Array): Uint8Array | null {
+  const b = wasm.slice();
+  let p = 8;
+  const num = (): number => { let v = 0, by = 1, c: number; do { c = b[p++]; v += (c & 127) * by; by *= 128; } while (c & 128); return v; };
+  while (p < b.length) {
+    const id = b[p++], size = num(), end = p + size;
+    if (id !== 2) { p = end; continue; }
+    for (let n = num(); n > 0; n--) {
+      for (let i = 0; i < 2; i++) { const len = num(); p += len; }
+      const kind = b[p++];
+      if (kind === 2) { if (b[p] !== 3) return null; b[p] = 1; return b; }
+      if (kind !== 0) return null;
+      num();
+    }
+    return null;
+  }
+  return null;
+}
+let memory = asked === 'deluxe' ? sharedMemory() : null;
+/** Whether workers can share the module's memory. */
+const together = !!memory;
+const nav = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator;
+/** The threads a big world steps on: KILN_PHYS_THREADS in Node (1 unless set); on a cross-origin isolated page the machine's cores, up to 4. */
+export const THREADS = together ? Math.max(1, (isNode ? Number(env?.KILN_PHYS_THREADS ?? 1) : Math.min(4, nav?.hardwareConcurrency ?? 1)) | 0) : 1;
+/** On a page: workers that are up and taking tasks. A world steps on this thread alone until then, to the same hash. */
+export let READY = 0;
+let refused = false;
+/**
+ * A page's worker for the pool. Where the page may not have one (its policy forbids workers, or the script does not come)
+ * the pool gets one that never answers, a warning is printed once, and the stepping thread does the work itself.
+ */
+function PageWorker(url: URL, options: WorkerOptions): object {
+  const no = (why: string): void => { if (!refused) console.warn(`kiln: box3d could not start a worker (${why}); stepping on ${READY + 1} thread${READY ? 's' : ''}`); refused = true; };
+  if (refused) return { postMessage() {}, terminate() {} };
+  try {
+    const w = new Worker(url, options);
+    w.addEventListener('message', (e) => { if ((e.data as { cmd?: string })?.cmd === 'loaded') READY++; });
+    w.addEventListener('error', (e) => { e.preventDefault(); no(e.message || 'its script did not load'); });
+    // Emscripten's own handler throws the error again, which would stop the page for a worker it can do without.
+    Object.defineProperty(w, 'onerror', { set() {} });
+    return w;
+  } catch (e) { no((e as Error).message ?? String(e)); return { postMessage() {}, terminate() {} }; }
+}
+const factory = (await import(file('mjs'))).default as (opts: Record<string, unknown>) => Promise<K3>;
+/** The module alone: its bytes asking for a plain memory; where the browser will not have atomics on one, a shared memory nobody shares. */
+async function alone(): Promise<Record<string, unknown>> {
+  const url = new URL(file('wasm'));
+  const bytes = new Uint8Array(isNode ? (await import('node:fs')).readFileSync(url) : await (await fetch(url)).arrayBuffer());
+  const plain = unshared(bytes);
+  let module = plain && await WebAssembly.compile(plain as BufferSource).catch(() => null);
+  if (module) memory = new WebAssembly.Memory(LIMITS);
+  else { module = await WebAssembly.compile(bytes); memory = sharedMemory(); }
+  return { k3Alone: true, instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) => { void WebAssembly.instantiate(module, imports).then((i) => done(i, module)); } };
+}
+// In Node the pool's threads are started with the module (one less than the threads a step runs on: the caller is one). A
+// page starts them with its first world that is big enough.
+const M = await factory(compat ? {} : { ...(together ? { k3Threads: isNode ? THREADS - 1 : 0, ...(isNode ? {} : { k3Worker: PageWorker }) } : await alone()), wasmMemory: memory });
 export const BUILD = M.UTF8ToString(M._k3_build());
 // KILN_BOX3D_PROFILE=1: Box3D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX3D_PROFILE ? new Float64Array(23) : null;
@@ -77,8 +138,15 @@ const SLOP = 0.005, NEAR = SLOP * 1.25;
 const SUBSTEPS = 4;
 export const STRIDE = 16;
 const S = M._k3_scratch() >> 3;
-// Memory can grow: the views are taken again each time.
-const f64 = (): Float64Array => M.HEAPF64;
+let views: Heap = M;
+/** The memory as arrays, made again when it grew (another thread may have grown it, and a plain memory's old buffer is then empty). */
+const heap = (): Heap => {
+  if (!memory) return M;
+  const b = memory.buffer;
+  if (views.HEAPU8.buffer !== b) views = { HEAPU8: new Uint8Array(b), HEAP32: new Int32Array(b), HEAPF32: new Float32Array(b), HEAPF64: new Float64Array(b) };
+  return views;
+};
+const f64 = (): Float64Array => heap().HEAPF64;
 
 const fail = (what: string): never => {
   throw new KilnFail([{ code: 'K130', file: 'scene', line: 0, msg: `physics=box3d cannot do ${what} yet (docs/EXP-TICK3D-2026-12-19.ko.md)`, hint: 'use physics=rapier' }]);
@@ -111,8 +179,8 @@ function roundPts(r: number, hy: number, top: number, sides = 16): number[] {
 function meshShape(h: number, b: BodyDesc): void {
   const { pts, tris } = b.mesh!, nv = Math.floor(pts.length / 3), nt = Math.floor(tris.length / 3);
   const pv = M._malloc(nv * 12), pi = M._malloc(nt * 12);
-  M.HEAPF32.set(pts.slice(0, nv * 3), pv >> 2);
-  M.HEAP32.set(Int32Array.from(tris.subarray(0, nt * 3)), pi >> 2);
+  heap().HEAPF32.set(pts.slice(0, nv * 3), pv >> 2);
+  heap().HEAP32.set(Int32Array.from(tris.subarray(0, nt * 3)), pi >> 2);
   const ok = M._k3_shape_mesh(h, pv, nv, pi, nt, b.friction, b.bounce);
   M._free(pi);
   if (!ok) fail('this triangle mesh');
@@ -147,7 +215,7 @@ function wrap(st: State): BackendWorld {
   const h = (key: number): number => handles.get(key)!;
   const blockOf = (): Float32Array => {
     const p = M._k3_block_data(world) >> 2;
-    return M.HEAPF32.subarray(p, p + M._k3_block_count(world) * STRIDE);
+    return heap().HEAPF32.subarray(p, p + M._k3_block_count(world) * STRIDE);
   };
   return {
     addBody(key: number, b: BodyDesc): void {
@@ -310,11 +378,11 @@ function wrap(st: State): BackendWorld {
     },
     save(): { bytes: number; state: unknown } {
       const p = M._k3_world_save(world), n = f64()[S];
-      const image = M.HEAPU8.slice(p, p + n);
+      const image = heap().HEAPU8.slice(p, p + n);
       M._free(p);
       return { bytes: n, state: { image, dt: st.dt, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground } };
     },
-    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return M.HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
+    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return heap().HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
     slot: (key: number): number => slots.get(key) ?? -1,
     free(): void { M._k3_world_destroy(world); },
   };
@@ -328,7 +396,7 @@ const backend: Backend = {
   restore(state: unknown): BackendWorld {
     const st = state as { image: Uint8Array; dt: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>; joints: Map<number, Joint>; ground?: number };
     const p = M._malloc(st.image.length);
-    M.HEAPU8.set(st.image, p);
+    heap().HEAPU8.set(st.image, p);
     const world = M._k3_world_restore(p, st.image.length);
     M._free(p);
     if (world < 0) fail('restoring this saved world (made by another build)');

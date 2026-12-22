@@ -1,0 +1,36 @@
+name: browsers
+
+# Rigid bodies in real Safari (macOS) and Firefox (Linux): a built game on a plain host and on a cross-origin isolated one
+# reaches the hash headless Kiln does (scripts/browsers.ts). Chrome is in ci.yml. Only when the backends change.
+on:
+  pull_request:
+    paths: ['backends/box2d/**', 'backends/box3d/**', 'scripts/browsers.ts', '.github/workflows/browsers.yml']
+  push:
+    branches: [claude/box3d-web-threads]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browsers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bodies:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, browser: safari }
+          - { os: ubuntu-latest, browser: firefox }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+      - run: node scripts/browsers.ts ${{ matrix.browser }}

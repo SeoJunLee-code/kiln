@@ -28,7 +28,7 @@ const SCENES = [
 /** What the page does, in the browser. (Its text is written into the page: it uses nothing from this file but its arguments.) */
 async function measure(info: { id: string; backend: string; title: string; want: string }[], bodies: string, TICKS: number): Promise<void> {
   const el = (id: string): any => document.getElementById(id), LIMIT = 1000 / 60;
-  // A host that sends no headers (GitHub Pages): a service worker answers for it with the two that isolate the page, which box2d's
+  // A host that sends no headers (GitHub Pages): a service worker answers for it with the two that isolate the page, which the
   // threads need. The first visit loads once more; where that does not work the page measures on one thread and says so.
   const isolate = async (): Promise<void> => {
     if (self.crossOriginIsolated || !navigator.serviceWorker || !self.isSecureContext) return;
@@ -63,7 +63,7 @@ async function measure(info: { id: string; backend: string; title: string; want:
         await new Promise((r) => setTimeout(r));
       }
       const rest = ms.slice(1), sorted = rest.slice().sort((a, b) => a - b), p = (q: number): string => sorted[Math.ceil(q * sorted.length) - 1]!.toFixed(1), worst = sorted[sorted.length - 1]!, h = hash(w);
-      const threads = self.crossOriginIsolated && s.backend === 'box2d' ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+      const { THREADS: threads } = await import(new URL(`./engine/backends/${s.backend}/index.js`, location.href).href);
       return [`■ ${s.title}, 강체 ${bodies}개 (${s.backend}, ${threads}스레드): ${worst <= LIMIT ? '목표에 닿음' : '목표에 못 닿음'}`,
         `가장 느린 틱: ${worst.toFixed(1)} ms, ${rest.indexOf(worst) + 2}틱째 (목표 16.7 ms 이하, 2~${TICKS}틱)`,
         `몸체 만들기(1틱째): ${ms[0]!.toFixed(1)} ms`,

@@ -1847,44 +1847,58 @@ test('browser: a built 2D game whose page cannot start workers steps a big world
   }
 });
 
-// 2026-12-19: a 3D game that names physics=box3d ships Box3D's compat build only (decision 7's budget): a plain page and a
-// cross-origin isolated one both run it, without asking for the threaded files, and reach the hash headless Node does
-// (where the threaded build and Kiln's 3D block mirror, which a build leaves out, run).
-test('browser: a built 3D game runs on Box3D, the compat build on plain and isolated hosts, as headless', { skip }, async () => {
+// 2026-12-22: a 3D game on physics=box3d ships one build of Box3D, the threaded one. A plain page runs it on one thread with a
+// memory of its own, a cross-origin isolated one on up to 4 threads, and one whose workers cannot start on the stepping
+// thread; each reaches the hash headless Node does. `crates` has bodies enough to be handed to the threads.
+test('browser: a built 3D game runs on Box3D, on one thread on a plain host and on several when isolated, as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');
   const { loadBackend } = await import('../src/physics.ts');
-  const { copyFileSync, existsSync, mkdtempSync, writeFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
+  const { copyFileSync, existsSync } = await import('node:fs');
   const from = (f: string): string => fileURLToPath(new URL(`fixtures/shapes/${f}`, import.meta.url));
   const bridge = readFileSync(from('bridge.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d');
-  let crates = 'world hz=60 gravity=0,30 physics=box3d\nentity eye\n  pos 10 -6 -14\n  eye 0 -2 0\nentity floor\n  pos -2 1 -2\n  box 24 1 24\n  solid\n';
-  for (let i = 0; i < 300; i++) crates += `entity c${i}\n  pos ${(i % 10) * 1.2} ${-1 - Math.floor(i / 100) * 1.1} ${(Math.floor(i / 10) % 10) * 1.2}\n  box 1 1 1\n  rigid${i % 4 ? '' : ' ball'}\n`;
+  let crates = 'world hz=60 gravity=0,30 physics=box3d\nentity eye\n  pos 10 -6 -14\n  eye 0 -2 0\nentity floor\n  pos -2 1 -2\n  box 48 1 48\n  solid\n';
+  for (let i = 0; i < 3200; i++) crates += `entity c${i}\n  pos ${(i % 20) * 1.2} ${-1 - Math.floor(i / 400) * 1.1} ${(Math.floor(i / 20) % 20) * 1.2}\n  box 1 1 1\n  rigid${i % 4 ? '' : ' ball'}\n`;
   const src = mkdtempSync(join(tmpdir(), 'kiln-box3d-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
   writeFileSync(join(src, 'bridge.kiln'), bridge);
   writeFileSync(join(src, 'crates.kiln'), crates);
   for (const f of ['bowl.obj', 'tetra.obj']) copyFileSync(from(f), join(src, f));
   const made = build(join(src, 'bridge.kiln'), out);
   assert.ok(made.parts.includes('box3d') && !made.parts.includes('rapier'), made.parts.join(' '));
-  for (const f of ['index.js', 'kbox3d-compat.mjs', 'kbox3d-compat.wasm', 'LICENSE']) assert.ok(existsSync(join(out, 'engine/backends/box3d', f)), f);
-  for (const f of ['kbox3d.mjs', 'kbox3d.wasm']) assert.ok(!existsSync(join(out, 'engine/backends/box3d', f)), `${f} is not shipped`);
+  for (const f of ['index.js', 'kbox3d.mjs', 'kbox3d.wasm', 'LICENSE']) assert.ok(existsSync(join(out, 'engine/backends/box3d', f)), f);
+  for (const f of ['kbox3d-compat.mjs', 'kbox3d-compat.wasm']) assert.ok(!existsSync(join(out, 'engine/backends/box3d', f)), `${f} is not shipped`);
   await loadBackend('box3d', join(src, 'bridge.kiln'), bridge);
-  const want = { 'bridge.kiln': run(bridge, { ticks: 90 }).hash, 'crates.kiln': run(crates, { ticks: 90 }).hash };
-  for (const isolated of [false, true]) {
-    const site = await host(out, isolated);
+  const ticks = { 'bridge.kiln': 90, 'crates.kiln': 40 }, scenes = Object.keys(ticks) as (keyof typeof ticks)[];
+  const want = { 'bridge.kiln': run(bridge, { ticks: 90 }).hash, 'crates.kiln': run(crates, { ticks: 40 }).hash };
+  const count = 'window.tried = 0; const W = Worker; window.Worker = class extends W { constructor(...a) { tried++; super(...a); } };';
+  const hosts = [
+    { how: 'plain', isolated: false, headers: {}, init: count },
+    { how: 'isolated', isolated: true, headers: {}, init: count },
+    { how: 'csp', isolated: true, headers: { 'content-security-policy': "worker-src 'none'" }, init: count },
+    { how: 'throws', isolated: true, headers: {}, init: `window.tried = 0; window.Worker = class { constructor() { tried++; throw new DOMException("Refused to create a worker (worker-src 'none')", 'SecurityError'); } };` },
+  ];
+  for (const { how, isolated, headers, init } of hosts) {
+    const site = await host(out, isolated, headers);
     try {
-      for (const scene of ['bridge.kiln', 'crates.kiln']) {
-        const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 });
-        const got = await page.eval<{ hash: string; build: string; isolated: boolean }>(`(async () => {
-          const hash = kiln.runTo(90);
+      for (const scene of how === 'plain' || how === 'isolated' ? scenes : ['crates.kiln'] as const) {
+        const page = await openSite(browser, site, `?paused&offscreen&scene=${scene}`, { width: 960, height: 600 }, { init });
+        const got = await page.eval<{ hash: string; build: string; threads: number; ready: number; tried: number; isolated: boolean; error: string }>(`(async () => {
           const b = await import('./engine/backends/box3d/index.js');
-          return { hash, build: b.BUILD, isolated: crossOriginIsolated };
-        })()`);
-        assert.equal(got.isolated, isolated, scene);
-        assert.match(got.build, /compat/, scene);
-        assert.equal(got.hash, want[scene as keyof typeof want], `${scene} isolated=${isolated}`);
-        assert.deepEqual(page.errors(), [], scene);
+          let hash = '', error = '';
+          // The first tick asks for the workers; they come up between ticks.
+          try { kiln.runTo(1); for (let i = 0; i < 100 && b.READY < b.THREADS - 1 && tried > 0 && ${how === 'isolated'}; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 200)); hash = kiln.runTo(${ticks[scene]}); } catch (e) { error = String(e); }
+          return { hash, build: b.BUILD, threads: b.THREADS, ready: b.READY, tried, isolated: crossOriginIsolated, error };
+        })()`), at = `${scene} ${how}`;
+        assert.equal(got.error, '', at);
+        assert.equal(got.isolated, isolated, at);
+        assert.doesNotMatch(got.build, /compat/, at);
+        assert.equal(got.hash, want[scene], at);
+        const several = isolated && scene === 'crates.kiln' && got.threads > 1;
+        if (!isolated) assert.equal(got.threads, 1, at);
+        assert.equal(got.tried, !several ? 0 : how === 'throws' ? 1 : got.threads - 1, at);
+        assert.equal(got.ready, several && how === 'isolated' ? got.threads - 1 : 0, at);
+        // A page's policy that refuses a worker is written on its console by the browser itself.
+        if (how !== 'csp') assert.deepEqual(page.errors(), [], at);
       }
     } finally { site.close(); }
   }
