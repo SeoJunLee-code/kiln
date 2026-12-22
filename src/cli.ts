@@ -70,7 +70,8 @@ const HELP = `kiln <command> [scene] [options]
                          the files back when check or test fails; --undo: put back what the last apply replaced
   done DIR               is the game finished: check, expects in every scene, tests, loads, a play-through
                          from the first scene, in one verdict. It answers in about five seconds and says what it
-                         had no time to look at; --budget SECONDS gives it more
+                         had no time to look at; --budget SECONDS gives it more. --seen: what can be counted
+                         on its screens too (one colour, texts over each other, no picture, no sound)
   map DIR                the folder in a few lines: scenes, scripts, inputs, what loads and uses what
                          (--focus NAME: the lines that define and use an entity, component or event)
   diff SCENE --input A --against B
@@ -465,6 +466,7 @@ if (cmd === 'mcp') {
     // tune: the grain and the range are numbers as a scene writes them (0.05, -3).
     else if (cmd === 'tune' && (k === '--step' || k === '--min' || k === '--max')) a[({ '--step': 'grain', '--min': 'min', '--max': 'max' } as const)[k]] = rest[++i] ?? '';
     else if (k === '--write') a.write = true;
+    else if (k === '--seen') a.seen = true;
     else if (k === '--rounds') {
       if (!/^\d+$/.test(rest[++i] ?? '')) { console.log('E K002 --rounds must be a non-negative integer'); process.exit(2); }
       a.rounds = +rest[i];

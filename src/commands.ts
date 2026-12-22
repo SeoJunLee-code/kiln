@@ -127,6 +127,8 @@ export interface CmdArgs {
   bare?: boolean;
   /** test, done, apply: when an expect does not hold, find by playing which line decides it and what would mend it (src/proof/wrong.ts): up to 3 s more. What a person or an agent calls asks for it; a program that calls many does not */
   why?: boolean;
+  /** done: what can be counted on its screens as well (src/looks.ts) */
+  seen?: boolean;
   /** test, solve, done, apply: filled with what the near: notes say, as numbers (kiln test --json) */
   nears?: (Near & { file: string })[];
   /** solve: give up after this many distinct states (default 200000) */
@@ -402,7 +404,7 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean, budget?: number): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean, budget?: number, seen?: boolean): Promise<{ text: string; code: number }> {
   const began = performance.now();
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
@@ -467,16 +469,15 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     const more = await (await import('./proof/told.ts')).told(dir, budget ? budget * 1000 : Math.max(500, 4200 - (performance.now() - began)));
     if (more.length) lines.push(`${open.length ? 'the expects there are hold' : 'every expect holds'}, which does not make the game right. Found by playing it, and stops nothing:`, ...more.map((l) => `  ${l}`));
   }
-  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
-  // What can be counted on its screens, one fact at a time (src/looks.ts): it stops nothing either.
-  if (checked.code !== 2) {
+  // What can be counted on its screens (src/looks.ts), for who asks: it stops nothing.
+  if (seen && checked.code !== 2) {
     const { firstScreen, looksOf, quiet, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
     try { if (existsSync(join(dir, first))) notes.push(...await firstScreen(...read(first))); } catch { /* what does not run is said above */ }
     notes.push(...quiet(names.map((f) => [f, read(f)[1]])));
     for (const f of names) try { notes.push(...await looksOf(...read(f))); } catch { /* as above */ }
-    const said = tellLooks(notes);
-    if (said) lines.push(said);
+    lines.push(...tellLooks(notes));
   }
+  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
   if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
@@ -661,7 +662,7 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why, a.budget);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why, a.budget, a.seen);
   // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
