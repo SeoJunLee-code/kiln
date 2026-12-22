@@ -13,6 +13,8 @@
 //        engines uses the same two models on both sides.
 //        one series. --dry prints the commands and spends nothing. Not dry, it spends money: the
 //        gate is checked before every build and every judge, and a refusal stops the series.
+//        --build-only [--build-effort low|medium] [--build-usd USD]: the first build alone, no AI judge: then
+//        `kiln done` and `kiln test --spec`, one TTVG-BUILD line (docs/EXP-EFFORT-2026-12-22.ko.md)
 //   node scripts/ttvg.ts judge --spec S --engine E --game DIR --out DIR --name NAME --cap USD [--protocol P] [--trial] [--dry]
 //        one judge of a game that exists, as a series judges it. v1.4: a few large steps and one
 //        answer file (proof/ttvg/JUDGE-BATCH.md); v1.3: each answer written as it is decided
@@ -30,7 +32,7 @@
 // The judge never gets the build log, done.txt, summary.json or the game's source: it gets the
 // spec, the checks and the play box (scripts/ttvg/playbox.ts). The fix round gets only the
 // failed checks' numbers, their Do/See text and the judge's one-line reasons.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -387,9 +389,10 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !(rep >= 1) || !o.out) {
     console.log('series --spec S1|S2|S4 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3|v1.4] [--build-model ID] [--judge-model ID]'); return 2
   }
-  const B = { ...BUILD, model: o['build-model'] ?? BUILD.model }, J = { ...JUDGE, model: o['judge-model'] ?? JUDGE.model }
+  const B = { ...BUILD, model: o['build-model'] ?? BUILD.model, effort: o['build-effort'] ?? BUILD.effort, usd: Number(o['build-usd'] ?? BUILD.usd) }, J = { ...JUDGE, model: o['judge-model'] ?? JUDGE.model }
   const odd = unpriced(B.model, J.model)
   if (odd) { console.log(odd); return 2 }
+  if (!(B.usd > 0)) { console.log(`--build-usd takes dollars, not '${o['build-usd']}'`); return 2 }
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot', gmr: resolve(o.gmr ?? 'gmr') }
   const claude = o.claude ?? process.env.KILN_CLAUDE ?? 'claude'
   const specFile = join(ROOT, 'proof', 'compare', 'sealed', `${spec}.md`)
@@ -409,6 +412,7 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
     console.log(`# ${spec} ${engine} ${rep}: ${count} checks\n# build (round 0), in ${run}: SPEC.md and an empty game/`)
     console.log(`timeout ${B.seconds} ${q(claude)} ${claudeArgs(BUILD_PROMPT[engine], B.model, B.effort, join(dir, 'mcp.json'), s.tools, s.allowed, B.usd).map(q).join(' ')}`)
     console.log(`# mcp.json: ${JSON.stringify(s.mcp)}`)
+    if (o['build-only']) { console.log('# no judge and no fix round: the engine\'s own done, and its test against the spec\'s checks'); return 0 }
     console.log(`# judge (protocol ${protocol}${kit.trial ? ', kiln trial' : ''}${kit.answers ? ', answers written as it goes' : ''}), in ${work}: game copied to ${judged} (outside the judge's folder); play.mjs:\n${wrapper.replace(/^/gm, '#   ')}`)
     console.log(`timeout ${J.seconds} ${q(claude)} ${claudeArgs('<JUDGE-PROMPT.md filled in>', J.model, J.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, J.usd).map(q).join(' ')}`)
     console.log(`# fix rounds 1..${FIXES}: same folder, JUDGE-FEEDBACK.md added, prompt: ${FIX_PROMPT}`)
@@ -432,6 +436,18 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
     rec.claudeCode = claudeCode(readFileSync(b.log, 'utf8')) ?? rec.claudeCode
     const r: Round = { round, build }
     rec.rounds.push(r); total += b.seconds; save()
+    if (o['build-only']) {
+      // Asked by the runner after the model has stopped, so it is not what the model said of its own game. Only the
+      // last lines are printed: the rest may quote the spec, and stays in the folder.
+      const ask = (name: string, ...a: string[]): { ok: boolean, last: string } => {
+        const x = spawnSync(process.execPath, [join(paths.kiln, 'src', 'cli.ts'), ...a], { cwd: run, encoding: 'utf8', timeout: 300_000 })
+        writeFileSync(join(dir, `${name}.txt`), `${x.stdout}${x.stderr}`)
+        return { ok: x.status === 0, last: (x.stdout ?? '').trim().split('\n').at(-1) ?? '' }
+      }
+      const done = ask('done', 'done', 'game'), test = ask('test', 'test', 'game', '--spec', specFile)
+      console.log(`TTVG-BUILD ${JSON.stringify({ spec, rep, effort: B.effort, usd: b.usd, seconds: b.seconds, modelSeconds: b.modelSeconds, turns: b.turns, failures: b.failures, cut: b.cut, claudeCode: rec.claudeCode, done, test })}`)
+      return 0
+    }
     g = gate(J.usd, monthSpent(month), seriesSpent(resolve(o.out)))
     if (!g.ok) { console.log(`stop before judge ${round}: ${g.why}`); save(); return 1 }
     cpSync(join(run, 'game'), judged, { recursive: true, force: true })
@@ -660,6 +676,7 @@ async function main(argv: string[]): Promise<number> {
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--dry') dry = true
     else if (rest[i] === '--trial') o.trial = '1'
+    else if (rest[i] === '--build-only') o['build-only'] = '1'
     else if (rest[i].startsWith('--')) o[rest[i].slice(2)] = rest[++i]
     else pos.push(rest[i])
   }
