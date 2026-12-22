@@ -8,6 +8,9 @@
 //
 //   node scripts/agenteval.ts [--models claude-opus-5-5,claude-sonnet-5-5] [--tasks coin,maze]
 //        [--max-usd 10] [--effort medium] [--fixes 2] [--out DIR] [--ledger FILE|none] [--dry]
+// A reply that was cut at max_tokens or refused, or a call that failed, says nothing about the game:
+// the same request goes once more, and void again the task has no verdict (not a failure, no fix
+// round). The provider's limit or a failed call, twice, stops the run.
 //
 // --max-usd: before every call the run adds that call's worst case (its prompt, and max_tokens all
 // spent as output) to what it has spent; past the cap it stops there and says so. --dry prints the
@@ -22,6 +25,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { priceOf } from './agentcost.ts';
+import { errorVoid, stopVoid } from './answers.ts';
+import type { Void } from './answers.ts';
 import { LEDGER } from './ledger.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,8 +113,8 @@ export function worstUsd(model: string, promptChars: number, maxTokens = MAX_TOK
   return p ? (Math.ceil(promptChars / 3) * p.input * 1.25 + maxTokens * p.output) / 1e6 : Infinity;
 }
 
-export interface Result { model: string; task: string; pass: boolean; fixes: number; calls: number; input: number; cacheWrite: number; cacheRead: number; output: number; usd: number; stop?: string; diag?: string }
-export interface Client { messages: { create(params: Record<string, unknown>): Promise<{ content: { type: string; text?: string }[]; usage: Usage; stop_reason?: string }> } }
+export interface Result { model: string; task: string; pass: boolean; fixes: number; calls: number; input: number; cacheWrite: number; cacheRead: number; output: number; usd: number; stop?: string; diag?: string; /** No verdict: why the last answer was void. */ void?: Void; /** Void answers, the one asked again too. */ voids?: number }
+export interface Client { messages: { create(params: Record<string, unknown>): Promise<{ content: { type: string; text?: string }[]; usage: Usage; stop_reason?: string | null }> } }
 
 export async function sdkClient(): Promise<Client> {
   try {
@@ -142,14 +147,32 @@ export async function evaluate(o: Options, api: Client, run: Run = runCli, log: 
     for (let attempt = 0; attempt <= o.fixes; attempt++) {
       const params = request(model, o.system, messages, o.effort);
       const worst = worstUsd(model, JSON.stringify(params).length);
-      if (spent + worst > o.maxUsd) { stopped = true; r.stop = `cap: spent $${spent.toFixed(4)} + worst $${worst.toFixed(4)} > $${o.maxUsd}`; log(`stop: ${r.stop}`); break; }
-      const res = await api.messages.create(params);
-      const u = res.usage, usd = usdOf(model, u);
-      spent += usd; r.usd += usd; r.calls++;
-      r.input += u.input_tokens ?? 0; r.output += u.output_tokens ?? 0;
-      r.cacheRead += u.cache_read_input_tokens ?? 0; r.cacheWrite += u.cache_creation_input_tokens ?? 0;
+      let res: Awaited<ReturnType<Client['messages']['create']>> | undefined, none: Void | undefined, said = '';
+      for (let ask = 0; ask < 2; ask++) {
+        if (spent + worst > o.maxUsd) { stopped = true; r.stop = `cap: spent $${spent.toFixed(4)} + worst $${worst.toFixed(4)} > $${o.maxUsd}`; log(`stop: ${r.stop}`); break; }
+        res = undefined; none = undefined;
+        try { res = await api.messages.create(params); } catch (e) {
+          const status = (e as { status?: number }).status;
+          said = (e as Error).message.split('\n')[0];
+          none = errorVoid(status, said);
+        }
+        if (res) {
+          const u = res.usage, usd = usdOf(model, u);
+          spent += usd; r.usd += usd; r.calls++;
+          r.input += u.input_tokens ?? 0; r.output += u.output_tokens ?? 0;
+          r.cacheRead += u.cache_read_input_tokens ?? 0; r.cacheWrite += u.cache_creation_input_tokens ?? 0;
+          none = stopVoid(res.stop_reason);
+        }
+        if (!none) break;
+        r.voids = (r.voids ?? 0) + 1;
+        log(`${model} ${t.id}: ${ask ? 'no verdict' : 'no answer, asked once more'} (${none}${res ? '' : `: ${said}`})`);
+      }
+      if (none) {
+        r.void = none; r.stop ??= none;
+        if (none === 'limit' || none === 'error') { stopped = true; r.stop = `${none}: ${said}`; log(`stop: ${r.stop}`); }
+      }
+      if (none || !res || stopped) break;
       const reply = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-      if (res.stop_reason === 'refusal') { r.stop = 'refusal'; break; }
       const dir = join(o.out, model, t.id, String(attempt));
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, 'reply.md'), reply);
@@ -161,24 +184,24 @@ export async function evaluate(o: Options, api: Client, run: Run = runCli, log: 
       messages.push({ role: 'user', content: `The engine says:\n\n${g.diag}\n\nAnswer with the whole corrected scene again (and the input, if you give one).` });
     }
     results.push(r);
-    log(`${model} ${t.id}: ${r.pass ? 'pass' : 'FAIL'} fixes=${r.fixes} calls=${r.calls} $${r.usd.toFixed(4)}`);
+    log(`${model} ${t.id}: ${r.pass ? 'pass' : r.void ? 'no verdict' : 'FAIL'} fixes=${r.fixes} calls=${r.calls} $${r.usd.toFixed(4)}`);
   }
   return { results, spent, stopped };
 }
 
 /** One markdown table, a row per model. */
 export function table(results: Result[]): string {
-  const rows = ['| model | passed | first try | fixes (passed) | calls | input | cache read | output | usd |', '|---|---|---|---|---|---|---|---|---|'];
+  const rows = ['| model | passed | no verdict | first try | fixes (passed) | calls | input | cache read | output | usd |', '|---|---|---|---|---|---|---|---|---|---|'];
   for (const m of [...new Set(results.map((r) => r.model))]) {
     const rs = results.filter((r) => r.model === m), ok = rs.filter((r) => r.pass);
     const sum = (f: (r: Result) => number): number => rs.reduce((n, r) => n + f(r), 0);
-    rows.push(`| ${m} | ${ok.length}/${rs.length} | ${ok.filter((r) => r.fixes === 0).length} | ${ok.reduce((n, r) => n + r.fixes, 0)} | ${sum((r) => r.calls)} | ${sum((r) => r.input + r.cacheWrite)} | ${sum((r) => r.cacheRead)} | ${sum((r) => r.output)} | $${sum((r) => r.usd).toFixed(4)} |`);
+    rows.push(`| ${m} | ${ok.length}/${rs.filter((r) => !r.void).length} | ${rs.filter((r) => r.void).length} | ${ok.filter((r) => r.fixes === 0).length} | ${ok.reduce((n, r) => n + r.fixes, 0)} | ${sum((r) => r.calls)} | ${sum((r) => r.input + r.cacheWrite)} | ${sum((r) => r.cacheRead)} | ${sum((r) => r.output)} | $${sum((r) => r.usd).toFixed(4)} |`);
   }
   rows.push('', '| task | ' + [...new Set(results.map((r) => r.model))].join(' | ') + ' |', '|---|' + [...new Set(results.map((r) => r.model))].map(() => '---|').join(''));
   for (const t of [...new Set(results.map((r) => r.task))]) {
     rows.push(`| ${t} | ` + [...new Set(results.map((r) => r.model))].map((m) => {
       const r = results.find((x) => x.task === t && x.model === m);
-      return r ? `${r.pass ? 'pass' : 'fail'} (${r.fixes} fix${r.stop ? `, ${r.stop.split(':')[0]}` : ''})` : '-';
+      return r ? `${r.pass ? 'pass' : r.void ? 'no verdict' : 'fail'} (${r.fixes} fix${r.stop ? `, ${r.stop.split(':')[0]}` : ''})` : '-';
     }).join(' | ') + ' |');
   }
   return rows.join('\n');
@@ -211,19 +234,19 @@ export async function main(argv: string[], deps: { client?: () => Promise<Client
   const { results, spent, stopped } = await evaluate({ models, tasks, maxUsd, effort, fixes, out, system }, await (deps.client ?? sdkClient)(), deps.run, log);
   const engine = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim() || 'unknown';
   writeFileSync(join(out, 'results.json'), JSON.stringify({ date: new Date().toISOString(), engine, effort, maxUsd, spent, stopped, results }, null, 2) + '\n');
-  const summary = `${table(results)}\n\nspent $${spent.toFixed(4)} of $${maxUsd}${stopped ? ' (stopped at the cap)' : ''}`;
+  const summary = `${table(results)}\n\nspent $${spent.toFixed(4)} of $${maxUsd}${stopped ? ` (stopped: ${results.at(-1)?.stop ?? '?'})` : ''}`;
   writeFileSync(join(out, 'summary.md'), summary + '\n');
   log(summary);
   const ledger = flag('--ledger') ?? LEDGER;
   if (ledger !== 'none') for (const m of models) {
     const rs = results.filter((r) => r.model === m);
     if (!rs.length) continue;
-    const pass = rs.filter((r) => r.pass).length;
+    const pass = rs.filter((r) => r.pass).length, none = rs.filter((r) => r.void).length, judged = rs.length - none;
     appendFileSync(ledger, JSON.stringify({
       date: new Date().toISOString().slice(0, 10), spec: 'agenteval', class: 'text-only', setup: 'guide+agents-md', engine, model: m, effort,
       usd: +rs.reduce((n, r) => n + r.usd, 0).toFixed(4), turns: rs.reduce((n, r) => n + r.calls, 0), output: rs.reduce((n, r) => n + r.output, 0),
-      seconds: Math.round((Date.now() - t0) / 1000), failures: rs.length - pass, done: null, judge: null,
-      note: `passed ${pass}/${rs.length} tasks${stopped ? ', stopped at the cap' : ''}`,
+      seconds: Math.round((Date.now() - t0) / 1000), failures: judged - pass, done: null, judge: null,
+      note: `passed ${pass}/${judged} tasks${none ? `, no verdict on ${none}` : ''}${stopped ? `, stopped (${rs.at(-1)?.stop?.split(':')[0] ?? 'cap'})` : ''}`,
     }) + '\n');
   }
   return stopped ? 1 : 0;

@@ -65,7 +65,7 @@ jobs:
         if: steps.key.outputs.has == 'yes'
         run: |
           npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-          npm i -g @anthropic-ai/claude-code@2.1.353 --no-audit --no-fund
+          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
           claude --version
           google-chrome --version
       - name: Judges
