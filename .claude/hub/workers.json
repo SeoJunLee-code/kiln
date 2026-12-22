@@ -692,7 +692,7 @@
       "title": "IMPOSSIBLE retry, physics: moving rigid bodies with 0 bytes a tick, and 10,000 bodies at 60 Hz, on box2d and box3d ($0)",
       "kind": "core",
       "lane": "impossible",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRksAKi5z6Rq33MWyL"
     },
     {
@@ -977,6 +977,13 @@
       "lane": "proof",
       "state": "active",
       "id": "session_013tULnSTwCw6Pd7YwooqLiJ"
+    },
+    {
+      "title": "Physics line: put the approved character fixes (#409, #450) on the new joints (#399), then the rest of the wasm queue to the end, so release v0.1 can go ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnPecpXcuCZCn9dQbKg"
     }
   ]
 }
