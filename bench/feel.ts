@@ -1,14 +1,13 @@
 // Measures what src/feel.ts counts, over saved games: node bench/feel.ts [--plays N] [--seed S] [--json FILE] SCENE.kiln ...
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { SHORT, feel, sceneOf } from '../src/feel.ts';
+import { SHORT, feel, playOf, sceneOf } from '../src/feel.ts';
 import type { Feel, Scene } from '../src/feel.ts';
 import { loadMods } from '../src/load.ts';
-import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
+import { loadBackend, physicsOf } from '../src/physics.ts';
 import { raceTry, raced } from '../src/racer.ts';
-import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
 import { solve } from '../src/solve.ts';
 
@@ -16,19 +15,11 @@ export interface Row { scene: string; from: string; why?: string; ticks?: number
 
 /** The scene with the play it is measured by: of its input files the longest whose expects hold, else what solve finds. */
 export async function open(file: string): Promise<{ scene?: Scene; from: string; why?: string }> {
-  const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), dir = dirname(resolve(file)), stem = basename(file, '.kiln'), mods = await loadMods(text, file);
+  const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n'), dir = dirname(resolve(file)), mods = await loadMods(text, file);
   await loadBackend(physicsOf(text), file, text, async (p) => new Uint8Array(readFileSync(join(dir, p))));
   const uses = parseScene(text, file).uses, scripts = uses.map((u) => readFileSync(join(dir, u), 'utf8')).join('\n');
-  let best: { input: string; ticks: number; from: string } | undefined, short = false;
-  for (const f of readdirSync(dir).filter((x) => x === `${stem}.input` || (x.startsWith(`${stem}.`) && x.endsWith('.input') && !existsSync(join(dir, x.replace(/\.input$/, '.kiln'))))).sort()) {
-    const input = readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n');
-    try {
-      const r = run(text, { input, file, mods, inputFile: f }), ticks = r.world.tick, goal = r.expects.some((e) => ['event', 'reach', 'gone'].includes(e.kind));
-      if (r.world.physics) freeLink(r.world);
-      if (r.ok && ticks < SHORT) short = true;
-      if (r.ok && goal && ticks >= SHORT && (!best || ticks > best.ticks)) best = { input, ticks, from: f };
-    } catch { /* not a play of it */ }
-  }
+  const mine = playOf(file, text, mods);
+  let best = mine.best, short = mine.short;
   if (!best && !short) {
     try {
       const r = raced(text, file) ? raceTry(text, file, mods, { seed: 1, drives: 60 }) : solve(text, { file, mods, scripts, maxStates: 3000 });

@@ -5,8 +5,10 @@
 // none they only try to stay in the game. docs/PLAYFEEL-2026-12-22.ko.md has what is measured, and what was dropped.
 //
 // Everything is counted in ticks and plays, never by a clock, so the same game gives the same answer on every machine.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { keysOf, stream } from './fuzz.ts';
-import { ONE } from './fx.ts';
+import { ONE, fmtFx } from './fx.ts';
 import { restore, save } from './net.ts';
 import { freeLink } from './physics.ts';
 import { run, splitInput } from './run.ts';
@@ -339,39 +341,58 @@ export function playOnce(s: Scene, hand: Hand, seed: number, cap = 3600): Played
   return out;
 }
 
-export interface Empty { from: number; to: number; where: P }
-/** Of the way: when is there nothing a key would change but where the hero is, for three seconds, and nothing happens? */
+/** `then`: what happens at the end of it, and the tick. */
+export interface Empty { from: number; to: number; where: P; until: P; then?: string }
+/**
+ * Of the way: when is there nothing a key would change but where the hero is, for three seconds, and nothing happens?
+ * `spans` holds only what may be told: neither the wait before the keys move the hero for the first time (a count to the
+ * start), nor what comes after the last thing that happens (the game is over, or the play waits for an expect).
+ */
 export function empties(s: Scene, way = s.way!): { share: number; spans: Empty[]; ticks: number } {
-  const w = begin(s), script = parseInput(way.input), EVERY = 15, LOOK = 180, open: boolean[] = [], where: P[] = [];
-  let k = 0;
+  const w = begin(s), script = parseInput(way.input), EVERY = 15, LOOK = 180, open: boolean[] = [], where: P[] = [], last = way.news.at(-1) ?? 0;
+  let k = 0, begun = Infinity;
   for (let t = 0; t < way.ticks; t++) {
     if (t % EVERY === 0) {
-      where.push(at(w, s.hero) ?? [0, 0, 0]);
+      const here = at(w, s.hero);
+      where.push(here ?? [0, 0, 0]);
       while (k < way.news.length && way.news[k] < t - 30) k++;
       let busy = k < way.news.length && way.news[k] <= t + 30, first: string | undefined;
-      if (!busy) {
+      const goes = new Set<string>(), new_ = begun === Infinity;
+      if (!busy || new_) {
         const was = save(w);
         for (const m of [[], ...s.moves.filter((x) => x.length)]) {
           let tale = '', state = stateOf(s, w), names = w.ids.size, heard = w.events.length;
           for (let i = 0; i < LOOK; i++) {
             step(w, hold(w, i < 30 ? m : []));
+            if (i === 20) goes.add(`${at(w, s.hero)}`);
             const st = stateOf(s, w);
             if (st !== state || w.ids.size !== names) tale += `${st} ${w.ids.size};`;
             for (; heard < w.events.length; heard++) tale += `${w.events[heard].name} ${w.events[heard].a} ${w.events[heard].b};`;
             state = st; names = w.ids.size;
-            if (first !== undefined && !first.startsWith(tale)) break;
+            if (i >= 20 && (busy || (first !== undefined && !first.startsWith(tale)))) break;
           }
           restore(w, was);
-          if (first === undefined) first = tale; else if (tale !== first) { busy = true; break; }
+          if (first === undefined) first = tale; else if (tale !== first) busy = true;
+          if (busy && (!new_ || goes.size > 1)) break;
         }
       }
+      if (new_ && goes.size > 1) begun = t;
       open.push(!busy);
     }
     step(w, script);
   }
-  if (w.physics) freeLink(w);
   const spans: Empty[] = [];
-  for (let i = 0; i < open.length; i++) if (open[i]) { let j = i; while (open[j + 1]) j++; if ((j + 1 - i) * EVERY >= 3 * s.hz) spans.push({ from: i * EVERY + s.start, to: (j + 1) * EVERY + s.start, where: where[i] }); i = j; }
+  for (let i = 0; i < open.length; i++) if (open[i]) {
+    let j = i;
+    while (open[j + 1]) j++;
+    const from = Math.max(i * EVERY, begun), to = Math.min((j + 1) * EVERY, last), next = way.news.find((n) => n >= to);
+    if (to - from >= 3 * s.hz) {
+      const e = w.events.filter((x) => x.tick - s.start === (next ?? 0) - 1 || x.tick - s.start === next)[0];
+      spans.push({ from: from + s.start, to: to + s.start, where: where[Math.round(from / EVERY)], until: where[Math.min(Math.round(to / EVERY), where.length - 1)], ...(e ? { then: [e.name, e.a, e.b].filter(Boolean).join(' ') } : {}) });
+    }
+    i = j;
+  }
+  if (w.physics) freeLink(w);
   return { share: open.filter(Boolean).length / Math.max(1, open.length), spans, ticks: way.ticks };
 }
 
@@ -413,4 +434,38 @@ export function feel(s: Scene, plays = 40, seed = 1, hands = HANDS): Feel & { al
   // With no way: of the longest play of the exact hand.
   const longest = of(hands[0]).reduce((a, b) => (b.ticks > a.ticks ? b : a));
   return { far: f, won: hands.map((h) => of(h).filter((p) => p.won).length), plays: hands.map((h) => of(h).length), gap: f[0] - f[hands.length - 1], stuck: all.filter((p) => p.stuck).length, parts, spot: parts[spotAt].lost / Math.max(1, rest.length), spotAt, rise: half(PARTS / 2, PARTS) - half(0, PARTS / 2), empty: empties(s, s.way ?? wayOf(s, longest.keys, longest.ticks)), all };
+}
+
+/** Of a scene's input files the longest whose expects hold and which meets a goal; `short`: there are some, but none lasts. */
+export function playOf(file: string, text: string, mods: Mods): { best?: { input: string; ticks: number; from: string }; short: boolean } {
+  const dir = dirname(resolve(file)), stem = basename(file, '.kiln');
+  let best: { input: string; ticks: number; from: string } | undefined, short = false;
+  for (const f of readdirSync(dir).filter((x) => x === `${stem}.input` || (x.startsWith(`${stem}.`) && x.endsWith('.input') && !existsSync(join(dir, x.replace(/\.input$/, '.kiln'))))).sort()) {
+    const input = readFileSync(join(dir, f), 'utf8').replace(/\r\n/g, '\n');
+    try {
+      const r = run(text, { input, file, mods, inputFile: f }), ticks = r.world.tick, goal = r.expects.some((e) => ['event', 'reach', 'gone'].includes(e.kind));
+      if (r.world.physics) freeLink(r.world);
+      if (r.ok && ticks < SHORT) short = true;
+      if (r.ok && goal && ticks >= SHORT && (!best || ticks > best.ticks)) best = { input, ticks, from: f };
+    } catch { /* not a play of it */ }
+  }
+  return { best, short };
+}
+
+/** What `playtest` says of the time with nothing to do, a line each, and how many such times there are. */
+export function quietLines(file: string, text: string, mods: Mods, scripts: string): { lines: string[]; n: number; spans: Empty[] } {
+  const { best, short } = playOf(file, text, mods), name = basename(file);
+  if (!best) return { n: 0, spans: [], lines: short ? [] : [`quiet: not looked at, for it needs a play to follow: an input file of ${name} whose expects hold (solve writes one)`] };
+  const s = sceneOf(text, file, mods, scripts, best.input);
+  if (!s?.way) return { n: 0, spans: [], lines: [] };
+  const { spans } = empties(s), rows = text.split('\n'), spot = (p: P): string => (p[2] ? p : p.slice(0, 2)).map((v) => fmtFx(Math.round(v / 6554) * 6554).replace(/(\.\d).*/, '$1')).join(',');
+  const lineOf = (n: string): number => rows.findIndex((l) => new RegExp(`^(entity|prefab) ${n.replace(/[^\w-]/g, '')}(\\s|$)`).test(l)) + 1;
+  return {
+    n: spans.length, spans,
+    lines: spans.map((e) => {
+      // What it comes to at last, and where that is written: the thing to bring nearer.
+      const thing = e.then?.split(' ').slice(1).find((n) => n !== s.hero && lineOf(n) > 0), at = thing ? `${name}:${lineOf(thing)}` : `${name}:${lineOf(s.hero)}`;
+      return `quiet ${((e.to - e.from) / s.hz).toFixed(1)} s, ticks ${e.from}-${e.to} of ${best.from}: ${s.hero} goes from ${spot(e.where)} to ${spot(e.until)}, nothing happens and no key changes anything but where it is${e.then ? `, until '${e.then}'` : ''}. If that is not meant: put something on that way, or shorten it (${at}${thing ? ` ${thing}` : ''})`;
+    }),
+  };
 }

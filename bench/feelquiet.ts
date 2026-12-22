@@ -1,0 +1,43 @@
+// How many of the quiet times `kiln playtest` tells are not quiet? Each is played forty times with random keys from its start
+// to its end; told wrongly is one in which that makes something else happen than the way's own keys do, in four plays or more
+// (docs/PLAYFEEL-2026-12-22.ko.md §8). node bench/feelquiet.ts SCENE.kiln ...
+import { empties } from '../src/feel.ts';
+import { stream } from '../src/fuzz.ts';
+import { restore, save } from '../src/net.ts';
+import { freeLink } from '../src/physics.ts';
+import { parseScene } from '../src/scene.ts';
+import { INPUTS, parseInput, step } from '../src/sim.ts';
+import type { World } from '../src/world.ts';
+import { open } from './feel.ts';
+
+let scenes = 0, told = 0, wrong = 0;
+for (const file of process.argv.slice(2)) {
+  const o = await open(file).catch(() => undefined), s = o?.scene;
+  if (!s?.way || o!.from === 'solve') continue;
+  scenes++;
+  for (const e of empties(s).spans) {
+    told++;
+    const w = parseScene(s.text, s.file).world, script = parseInput(s.way.input);
+    w.pre = s.mods.pre; w.post = s.mods.post;
+    while (w.tick < e.from) step(w, script);
+    const was = save(w), tale = (x: World, n: number): string => `${x.events.slice(n).map((q) => `${q.name} ${q.a} ${q.b}`).sort().join(';')}|${x.ids.size}`, n = w.events.length;
+    while (w.tick < e.to - 30) step(w, script);
+    const own = tale(w, n);
+    let other = 0;
+    for (let i = 0; i < 40; i++) {
+      restore(w, was);
+      const r = stream(7, i);
+      let keys: string[] = [];
+      for (let t = 0; w.tick < e.to - 30; t++) {
+        if (t % 20 === 0) keys = s.moves[r() % s.moves.length];
+        const now = INPUTS.filter((k) => w.pressed.has(k) !== keys.includes(k)).map((k): [string, boolean] => [k, keys.includes(k)]);
+        step(w, new Map([[w.tick, now]]));
+      }
+      if (tale(w, n) !== own) other++;
+    }
+    if (w.physics) freeLink(w);
+    if (other >= 4) wrong++;
+    console.log(`${other >= 4 ? 'WRONG' : 'quiet'} ${file} ${e.from}-${e.to} (${((e.to - e.from) / s.hz).toFixed(1)} s) until ${e.then ?? '-'}: something else in ${other}/40`);
+  }
+}
+console.log(`scenes=${scenes} told=${told} wrong=${wrong}`);
