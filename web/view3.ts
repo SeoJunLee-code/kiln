@@ -29,8 +29,8 @@ export interface View3 {
   /** The part `arm`: the input line of the way the arrow keys `held` walk, by the view as it stands (see `walk` below). */
   walk?(held: (key: string) => boolean): string;
   read: Renderer3['read'];
-  /** The part `art`: while `on`, what nothing is drawn on is left clear, unless the scene has a `sky`; then where the camera of the last frame looked (src/art.ts `behind`). */
-  bare?: { on: boolean; yaw: number; top: number; fov: number };
+  /** The part `far`: what makes the backdrop of a scene with no `sky` of its own, from where the camera looks (src/art.ts `behind`). */
+  far?: { of: ((yaw: number, top: number, fov: number) => Renderer3['far']) | null };
   /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
   renew?(files: Set<string>): Promise<string[]>;
   /** Under `play`: what the renderer's last frame took. */
@@ -183,7 +183,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
-  /*far*/const bare = { on: false, yaw: 0, top: 0.5, fov: 55 };/*/far*/
+  /*far*/const far: View3['far'] = { of: null };/*/far*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -371,11 +371,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
     const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
-    /*far*/renderer.bare = bare.on && !sky;
     // Where the camera looks: about the upright axis, and how far down the picture its horizon is.
-    bare.yaw = (Math.atan2(off[0], off[2]) * 180) / Math.PI;
-    bare.fov = e.fov;
-    bare.top = 0.5 + Math.tan(Math.atan2(off[1], Math.hypot(off[0], off[2]))) / Math.tan((e.fov * Math.PI) / 360) / 2;/*/far*/
+    /*far*/renderer.far = sky ? null : far!.of?.((Math.atan2(off[0], off[2]) * 180) / Math.PI, 0.5 + Math.tan(Math.atan2(off[1], Math.hypot(off[0], off[2]))) / Math.tan((e.fov * Math.PI) / 360) / 2, e.fov);/*/far*/
     // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
     /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
     /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
@@ -384,7 +381,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
     /*play*/cam = [eye, target, e.fov]; seen = ids;/*/play*/
-    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range/*spot*/, ...l.a!/*/spot*//*shade*/, l.cast!/*/shade*/])];
+    const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range/*spot*/, ...l.a!/*/spot*//*shade*/, l.cast!/*/shade*/])/*far*/, renderer.far?.n ?? 0/*/far*/];
     if (keep && same && !renderer.more?.() && by.length === drawn.length && by.every((x, i) => x === drawn[i])) return;
     drawn = by;
     /*play*/if (renderer.stats) renderer.stats.frames = (renderer.stats.frames ?? 0) + 1;/*/play*/
@@ -426,5 +423,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*far*/bare, /*/far*/ /*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*far*/far, /*/far*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }

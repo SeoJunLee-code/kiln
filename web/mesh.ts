@@ -217,8 +217,8 @@ export interface Renderer3 {
   more?(): boolean | undefined;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. `live`: drawn as the next frame, not as a picture that settles (see makeRendererGpu). */
   read?(live?: boolean): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null>;
-  /** The part `art`: what nothing is drawn on is left clear, for the page to show what is under the canvas. */
-  bare?: boolean;
+  /** The part `far`: the backdrop (src/art.ts `behind`), drawn wherever no box is. */
+  far?: import('../src/art.ts').Far | null;
   stats?: Stats;
 }
 

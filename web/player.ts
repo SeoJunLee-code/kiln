@@ -193,7 +193,6 @@ try {
   // The 2D view drawn in one style (src/art.ts): the part `art`, for a scene with an `art`.
   /*art*/const ar = await import('../src/art.ts');
   let art: ReturnType<typeof ar.artOf> = null;/*/art*/
-  /*far*/let under: HTMLCanvasElement | null = null;/*/far*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -479,11 +478,10 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    // A 3D scene with `art` and no `sky` of its own has the backdrop under it, on a canvas of its own.
-    /*far*/const far = use3 && view3!.bare && !world.query('sky').length ? ar.artOf(world, along === undefined ? 0 : along - 1) : null;
-    if (view3?.bare) view3.bare.on = !!far;/*/far*/
+    // A 3D scene with `art` and no `sky` of its own has the backdrop behind it.
+    /*far*/const far = use3 && canvas3.clientHeight ? ar.artOf(world, 0) : null;
+    if (view3?.far) view3.far.of = far && ((yaw, top, fov) => ar.behind(far, world, canvas3.clientWidth, canvas3.clientHeight, yaw, top, fov));/*/far*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
-    /*far*/under = ar.behind(canvas3, far, world, view3?.bare?.yaw ?? 0, view3?.bare?.top ?? 0.5, view3?.bare?.fov ?? 55);/*/far*/
     if (use3 && !hud) return;
     /*ui*/L = ui.layout(world);/*/ui*/
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
@@ -1012,13 +1010,11 @@ try {
           copy.width = pixels.width;
           copy.height = pixels.height;
           c2.putImageData(new ImageData(pixels.rgba, pixels.width, pixels.height), 0, 0);
-        } else if (use3 && !canvas.hidden/*far*/ || use3 && under/*/far*/) {
+        } else if (use3 && !canvas.hidden) {
           copy.width = canvas3.width;
           copy.height = canvas3.height;
           c2.drawImage(canvas3, 0, 0);
         } else return { renderer: use3 ? view3!.name : '2d', png: (use3 ? canvas3 : canvas).toDataURL('image/png') };
-        // What is under the renderer's canvas goes under it here too.
-        /*far*/if (under) { c2.globalCompositeOperation = 'destination-over'; c2.drawImage(under, 0, 0, copy.width, copy.height); c2.globalCompositeOperation = 'source-over'; }/*/far*/
         // The screen's layer of a 3D game goes over the picture, as it does on the page.
         if (!canvas.hidden) c2.drawImage(canvas, 0, 0, copy.width, copy.height);
         return { renderer: view3!.name, png: copy.toDataURL('image/png') };

@@ -272,8 +272,6 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   if (!offscreen && !context) return null;
   const format = offscreen ? 'rgba8unorm' : gpu.getPreferredCanvasFormat();
   context?.configure({ device, format, alphaMode: 'opaque' });
-  // Left clear where nothing is drawn (the part `art`), or opaque as every other canvas.
-  /*far*/let bare: boolean | undefined;/*/far*/
   // Validation errors and a lost device would otherwise pass silently and leave a blank frame.
   device.addEventListener('uncapturederror', (e: any) => console.error(`webgpu: ${e.error.message}`));
   device.lost.then((info: any) => console.error(`webgpu: device lost (${info.reason}): ${info.message}`));
@@ -601,7 +599,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (!shaded && split > 1) return layered!(encoder, tex.get('shadow'), split, timestampWrites, (pass: any) => drawAll(pass, false));
       const pass = encoder.beginRenderPass({
         ...(shaded ? {
-          colorAttachments: post?.targets(tex, sky) ?? [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: /*far*/bare ? [0, 0, 0, 0] : /*/far*/[sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
+          colorAttachments: post?.targets(tex, sky) ?? [{ view: tex.get('color').createView(), resolveTarget: into.createView(), clearValue: [sky[0], sky[1], sky[2], 1], loadOp: 'clear', storeOp: 'discard' }],
           depthStencilAttachment: { view: tex.get('depth').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: post?.keep ?? 'discard' },
         } : { colorAttachments: [], depthStencilAttachment: { view: tex.get('shadow').createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }),
         timestampWrites,
@@ -611,6 +609,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (shaded) post?.bind(pass), lit?.(pass, vp, e, target, lamps, sky);
       drawAll(pass, shaded);
       if (shaded) backdrop?.(pass, post);
+      /*far*/if (shaded && far) behind(pass);/*/far*/
       pass.end();
     });
     if (clock) {
@@ -632,11 +631,41 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     /*play*/stats.cpu = performance.now() - began;/*/play*/
   };
 
+  // The backdrop of a scene with `art` (src/art.ts `behind`): one triangle over the whole picture, as far as can be. Such a scene has no `sky`, so no post effects.
+  /*far*/let far: import('../src/art.ts').Far | null | undefined, held = 0, farPipeline: any, farIn: any, farBind: any, farTexture: any;
+  const behind = (pass: any): void => {
+    if (!farPipeline) {
+      const module = device.createShaderModule({ code: `
+struct V { @builtin(position) p: vec4f, @location(0) at: vec2f }
+@group(0) @binding(0) var<uniform> view: vec4f;
+@group(0) @binding(1) var s: sampler;
+@group(0) @binding(2) var far: texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> V { let p = vec2f(select(-1.0, 3.0, i == 1), select(-1.0, 3.0, i == 2)); return V(vec4f(p, 1, 1), view.xy + vec2f(p.x + 1, 1 - p.y) / 2 * view.zw); }
+@fragment fn fs(v: V) -> @location(0) vec4f { return textureSample(far, s, v.at); }` });
+      farPipeline = device.createRenderPipeline({
+        layout: 'auto', vertex: { module, entryPoint: 'vs' }, fragment: { module, entryPoint: 'fs', targets: [{ format }] },
+        depthStencil: { format: mainDesc.depthStencil.format, depthWriteEnabled: false, depthCompare: 'less-equal' }, multisample: mainDesc.multisample,
+      });
+      farIn = device.createBuffer({ size: 16, usage: USAGE.UNIFORM | USAGE.COPY_DST });
+    }
+    if (held !== far!.n) {
+      held = far!.n;
+      farTexture?.destroy();
+      const source = far!.c, size = [source.width, source.height];
+      farTexture = device.createTexture({ size, format: 'rgba8unorm', usage: TEX.TEXTURE_BINDING | TEX.COPY_DST | TEX.RENDER_ATTACHMENT });
+      device.queue.copyExternalImageToTexture({ source }, { texture: farTexture }, size);
+      farBind = device.createBindGroup({ layout: farPipeline.getBindGroupLayout(0), entries: [{ buffer: farIn }, device.createSampler({ addressModeU: 'repeat', magFilter: 'linear', minFilter: 'linear' }), farTexture.createView()].map((resource, binding) => ({ binding, resource })) });
+    }
+    device.queue.writeBuffer(farIn, 0, new Float32Array(far!.at));
+    pass.setPipeline(farPipeline);
+    pass.setBindGroup(0, farBind);
+    pass.draw(3);
+  };/*/far*/
   let last: [Box3[], number[], number[], number, Lamp[], number[]] | undefined;
   return {
     name: 'webgpu',
-    /*far*/get bare() { return bare; },
-    set bare(v) { if (v !== bare) { bare = v; context?.configure({ device, format, alphaMode: v ? 'premultiplied' : 'opaque' }); } },/*/far*/
+    /*far*/get far() { return far; },
+    set far(f) { far = f; },/*/far*/
     /*vram*/vram: device.features.has('texture-compression-bc') ? 'bc' : device.features.has('texture-compression-etc2') ? 'etc2' : '',/*/vram*/
     /*play*/stats,/*/play*/
     addMesh(name, obj) {
@@ -758,9 +787,6 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         rgba[to + 1] = padded[from + 1];
         rgba[to + 2] = padded[from + (swap ? 0 : 2)];
         rgba[to + 3] = 255;
-        // An edge over nothing is partly clear, its colour already dimmed by that: undone, as ImageData has it.
-        /*far*/const a = bare ? padded[from + 3] : 255;
-        if (a < 255) { rgba[to + 3] = a; for (let i = 0; i < 3; i++) rgba[to + i] = a ? (rgba[to + i] * 255) / a : 0; }/*/far*/
       }
       buffer.unmap();
       buffer.destroy();

@@ -147,6 +147,38 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };
+  // The backdrop of a scene with `art` (src/art.ts `behind`): one triangle over the whole picture, as far as can be.
+  /*far*/let farProgram: WebGLProgram, farAt: WebGLUniformLocation | null, held = 0;
+  const backdrop = (f: import('../src/art.ts').Far): void => {
+    if (!farProgram) {
+      farProgram = program(`#version 300 es
+uniform vec4 u_in;
+out vec2 v_at;
+void main() { vec2 p = vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1); v_at = u_in.xy + vec2(p.x + 1.0, 1.0 - p.y) / 2.0 * u_in.zw; gl_Position = vec4(p, 1.0, 1.0); }`, `#version 300 es
+precision mediump float;
+in highp vec2 v_at;
+uniform sampler2D u_far;
+out vec4 color;
+void main() { color = texture(u_far, v_at); }`);
+      farAt = at(farProgram, 'u_in');
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.useProgram(farProgram);
+      gl.uniform1i(at(farProgram, 'u_far'), 1);
+    }
+    gl.useProgram(farProgram);
+    gl.activeTexture(gl.TEXTURE1);
+    if (held !== f.n) { held = f.n; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.c); }
+    gl.uniform4fv(farAt, f.at);
+    gl.bindVertexArray(null);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.depthMask(true);
+    gl.depthFunc(gl.LESS);
+  };/*/far*/
   // Boxes are drawn in the order they come, as one call per box would draw them.
   const pass = (from: number, to: number): void => {
     gl.bindBuffer(gl.ARRAY_BUFFER, instances);
@@ -206,7 +238,6 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
       gl.clearColor(sky[0], sky[1], sky[2], 1);
-      /*far*/if (this.bare) gl.clearColor(0, 0, 0, 0);/*/far*/
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(main);
       gl.uniformMatrix4fv(at(main, 'u_vp'), false, vp);
@@ -218,6 +249,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
       pass(split, runs.length);
+      /*far*/if (this.far) backdrop(this.far);/*/far*/
       /*play*/stats.cpu = performance.now() - began;/*/play*/
     },
   };
