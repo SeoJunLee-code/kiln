@@ -6,7 +6,7 @@
 // (tests/browser.test.ts does the same in Chrome on every push.) Safari needs `sudo safaridriver --enable` once.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scene, scene2 } from '../bench/bodies.ts';
 import { build } from '../src/build.ts';
@@ -84,7 +84,7 @@ try {
   writeFileSync(join(out, 'blank.html'), '<!doctype html><title>bodies</title>');
   const made = await ask('POST', '/session', { capabilities: { alwaysMatch: which.caps } });
   session = `/session/${made.sessionId}`;
-  console.log(`${made.capabilities.browserName} ${made.capabilities.browserVersion}, ${N} bodies, ${TICKS} ticks`);
+  console.log(`${made.capabilities.browserName} ${made.capabilities.browserVersion}, on ${availableParallelism()} cores, ${N} bodies, ${TICKS} ticks`);
   await ask('POST', `${session}/timeouts`, { script: WAIT, pageLoad: 60_000 });
   for (const s of scenes) {
     await loadBackend(s.backend, s.file, s.text);
