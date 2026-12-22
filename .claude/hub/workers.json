@@ -957,7 +957,7 @@
       "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
       "kind": "feature",
       "lane": "build",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnSWgQYBb3rpUtgeocq"
     },
     {
@@ -992,6 +992,13 @@
       "lane": "feature",
       "state": "active",
       "id": "session_013tULnUAYkd9svXZEKEsf9K"
+    },
+    {
+      "title": "Physics words an agent lacks: layers and masks, then ray and shape queries, on every backend, 2D and 3D ($0)",
+      "kind": "core",
+      "lane": "core",
+      "state": "active",
+      "id": "session_013tULnR7QQPTKqCTUbyWn2p"
     }
   ]
 }

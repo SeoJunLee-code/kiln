@@ -110,6 +110,14 @@ export function makeSounds(ctx: BaseAudioContext, base: URL, c: Record<string, n
   const buffers = new Map<string, AudioBuffer>(), played: string[] = [];
   const load = async (file: string): Promise<void> => {
     try {
+      // `kit/NAME`: made here (web/synth.ts, the part `synth`), no file.
+      /*synth*/if (file.startsWith('kit/')) {
+        const { RATE, synth } = await import('./synth.ts'), made = synth(file.slice(4));
+        if (!made) throw new Error('the kit has no such sound');
+        const b = ctx.createBuffer(1, made.length, RATE);
+        b.copyToChannel(made, 0);
+        return void buffers.set(file, b);
+      }/*/synth*/
       const r = await fetch(new URL(file, base));
       if (!r.ok) throw new Error(`${r.status}`);
       buffers.set(file, await ctx.decodeAudioData(await r.arrayBuffer()));

@@ -435,6 +435,10 @@ entity audio
   sound coin:coin.wav,hit:hit.wav music=tune.ogg vol=0.8 mvol=0.4
 EVENT:FILE plays the file each time that event is emitted (a trigger's event, a script's
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
+No file needed: kit/NAME is made by the engine.
+  sound coin:kit/coin,hurt:kit/hit,start:kit/start,win:kit/win music=kit/happy
+sounds: coin gem jump land step hit shoot boom power door click start win lose
+music:  calm happy chase night cave
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
 After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
@@ -446,7 +450,7 @@ which also fades the scene's music in. With any of these (or fade=0), the music 
 a scene is left and the next scene's music goes on where it was if it is the same file; a
 game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
-there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
+there. kit/ music brings a button that mutes, and stops in a hidden tab. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
   },
   pad: {
