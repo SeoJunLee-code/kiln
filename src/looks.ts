@@ -98,7 +98,7 @@ export async function looksOf(file: string, source: string): Promise<LookNote[]>
   // A menu: something to press that opens a scene, and nobody to steer.
   const menu = w.query('button').some((id) => String(w.get(id, 'button')!.action).includes('load:')) && !['ctrl', 'drive', 'car'].some((c) => w.query(c).length);
   const heads = all.filter((t) => t.pinned && !w.has(t.id, 'button'));
-  if (menu && heads.length && all.every((t) => t.size < 0.6)) {
+  if (menu && !w.query('art').length && heads.length && all.every((t) => t.size < 0.6)) {
     const top = heads.reduce((a, b) => (b.y < a.y ? b : a));
     note(at(top.id, 'label'), 'title', `the title ${short(top.text)} is no bigger than the rest`, `under it: font 1.3`);
   }

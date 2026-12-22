@@ -5,6 +5,7 @@ import { paintOf, suggest } from './scene.ts';
 import { fmtFx, parseFx } from './fx.ts';
 import { INPUTS } from './sim.ts';
 import { registry } from './world.ts';
+import { lapOf } from './expect.ts';
 import './stay.ts';
 import './ui.ts';
 import { steps } from './widgets.ts';
@@ -413,6 +414,10 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
   });
   if (!['ctrl', 'drive', 'car', 'button', 'slider', 'field', 'tabs', 'list'].some((c) => w.query(c).length) && scene.expects.some((e) => /^(reach|gone|event)\b/.test(e.text))) {
     warn('K314', `nothing has 'ctrl', 'drive' or 'car', so input cannot affect the scene and solve has nothing to steer`);
+  }
+  for (const e of scene.expects) {
+    const m = /^(event|count) lap (?:by|(\S+) (\d+) at) (\d+)$/.exec(e.text), mine = m && lapOf(w, { kind: m[1] as 'event' | 'count', a: 'lap', b: '', op: m[2] ?? '', val: +(m[3] ?? 0) });
+    if (mine) warn('K355', `line ${e.line}: 'expect ${e.text}' is met by any car's lap, a car the computer drives too`, `expect ${m[1]} lap of ${mine} ${e.text.slice(m[1].length + 5)}`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');
   return out;

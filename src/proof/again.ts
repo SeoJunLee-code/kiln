@@ -38,7 +38,7 @@ export function fields(w: World): Record<string, string> {
 
 /** `key`: `NAME.comp.field`. `was`: at the first start. `at`: where it was seen: the scenes that were played, or the key and its tick. */
 export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string }
-export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string }
+export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string; /** for `drag`: what is drawn on the screen, x, y, w, h in units */ spots?: number[][] }
 /** Where a thing stands, how it is drawn and what a text says follow from the rest, and a clock runs on. */
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
 
@@ -137,10 +137,16 @@ export function after(l: Leg, end: number, others: string[], on: () => void): Le
 }
 
 /** What is drawn, and where: what is hidden is left out. */
-const drawn = (w: World): string => w.query('sprite').flatMap((id) => { const s = w.get(id, 'sprite')!, p = w.get(id, 'pos'); return s.alpha === 0 || s.color === 'transparent' ? [] : [`${s.color} ${s.image} ${p?.x} ${p?.y}`]; }).join('|') + w.query('label').map((id) => labelText(w, id)).join('|');
+const drawn = (w: World): string => w.query('sprite').flatMap((id) => { const s = w.get(id, 'sprite')!, p = w.get(id, 'pos'); return s.alpha === 0 || s.color === 'transparent' ? [] : [`${s.color} ${s.image} ${p?.x} ${p?.y}`]; }).join('|') + w.query('label').map((id) => labelText(w, id)).join('|') + w.query('tiles').map((id) => tileRows(w.get(id, 'tiles')!).join('/')).join('|');
 
 /** From where the mouse is first pressed, drawn six units on and held: in one step, and in ten, over the same time. How often an event came is not held against it: a sound for each cell or one for all. */
 export function drag(l: Leg, on: () => void): Left[] {
+  // In a game that reads the mouse and has no play with it: on something drawn, from which there is something six units on both ways.
+  if (l.spots) {
+    const on1 = (x: number, y: number): boolean => l.spots!.some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h);
+    const from = l.spots.map(([a, b, w, h]) => ({ x: a + Math.min(w, 1) / 2, y: b + Math.min(h, 1) / 2 })).find(({ x, y }) => on1(x + 6, y) && on1(x, y + 6));
+    return from ? drag({ ...l, spots: undefined, input: `8 pointer ${+from.x.toFixed(3)} ${+from.y.toFixed(3)}\n10 mouse down` }, on) : [];
+  }
   const lines = (l.input ?? '').split('\n'), down = lines.findIndex((x) => /^\s*\d+\s+mouse\s+(down|tap)/.test(x));
   if (down < 0) return [];
   const t = +/\d+/.exec(lines[down])![0], at = lines.flatMap((x) => { const m = /^\s*(\d+)\s+pointer\s+(\S+)\s+(\S+)/.exec(x); return m && +m[1] <= t ? [{ x: +m[2], y: +m[3] }] : []; }).at(-1);

@@ -6,6 +6,7 @@
 //
 // wide  a text's letters against what is 4 to 9 pixels off them; a thing's body against the 10 pixels around its box
 // edge  a text's letters against what touches them, their outline too; a thing's body or its rim against what is around it
+// A board (forty cells or more of one size) is told by its lines instead: how much they differ from the cells, and how alike they are.
 // Enough is 4.5 for a text and 3 for a thing (WCAG 2.2, 1.4.3 and 1.4.11, which take an outline as the edge it is).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +68,28 @@ export function ofThing(p: Picture, r: Rect): { wide: number; edge: number } | n
   return { wide, edge: Math.max(wide, median(rims)) };
 }
 
+/**
+ * The lines of a board: between each cell and the next in its row, the pixel furthest from the cell's colour, as a ratio to
+ * it. `line`: the middle of them; `even`: the 5th in a hundred over the 95th, 1 when all lines are alike. Null with fewer than 40 cells.
+ */
+export function ofBoard(p: Picture, cells: Rect[]): { line: number; even: number } | null {
+  const rows = new Map<number, Rect[]>(), got: number[] = [], px = (x: number, y: number): number[] => { const o = (Math.round(y) * p.width + Math.round(x)) * 4; return [p.rgba[o], p.rgba[o + 1], p.rgba[o + 2]]; };
+  for (const c of cells) { const k = Math.round(c.y); if (!rows.has(k)) rows.set(k, []); rows.get(k)!.push(c); }
+  if (cells.length < 40) return null;
+  for (const r of rows.values()) {
+    r.sort((a, b) => a.x - b.x);
+    for (let i = 1; i < r.length; i++) {
+      const a = r[i - 1], b = r[i], y = a.y + a.h / 2, own = px(a.x + a.w / 2, y);
+      if (b.x - a.x > a.w * 1.5) continue;
+      let most = 1;
+      for (let x = Math.floor(a.x + a.w) - 1; x <= Math.ceil(b.x) + 1; x++) most = Math.max(most, ratio(px(x, y), own));
+      got.push(most);
+    }
+  }
+  got.sort((a, b) => a - b);
+  return got.length ? { line: got[got.length >> 1], even: got[Math.floor(got.length * 0.05)] / got[Math.floor(got.length * 0.95)] } : null;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), each = args.includes('--each'), sets = args.filter((a) => a.includes('='));
   if (!sets.length) { console.log('usage: node scripts/contrast.ts LABEL=LIST [LABEL=LIST ...] [--each]'); process.exit(2); }
@@ -82,7 +105,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           bounds = boundsOf(parseScene(source, file).world);
           world = run(source, { ticks: 60, file, mods: await loadMods(source, file) }).world;
         } catch (e) { console.log(`skipped ${name}: ${(e as Error).message.split('\n')[0]}`); continue; }
-        const scr = screenOf(world, bounds, picture);
+        const scr = screenOf(world, bounds, picture), sizes = new Map<string, Rect[]>();
+        for (const i of scr.items) if (i.id >= 0 && i.kind !== 'text' && !i.pinned && i.depth === undefined) { const k = `${i.w.toFixed(2)} ${i.h.toFixed(2)}`; if (!sizes.has(k)) sizes.set(k, []); sizes.get(k)!.push(i); }
+        for (const cells of sizes.values()) { const b = ofBoard(picture, cells); if (b) console.log(`${label} ${name} board cells=${cells.length} line=${b.line.toFixed(2)} even=${b.even.toFixed(2)}`); }
         for (const i of scr.items) {
           if (i.depth !== undefined || i.x < 0 || i.y < 0 || i.x + i.w > picture.width || i.y + i.h > picture.height) continue;
           // A glyph is part of the thing it is on; a thing is what moves or can be touched, not a wall, a panel or a button.
