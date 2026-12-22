@@ -236,6 +236,22 @@ Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=na
 (a drip), particles on=coin count=16 gravity=6 hit=0.5 image=spark.png add=1 (a burst that
 bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
+  art: {
+    about: 'every 2D scene: a look in a line',
+    text: `entity look
+  art hills               or forest city cave sea space dusk room
+That one line gives a backdrop with depth that moves, ground with a surface, buttons, outlined
+text, and things drawn as what their glyph says, breathing and looking where they go:
+@ hero   ! foe   o coin   * gem   k key   + heart   F flag   E D door
+^ spikes ~ liquid   # crate   = plank (a big solid: ground)
+sprite ! crimson: a crimson foe. A size of your own: its box. Without a glyph: ctrl is a hero,
+pace or nav a foe, push a crate, solid ground, trigger ... despawn-self a coin.
+Colours: art hills sky=#f7b267 land=#7a4a2b lit=#ffd166 (lit: grass tops, windows, light).
+image= is still drawn as the image; tiles paint=#:COLOR keeps the colour. Lay no background
+box of your own. A title is a pinned label with font 1.3; the rest stays small.
+It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
+is pinned; the world's look is sky (guide 3d).`,
+  },
   '3d': {
     about: 'lamps, sky, characters',
     text: `An entity with eye draws in 3D (eye changes no collision or solve; look shows
@@ -418,6 +434,10 @@ entity audio
   sound coin:coin.wav,hit:hit.wav music=tune.ogg vol=0.8 mvol=0.4
 EVENT:FILE plays the file each time that event is emitted (a trigger's event, a script's
 w.emit, load). music loops. vol and mvol, 0..1, are the loudness of samples and of music.
+No file needed: kit/NAME is made by the engine.
+  sound coin:kit/coin,hurt:kit/hit,start:kit/start,win:kit/win music=kit/happy
+sounds: coin gem jump land step hit shoot boom power door click start win lose
+music:  calm happy chase night cave
 Files are .wav, .mp3 or .ogg beside the scene. One sound line per scene; put it in every
 scene that should sound (the music starts again in each).
 After a file: @0.5 its volume, ^1.5 its pitch, ~0.1 a pitch spread (from the tick, the same
@@ -429,7 +449,7 @@ which also fades the scene's music in. With any of these (or fade=0), the music 
 a scene is left and the next scene's music goes on where it was if it is the same file; a
 game that names none of them ships without that code.
 A browser gives no sound before the first key, tap or pad button, so the music starts
-there. M mutes. Nothing in the game can read sound: headless runs and solve skip it, and
+there. kit/ music brings a button that mutes, and stops in a hidden tab. Nothing in the game can read sound: headless runs and solve skip it, and
 no expect can hear it. check warns about a missing file and an event nothing emits.`,
   },
   pad: {

@@ -689,7 +689,7 @@
       "title": "5.6 audit fixes, judge side (#351 items 1-5, 14-17, S4x): price table, arm names, invalid verdicts, Claude Code version, models named in records, a negative-control game ($0)",
       "kind": "feature",
       "lane": "models56",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnRGPev8YJKvepzGX7M"
     },
     {
@@ -859,7 +859,7 @@
       "title": "Making cost and time: compare ways to cut what a model writes and reads for one game, from saved runs first ($0; paid runs need the owner's yes)",
       "kind": "research",
       "lane": "cost",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQPZj4C5c3m4HVyQJ7"
     },
     {
@@ -957,14 +957,14 @@
       "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
       "kind": "feature",
       "lane": "build",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnSWgQYBb3rpUtgeocq"
     },
     {
       "title": "Sponsor page, made again: Korean bank transfer only, the flame idea, motion graphics; a draft the owner sees before anything is public ($0)",
       "kind": "feature",
       "lane": "site",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnTpDsaafUJkXkLX6zX"
     },
     {
@@ -985,6 +985,20 @@
       "kind": "core",
       "lane": "solve",
       "state": "queued"
+    },
+    {
+      "title": "Solve and expect: drive the race with the engine own pilot as seed, whose lap it was, blanks in a value, then the next measured making cost ($0)",
+      "kind": "feature",
+      "lane": "feature",
+      "state": "active",
+      "id": "session_013tULnUAYkd9svXZEKEsf9K"
+    },
+    {
+      "title": "Physics words an agent lacks: layers and masks, then ray and shape queries, on every backend, 2D and 3D ($0)",
+      "kind": "core",
+      "lane": "core",
+      "state": "active",
+      "id": "session_013tULnR7QQPTKqCTUbyWn2p"
     }
   ]
 }

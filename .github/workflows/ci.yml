@@ -76,14 +76,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-        # Windows runs its files one at a time (below) and took 18 minutes, so five runners share them, and two
-        # share Ubuntu's (scripts/testparts.ts); same-build fails unless the parts ran every file. macOS is one
-        # part (no `of`): with few runners, more parts make several runs slower (lab/devspeed/queue.ts).
-        part: [1]
+        # Several runners share an OS's test files (scripts/testparts.ts), two for Ubuntu and for macOS; same-build
+        # fails unless the parts ran every file. Windows runs its files one at a time (below) and took 18 minutes:
+        # five. macOS has few runners, but only trains, main and a few pull requests ask for them
+        # (scripts/cios.mjs), and in two parts one run ends in about half the time (lab/devspeed/queue.ts).
+        part: [1, 2]
+        of: [2]
         exclude: ${{ fromJSON(needs.scope.outputs.skip) }}
         include:
-          - { os: ubuntu-latest, part: 1, of: 2 }
-          - { os: ubuntu-latest, part: 2, of: 2 }
           - { os: windows-latest, part: 1, of: 5 }
           - { os: windows-latest, part: 2, of: 5 }
           - { os: windows-latest, part: 3, of: 5 }
@@ -125,7 +125,7 @@ jobs:
       - name: Tests
         run: |
           mkdir -p part
-          node scripts/testparts.ts --part ${{ matrix.part }} --of ${{ matrix.of || 1 }} | tee part/files.txt
+          node scripts/testparts.ts --part ${{ matrix.part }} --of ${{ matrix.of }} | tee part/files.txt
           node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/filetimes.mjs --test-reporter-destination=part/times.jsonl $(cat part/files.txt) | tee part/tests.log
         shell: bash
         # How long each browser start took (src/chrome.ts), for the next start that is slow.

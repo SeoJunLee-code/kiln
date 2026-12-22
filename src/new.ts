@@ -36,6 +36,10 @@ prefab exit
   trigger hero win load:won.kiln
   sprite E limegreen
 
+entity look
+  art forest
+  sound coin:kit/coin,win:kit/win music=kit/happy
+
 entity map
   pos 0 0
   tiles spawn=@:hero,o:coin,E:exit
@@ -55,9 +59,13 @@ expect event win by 600
 const WON = `# The exit opens this scene.
 world hz=60
 
+entity look
+  art forest
+  sound again:kit/start music=kit/calm
 entity won
   pin center 0 -1
   label You_won!
+  font 1.3
 entity again
   pin center 0 1
   box 5 1.2

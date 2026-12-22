@@ -190,6 +190,9 @@ try {
   let L = new Map<number, number[]>();/*/ui*/
   // Tabs, lists, pop-ups, trees, tweens, nine-slice images and rich text (src/widgets.ts): the part `widgets`.
   /*widgets*/const wd = await import('../src/widgets.ts');/*/widgets*/
+  // The 2D view drawn in one style (src/art.ts): the part `art`, for a scene with an `art`.
+  /*art*/const ar = await import('../src/art.ts');
+  let art: ReturnType<typeof ar.artOf> = null;/*/art*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -268,6 +271,7 @@ try {
       y1 = Math.max(y1, (p.y as number) + rows.length * (t.size as number));
     }
     if (x0 <= x1) bounds = { x: x0 / ONE - 0.5, y: y0 / ONE - 0.5, w: (x1 - x0) / ONE + 1, h: (y1 - y0) / ONE + 1 };
+    /*art*/ar.begin(world);/*/art*/
     evalTick(world, expects);
     /*play*/changes?.(world);/*/play*/
     dots?.reset();
@@ -312,11 +316,14 @@ try {
 
   // Browsers only allow sound after a key or click, so that is when it starts.
   const wake = (): void => {
-    if (audio) return;
+    // A finger's press may not count for a browser until it is lifted: asked again then.
+    if (audio) return void (audio.state === 'suspended' && !document.hidden && audio.resume());
     audio = new AudioContext();
     const id = world.query('sound')[0];
     /*mix*/const from = asked.get('music') ? { file: asked.get('music')!, at: Number(asked.get('at')) || 0 } : null;/*/mix*/
     if (id !== undefined) loading.push(part(import('./audio.ts')).then((m) => { sounds = m?.makeSounds(audio!, GAME, world.get(id, 'sound')!/*mix*/, from/*/mix*/); return sounds?.ready; }));
+    // A game with music of the engine's own has a button that turns the sound off, and is silent in a hidden tab.
+    /*synth*/if (id !== undefined) void loading.at(-1)!.then(() => part(import('./synth.ts'))).then((m) => m?.hush(audio!, $('stage'), () => (sounds?.mute((muted = !muted)), muted)));/*/synth*/
   };
 
   // Over the 3D view an arrow goes by it (up: away from the camera), and is let go as what it
@@ -497,6 +504,7 @@ try {
     g.clearRect(0, 0, cw, ch);
     // The level's tiles go over a far layer (a sprite with parallax below 100) and under everything else.
     let tiles = (): void => {};
+    /*art*/art = ar.artOf(world, share - 1);/*/art*/
     if (!hud) {
     g.fillStyle = '#14161a';
     g.fillRect(0, 0, cw, ch);
@@ -518,11 +526,13 @@ try {
     scale = Math.min(cw / vw, ch / vh);
     ox = (cw - vw * scale) / 2 - vx * scale;
     oy = (ch - vh * scale) / 2 - vy * scale;
+    /*art*/if (art) ar.back(g, art, cw, ch, vx * scale, vy * scale, world, image);/*/art*/
     /*parallax*/px = vx * scale; py = vy * scale;/*/parallax*/
     tiles = () => { for (const m of world.query('tiles', 'pos').filter((i) => world.get(i, 'tiles')!.plane === 'xy')) {
       const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!;
       const size = ((t.size as number) / ONE) * scale;
       const paint = paintOf(t.paint as string);
+      /*art*/const rows = art && tileRows(t), solid = (r: number, c: number): boolean => !!rows?.[r]?.[c] && (t.solid as string).includes(rows[r][c]);/*/art*/
       tileRows(t).forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
           // A painted character has its own color or image; that goes for '.' too, otherwise empty.
@@ -530,6 +540,11 @@ try {
           if (row[c] === '.' && !how) continue;
           const x = ((p.x as number) / ONE) * scale + ox + c * size, y = ((p.y as number) / ONE) * scale + oy + r * size;
           g.fillStyle = how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e');
+          /*art*/if (art && !im) {
+            if (solid(r, c)) ar.ground(g, art, x, y, size, size, size, how?.[0] || art.land, r, c, solid(r - 1, c), solid(r + 1, c), solid(r, c - 1), solid(r, c + 1), art.grass && !how?.[0]);
+            else ar.floor(g, art, x, y, size, how?.[0] || '', r, c);
+            continue;
+          }/*/art*/
           // Overdraw by a fraction of a pixel so neighbouring cells leave no seams.
           if (im) g.drawImage(im, x, y, size + 0.5, size + 0.5);
           else g.fillRect(x, y, size + 0.5, size + 0.5);
@@ -569,7 +584,7 @@ try {
         // A sheet of rows has `cols` frames to a row, read left to right and then down.
         const all = Math.max(1, an.frames as number), cols = Math.min(all, (an.cols as number) || all), f = frameOf(world, id);
         g.drawImage(im!, x - (f % cols) * w, y - Math.floor(f / cols) * h, cols * w, Math.ceil(all / cols) * h);
-      } else if (im) /*widgets*/wd.slice(g, world, id, im, x, y, w, h) || /*/widgets*/g.drawImage(im, x, y, w, h);
+      } else /*art*/if (art && !im && ar.thing(g, art, world, id, ar.pictureOf(world, id), x, y, w, h, u, g.fillStyle as string)) { /* drawn */ } else /*/art*/if (im) /*widgets*/wd.slice(g, world, id, im, x, y, w, h) || /*/widgets*/g.drawImage(im, x, y, w, h);
       else {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
         // (check says K338). Its glyph goes in the middle of its corners: inside it, not on its slope.
@@ -580,13 +595,15 @@ try {
           // On a box that is not square: a capsule (the part capsule).
           /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(x + gx, y + gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
           g.fill();
+          /*art*/if (art) ar.shape(g, color === 'white' ? art.land : color, y, h, u);/*/art*/
         } else if (n > 5 && !(n % 2) && !c.some(isNaN)) {
           g.beginPath();
           gx = gy = 0;
           for (let i = 0; i < n; i += 2) g.lineTo(x + c[i] * u, y + c[i + 1] * u), gx += (2 * c[i] * u) / n, gy += (2 * c[i + 1] * u) / n;
           g.fill();
+          /*art*/if (art) { g.closePath(); ar.shape(g, color === 'white' ? art.land : color, y, h, u); }/*/art*/
         } else g.fillRect(x, y, w, h);
-        if (sp?.glyph) {
+        if (/*art*/!art && /*/art*/sp?.glyph) {
           g.fillStyle = '#14161a';
           g.font = `600 ${Math.min(w, h) * 0.7}px ui-monospace, Consolas, monospace`;
           g.textAlign = 'center';
@@ -600,6 +617,7 @@ try {
     tiles();
     dots?.draw(g, world, scale, ox, oy, image);
     for (const id of world.query('label').filter(placed)) {
+      /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.25 : 0.72);/*/art*/
       const l = world.get(id, 'label')!, [x, y, w, h, u] = rect(id);
       /*widgets*/if (wd.rich(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, [x, y, w, h, u], L.has(id))) continue;/*/ui*/
@@ -611,6 +629,7 @@ try {
       g.textBaseline = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
       g.fillText(labelText(world, id), x + w / 2, mid ? y + h / 2 : y - 3);
     }
+    /*art*/if (art) ar.ink(g, false);/*/art*/
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
     /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c))/*pause*/ && !(world.has(id, 'menu') && !world.paused)/*/pause*/) {
       const r = rect(id), s = stateOf(id, r);
@@ -891,7 +910,7 @@ try {
   };
   canvas.addEventListener('pointermove', point);
   canvas.addEventListener('pointerdown', (e) => { wake(); if (mouse) { point(e); press('mouse', true); } });
-  addEventListener('pointerup', () => void (mouse && press('mouse', false)));
+  addEventListener('pointerup', () => { if (audio) wake(); if (mouse) press('mouse', false); });
   // A click or tap on a button's box, as drawn, is input like a key: recorded and replayed.
   canvas.addEventListener('pointerdown', (e) => {
     for (const id of world.query('button', 'box')) {

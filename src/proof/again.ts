@@ -1,5 +1,6 @@
 // Played again, is it as it was the first time? This is asked of every game by playing it, and nothing is read of its words:
 //   across  a scene that is opened again (title > space > lost > space), against the first time it was opened on that way
+//   lost    a number that plays of a scene change and the next scene shows as well: whatever it was, does it start anew there?
 //   after   an end, and then the other end, with nothing more pressed
 //   drag    the mouse held and drawn over the same way at one go and step by step: a hand is as often quick as slow
 //   shown   a scene shows a value it keeps from the scene before, and in every play that comes to it that is what it is at the start
@@ -36,7 +37,7 @@ export function fields(w: World): Record<string, string> {
 }
 
 /** `key`: `NAME.comp.field`. `was`: at the first start. `at`: where it was seen: the scenes that were played, or the key and its tick. */
-export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string }
+export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string }
 export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string }
 /** Where a thing stands, how it is drawn and what a text says follow from the rest, and a clock runs on. */
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
@@ -93,6 +94,38 @@ export function shown(from: Leg[], to: Leg, on: () => void): Left[] {
   }
   const same = came.length ? keys.filter((k) => /^(0|)$/.test(first[k] ?? '') && came.every((c) => c[k] === first[k])) : [];
   return same.length ? [{ key: `${to.scene} ${same.join(' ')}`, was: '', at: '', scene: to.scene, text: `${to.scene} shows ${same.join(', ')}: ${same.every((k) => first[k] === '0') ? '0' : 'nothing'} after ${came.length === 1 ? 'the one play that leads' : `each of the ${came.length} plays that lead`} there, as if nothing had been played` }] : [];
+}
+
+/** From `from` on into a scene further on: a number of a thing that is in both, that a play of `from` (one of `others`, too) changes, and that is not handed on. */
+export function lost(from: Leg, others: Leg[], to: Leg, on: () => void): Left[] {
+  const own = [...to.text.matchAll(/^entity (\S+)\n((?: {2}.*\n?)*)/gm)].flatMap(([, name, body]) => [...body.matchAll(/^ {2}(\w+)/gm)].map((m) => `${name}.${m[1]}`)), labels = [...to.text.matchAll(/^ {2}label (\S+)/gm)].map((m) => m[1]).join(' ');
+  // Only what a person reads in the next scene: `{NAME.comp.field}`, or `%` beside the tally.
+  const read = (key: string): boolean => labels.includes(`{${key}`) || (/\.tally\.n$/.test(key) && new RegExp(`^entity ${key.split('.')[0]}\\n(?: {2}.*\\n)*? {2}label \\S*%`, 'm').test(to.text));
+  // A number the play did not change is made another one as the scene ends: most plays go on unhurt.
+  let start: Record<string, string> | undefined, end: Record<string, string> = {}, made: string[] = [];
+  const whole = (v: string | undefined): boolean => /^-?\d+$/.test(v ?? ''), mine = (k: string): boolean => own.includes(k.split('.').slice(0, 2).join('.')) && !FOLLOWS.test(k) && read(k);
+  const e = run(from.text, { input: from.input, inputFile: from.scene.replace(/\.kiln$/, '.input'), file: from.file, mods: from.mods, ticks: 100_000, each: (w) => {
+    on(); start ??= fields(w);
+    if (made.length || !w.events.some((x) => x.name === 'load')) return;
+    end = fields(w);
+    made = Object.keys(end).filter((k) => mine(k) && whole(end[k]) && end[k] === start![k]);
+    for (const k of made) put(w, k, (raw(w, k) as number) + (+end[k] > 1 ? -1 : 1));
+    end = fields(w);
+  } });
+  if (e.load !== to.scene || !start) return [];
+  // What no play of the scene changes is not of the game there: a title that shows the last score.
+  const lives = new Set(Object.keys(end).filter((k) => !made.includes(k) && end[k] !== start![k]));
+  if (made.length) for (const l of others) {
+    on();
+    let a: Record<string, string> | undefined, z: Record<string, string> = {};
+    run(l.text, { input: l.input, inputFile: l.scene.replace(/\.kiln$/, '.input'), file: l.file, mods: l.mods, ticks: Math.max(0, ...[...(l.input ?? '').matchAll(/^\s*(\d+)\s/gm)].map((m) => +m[1])) + 300, each: (w) => { on(); a ??= fields(w); if (w.tick % 10 === 0) { z = fields(w); for (const k of made) if (z[k] !== a[k]) lives.add(k); } } });
+    if (made.every((k) => lives.has(k))) break;
+  }
+  if (!lives.size) return [];
+  let next: Record<string, string> = {};
+  run(to.text, { file: to.file, mods: to.mods, kept: e.kept, ticks: 1, each: (w) => { on(); next = fields(w); } });
+  const keys = Object.keys(end).filter((k) => lives.has(k) && mine(k) && whole(end[k]) && end[k] !== start![k] && next[k] !== undefined && next[k] !== end[k] && next[k] === start![k]);
+  return keys.map((k) => ({ key: `${to.scene} ${k} lost`, was: '', at: '', scene: to.scene, lost: k, text: `${k} is ${next[k]} in ${to.scene} whatever it was when ${from.scene} opened it` }));
 }
 
 /** From the tick at which a play was won (or lost) on, for ten seconds with nothing more pressed. `others`: the events that mean the opposite. */

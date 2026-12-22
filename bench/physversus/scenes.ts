@@ -151,13 +151,25 @@ function wall2(wide: number, rows: number): Scene {
   for (let k = 0; k < rows; k++) for (let i = 0; i < wide; i++) bodies.push({ name: `c${k}_${i}`, kind: 'dynamic', shape: 'box', half: [0.5, 0.5, 0.5], at: [(i - (wide - 1) / 2) * 1.2 + 0.1 * (k % 3), 0.6 + 1.1 * k, 0] });
   return { id: `flat${wide * rows}`, about: `${wide * rows} crates fall between two walls, 300 ticks`, ticks: 300, mu: 0.5, bodies, hinges: [], data: {} };
 }
+/** 40 chains of 20 links, each let go level from its own nail, too far from each other to touch: 800 links on 800 joints. */
+function chains(): Scene {
+  const bodies: Body[] = [], hinges: Hinge[] = [];
+  for (let c = 0; c < 40; c++) for (let i = 0; i < 20; i++) {
+    const x = 50 * ((c % 8) - 4), y = 50 * (Math.floor(c / 8) - 2);
+    bodies.push({ name: `l${c}_${i}`, kind: 'dynamic', shape: 'box', half: [0.5, 0.1, 0.1], at: [x + i + 0.5, y, 0] });
+    hinges.push({ a: `l${c}_${i}`, b: i ? `l${c}_${i - 1}` : '', at: [x + i, y, 0] });
+  }
+  return { id: 'chains800', about: '40 chains of 20 links let go level, 300 ticks', ticks: 300, mu: 0.5, bodies, hinges, data: {} };
+}
+/** Timed by speed.ts in 2D and 3D: joints, and a stack. */
+export const MIXED: Record<string, () => Scene> = { chains800: chains, wall820: () => pyramid(40, 'wall820', '820 crates in a pyramid of 40 rows stand, 300 ticks', 300, 1) };
 /** Timed by speed.ts --dim 2. */
 export const FLATS: Record<string, () => Scene> = { flat1000: () => wall2(50, 20), flat5000: () => wall2(125, 40), flat10000: () => wall2(200, 50) };
 /** Timed by speed.ts, not measured by the ruler. */
 export const HEAPS: Record<string, () => Scene> = { heap1000: () => heap(10, 10), heap4800: () => heap(20, 12), heap10000: () => heap(25, 16) };
 export const SCENES: Record<string, () => Scene> = { slope, bounce, pendulum, chain_light: () => chain(1), chain: () => chain(), tower_light: () => tower(1), tower: () => tower(), tower50, pyramid: () => pyramid(20, 'pyramid', '210 crates in a pyramid of 20 rows stand for 10 s', 600, 1), rest: () => pyramid(5, 'rest', '15 crates in a pyramid left alone for 10 minutes', 36000, 60), motor, limit, cart, platform, lift, doll: () => doll(), rope, spring, bullet };
 /** A scene by its name; `doll@2` is the doll begun the third way. */
-export const sceneOf = (id: string): Scene => { const [name, v] = id.split('@'); return v && name === 'doll' ? doll(Number(v)) : { ...SCENES, ...HEAPS, ...FLATS }[name](); };
+export const sceneOf = (id: string): Scene => { const [name, v] = id.split('@'); return v && name === 'doll' ? doll(Number(v)) : { ...SCENES, ...HEAPS, ...FLATS, ...MIXED }[name](); };
 
 /** A run: for each state kept (after every tick, or every `every` ticks), 13 numbers for each body that moves, in scene order: place, turn x y z w, speed, spin (rad/s). */
 export type Run = number[][];
