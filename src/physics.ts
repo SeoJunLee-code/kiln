@@ -91,8 +91,9 @@ export interface BackendWorld {
    * What pressed on a kinematic body in the last step: for each dynamic body that touched it,
    * the impulse that body gave it (the body itself lost as much), lowest key first. The list
    * and its entries may be the backend's own, written over by the next call: read them before then.
+   * `lift`: asked for a mover without `body`, which Box2D still answers as it always did (as `cast`).
    */
-  touching(key: number): { key: number; j: number[] }[];
+  touching(key: number, lift?: boolean): { key: number; j: number[] }[];
   /** A load moves a mover without `body` (a lift, a plate) against gravity: wrong, kept for Box3D until #382 (src/rigid.ts `pressed`, docs/MOVER-PUSH-2026-12-22.ko.md). */
   loadLifts?: true;
   /** How much thinner than asked, in units, `cast` casts its box all round, if it does. */

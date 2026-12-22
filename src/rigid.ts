@@ -504,7 +504,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
         // A walker on one leg went by a body that reaches into its way by less than the backend's cast sees: driven on, it would strike
         // that sliver head on, and a crate held between it and a wall was shot back at it.
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
-        for (let k = 0; k < 3; k++) if (DIR[k]) { WIDE[k] = half[k] - REACH / 2; VEC[k] -= DIR[k] * REACH / 2; } else WIDE[k] = half[k] + world.near + (k === 1 ? 0 : REACH);
+        for (let k = 0; k < 3; k++) if (DIR[k]) { WIDE[k] = half[k] - REACH / 2; VEC[k] -= DIR[k] * REACH / 2; } else WIDE[k] = half[k] + world.near + REACH;
         put = !!world.cast(WIDE, VEC, DIR, len);
       }
     }
@@ -568,7 +568,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   for (let n = 0, ids = movingOf(link); n < ids.length; n++) {
     const id = ids[n];
     if (w.has(id, 'solid') || !w.has(id, 'vel')) continue;
-    const touched = world.touching(id);
+    const touched = world.touching(id, !w.has(id, 'body'));
     if (touched.length) pressed(w, world, id, touched, nudge);
   }
 

@@ -43,7 +43,7 @@ interface Kb {
   kb_world_create(gx: number, gy: number, threaded: number): number; kb_world_threads(w: number): void;
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
-  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
+  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number, walker: number): number;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
   kb_body_destroy(i: number, wg: number): void;
   kb_shape_box(i: number, wg: number, hx: number, hy: number, density: number, friction: number, bounce: number): void;
@@ -218,6 +218,12 @@ function shapesOf(id: Id, b: BodyDesc): void {
   }
 }
 
+/**
+ * Box2D's B2_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
+ * whatever is nearer than 1.25 of it at the start for touched (b2CastShape: target and tolerance).
+ */
+const SLOP = 0.005, NEAR = SLOP * 1.25;
+const BRACED = [0, 0, 0];
 const NONE: { key: number; j: number[] }[] = [{ key: 0, j: [0, 0, 0] }];
 NONE.length = 0;
 /** The key of the body that stands for the world in joints; below every entity and tile key. */
@@ -361,14 +367,20 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, lift = false): { dist: number; key: number } | null {
+      // For a mover with `body` the box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box, as
+      // the box3d backend's `cast`, where it says why. The face ahead then stops `NEAR - SLOP` too late, which the way is made longer by and
+      // the answer less; and it goes two slops on, as it finds what is round that much later than what is flat. A lift is told what it always
+      // was, 5 mm too little of a crate and too much of a ball: it lives by it (docs/BOX2D-MOVERS-2026-12-22.ko.md), till #382.
+      const x = lift ? 0 : Math.min(NEAR, half[0] / 2), y = lift ? 0 : Math.min(NEAR, half[1] / 2), late = lift ? 0 : Math.max(0, (dir[0] ? x : y) - SLOP), way = lift ? max : max + late + 2 * SLOP;
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
-      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
+      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1], +!lift), h = scratch();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
-        const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
+        const dist = Math.max(0, h[r + 3] * way - late), key = keyOf.get(h[r])!;
+        if (dist > max) continue;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
@@ -404,21 +416,34 @@ function wrap(s: State): BackendWorld {
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }
     },
-    touching(key: number): { key: number; j: number[] }[] {
+    near: NEAR,
+    braced(key: number): number[] {
+      const b = id(key), n = X.kb_body_contacts(b.index1, b.wg), h = scratch(), sum = BRACED;
+      sum[0] = sum[1] = 0;
+      for (let i = 0; i < n; i++) {
+        const o = S + 8 * i, first = keyOf.get(h[o]) === key;
+        if (h[o + (first ? 3 : 2)] !== 0) continue;
+        const k = first ? -h[o + 7] : h[o + 7];
+        sum[0] += k * h[o + 4]; sum[1] += k * h[o + 5];
+      }
+      return sum;
+    },
+    touching(key: number, lift = false): { key: number; j: number[] }[] {
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg);
       if (!n) return NONE;
       const h = scratch();
       let count = 0;
       for (let i = 0; i < n; i++) {
-        const r = S + 7 * i, aMine = keyOf.get(h[r]) === key;
+        const r = S + 8 * i, aMine = keyOf.get(h[r]) === key;
         // The other body: skipped unless dynamic.
         if (h[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
-        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 6];
-        // The normal points from A to B: the impulse on ours points away from the other.
-        const sign = aMine ? -1 : 1;
+        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = lift ? h[r + 6] : h[r + 7];
+        // The normal points from A to B, so what B gives A goes against it, and what A gives B along it. A lift is told
+        // what it always was, the last sub-step's and the wrong way about (as with `cast`), till #382.
+        const sign = aMine === lift ? 1 : -1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = h[r + 4] * k * -sign; t.j[1] = h[r + 5] * k * -sign; t.j[2] = 0;
+        t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;
         touched[count++] = t;
       }
       if (!count) return NONE;
@@ -430,7 +455,7 @@ function wrap(s: State): BackendWorld {
       out[0] = out[1] = out[2] = 0;
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg), h = scratch();
       for (let i = 0; i < n; i++) {
-        const r = S + 7 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 6];
+        const r = S + 8 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 7];
         out[0] += h[r + 4] * k * sign; out[1] += h[r + 5] * k * sign;
       }
     },
