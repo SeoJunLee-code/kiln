@@ -79,7 +79,7 @@ export async function told(where: string, ms: number): Promise<string[]> {
       for (const m of names(c)) {
         const e = m[1] ?? m[2], of = (q: Played): Set<string> => new Set(q.events.filter(([t, n]) => n === e && t <= +m[3]).map((x) => x[2])), here = of(right.get(c.id)!), there = of(p), line = textOf(c.from).indexOf(m[0]) + 1;
         const cars = e === 'lap' ? [...g.files.get(c.scene)!.matchAll(/^entity (\S+)\n(?: {2}.*\n)*? {2}car\b/gm)].map((x) => x[1]) : [], own = [...new Set([...here, ...cars])].filter((o) => !there.has(o));
-        if (there.size && own.length && !p.failed.some((f) => f.line === line)) whose.push(`${c.from}:${line} \`${m[0]}\` holds with nothing pressed, by ${[...there].join(', ')}: ask for ${own[0]}'s own${e === 'lap' ? `, as expect at ${m[3]} ${own[0]}.car.lap >= 2` : ''}`);
+        if (there.size && own.length && !p.failed.some((f) => f.line === line)) whose.push(`${c.from}:${line} \`${m[0]}\` holds with nothing pressed, by ${[...there].join(', ')}: ask for ${own[0]}'s own, as \`${m[0].replace(` ${e} `, ` ${e} of ${own[0]} `)}\``);
       }
     });
     await Promise.all([...jobs.map(async (j) => { if (now() < until) take((await j())?.left); }), ...idle.map(async (f) => { if (now() < until) await f(); })]);
@@ -112,8 +112,10 @@ export async function told(where: string, ms: number): Promise<string[]> {
 
     // Texts a person reads, that no expect asks for.
     const asked = new Set([...g.files].filter(([f]) => /\.(kiln|input)$/.test(f)).flatMap(([, t]) => [...t.matchAll(/^\s*expect at \d+ ([\w-]+)\.label\.text /gm)].map((m) => m[1])));
-    const texts = [...g.files].filter(([f]) => f.endsWith('.kiln')).flatMap(([f, t]) => [...t.matchAll(/^(?:entity|prefab) (\S+)\n((?: {2}.*\n?)*)/gm)].flatMap(([, name, body]) => { const l = /^ {2}label (\S+)/m.exec(body)?.[1]; return l && /\p{L}{2}/u.test(l.replace(/\{[^}]*\}/g, '')) && !asked.has(name) ? [{ f, l: `"${cut(l.replace(/_/g, ' ').trim(), 60)}"` }] : []; }));
-    if (texts.length) out.push(`read on the screen, asked for by no expect: ${some(texts.map((x, n) => (texts[n - 1]?.f === x.f ? x.l : `${x.f}: ${x.l}`)), ', ', 500)}`);
+    const texts = [...g.files].filter(([f]) => f.endsWith('.kiln')).flatMap(([f, t]) => [...t.matchAll(/^(?:entity|prefab) (\S+)\n((?: {2}.*\n?)*)/gm)].flatMap(([, name, body]) => { const l = /^ {2}label (\S+)/m.exec(body)?.[1]; return l && /\p{L}{2}/u.test(l.replace(/\{[^}]*\}/g, '')) && !asked.has(name) ? [{ f, l: `"${cut(l.replace(/_/g, ' ').trim(), 60)}"`, name, full: l }] : []; }));
+    // How one is asked for, by the first that says the same all the time: as the scene has it, `_` for a space.
+    const plain = texts.find((x) => !/[{%"']/.test(x.full) && x.full.length < 40), ask = plain && `; one is asked for as \`expect at 1 ${plain.name}.label.text == ${plain.full}\` in ${plain.f}`;
+    if (texts.length) out.push(`read on the screen, asked for by no expect: ${some(texts.map((x, n) => (texts[n - 1]?.f === x.f ? x.l : `${x.f}: ${x.l}`)), ', ', 500)}${ask ?? ''}`);
     return out;
   } finally {
     await hands.close();
