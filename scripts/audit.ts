@@ -9,7 +9,7 @@
 //        tokens written, and usd (money actually spent: 0 on a subscription unless --usd says otherwise)
 //   node scripts/audit.ts report [--card ID] [--log FILE]       a table of the lines
 //   node scripts/audit.ts report --cards [--week YYYY-MM-DD]    closed hub and worker cards of a week
-//        (default this week, from its UTC Monday) by kind: sums, medians, share of the week
+//        (default this week, from its UTC Monday) by kind, then by model and kind: sums, medians, share
 //        A card line is written by `node scripts/hub.ts done TITLE --usage FILE|JSON` (see there).
 //
 // The line: { kind: 'work'|'tick', card, stage, start, end, ms, calls, tokensIn, tokensOut, usd, note }.
@@ -30,6 +30,8 @@ export interface Line {
   // kind 'card' only: one hub or worker card as it closed (scripts/hub.ts done --usage).
   /** The card's kind of work in .claude/hub/workers.json: core, verify, feature, research, mechanical, hub. */
   cardKind?: string; session?: string; model?: string; effort?: string;
+  /** 'kind': get_session gave no effort, so `effort` is the one the card's kind runs at, not a recorded one. */
+  effortFrom?: 'kind';
   input?: number; cacheRead?: number; cacheWrite?: number;
   /** get_session's usage.cost_usd: the tokens at API list price. Not money spent (usd is). */
   listUsd?: number;
@@ -53,7 +55,7 @@ export function sessionOf(text: string): any {
  * external_metadata or at the top) or a bare usage object; without usage, `self` takes the tokens from
  * this folder's transcript (the hub closing its own card, whose get_session has no usage yet).
  */
-export function cardLine(title: string, cardKind: string, session: any, o: { now?: string; week?: number; self?: { calls: number; tokensIn: number; tokensOut: number } } = {}): Line {
+export function cardLine(title: string, cardKind: string, session: any, o: { now?: string; week?: number; self?: { calls: number; tokensIn: number; tokensOut: number; model?: string } } = {}): Line {
   const meta = session?.external_metadata ?? {};
   const u = meta.usage ?? session?.usage ?? (session && 'cache_read_tokens' in session ? session : undefined);
   if (!u && !o.self) throw new Error('no usage in the get_session result: pass a worker\'s get_session, or --self for this session');
@@ -68,7 +70,7 @@ export function cardLine(title: string, cardKind: string, session: any, o: { now
     usd: 0,
   };
   if (session?.id) line.session = session.id;
-  const model = meta.last_served_model ?? session?.session_context?.model;
+  const model = meta.last_served_model ?? session?.session_context?.model ?? (u ? undefined : o.self?.model);
   if (model) line.model = model;
   if (session?.session_context?.effort_level) line.effort = session.session_context.effort_level;
   if (u) Object.assign(line, { input: u.input_tokens ?? 0, cacheRead: u.cache_read_tokens ?? 0, cacheWrite: u.cache_write_tokens ?? 0 });
@@ -100,28 +102,35 @@ const median = (xs: number[]): number => {
  */
 export function cardsReport(lines: Line[], week: string): string {
   const L = lines.filter((l) => l.kind === 'card' && weekOf(String(l.end)) === week);
-  const kinds = [...new Set(L.map((l) => l.cardKind ?? '?'))].sort();
   const total = L.reduce((s, l) => s + (l.listUsd ?? 0), 0);
   const withWeek = L.filter((l) => l.weekPct != null).sort((a, b) => String(a.end).localeCompare(String(b.end))).at(-1);
   const k = (n: number) => `${(n / 1e6).toFixed(2)}M`;
-  const out = [`cards closed in the week of ${week} (UTC Monday): ${L.length}`, '',
-    `| kind | cards | minutes sum / median | tokens in sum / median | tokens out sum / median | list $ sum / median | share of the week's list $${withWeek ? ` | of the weekly limit (split)` : ''} |`,
-    `|---|---:|---:|---:|---:|---:|---:|${withWeek ? '---:|' : ''}`];
-  for (const kind of [...kinds, ...(kinds.length > 1 ? ['all'] : [])]) {
-    const G = kind === 'all' ? L : L.filter((l) => (l.cardKind ?? '?') === kind);
-    const col = (f: (l: Line) => number) => G.map(f);
-    const sm = (xs: number[], fmt: (n: number) => string) => `${fmt(xs.reduce((a, b) => a + b, 0))} / ${fmt(median(xs))}`;
-    const usd = col((l) => l.listUsd ?? 0), share = total ? usd.reduce((a, b) => a + b, 0) / total : 0;
-    out.push(`| ${kind} | ${G.length} | ${sm(col((l) => l.ms / 60000), (n) => n.toFixed(0))} | ${sm(col((l) => l.tokensIn), k)} | ${sm(col((l) => l.tokensOut), (n) => `${(n / 1000).toFixed(0)}k`)} | ${sm(usd, (n) => n.toFixed(2))} | ${(share * 100).toFixed(0)}%${withWeek ? ` | ${(share * withWeek.weekPct!).toFixed(1)}% |` : ' |'}`);
-  }
+  const out = [`cards closed in the week of ${week} (UTC Monday): ${L.length}`];
+  const table = (head: string, key: (l: Line) => string): void => {
+    const keys = [...new Set(L.map(key))].sort();
+    out.push('', `| ${head} | cards | minutes sum / median | tokens in sum / median | tokens out sum / median | list $ sum / median | share of the week's list $${withWeek ? ` | of the weekly limit (split)` : ''} |`,
+      `|---|---:|---:|---:|---:|---:|---:|${withWeek ? '---:|' : ''}`);
+    for (const name of [...keys, ...(keys.length > 1 ? ['all'] : [])]) {
+      const G = name === 'all' ? L : L.filter((l) => key(l) === name);
+      const col = (f: (l: Line) => number) => G.map(f);
+      const sm = (xs: number[], fmt: (n: number) => string) => `${fmt(xs.reduce((a, b) => a + b, 0))} / ${fmt(median(xs))}`;
+      const usd = col((l) => l.listUsd ?? 0), share = total ? usd.reduce((a, b) => a + b, 0) / total : 0;
+      out.push(`| ${name} | ${G.length} | ${sm(col((l) => l.ms / 60000), (n) => n.toFixed(0))} | ${sm(col((l) => l.tokensIn), k)} | ${sm(col((l) => l.tokensOut), (n) => `${(n / 1000).toFixed(0)}k`)} | ${sm(usd, (n) => n.toFixed(2))} | ${(share * 100).toFixed(0)}%${withWeek ? ` | ${(share * withWeek.weekPct!).toFixed(1)}% |` : ' |'}`);
+    }
+  };
+  table('kind', (l) => l.cardKind ?? '?');
+  // Two models' cards in one median say nothing about either: the same cards again, by model and kind.
+  table('model, kind', (l) => `${l.model ?? 'not recorded'}, ${l.cardKind ?? '?'}`);
   if (withWeek) out.push('', `weekly limit used: ${withWeek.weekPct}% when "${withWeek.card}" closed (${withWeek.end}); the last column splits it by list $, and covers only what these cards used`);
   const noUsd = L.filter((l) => l.listUsd == null).length;
   if (noUsd) out.push('', `${noUsd} card(s) without list $ (tokens from a transcript): counted as $0 in the shares`);
+  const noModel = L.filter((l) => !l.model).length, noEffort = L.filter((l) => !l.effort).length, filled = L.filter((l) => l.effortFrom === 'kind').length;
+  if (noModel || noEffort || filled) out.push('', `${noModel} card(s) without a model, ${noEffort} without an effort, ${filled} with the effort filled from the kind`);
   return out.join('\n');
 }
 
-/** Where the session stands: model calls so far, the context each read, summed, and the tokens written. */
-export function tally(file?: string): { calls: number; tokensIn: number; tokensOut: number } {
+/** Where the session stands: model calls so far, the context each read, summed, the tokens written, and the model of the last call. */
+export function tally(file?: string): { calls: number; tokensIn: number; tokensOut: number; model?: string } {
   let f = file;
   if (!f) {
     const dir = join(homedir(), '.claude', 'projects', resolve(process.cwd()).replace(/[/.]/g, '-'));
@@ -132,7 +141,7 @@ export function tally(file?: string): { calls: number; tokensIn: number; tokensO
     if (!f) return { calls: 0, tokensIn: 0, tokensOut: 0 };
   }
   const seen = new Set<string>();
-  let calls = 0, tokensIn = 0, tokensOut = 0;
+  let calls = 0, tokensIn = 0, tokensOut = 0, model: string | undefined;
   for (const line of readFileSync(f, 'utf8').split('\n')) {
     if (!line.includes('"usage"')) continue;
     let d: any;
@@ -142,10 +151,11 @@ export function tally(file?: string): { calls: number; tokensIn: number; tokensO
     seen.add(m.id);
     const u = m.usage;
     calls++;
+    if (m.model && m.model !== '<synthetic>') model = m.model;
     tokensIn += (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
     tokensOut += u.output_tokens ?? 0;
   }
-  return { calls, tokensIn, tokensOut };
+  return { calls, tokensIn, tokensOut, ...(model ? { model } : {}) };
 }
 
 export const readAudit = (file = AUDIT): Line[] => existsSync(file)

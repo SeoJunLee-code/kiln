@@ -1,8 +1,8 @@
-// The engine's own source as a map, for a session that works on it: what each file is, which
-// model owns it, what it exports and imports; where a name is defined and used; and which test
+// The engine's own source as a map, for a session that works on it: what each file is,
+// what it exports and imports; where a name is defined and used; and which test
 // files a change can break, so the first test run after a change is the short one.
 //
-//   node scripts/repomap.ts                    one line per file: lines, owner, exports, imports
+//   node scripts/repomap.ts                    one line per file: lines, exports, imports
 //   node scripts/repomap.ts --symbol NAME      where NAME is defined, and the lines that use it
 //   node scripts/repomap.ts --affected [FILES] the test files a change to FILES reaches (default:
 //                                              what differs from origin/main, committed or not)
@@ -79,15 +79,6 @@ export function index(root = ROOT, cacheFile = CACHE): { idx: Index; read: numbe
   }
   try { mkdirSync(dirname(cacheFile), { recursive: true }); writeFileSync(cacheFile, JSON.stringify(idx)); } catch { /* a read-only checkout still answers */ }
   return { idx, read, reused };
-}
-
-/** The model a file belongs to (.claude/model-routes.json), or 'any'. */
-export function ownerOf(rel: string, root = ROOT): string {
-  try {
-    const routes = JSON.parse(readFileSync(join(root, '.claude', 'model-routes.json'), 'utf8'));
-    for (const g of ['fable', 'opus']) for (const p of routes[g].paths as string[]) if (p.endsWith('/') ? rel.startsWith(p) : rel === p) return g;
-  } catch { /* no routes */ }
-  return 'any';
 }
 
 /**
@@ -225,7 +216,7 @@ function main(argv: string[]): number {
     const t = task(name, idx, (f) => readFileSync(join(ROOT, f), 'utf8'));
     const out: string[] = [];
     for (const d of t.defs) {
-      out.push(`def ${d.file}:${d.line} ${d.exported ? 'export ' : ''}${d.kind} ${name} (owner ${ownerOf(d.file)}; last commit ${lastCommit(d.file, d.line, d.from + d.text.length + d.more - 1)})`);
+      out.push(`def ${d.file}:${d.line} ${d.exported ? 'export ' : ''}${d.kind} ${name} (last commit ${lastCommit(d.file, d.line, d.from + d.text.length + d.more - 1)})`);
       out.push(...d.text.map((l) => `  ${l}`), ...(d.more ? [`  ... ${d.more} more lines`] : []));
     }
     out.push(...t.uses.map((u) => `use ${u}`), ...(t.usesMore ? [`(${t.usesMore} more uses)`] : []));
@@ -263,7 +254,7 @@ function main(argv: string[]): number {
   for (const [f, e] of Object.entries(idx.files)) {
     const exp = e.symbols.filter((s) => s.exported).map((s) => s.name);
     const imp = e.imports.map((i) => i.replace(/^(src|web)\//, '').replace(/\.ts$/, ''));
-    console.log(`${f} ${e.lines} ${ownerOf(f)}${exp.length ? ` exports: ${exp.slice(0, 10).join(' ')}${exp.length > 10 ? ` +${exp.length - 10}` : ''}` : ''}${imp.length ? ` imports: ${imp.join(' ')}` : ''}`);
+    console.log(`${f} ${e.lines}${exp.length ? ` exports: ${exp.slice(0, 10).join(' ')}${exp.length > 10 ? ` +${exp.length - 10}` : ''}` : ''}${imp.length ? ` imports: ${imp.join(' ')}` : ''}`);
   }
   console.log(`ok repomap files=${Object.keys(idx.files).length} read=${read} reused=${reused} (--symbol NAME, --affected [FILES] [--run])`);
   return 0;

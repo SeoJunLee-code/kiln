@@ -1,0 +1,2 @@
+# A wooden crate, 1 m on a side, its edges chamfered. Bob: metres, Z up.
+crate = box(1, 1, 1, z0=0) | bevel(all, 0.04) | mat("wood")
