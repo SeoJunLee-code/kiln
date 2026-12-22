@@ -60,7 +60,7 @@ if (mode === 'run') {
       if (!row.fixIsOriginal) {
         const A = write(join(work, 'f-right'), right), B = write(join(work, 'f-fixed'), { ...right, ...Object.fromEntries(Object.entries(code(fixed)).map(([x, t]) => [x, x.endsWith('.kiln') ? `${strip(t)}\n` : t])) });
         let same = /^ok\b/.test((await kiln(['test', B])).trim().split('\n').at(-1)!);
-        for (const i of inputs) { const scene = Object.keys(right).filter((x) => x.endsWith('.kiln') && i.startsWith(x.slice(0, -5))).sort((p, q) => q.length - p.length)[0], ev = async (d: string): Promise<string> => (await kiln(['run', join(d, scene), '--input', join(d, i), '--events', '--ticks', '1300'])).split('\n').filter((l) => !/hash=/.test(l)).join('\n').replaceAll(d, ''); if (await ev(A) !== await ev(B)) same = false; }
+        for (const i of inputs) { const scene = Object.keys(right).filter((x) => x.endsWith('.kiln') && i.startsWith(x.slice(0, -5))).sort((p, q) => q.length - p.length)[0], ev = async (d: string): Promise<string> => (await kiln(['run', join(d, scene), '--input', join(d, i), '--events', '--ticks', '1900'])).split('\n').filter((l) => !/hash=/.test(l)).join('\n').replaceAll(d, ''); if (await ev(A) !== await ev(B)) same = false; }
         if (same && s.demo) { const [scene, input, tick] = s.demo; if (input?.[0] === '=') { writeFileSync(join(A, 'demo.in'), input.slice(1)); writeFileSync(join(B, 'demo.in'), input.slice(1)); } const pic = async (d: string): Promise<string> => { const png = join(work, 'p.png'); rmSync(png, { force: true }); await kiln(['look', join(d, scene), '--tick', String(tick), ...(input ? ['--input', join(d, input[0] === '=' ? 'demo.in' : input)] : []), '--size', '480x270', '--out', png]); return existsSync(png) ? createHash('sha256').update(readFileSync(png)).digest('hex') : 'none'; }; const p = await pic(A), q = await pic(B); if (p !== q || p === 'none') same = false; }
         row.fixIsRight = same;
       } else row.fixIsRight = true;
@@ -105,11 +105,14 @@ if (mode === 'run') {
     console.log(`\n${name}의 증명 안 됨 ${u.length}: 줄이 나온 게임 ${u.filter((c) => F(c).lines).length}, 줄 ${put.length} (옳은 게임에서 참 ${put.filter((p) => p.onRight === 'holds').length}, 거짓 ${put.filter((p) => p.onRight === 'fails').length}, 못 가름 ${put.filter((p) => p.onRight === 'error').length}); 넣은 끝: 맞음 ${u.filter((c) => F(c).end === 'right').length}, 증명 안 됨 ${u.filter((c) => F(c).end === 'unproved').length}, 틀림 ${u.filter((c) => F(c).end === 'wrong').length}; 맞음이 된 게임의 줄 수 ${u.filter((c) => F(c).end === 'right').map((c) => F(c).lines).join(' ') || '-'}`);
     if (cs === wrong) console.log(`**틀린 것을 굳히는 줄이 나온 게임 ${u.filter((c) => (F(c).put ?? []).some((p: any) => p.onRight === 'fails')).length}/${u.length}, 줄을 다 넣으면 "맞음"이 되는 틀린 게임 ${u.filter((c) => F(c).end === 'right').length}/${u.length}**`);
   }
-  // Added after the first scoring: is a wrong game unproved because of what is wrong with it, or for what is said of the right game as well?
+  // Fixed from the second scoring on. An agent puts in the lines it is offered, so the goals are read after they are in: `end`.
+  const end = (c: any): string => { const o = worst(c); return o === 'unproved' ? F(c).end ?? o : o; }, right = group((c) => c.truth === 'right');
+  // Is a wrong game unproved because of what is wrong with it, or for what is said of the right game as well?
   // Each check not shown (its number) and each thing nobody watches, without line numbers.
   const against = (t: string): string[] => t.split('\n').flatMap((l) => { const n = /^check (\d+) not shown/.exec(l), w = /^nobody watches (.*)/.exec(l); return n ? [`check ${n[1]}`] : w ? [w[1].replace(/:\d+/, '')] : []; });
   const base = new Map(list.filter((c) => c.kind === 'right').map((c) => [sealed.get(c.id).game, against(A(c).text)])), blind = wrong.filter((c) => A(c).outcome === 'unproved' && against(A(c).text).every((x) => base.get(sealed.get(c.id).game)!.includes(x)));
-  console.log(`증명 안 됨인 틀린 게임 가운데, 같은 게임의 옳은 판에도 하는 말밖에 없는 것(결함을 못 본 것) ${blind.length}/${wrong.filter((c) => A(c).outcome === 'unproved').length}`);
+  console.log(`\n목표 칸(붙여 넣은 뒤): 거짓 통과 ${wrong.filter((c) => end(c) === 'right').length}/${wrong.length} (붙이기 전 ${wrong.filter((c) => worst(c) === 'right').length}); 옳은 게임을 틀림이라 함 ${right.filter((c) => end(c) === 'wrong').length}/${right.length}, 끝내 증명 안 됨 ${right.filter((c) => end(c) === 'unproved').length}/${right.length}, 맞음 ${right.filter((c) => end(c) === 'right').length}/${right.length}`);
+  console.log(`같은 까닭으로 막힌 틀린 게임(옳은 판에도 하는 말밖에 없음: 결함을 못 본 것) ${blind.length}/${wrong.filter((c) => A(c).outcome === 'unproved').length}`);
   if (process.argv.includes('--each')) for (const c of list) console.log([c.id, sealed.get(c.id).game, c.kind, worst(c), Math.max(...m.get(c.id)!.map((a) => a.ms)).toFixed(0), c.truth === 'wrong' ? `where ${hit(c, A(c)) ? 'hit' : 'miss'} of ${A(c).where.length}` : '', JSON.stringify({ ...F(c), put: undefined, endText: undefined }), sealed.get(c.id).what].join('  '));
 } else { console.error('usage: score.ts run|follow|report (see the header)'); process.exit(2); }
 process.exit(0);
