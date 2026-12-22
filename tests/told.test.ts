@@ -164,3 +164,21 @@ test('the line told to ask for a text by can be put into that scene as it is, an
     assert.ok(!(await told(dir, 8000)).join('\n').includes(m[0]), 'asked for, it is not told again');
   }, fileURLToPath(new URL(`../templates/${name}`, import.meta.url)));
 });
+
+test('what is past a load is said as it is, with a number handed on, and not where a play over scenes asks', async () => {
+  // Three lives, a pit that takes one in another play; the next scene is handed them, and shows them, or shows its own.
+  const way = (n: number, keep: boolean, to: string): string => `world hz=60 gravity=0,0\n\nentity name\n  pin top\n  label Way_${n}\nentity hero\n  pos 1 5\n  box 1 1\n  vel\n  ctrl 6 0\nentity pit\n  pos 1 9\n  box 1 1\n  trigger hero fell\nentity exit\n  pos 5 5\n  box 1 1\n  trigger hero out load:${to}\nentity lives\n  pin top-left 0 0\n  label Lives:_%\n  tally fell 3 -1\n${keep ? '  keep tally\n' : ''}`;
+  const game = (keep: boolean): Record<string, string> => ({ 'kiln.json': '{"start":"one.kiln"}', 'one.kiln': `${way(1, true, 'two.kiln')}\nexpect event out by 60\n`, 'one.input': '2 right down\n', 'one.fall.input': '2 down down\n\nexpect event fell by 60\n', 'two.kiln': `${way(2, keep, 'one.kiln')}\nexpect event out by 60\n`, 'two.input': '2 right down\n' });
+  const line = async (dir: string): Promise<string> => (await told(dir, 8000)).find((l) => l.startsWith('past a load')) ?? '';
+  await folder(game(true), async (dir) => {
+    assert.match(await line(dir), /where no expect looks \(this is what is there, not that it is right; .*\): one \(ended with lives 2\) out > two reads "Way 2" "Lives: 2"; one \(ended with lives 2\) > two out > one reads "Way 1" "Lives: 2"$/);
+    // A play through both that asks something of the second scene: that load is looked at.
+    writeFileSync(join(dir, 'one.on.input'), '2 right down\n\nscene two.kiln\nexpect at 1 lives.tally.n == 3\n');
+    const now = await line(dir);
+    assert.doesNotMatch(now, /> two reads/);
+    assert.match(now, /two out > one reads/);
+  });
+  await folder(game(false), async (dir) => assert.match(await line(dir), /one out > two reads "Way 2" "Lives: 3"/));
+  // One that is left before anybody can read it.
+  await folder({ ...game(true), 'two.kiln': 'world hz=60\n\nentity t\n  timer 0.02 late load:one.kiln\n\nexpect event late by 5\n', 'two.input': '' }, async (dir) => assert.match(await line(dir), /one out > two is left at once for one/));
+});

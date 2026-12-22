@@ -37,8 +37,8 @@ export function fields(w: World): Record<string, string> {
 }
 
 /** `key`: `NAME.comp.field`. `was`: at the first start. `at`: where it was seen: the scenes that were played, or the key and its tick. */
-export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string }
-export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string; /** for `drag`: what is drawn on the screen, x, y, w, h in units */ spots?: number[][] }
+export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string; /** what is on the other side of a load, as it is (past.ts) */ past?: { way: string; to: string; /** a number was made another one */ ended: boolean } }
+export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string; /** how long the play is, by its expects */ lasts?: number; /** for `drag`: what is drawn on the screen, x, y, w, h in units */ spots?: number[][] }
 /** Where a thing stands, how it is drawn and what a text says follow from the rest, and a clock runs on. */
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
 

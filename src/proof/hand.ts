@@ -18,6 +18,7 @@ import type { World } from '../world.ts';
 import { across, after, drag, gaps, held, lost, shown, within } from './again.ts';
 import type { Left, Leg } from './again.ts';
 import { counted, tick } from './loops.ts';
+import { past } from './past.ts';
 import { apply } from './mends.ts';
 import type { Change } from './mends.ts';
 import { firstInput, open } from './plays.ts';
@@ -33,7 +34,7 @@ export interface Job {
    *  one than `sigs`? `again`: one case, looked at after its end and its restarts; more, one after another; `to`: into that scene. */
   what: 'right' | 'mend' | 'still' | 'copy' | 'again';
   cases: number[]; put?: Change; first?: { case: number; line: number }; until: number;
-  sigs?: Record<number, string>; to?: string; /** with `to`, further on in the game: what of the first case does it not take over? The others are of the same scene */ on?: boolean; ends?: { over: number; others: string[] }; /** with `again`: only these keys, held; or only the gaps in the walls */ hold?: string[]; gaps?: boolean; /** with `again`: only a drag, by a place found on the screen */ drag?: boolean;
+  sigs?: Record<number, string>; to?: string; /** with `to`, further on in the game: what of the first case does it not take over? The others are of the same scene */ on?: boolean; ends?: { over: number; others: string[] }; /** with `again`: only these keys, held; or only the gaps in the walls */ hold?: string[]; gaps?: boolean; /** with `again`: only a drag, by a place found on the screen */ drag?: boolean; /** with `again` and `to`: the first so many cases are a way that ends in `to`, and what is read past each load of it is told; the others are of the first one's scene */ past?: number; /** how long each case is, by its expects */ lasts?: number[];
 }
 export interface Reply { id: number; played: Played[]; lines?: Record<number, Record<string, number[]>>; flips?: boolean; mends?: boolean; /** with `mends`: the `sig` of each case played */ sigs?: Record<number, string>; noticed?: boolean; changed?: boolean; late?: boolean; left?: Left[] }
 
@@ -157,9 +158,9 @@ parentPort!.on('message', async (j: Job) => {
   else if (j.what === 'still') for (const id of j.cases) r.played.push((await play(game.files, game.cases[id], { mods: (s) => modsOf(game.files, s), keys: false }))!);
   else if (j.what === 'again') {
     const legs: Leg[] = [];
-    for (const id of j.cases) legs.push(await leg(game.cases[id].scene, firstInput(game, game.cases[id])));
+    for (const [i, id] of j.cases.entries()) legs.push({ ...(await leg(game.cases[id].scene, firstInput(game, game.cases[id]))), lasts: j.lasts?.[i] });
     const l = legs[0];
-    r.left = j.drag ? drag({ ...l, spots: ((await import('../fuzz.ts')).pressesOf(l.text, { file: l.file, mods: l.mods, scripts: 'pointer' }).spots ?? []).map((s) => s.map((v) => v / ONE)) }, on) : j.gaps ? gaps(l, on) : j.hold ? j.hold.flatMap((k) => held(l, k, on)) : j.to !== undefined && j.on ? lost(l, legs.slice(1), await leg(j.to), on) : j.to !== undefined ? shown(legs, await leg(j.to), on) : legs.length > 1 ? across(legs, on) : [...within(l, (await play(game.files, game.cases[j.cases[0]], { mods: async () => l.mods }))!.ticks, on), ...(j.ends ? after(l, j.ends.over, j.ends.others, on) : []), ...drag(l, on)];
+    r.left = j.past ? past(legs.slice(0, j.past), await leg(j.to!), legs.slice(j.past), on) : j.drag ? drag({ ...l, spots: ((await import('../fuzz.ts')).pressesOf(l.text, { file: l.file, mods: l.mods, scripts: 'pointer' }).spots ?? []).map((s) => s.map((v) => v / ONE)) }, on) : j.gaps ? gaps(l, on) : j.hold ? j.hold.flatMap((k) => held(l, k, on)) : j.to !== undefined && j.on ? lost(l, legs.slice(1), await leg(j.to), on) : j.to !== undefined ? shown(legs, await leg(j.to), on) : legs.length > 1 ? across(legs, on) : [...within(l, (await play(game.files, game.cases[j.cases[0]], { mods: async () => l.mods }))!.ticks, on), ...(j.ends ? after(l, j.ends.over, j.ends.others, on) : []), ...drag(l, on)];
   } else {
     const k = j.put!, files = new Map(game.files).set(k.file, apply(game.files.get(k.file)!, k)), mods = new Map<string, Mods>(), of = async (s: string): Promise<Mods> => mods.get(s) ?? mods.set(s, await modsOf(files, s, k.file)).get(s)!;
     const sigs: Record<number, string> = {}, go = async (id: number, line?: number): Promise<boolean> => {
