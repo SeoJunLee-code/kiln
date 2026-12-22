@@ -1003,7 +1003,7 @@
       "title": "Physics reviewer 3b: tiles, surfaces and springs, #529, #526, #520, then #382 and the later ones ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRdF2mNRuabXb79reu"
     },
     {
@@ -1019,6 +1019,13 @@
       "lane": "engine",
       "state": "active",
       "id": "session_013tULnPzLDyNPkR8SkkLEZw"
+    },
+    {
+      "title": "Physics reviewer 3c: the end of #529 and #526, then #533 to #536 (springs, 2D stacks, pass, lifts) ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnSTmnxeuHgW1k2X5vE"
     }
   ]
 }
