@@ -12,7 +12,7 @@ import { KINDS, PICTURES, boardsOf, pictureOf, titleOf } from '../src/art.ts';
 import { build, usedParts } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
-import { look } from '../src/look.ts';
+import { GPU_SWITCHES, look } from '../src/look.ts';
 import { firstScreen, looksOf, tellLooks } from '../src/looks.ts';
 import { run } from '../src/run.ts';
 import { compare } from '../src/png.ts';
@@ -162,7 +162,8 @@ test('art: the lines of a board are as alike as they were, with a sheet under it
 });
 
 test('art: in 3D what stands still has slabs, the same in both renderers; what moves or is met has none', { skip }, async () => {
-  const browser = await launch();
+  // Without the switches a newer Chrome gives no WebGL in software, and the view is the 2D one.
+  const browser = await launch({ args: GPU_SWITCHES });
   try {
     // One box that fills the view, so that nothing else is in the picture.
     const at = async (scene: string, renderer = 'webgl2') => {
@@ -170,6 +171,7 @@ test('art: in 3D what stands still has slabs, the same in both renderers; what m
       writeFileSync(file, scene);
       const r = await look(file, { tick: 5, browser, query: `renderer=${renderer}` });
       assert.deepEqual(r.errors, []);
+      if (renderer === 'webgl2') assert.equal(r.renderer, 'webgl2');
       return r;
     };
     const eye = 'entity cam\n  pos 0 0 0\n  eye 0 -6 5\n', LOOK = 'entity look\n  art hills\n', box = (more = ''): string => `${eye}entity a\n  pos -20 1 -20\n  box 40 1 40\n  sprite color=#4a7043\n${more}`;
