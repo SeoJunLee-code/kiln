@@ -97,6 +97,51 @@ export const clear = (g: G, c: string): string => {
   return k && k < 0.45 ? light(g, c, k) : c;
 };
 
+// ---- Boards: forty boxes or more of one size, side by side, are cells to be read and not things to be dressed ----
+
+interface Board { size: string; x: number; y: number; w: number; h: number }
+const boards = new WeakMap<World, { n: number; all: Board[]; first: number }>();
+const sizeOf = (w: World, i: number): string => { const b: Vals = w.get(i, 'box')!; return `${b.w} ${b.h}`; };
+/** The boards of a scene in units, and its first box in the world (`first`: the one all others are drawn over). Read again when boxes come or go. */
+function boardsOf(w: World): { all: Board[]; first: number } {
+  const n = w.comps.get('box')?.size ?? 0, was = boards.get(w);
+  if (was?.n === n) return was;
+  const by = new Map<string, number[]>(), ids = w.query('pos', 'box', 'sprite').filter((i) => !w.has(i, 'pin') && !w.has(i, 'solid') && !w.has(i, 'vel'));
+  for (const i of ids) { const k = sizeOf(w, i); if (!by.has(k)) by.set(k, []); by.get(k)!.push(i); }
+  const all: Board[] = [];
+  for (const [size, of] of by) if (of.length >= 40) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, area = 0;
+    for (const i of of) { const p: Vals = w.get(i, 'pos')!, b: Vals = w.get(i, 'box')!, x = p.x / ONE, y = p.y / ONE, bw = b.w / ONE, bh = b.h / ONE; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + bw); y1 = Math.max(y1, y + bh); area += bw * bh; }
+    if (area > 0.5 * (x1 - x0) * (y1 - y0)) all.push({ size, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  }
+  const now = { n, all, first: Math.min(...ids) };
+  boards.set(w, now);
+  return now;
+}
+
+/**
+ * The words that are a scene's title, and how big they are, in units, though it asks for no size: the highest text of the
+ * middle column with no number in it, when other words or a button stand under it. `across`: units the view is wide.
+ */
+export function titleOf(w: World, across: number, text: (id: number) => string): { id: number; size: number } | null {
+  if (!w.query('art').length) return null;
+  const at: { id: number; y: number; s: string; free: boolean }[] = [];
+  for (const id of w.query('pin')) {
+    const p: Vals = w.get(id, 'pin')!, b: Vals | undefined = w.get(id, 'box');
+    if (/left|right/.test(p.where) || Math.abs(p.dx) > ONE / 2 || !w.has(id, 'label') || (w.has(id, 'menu') && !w.paused)) continue;
+    const s = text(id).trim();
+    if (!s) continue;
+    at.push({ id, y: (p.where.includes('top') ? -6 : p.where.includes('bottom') ? 6 : 0) + p.dy / ONE, s, free: !b && !['font', 'wrap', 'in', 'tally', 'timer', 'rich', 'field'].some((c) => w.has(id, c)) });
+  }
+  at.sort((a, b) => a.y - b.y);
+  const head = at[0], next = at[1];
+  if (!next || !head.free || next.y - head.y > 6 || /\d/.test(head.s) || head.s.length < 3) return null;
+  const nb: Vals | undefined = w.get(next.id, 'box');
+  // As big as fits: the width of the view less a margin, and clear of what is under it.
+  const size = Math.min(1.35, (across - 1) / (head.s.length * 0.62), 1.7 * (next.y - (nb ? nb.h / ONE / 2 : 0.25) - head.y));
+  return size > 0.5 ? { id: head.id, size } : null;
+}
+
 export interface Art extends Kind { t: number }
 /** The scene's style with its own colours in it, or none. `t`: seconds since it began. */
 export function artOf(w: World, along = 0): Art | null {
@@ -133,7 +178,7 @@ function calm(g: G, a: Art, w: World, cw: number, ch: number, image: (path: stri
 export const plays = (w: World): boolean => (bodies.get(w)?.length ?? 0) > 0;
 
 /** What is behind everything: the sky, a light in it, three layers further and nearer, what drifts, darker corners. px, py: how far the camera has gone, in pixels. */
-export function back(g: G, a: Art, cw: number, ch: number, px: number, py: number, w: World, image: (path: string) => HTMLImageElement | null): void {
+export function back(g: G, a: Art, cw: number, ch: number, px: number, py: number, w: World, image: (path: string) => HTMLImageElement | null, scale: number, ox: number, oy: number): void {
   const fill = g.createLinearGradient(0, 0, 0, ch), low = a.low, u = Math.min(cw, ch) / 12, t = a.t;
   fill.addColorStop(0, a.sky);
   fill.addColorStop(1, low);
@@ -210,6 +255,8 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
   v.addColorStop(1, 'rgba(10,6,30,.38)');
   g.fillStyle = v;
   g.fillRect(0, 0, cw, ch);
+  // A board has a plain sheet of its own behind it, so that its lines are one colour all over.
+  for (const b of boardsOf(w).all) { g.fillStyle = '#14161a'; g.fillRect((b.x - 0.1) * scale + ox, (b.y - 0.1) * scale + oy, (b.w + 0.2) * scale, (b.h + 0.2) * scale); }
 }
 
 /**
@@ -299,8 +346,15 @@ export function thing(g: G, a: Art, w: World, id: number, what: string, x: numbe
     // A see-through colour is laid as it is written, with no outline: nothing, for one that shows nothing.
     g.fillStyle = color;
     if (String(g.fillStyle)[0] !== '#' || g.globalAlpha < 1) { slab(g, x, y, bw, bh, w.has(id, 'pin') ? Math.min(s * 0.24, u * 0.3) : 0); g.fill(); return true; }
-    // A plain sheet over most of the picture is a background the game laid itself: a tint, so that the one behind shows.
-    if (!w.has(id, 'pin') && !w.has(id, 'trigger') && !sp?.glyph && bw * bh > 0.45 * g.canvas.clientWidth * g.canvas.clientHeight) { const was = g.globalAlpha; g.globalAlpha = was * 0.15; g.fillStyle = color; g.fillRect(x, y, bw, bh); g.globalAlpha = was; return true; }
+    // A plain sheet over most of the picture, or one under all else, is a background the game laid itself: a tint, so that
+    // the one behind shows. Under a board it is the board's own, and stays as it is; so does each cell.
+    const bs = boardsOf(w);
+    if (!w.has(id, 'pin') && bs.all.some((b) => b.size === sizeOf(w, id))) { g.fillStyle = color; g.fillRect(x, y, bw, bh); return true; }
+    if (!w.has(id, 'pin') && !w.has(id, 'trigger') && !w.has(id, 'vel') && !sp?.glyph && (bw * bh > 0.45 * g.canvas.clientWidth * g.canvas.clientHeight || (id === bs.first && bw > 8 * u && bh > 5 * u))) {
+      const p: Vals = w.get(id, 'pos')!, sheet = w.get(id, 'box')!, l = p.x / ONE, t0 = p.y / ONE, held = bs.all.some((b) => b.x + b.w / 2 > l && b.x + b.w / 2 < l + sheet.w / ONE && b.y + b.h / 2 > t0 && b.y + b.h / 2 < t0 + sheet.h / ONE), was = g.globalAlpha;
+      g.globalAlpha = held ? was : was * 0.15; g.fillStyle = color; g.fillRect(x, y, bw, bh); g.globalAlpha = was;
+      return true;
+    }
     // Too small for an outline (a cell of a board): its colour alone, its corners a little round.
     if (s < 16) { slab(g, x, y, bw, bh, s * 0.2); g.fillStyle = pick(w.has(id, 'button') ? a.land : '#d7dbe2'); g.fill(); return true; }
     const press = w.has(id, 'button'), d = press ? Math.max(2, bh * 0.1) : 0, e = Math.min(s * 0.24, u * 0.3);
@@ -395,27 +449,30 @@ export const shape = (g: G, color: string, y: number, h: number, u: number): voi
 
 /**
  * While `on`, whatever writes text on the canvas writes it with a dark edge, in a rounded face if its font names no file.
- * `plate`: and on a plate this solid, 0 to 1, so that it is read over any backdrop (a button is its own).
+ * `glow`: and a soft shade round it, this deep, 0 to 1, so that it is read over any backdrop (a button is its own).
+ * `size`: a title's size in pixels, in place of what its font says.
  */
-export function ink(g: G, on: boolean, plate = 0): void {
+export function ink(g: G, on: boolean, glow = 0, size = 0): void {
   const any = g as unknown as { fillText?: unknown };
   if (!on) { delete any.fillText; return; }
   const plain = CanvasRenderingContext2D.prototype.fillText;
   any.fillText = function (this: G, s: string, x: number, y: number, m?: number): void {
-    const px = parseFloat(/([\d.]+)px/.exec(g.font)?.[1] ?? '12'), c = rgb(g, String(g.fillStyle));
+    const px = size || parseFloat(/([\d.]+)px/.exec(g.font)?.[1] ?? '12'), c = rgb(g, String(g.fillStyle));
     if (!g.font.includes('"')) g.font = `800 ${px}px "Arial Rounded MT Bold", "Trebuchet MS", "Segoe UI", system-ui, sans-serif`;
-    // Dark text gets a light edge and a light plate.
+    // Dark text gets a light edge and a light shade.
     const lit = c[0] + c[1] + c[2] < 260;
-    if (plate && s.trim()) {
-      const was = g.fillStyle, w = g.measureText(s).width, pad = px * 0.5, h = px * 1.4;
-      const left = g.textAlign === 'center' ? x - w / 2 : g.textAlign === 'right' ? x - w : x, mid = g.textBaseline === 'top' ? y + px * 0.45 : g.textBaseline === 'bottom' ? y - px * 0.5 : y;
-      g.fillStyle = lit ? `rgba(255,255,255,${plate})` : `rgba(20,14,38,${plate})`;
-      slab(g, left - pad, mid - h / 2, w + 2 * pad, h, px * 0.4);
-      g.fill();
-      g.fillStyle = was;
+    g.lineJoin = 'round';
+    if (glow && s.trim()) {
+      g.save();
+      g.shadowColor = g.strokeStyle = lit ? `rgba(255,255,255,${glow})` : `rgba(20,14,38,${glow})`;
+      g.shadowBlur = Math.min(26, Math.max(10, px * 0.5)) * (g.getTransform().a || 1);
+      g.lineWidth = Math.max(7, Math.min(px * 0.45, 9 + px * 0.1));
+      g.strokeText(s, x, y, m);
+      // Twice over a bright backdrop; once where something plays, which it must not hide.
+      if (glow > 0.5) g.strokeText(s, x, y, m);
+      g.restore();
     }
     g.strokeStyle = lit ? 'rgba(255,255,255,.75)' : INK;
-    g.lineJoin = 'round';
     g.lineWidth = Math.max(2, px * 0.17);
     if (px > 26) { g.strokeText(s, x, y + px * 0.07, m); }
     g.strokeText(s, x, y, m);
