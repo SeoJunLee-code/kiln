@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { measure } from './ruler.ts';
 import type { Errors } from './ruler.ts';
-import { SCENES, plain } from './scenes.ts';
+import { SCENES, plain, sceneOf } from './scenes.ts';
 import type { Run } from './scenes.ts';
 
 const opt = (k: string): string | undefined => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : process.argv[i + 1]; };
@@ -37,14 +37,18 @@ mkdirSync(deps, { recursive: true });
 console.log(SIDES.map(([n, part, what]) => `- ${n} (${part}): ${what}`).join('\n'));
 for (const id of ids) {
   const s = SCENES[id]();
-  writeFileSync(`${deps}/${id}.txt`, plain(s));
+  const starts = s.runs ? Array.from({ length: s.runs }, (_, k) => `${id}@${k}`) : [id];
+  for (const x of starts) writeFileSync(`${deps}/${x}.txt`, plain(sceneOf(x)));
   const got: [string, Errors][] = [];
   for (const [name, , , cmd, only] of SIDES) {
-    if (only && !only.includes(id)) continue;
-    const [exe, ...args] = cmd(id), go = (): string => execFileSync(exe, args, { encoding: 'utf8', maxBuffer: 1 << 28 }), out = go();
-    if (go() !== out) throw new Error(`${id} on ${name}: two runs differ`);
-    const e = measure(s, read(out));
-    got.push([name, e]); lines.push(JSON.stringify({ scene: id, side: name, errors: e }));
+    if ((only && !only.includes(id)) || (s.space && name === 'Kiln 2D')) continue;
+    const all = starts.map((x) => {
+      const [exe, ...args] = cmd(x), go = (): string => execFileSync(exe, args, { encoding: 'utf8', maxBuffer: 1 << 28 }), out = go();
+      if (go() !== out) throw new Error(`${x} on ${name}: two runs differ`);
+      return measure(sceneOf(x), read(out));
+    });
+    const e = Object.fromEntries(Object.keys(all[0]).map((k) => [k, all.map((x) => x[k]).sort((x, y) => x - y)[all.length >> 1]]));
+    got.push([name, e]); lines.push(JSON.stringify({ scene: id, side: name, errors: e, ...(all.length > 1 ? { runs: all } : {}) }));
   }
   console.log(`\n### ${id}: ${s.about}\n\n| error | Kiln 3D passes | ${got.map(([n]) => n).join(' | ')} |\n|---|---|${got.map(() => '---:').join('|')}|`);
   const by = (part: string): Errors => got.find(([n]) => n === SIDES.find((x) => x[1] === part)![0])![1];
