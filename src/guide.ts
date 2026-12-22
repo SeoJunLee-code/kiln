@@ -277,7 +277,7 @@ box of your own. A title (the top label of the middle column) is drawn big; font
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
 is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
-  signs: {
+  sign: {
     about: 'words, pictures in 3D',
     text: `In a 3D scene (one with eye) these stand in the world: things before them hide them, and
 far ones are smaller.
@@ -309,7 +309,7 @@ still, too small.`,
   '3d': {
     about: 'lamps, sky, characters',
     text: `An entity with eye draws in 3D (drawing only; look shows it).
-Words, pictures: guide signs. sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model.
+Words, pictures: guide sign. sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
 Dusk shows lamps: sky #0b1230 light=0.3 (colour, daylight), light orange
@@ -407,7 +407,7 @@ replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
 solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
-unpinned buttons are not (guide signs).
+unpinned buttons are not (guide sign).
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. A quick drag is
 many cells on a tick later: take every cell between (templates/editor). Input file:

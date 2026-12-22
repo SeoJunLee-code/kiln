@@ -19,7 +19,7 @@ import { parseScene } from '../src/scene.ts';
 import { boundsOf, screenOf } from '../src/screen.ts';
 import type { Item, Screen } from '../src/screen.ts';
 import { camOf, corners, seenAt, wideOf } from '../src/sign.ts';
-import { host } from './site.ts';
+import { host, listen } from './site.ts';
 
 const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const SCENE = root('tests/parts/sign/sign.kiln'), WALK = root('proof/demos/waypoints/walk.kiln');
@@ -155,6 +155,23 @@ test('sign: post effects, an environment behind and temporal upscaling leave the
   for (const sky of ['env=sky.env.png', 'bloom=0.5', 'ao=1', 'taa=1', 'taa=0.6', 'dof=8', 'cascades=3', 'bloom=0.4 ao=1 taa=0.7 env=sky.env.png']) {
     const n = await inked(`#87b5e8 fog=200 ${sky}`);
     assert.ok(n > plain * 0.8 && n < plain * 1.2, `sky ${sky}: ${n} pixels of ink, ${plain} without`);
+  }
+});
+
+test('sign: a picture of another site is drawn by its leave; without it that is said, its box is drawn, and the rest of the scene goes on', { skip }, async () => {
+  for (const leave of [false, true]) {
+    const other = await listen((url) => (url.endsWith('p.svg') ? { path: 'p.svg', body: readFileSync(root('tests/parts/sign/poster.svg')) } : undefined), leave ? { 'access-control-allow-origin': '*' } : {});
+    try {
+      const dir = temp();
+      writeFileSync(join(dir, 'a.kiln'), `entity a\n  pos -3 -2 0\n  box 2 2\n  sprite color=red image=${other.url}p.svg\nentity b\n  pos 2 -1 0\n  label WORDS #ff00ff\n  font 1.5\n${EYE}`);
+      for (const r of ['webgpu', 'webgl2']) {
+        const l = await look(join(dir, 'a.kiln'), { width: 480, height: 300, query: `renderer=${r}`, browser }), n = [0, 0];
+        const said = l.errors.filter((e) => /does not let a 3D scene use it/.test(e)).length;
+        assert.ok(leave ? !l.errors.length : said === 1, `${r}: ${l.errors}`);
+        for (let i = 0; i < l.picture.rgba.length; i += 4) { const [x, y, z] = l.picture.rgba.subarray(i, i + 3); if (x > 60 && y < 40 && z < 40) n[0]++; if (x > 180 && y < 90 && z > 180) n[1]++; }
+        assert.ok((leave ? n[0] < 50 : n[0] > 500) && n[1] > 200, `${r}: ${n[0]} pixels of its box, ${n[1]} of the words`);
+      }
+    } finally { other.close(); }
   }
 });
 

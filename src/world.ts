@@ -83,7 +83,7 @@ defineComponent('trigger', 'emits event when target (name or #tag) starts overla
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
 // alpha and parallax (2D) are the parts `alpha` and `parallax`: a game that names neither carries neither field. They are
-// explained in `guide ui` (a tween fades a sprite), not in the core's line for sprite. `flat` (3D, the part `sign`) is in `guide signs`.
+// explained in `guide ui` (a tween fades a sprite), not in the core's line for sprite. `flat` (3D, the part `sign`) is in `guide sign`.
 defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image: svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
   [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*//*sign*/, f('flat', 'int', 0)/*/sign*/]);
 /*play*/for (const x of registry.get('sprite')!.fields) if (['alpha', 'parallax', 'flat'].includes(x.name)) x.hide = true;/*/play*/
@@ -129,7 +129,7 @@ defineComponent('particles', 'dots from the box middle: rate a second, count on 
   [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white'), f('to', 'str', ''), f('grow', 'fx', 65536), f('image', 'str', ''), f('add', 'int', 0), f('hit', 'fx', 0)], 'view');
 defineComponent('anim', 'the sprite image is FRAMES pictures side by side (cols to a row), shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x. clips play from: guide view',
   [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1), f('cols', 'int', 0), f('clips', 'str', ''), f('play', 'str', ''), f('from', 'int', 0)], 'view');
-defineComponent('label', 'text above the entity; _ is a space. 3D: it faces the camera; flat=1: written on its box', [f('text', 'str'), f('color', 'str', 'white')/*sign*/, f('flat', 'int', 0)/*/sign*/], 'signs');
+defineComponent('label', 'text above the entity; _ is a space. 3D: it faces the camera; flat=1: written on its box', [f('text', 'str'), f('color', 'str', 'white')/*sign*/, f('flat', 'int', 0)/*/sign*/], 'sign');
 defineComponent('tally', 'a number that counts: n changes by `by` each time the event is emitted (a score; n=3 by=-1: lives). A label on the same entity shows n where it has %. then=EVENT: emitted when n reaches hit (lives at 0: then=dead)',
   [f('event', 'str'), f('n', 'int', 0), f('by', 'int', 1), f('hit', 'int', 0), f('then', 'str', '')], 'levels');
 /*rules*/
@@ -152,7 +152,7 @@ export const whose = (w: World, id: number): number => {
 };/*/net*/
 // Only a game with the part `pause` carries it (src/build.ts, MARKED; the step, the scene text and the player are marked too).
 /*pause*/defineComponent('menu', 'drawn, and its button heard, only while the game is paused (actions pause, resume)', [], 'platform');/*/pause*/
-defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right, pos edge (guide signs). dx dy: offset; 1 = a twelfth of the shorter side of the view',
+defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right, pos edge (guide sign). dx dy: offset; 1 = a twelfth of the shorter side of the view',
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
 defineComponent('camera', '2D view: follows this entity, shows w x h units, drawn only. limit=1: kept in the level (or L,T,R,B)', [f('w', 'fx'), f('h', 'fx')/*limit*/, f('limit', 'str', '')/*/limit*/], 'view');
 

@@ -31,13 +31,16 @@ export function signFaults(scene: Scene): SignFault[] {
   const name = (id: number): string => (id < 0 ? 'the tiles' : `'${w.names[id]}'`);
   for (const g of s.signs!) {
     if (!still(w, g.id) || w.has(g.id, 'menu') || g.c.some((v) => !isFinite(v))) continue;
-    const what = g.image ? `the picture of '${w.names[g.id]}'` : `the label of '${w.names[g.id]}'`, near = (p: number[], least: number): number | undefined => s.solids!.find((b) => b.id !== g.id && !gone.has(b.id) && still(w, b.id) && depthIn(b, p) > least)?.id;
+    // How far a solid is from its middle along an axis: what is further than its size cannot reach it.
+    const size = Math.hypot(g.w, g.h), apart = (b: NonNullable<typeof s.solids>[number], i: number): number => Math.abs(g.c[i] - b.c[i]) - (b.q ? Math.hypot(b.half[0], b.half[1], b.half[2]) : b.half[i]);
+    const what = g.image ? `the picture of '${w.names[g.id]}'` : `the label of '${w.names[g.id]}'`, by = s.solids!.filter((b) => b.id !== g.id && apart(b, 0) < size && apart(b, 1) < size && apart(b, 2) < size && !gone.has(b.id) && still(w, b.id));
+    const near = (p: number[], least: number): number | undefined => by.find((b) => depthIn(b, p) > least)?.id;
     const at = (a: number, b: number): number[] => g.c.map((v, i) => v + g.x[i] * g.w * a + g.y[i] * g.h * b), grid = [-0.42, 0, 0.42].flatMap((a) => [-0.42, 0, 0.42].map((b) => at(a, b)));
     // Which of its box's two sides a flat one is on is the camera's to say: only one that stands before it for good is held to it.
     if (g.flat ? fixed : true) {
       const deep = g.flat ? grid.map((p) => near(p, 0)) : [near(g.c, Math.min(g.w, g.h) / 2)];
       if (deep.every((id) => id !== undefined)) {
-        out.push({ id: g.id, say: `${what} is inside ${name(deep[0]!)}, where nobody sees it`, fix: g.flat ? `move '${w.names[g.id]}' until its face is outside ${name(deep[0]!)}` : `move '${w.names[g.id]}' out of ${name(deep[0]!)}, or pin pos (over everything: guide signs)` });
+        out.push({ id: g.id, say: `${what} is inside ${name(deep[0]!)}, where nobody sees it`, fix: g.flat ? `move '${w.names[g.id]}' until its face is outside ${name(deep[0]!)}` : `move '${w.names[g.id]}' out of ${name(deep[0]!)}, or pin pos (over everything: guide sign)` });
         continue;
       }
       // It is cut where the way from its middle to there goes through something.

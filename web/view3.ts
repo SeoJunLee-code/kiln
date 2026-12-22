@@ -68,7 +68,20 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   /*arm*/const arm = await part(import('./arm.ts'));/*/arm*/
   /*sign*/// Words and pictures that stand in the scene (web/sign.ts).
   const sign = await part(import('./sign.ts')), pics: View3['pics'] = {};
-  let signs: ReturnType<typeof import('./sign.ts').makeSigns> | undefined, view: Cam, wide = 0, middle: (id: number) => number[];/*/sign*/
+  let signs: ReturnType<typeof import('./sign.ts').makeSigns> | undefined, view: Cam, wide = 0, middle: (id: number) => number[];
+  // A picture on another site is asked for by leave of that site: without it no renderer may take it, and its box is drawn.
+  const lent = new Map<string, HTMLImageElement>(), picture = (path: string): HTMLImageElement | null => {
+    if (!/^https?:/.test(path)) return pics!.of?.(path) ?? null;
+    let im = lent.get(path);
+    if (!im) {
+      const made = im = new Image();
+      loading.push(new Promise<void>((done) => { made.onload = () => done(); made.onerror = () => { console.error(`image ${path}: its site does not let a 3D scene use it; put the file beside the scene`); done(); }; }));
+      made.crossOrigin = 'anonymous';
+      made.src = path;
+      lent.set(path, made);
+    }
+    return im.complete && im.naturalWidth > 0 ? im : null;
+  };/*/sign*/
 
   // Mesh files asked for so far. Each is fetched once and handed to the renderer when it
   // arrives; until then (or if it fails) the entity is drawn as its box. One that arrives
@@ -306,7 +319,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       if (!x) { x = r.x = { p: [], s: [], color: WHITE }; same = false; }
       // A trigger without a sprite is not seen: its box has no size.
       /*sign*/// Nor is one with a picture in its place, once that is there, nor what is the screen's own at its pos.
-      const bare = (sp?.image && pictured(world, id) === 1 && pics!.of?.(sp.image)) || held(world, id);/*/sign*/
+      const bare = (sp?.image && pictured(world, id) === 1 && picture(sp.image)) || held(world, id);/*/sign*/
       for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
@@ -403,7 +416,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     wide = e.fov;
     middle = mid;
     if (sign && renderer.signs) {
-      const [quads, n] = (signs ??= sign.makeSigns(rgb, (p) => pics!.of?.(p) ?? null)).make(world, view, (id) => {
+      const [quads, n] = (signs ??= sign.makeSigns(rgb, picture)).make(world, view, (id) => {
         const c = mid(id), a = (OUT[3] * Math.PI) / 360;
         return { c, s: [...S], q: world.has(id, 'quat') ? OUT.slice(3, 7) : world.has(id, 'rot') ? [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos(a) : k === NOW[4] ? Math.sin(a) : 0)) : undefined };
       }, eye, lit, renderer.name === 'webgpu' ? lamps : [], pics!.me);

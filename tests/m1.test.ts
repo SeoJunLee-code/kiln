@@ -296,7 +296,7 @@ test('guide: the core and its topics cover every component and command, and each
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform cars physics joints nav net view art signs 3d levels rules ui menus widgets audio pad script rays import prove checks recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform cars physics joints nav net view art sign 3d levels rules ui menus widgets audio pad script rays import prove checks recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -677,7 +677,7 @@ test('anim: the frame comes from the tick and the state, and the facing is saved
   assert.match(await check(scene('anim 0')), /^W K320 /m);
   assert.match(await check(scene('anim 4').replace(' sheet.png', '')), /^W K321 scene 'hero' has 'anim' but its sprite has no image/m);
   assert.match(await check(scene('anim 4 idle=1', '')), /^W K322 scene anim on 'hero' has idle=1 but 'hero' has no 'vel'/m);
-  // In 3D too a picture has its frames (guide signs); a mesh has none.
+  // In 3D too a picture has its frames (guide sign); a mesh has none.
   const cam = 'entity cam\n  pos 0 0\n  eye 0 -8 9\n';
   assert.doesNotMatch(await check(scene('anim 4') + cam), /K323/);
   assert.match(await check(scene('anim 4').replace('sheet.png', 'sheet.png mesh=a.obj') + cam), /^W K323 scene 'hero' has 'anim', but its sprite is a mesh/m);

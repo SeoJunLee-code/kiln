@@ -387,12 +387,14 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
     if (cx1 <= cx0 || cy1 <= cy0) continue;
     scr.items.push((b.item = { id: b.id, kind: b.id < 0 ? 'tile' : 'box', x: x0, y: y0, w: x1 - x0, h: y1 - y0, color: b.color, depth, order: scr.items.length }));
   }
-  // Words, where at least half of them is seen past what stands before them.
+  // Words, where at least half of them is seen past what stands before them. (`round`: from the eye to a solid's middle, the
+  // squares of how far that is and of its half diagonal: most rays pass most solids by.)
+  const round = found.some((s) => s.lines) ? solids.map((b) => { const d = sub(b.c, eyeSim); return { b, d, l: dot(d, d), r: dot(b.half, b.half) + 1e-6 }; }) : [];
   for (const s of found) if (s.lines) {
     // Its lines are an em high each, as other texts' are: not the gap round them.
     const at = boxed({ ...s, h: s.h - (LINE - 1) * s.em }), a = alphaOf(s.ink), away = far(s);
     if (!at || !(a > 0) || away > 200) continue;
-    const POINTS = [-0.4, -0.2, 0, 0.2, 0.4], seen = POINTS.filter((k) => { const p = s.c.map((v, i) => v + s.x[i] * s.w * k), way = sub(p, eyeSim), l = Math.hypot(...way); return !solids.some((b) => { const t = facing(b, eyeSim, way.map((v) => v / l)); return t !== undefined && t < l - 0.001; }); }).length;
+    const POINTS = [-0.4, -0.2, 0, 0.2, 0.4], seen = POINTS.filter((k) => { const p = s.c.map((v, i) => v + s.x[i] * s.w * k), to = sub(p, eyeSim), l = Math.hypot(...to), way = to.map((v) => v / l); return !round.some(({ b, d, l: far, r }) => { const k = dot(d, way); if (far - k * k > r) return false; const t = facing(b, eyeSim, way); return t !== undefined && t < l - 0.001; }); }).length;
     if (seen * 2 < POINTS.length) continue;
     // A letter's height on the screen: down the middle of them, by how many lines there are.
     const down = [-1, 1].map((k) => spot(s.c.map((v, i) => v + (s.y[i] * s.h * k) / 2))!), size = Math.hypot(down[1][0] - down[0][0], down[1][1] - down[0][1]) / (s.lines.length * LINE);
