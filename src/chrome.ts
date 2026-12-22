@@ -432,7 +432,8 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
       // that drew a picture alive about 3 s after its work (docs/EXP-JUDGESTAGES-2026-12-19.ko.md).
       await new Promise<void>((ok) => {
         if (child.exitCode !== null) { how = 'exit'; ok(); return; }
-        const kill = setTimeout(() => { how ??= 'kill'; child.kill(); ok(); }, 3000);
+        // SIGKILL: a browser that is stopped takes no other signal, and its DevTools connection then kept this process alive.
+        const kill = setTimeout(() => { how ??= 'kill'; child.kill('SIGKILL'); ok(); }, 3000);
         child.once('exit', () => { clearTimeout(kill); how ??= 'exit'; ok(); });
       });
       // Let go of it, as `abandon` does: one of its own processes can outlive it with the pipe it was given in hand, and
