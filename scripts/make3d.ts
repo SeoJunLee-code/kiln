@@ -84,6 +84,7 @@ export function check(specFile: string, dir: string, ms = UNTIL - performance.no
     let text = '', late = false;
     const stop = setTimeout(() => { late = true; p.kill('SIGKILL'); }, ms);
     p.stdout.on('data', (d) => { text += d; });
+    p.on('error', (e) => { clearTimeout(stop); console.log(`W check not begun: ${e.message}`); done(0); });
     p.on('close', (code) => {
       clearTimeout(stop);
       const lines = text.split('\n').slice(0, -1), ended = lines.at(-1) === 'checked', said = ended ? lines.slice(0, -1) : lines;

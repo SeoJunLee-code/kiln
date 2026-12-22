@@ -71,7 +71,7 @@ function person(w: number, h: number): Uint8Array {
     b('#2b3a67', -0.27, -0.03, 0, 0.42, -0.18, 0.18), b('#2b3a67', 0.03, 0.27, 0, 0.42, -0.18, 0.18),
     b('#e4572e', -0.3, 0.3, 0.42, 0.76, -0.24, 0.24), b('#e4572e', -0.5, -0.3, 0.46, 0.75, -0.13, 0.13), b('#e4572e', 0.3, 0.5, 0.46, 0.75, -0.13, 0.13),
     b('#f2c79b', -0.25, 0.25, 0.76, 0.95, -0.25, 0.25), b('#3b2a20', -0.27, 0.27, 0.93, 1, -0.28, 0.27), b('#3b2a20', -0.27, 0.27, 0.8, 0.93, -0.3, -0.25),
-    b('#f7f3e8', -0.24, 0.24, 0.46, 0.72, -0.5, -0.24), b('#c98f63', -0.05, 0.05, 0.83, 0.88, 0.25, 0.5),
+    b('#f7f3e8', -0.24, 0.24, 0.46, 0.72, -0.5, -0.24), b('#3b2a20', -0.22, 0.22, 0.925, 0.955, 0.2, 0.5),
   ]);
 }
 function flag(w: number, h: number): Uint8Array {
@@ -146,17 +146,17 @@ export function sceneOf(plan: Plan): Map<string, Uint8Array | string> {
 
   // The ground and a kerb round it.
   const L = start - 1.5 * pw, e = 0.12 * ph, kerb = (name: string, a: V3, b: V3): void => entity(name, ...at(a, b), 'solid', 'sprite color=#e9dcc0');
-  entity('ground', ...at([L - e, -0.2 * ph, -Z - e], [end + e, 0, Z + e]), 'sprite color=#8dbb74');
   kerb('kerb_left', [L - e, 0, -Z - e], [L, e, Z + e]);
   kerb('kerb_right', [end, 0, -Z - e], [end + e, e, Z + e]);
   kerb('kerb_back', [L, 0, -Z - e], [end, e, -Z]);
   kerb('kerb_front', [L, 0, Z], [end, e, Z + e]);
   const tw = Math.round(90 * ph) / 100, th = Math.round(200 * ph) / 100;
+  entity('ground', ...at([L - 2 * tw, -0.2 * ph, -Z - 4 * tw], [end + 2 * tw, 0, Z + tw]), 'sprite color=#8dbb74');
   files.set('tree.glb', tree(tw, th));
   [0.1, 0.37, 0.68, 0.93].forEach((f, i) => { const x = L + f * (end - L), z = -Z - e - tw * (1 + 0.5 * (i % 2)); entity(`tree_${i + 1}`, ...at([x - tw / 2, 0, z - tw / 2], [x + tw / 2, th, z + tw / 2]), 'sprite mesh=tree.glb'); });
 
   // The view: between the person and the object, far enough off to hold both.
-  const mid = (lo[0] + hi[0]) / 2, wide = Math.max(mid - start, goal + gw - mid) / 2 + Math.max(W / 2, pw), tall = Math.max(y1, gh), off = Math.max(tall * 1.15, wide * 1.25, ph * 2), z = Math.max(z1, 0) + off;
+  const mid = (lo[0] + hi[0]) / 2, wide = Math.max(mid - start, goal + gw - mid) / 2 + Math.max(W / 2, pw), tall = Math.max(y1, gh), off = Math.max(tall * 1.3, wide * 1.65, ph * 2), z = Math.max(z1, 0) + off;
   entity('view', `pos ${n((start + pw / 2 + mid) / 2)} ${n(-0.42 * tall)} 0`, `eye 0 ${n(-0.42 * off)} ${n(z)}`, `stage line=${n(line)} ticks=${TICKS} mid=${n(mid)}`);
   entity('air', `sky #a9d8f0 light=1 fog=${Math.ceil(Math.max(60, 8 * z))}`);
 
