@@ -420,6 +420,27 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
   return side;
 }
 
+/** How near, in units, a body lies to a mover's top, or how far in, to be its load. */
+const RESTS = 0.02;
+/**
+ * Whether body `key` lies on a mover (centre `at`, half sizes `half`) that goes the way of `sign` along `a`, against gravity: its
+ * nearest point is within `RESTS` of the mover's top. Such a load is not in a lift's way: the backend lifts it with the
+ * lift's speed. One that cannot give way (a crate under a roof) is soon further in than that, and stops the lift as any body.
+ */
+function rests(w: World, key: number, a: number, sign: number, at: number[], half: number[]): boolean {
+  const b = w.get(key, 'box');
+  if (!b) return false;
+  (w.link as Link).world.read(key, out);
+  const x = out[3], y = out[4], z = out[5], q = out[6], h0 = num(b, 'w') / 2, h1 = num(b, 'h') / 2, h2 = num(b, 'd') / 2;
+  // How far the body reaches along `a` as it stands turned: its box's three half sides seen along that axis.
+  const reach = w.get(key, 'rigid')?.shape === 'ball' ? h0
+    : a === 0 ? Math.abs(1 - 2 * (y * y + z * z)) * h0 + Math.abs(2 * (x * y - z * q)) * h1 + Math.abs(2 * (x * z + y * q)) * h2
+    : a === 1 ? Math.abs(2 * (x * y + z * q)) * h0 + Math.abs(1 - 2 * (x * x + z * z)) * h1 + Math.abs(2 * (y * z - x * q)) * h2
+    : Math.abs(2 * (x * z - y * q)) * h0 + Math.abs(2 * (y * z + x * q)) * h1 + Math.abs(1 - 2 * (x * x + y * y)) * h2;
+  const inside = (at[a] - out[a]) * sign + half[a] + reach;
+  return inside < RESTS && inside > -RESTS;
+}
+
 /**
  * A mover's box (corner `cur`, `size`) wants to go `want` along axis `a`, all in fixed-point;
  * `pace` is what it would cover this tick with nothing in its way. If a rigid body is in the
@@ -427,7 +448,7 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
  * weighted by their masses, the mover's being its box volume.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number): { go: number; id: number } | null {
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, hangs = false): { go: number; id: number } | null {
   const { world } = w.link as Link;
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
@@ -443,6 +464,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
     hit = world.cast(thin, from, dir, (want * sign) / ONE);
   }
   if (!hit) return null;
+  if (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) * sign < 0 && rests(w, hit.key, a, sign, from, half)) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
   // (into a wall, say) and spring back; a mover that followed it all the way would end up inside it.
   const go = Math.max(0, Math.floor(hit.dist * ONE) - SKIN);
@@ -912,11 +934,15 @@ function snap(w: World, link: Link): void {
  */
 function pressed(w: World, world: Link['world'], id: number, touched: { key: number; j: number[] }[], nudge: (id: number, a: number, want: number) => number): void {
   const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
+  // A mover without `body` (a lift, a plate that paces) does not fall: what holds it against gravity holds what lies on it
+  // too, so nothing moves it along gravity. Sideways it gives way as any other.
+  const hangs = !w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
     const t = touched[i], its = world.mass(t.key), back = VEC;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
+      if (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz)) continue;
       const want = toFx(t.j[a] / (mine + its) / w.hz);
       if (want === 0) continue;
       const went = nudge(id, a, want);

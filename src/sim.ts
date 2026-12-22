@@ -1555,7 +1555,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
       if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a]);
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a], !body);
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.

@@ -412,12 +412,12 @@ function wrap(s: State): BackendWorld {
         const r = S + 8 * i, aMine = keyOf.get(h[r]) === key;
         // The other body: skipped unless dynamic.
         if (h[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
-        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 6];
+        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 7];
         // The normal points from A to B: the impulse on ours points away from the other.
         const sign = aMine ? -1 : 1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = h[r + 4] * k * -sign; t.j[1] = h[r + 5] * k * -sign; t.j[2] = 0;
+        t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;
         touched[count++] = t;
       }
       if (!count) return NONE;

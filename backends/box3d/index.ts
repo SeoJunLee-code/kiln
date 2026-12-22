@@ -268,7 +268,7 @@ function wrap(st: State): BackendWorld {
         // As the box2d backend: the normal points from A to B.
         const sign = aMine ? -1 : 1;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = s[r + 4] * k * -sign; t.j[1] = s[r + 5] * k * -sign; t.j[2] = s[r + 6] * k * -sign;
+        t.key = other; t.j[0] = s[r + 4] * k * sign; t.j[1] = s[r + 5] * k * sign; t.j[2] = s[r + 6] * k * sign;
         touched[count++] = t;
       }
       if (!count) return NONE;
