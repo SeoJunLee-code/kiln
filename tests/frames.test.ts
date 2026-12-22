@@ -384,12 +384,15 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
     if (got !== renderer) return; // this browser has no ${renderer}
     const scenes = { plan: plan(40), rig: readFileSync(ex('rig3d.kiln'), 'utf8'), movers: MOVERS, yard: YARD };
 
-    // Culling: the picture is the same with every box drawn; out of sight boxes are left out.
-    const cull = await player.page.eval<Record<string, unknown>>(`(async () => {
-      const out = {}, scenes = ${JSON.stringify(scenes)}, view = await T.view('a');
-      kiln.runTo(100);
-      const cases = [['plan', await T.world(scenes.plan), 0], ['orrery3d', kiln.world, 100], ['rig3d', await T.world(scenes.rig), 15]];
-      for (const [name, w, tick] of cases) {
+    // Culling: the picture is the same with every box drawn; out of sight boxes are left out. A call to the page for each
+    // scene, here and below: one must answer within 30 s, and all the scenes in one took near that where WebGPU is drawn
+    // by the CPU (ubuntu-latest, 2026-12-22, #425's run 51035140010).
+    const cull: Record<string, unknown> = {};
+    for (const [name, text, tick] of [['plan', scenes.plan, 0], ['orrery3d', '', 100], ['rig3d', scenes.rig, 15]] as const) Object.assign(cull, await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, view = await T.view('a'), name = '${name}', tick = ${tick}, text = ${JSON.stringify(text)};
+      {
+        if (!text) kiln.runTo(tick);
+        const w = text ? await T.world(text) : kiln.world;
         await T.run(w, tick);
         const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye');
         for (const [zoom, turn, fov] of [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]]) {
@@ -407,15 +410,15 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
         Object.assign(e, was);
       }
       return out;
-    })()`);
+    })()`));
     zeros(cull, `${renderer} culling`);
 
     // Culling on the GPU (`sky cull`, web/cull.ts): the same pictures as with every box drawn, with
     // the camera moved between them and the boxes not (so the instances are not built again), after
     // drawing on the CPU in between, and after things moved; a turn of the camera sends no instances.
-    if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
-      const out = {}, scenes = ${JSON.stringify(scenes)}, view = await T.view('g'), sky = '\\nentity heavens\\n  sky cull=1\\n';
-      for (const [name, text, tick] of [['plan', scenes.plan, 0], ['rig3d', scenes.rig, 15], ['movers', scenes.movers, 20], ['row', ${JSON.stringify(ROW)}, 0], ['orrery3d', ${JSON.stringify(readFileSync(ex('orrery3d.kiln'), 'utf8'))}, 100]]) {
+    if (renderer === 'webgpu') for (const [name, text, tick] of [['plan', scenes.plan, 0], ['rig3d', scenes.rig, 15], ['movers', scenes.movers, 20], ['row', ROW, 0], ['orrery3d', readFileSync(ex('orrery3d.kiln'), 'utf8'), 100]] as const) zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
+      const out = {}, view = await T.view('g'), sky = '\\nentity heavens\\n  sky cull=1\\n', name = '${name}', tick = ${tick}, text = ${JSON.stringify(text)};
+      {
         const w = await T.world(text + sky);
         await T.run(w, tick);
         const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye'), cameras = [[1, 0, 0], [0.5, 200, 0], [0.2, 135, 80]];
@@ -454,16 +457,16 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
     // Levels of detail (`sky lod`): picked by the compute pass, the same pictures as picked on the
     // CPU, with the camera moved and nothing sent; the levels are drawn (not the full model) away
     // from the camera, and with lod=0 every box takes the full model again.
-    if (renderer === 'webgpu') zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
-      const out = {}, view = await T.view('l'), w = await T.world(${JSON.stringify(ROCKS)});
-      await T.run(w, 0);
-      const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = w.read(w.query('eye', 'pos')[0], 'eye'), heavens = w.get(w.query('sky')[0], 'sky');
+    if (renderer === 'webgpu') for (const part of [0, 1]) zeros(await player.page.eval<Record<string, unknown>>(`(async () => {
+      // Two cameras in a call, the second going on where the first stopped.
+      const part = ${part}, out = {}, view = await T.view('l'), w = part ? T.rocks : (T.rocks = await T.world(${JSON.stringify(ROCKS)}));
+      if (!part) await T.run(w, 0);
+      const e = w.get(w.query('eye', 'pos')[0], 'eye'), was = (T.rocksEye ??= w.read(w.query('eye', 'pos')[0], 'eye')), heavens = w.get(w.query('sky')[0], 'sky');
       const at = ([zoom, turn, fov]) => { e.x = Math.round(was.x * zoom); e.y = Math.round(was.y * zoom); e.z = Math.round(was.z * zoom); e.turn = (was.turn || 0) + turn * 65536; e.fov = fov || was.fov; };
-      const full = [];
-      heavens.lod = 0;
-      for (const c of [[1, 0, 0], [3, 30, 0]]) { at(c); full.push(await T.pic(view, w)); }
+      const full = (T.rocksFull ??= []);
+      if (!part) { heavens.lod = 0; for (const c of [[1, 0, 0], [3, 30, 0]]) { at(c); full.push(await T.pic(view, w)); } }
       heavens.lod = 1;
-      for (const [k, c] of [[1, 0, 0], [3, 30, 0], [0.5, 200, 0], [0.3, 135, 80]].entries()) {
+      for (const [k, c] of [...[[1, 0, 0], [3, 30, 0], [0.5, 200, 0], [0.3, 135, 80]].entries()].slice(2 * part, 2 * part + 2)) {
         at(c);
         const picked = await T.pic(view, w), sent = view.stats.bytes;
         view.stats.all = true;
@@ -473,6 +476,7 @@ for (const renderer of ['webgpu', 'webgl2']) test(`browser 3D (${renderer}): cul
         if (k < 2) out[c + ': levels drawn, not the full model'] = T.diff(picked, full[k]) > 0 ? 0 : 'the same';
         if (k < 2) out['(' + c + ' levels and the full model differ by)'] = T.diff(picked, full[k]);
       }
+      if (!part) return out;
       heavens.lod = 0;
       at([3, 30, 0]);
       out['lod=0: the full model again'] = T.diff(await T.pic(view, w), full[1]);
