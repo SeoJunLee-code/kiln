@@ -1,5 +1,6 @@
-// How many of the quiet times `kiln playtest` tells are not quiet? Each is played forty times with random keys from its start
-// to its end; told wrongly is one in which that makes something else happen than the way's own keys do, in four plays or more
+// How many of the quiet times `kiln playtest` tells are not quiet? Each is played through forty times: one key all the time for
+// each there is, then the players of `playtest` that look ahead and go where they have not been. Told wrongly is one in which
+// that makes something else happen than the way's own keys do, in four plays of forty or more
 // (docs/PLAYFEEL-2026-12-22.ko.md §8). node bench/feelquiet.ts SCENE.kiln ...
 import { empties } from '../src/feel.ts';
 import { stream } from '../src/fuzz.ts';
@@ -13,7 +14,7 @@ import { open } from './feel.ts';
 let scenes = 0, told = 0, wrong = 0;
 for (const file of process.argv.slice(2)) {
   const o = await open(file).catch(() => undefined), s = o?.scene;
-  if (!s?.way || o!.from === 'solve') continue;
+  if (!s?.way) continue;
   scenes++;
   for (const e of empties(s).spans) {
     told++;
@@ -26,10 +27,15 @@ for (const file of process.argv.slice(2)) {
     let other = 0;
     for (let i = 0; i < 40; i++) {
       restore(w, was);
-      const r = stream(7, i);
-      let keys: string[] = [];
+      const r = stream(7, i), seen = new Set<string>(), spot = (): string => { const p = w.get(w.ids.get(s.hero) ?? -1, 'pos'); return p ? [p.x, p.y, p.z].map((v) => (v as number) >> 16).join() : 'gone'; };
+      let keys = s.moves[i % s.moves.length];
       for (let t = 0; w.tick < e.to - 30; t++) {
-        if (t % 20 === 0) keys = s.moves[r() % s.moves.length];
+        if (i >= s.moves.length && t % 10 === 0) {
+          // Where it has not been, as each key held for half a second leads.
+          const at = save(w), ways = s.moves.map((m) => { for (let q = 0; q < 30; q++) step(w, new Map([[w.tick, INPUTS.filter((k) => w.pressed.has(k) !== m.includes(k)).map((k): [string, boolean] => [k, m.includes(k)])]])); const c = spot(); restore(w, at); return (seen.has(c) ? 100 : 0) + (r() % 10); });
+          keys = s.moves[ways.indexOf(Math.min(...ways))];
+        }
+        seen.add(spot());
         const now = INPUTS.filter((k) => w.pressed.has(k) !== keys.includes(k)).map((k): [string, boolean] => [k, keys.includes(k)]);
         step(w, new Map([[w.tick, now]]));
       }

@@ -393,7 +393,26 @@ export function empties(s: Scene, way = s.way!): { share: number; spans: Empty[]
     i = j;
   }
   if (w.physics) freeLink(w);
+  spans.splice(0, spans.length, ...spans.filter((e) => still(s, way, e)));
   return { share: open.filter(Boolean).length / Math.max(1, open.length), spans, ticks: way.ticks };
+}
+
+/** Played all through with random keys, twenty times: does the same happen as when the way's own keys are pressed? One key for half a second does not come to a pit three steps off. */
+function still(s: Scene, way: Way, e: Empty): boolean {
+  const w = begin(s), script = parseInput(way.input);
+  while (w.tick < e.from) step(w, script);
+  const was = save(w), n = w.events.length, end = e.to - 30, tale = (): string => `${w.events.slice(n).map((x) => `${x.name} ${x.a} ${x.b}`).sort().join()} ${w.ids.size}`;
+  while (w.tick < end) step(w, script);
+  const own = tale();
+  let same = true;
+  for (let i = 0; i < 20 && same; i++) {
+    restore(w, was);
+    const r = stream(3, i);
+    for (let keys: string[] = [], next = w.tick; w.tick < end;) { if (w.tick >= next) { keys = s.moves[r() % s.moves.length]; next += 5 + (r() % 56); } step(w, hold(w, keys)); }
+    same = tale() === own;
+  }
+  if (w.physics) freeLink(w);
+  return same;
 }
 
 export interface Feel {
