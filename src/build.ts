@@ -479,7 +479,28 @@ export function remoteFiles(text: string): string[] {
   return [...new Set(found ?? [])].sort();
 }
 
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+/**
+ * A service worker (sw.js beside the page) for a host that sends no headers of its own choosing, as GitHub Pages: it answers
+ * every request of the page from the network with the headers that make the page cross-origin isolated, which threads need.
+ * It keeps nothing. `coep`: require-corp, which every browser knows; credentialless lets a picture of another site in.
+ */
+export const isolator = (coep: 'require-corp' | 'credentialless'): string => `addEventListener('install',()=>skipWaiting());addEventListener('activate',e=>e.waitUntil(clients.claim()));
+addEventListener('fetch',e=>{const q=e.request;if(new URL(q.url).origin!==location.origin)return;
+e.respondWith(fetch(q).then(r=>{if(!r.status||r.type==='opaque')return r;const h=new Headers(r.headers);h.set('Cross-Origin-Opener-Policy','same-origin');h.set('Cross-Origin-Embedder-Policy','${coep}');h.set('Cross-Origin-Resource-Policy','same-origin');return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h})}))});
+`;
+// The page's half: the first visit starts the worker and opens the page once more, now through it. Once a tab: where that does not
+// isolate the page (a browser without the header, a host that already refuses), the game runs on one thread. Not in a frame,
+// which its outer page would have to isolate.
+const ISOLATE = `<script>
+  if (!self.crossOriginIsolated && self.isSecureContext && navigator.serviceWorker && self === top) navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    let first = false;
+    try { first = !sessionStorage.getItem('kiln isolated'); sessionStorage.setItem('kiln isolated', '1'); } catch { /* nothing kept: it could go on for ever */ }
+    if (first) location.reload();
+  }).catch(() => {});
+</script>
+`;
+
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -583,7 +604,13 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
     }
   }
 
-  put('index.html', readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js'));
+  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
+  const page = readFileSync(join(ROOT, 'web/index.html'), 'utf8').replace('engine/web/player.ts', 'engine/web/player.js');
+  if (opts.isolate) {
+    if (!parts.has('box2d') && !parts.has('box3d')) throw new Error('--isolate is for the threads of rigid bodies on Box2D or Box3D, and this game has none');
+    put('sw.js', isolator(remote.length ? 'credentialless' : 'require-corp'));
+  }
+  put('index.html', opts.isolate ? page.replace('<head>\n', `<head>\n${ISOLATE}`) : page);
   put('config.json', JSON.stringify({ scene: basename(sceneFile), input: false, built: true, scenes, nav: parts.has('nav'), parent: parts.has('parent'), rules: parts.has('rules'), clips: parts.has('clips'), car: parts.has('car'), round: parts.has('round'), turnbox: parts.has('turnbox'), particles: parts.has('particles'), panel: !!opts.panel }));
   parts.delete('rigid'); // it is the backend's other half, not a part of its own
 
@@ -623,6 +650,5 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const text = '{"kilnManifest":1,"files":[\n' + files.map((f) => JSON.stringify(f)).join(',\n') + '\n]}\n';
   writeFileSync(join(outDir, MANIFEST), text);
   written.push(MANIFEST);
-  const remote = [...new Set(texts.filter(([f]) => f.endsWith('.kiln')).flatMap(([, t]) => remoteFiles(t)))].sort();
   return { written, skipped, remote, warnings, parts: [...parts].sort(), engineBytes, engineGzip, manifest: sha256(text) };
 }
