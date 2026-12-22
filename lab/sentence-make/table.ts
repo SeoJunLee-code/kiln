@@ -16,6 +16,6 @@ export const korean = (t: Table): boolean => /[가-힣]/.test(t.text);
 export function wordOf(t: Table, id: string): string {
   const x = t.things.find((o) => o.id === id), ko = korean(t);
   if (x?.at && x.by === 'said') return t.text.slice(...x.at);
-  const plain: Record<string, [string, string]> = { me: ['나', 'you'], shot: ['총알', 'shot'], wall: ['벽', 'wall'], soil: ['흙', 'soil'], exit: ['나가는 곳', 'way out'], start: ['처음 자리', 'start'], all: ['모두', 'everything'] };
+  const plain: Record<string, [string, string]> = { me: ['나', 'you'], shot: ['총알', 'shot'], wall: ['벽', 'wall'], soil: ['흙', 'soil'], exit: ['나가는 곳', 'way out'], start: ['돌아올 곳', 'the top'], all: ['모두', 'everything'] };
   return (plain[id] ?? [id, id])[ko ? 0 : 1];
 }

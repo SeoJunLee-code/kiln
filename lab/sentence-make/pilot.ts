@@ -61,6 +61,7 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
   const at = (id: number, s: number): [number, number] => { const [x, y] = mid(id), [vx, vy] = vel.get(id) ?? [0, 0]; let fx = x + vx * s; if (G('thing', id).move === 'bounce') { const W = F.w; fx = Math.abs(fx); fx = fx > W ? 2 * W - fx : fx; } return [fx, y + vy * s]; };
   const cell = (id: number): [number, number] => { const [x, y] = mid(id); return [Math.floor(x), Math.floor(y)]; };
 
+  const DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   let steps = 0;
   const hold = new Map<string, number>();
   function choose(me: number): Set<string> {
@@ -89,6 +90,9 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
       return out;
     }
     const [mx, my0] = mid(me), [hw, hh] = half(me), speed = t.speed / ONE, axisX = t.move !== 'keys-y', axisY = t.move !== 'keys-x';
+    // To run into the edge, or off it: straight on to the nearest.
+    const off = wants.find((x) => x.kind === 'leave' && x.a === my);
+    if (off) { const d: [string, number][] = [['left', mx], ['right', F.w - mx], ['up', my0], ['down', F.h - my0]], [k] = d.filter(([n]) => ((n === 'left' || n === 'right') ? axisX : axisY) && !(t.move === 'keys-turn' && ((n === 'left' && t.hx > 0) || (n === 'right' && t.hx < 0) || (n === 'up' && t.hy > 0) || (n === 'down' && t.hy < 0)))).sort((a, b) => a[1] - b[1])[0]; out.add(pre + k); return out; }
     if (t.cell) return walk(me, t, go.concat(save), bads, out, pre);
     // Lined up with what is shot at? The shot flies along (hx, hy).
     let aimAt: number | undefined;
@@ -109,12 +113,33 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
     const tgt = cand ? at(cand.id, axisX && axisY ? Math.min(0.5, Math.max(0, cand.s)) : Math.max(0, cand.s)) : aimAt !== undefined ? [aimAt, my0] : undefined;
     // Off the middle of a paddle, now to one side and now to the other, so the ball does not go up and down one line.
     if (tgt && cand && G('thing', cand.id).move === 'bounce') { const o = ((Math.floor(w.tick / 97) % 5) - 2) * 0.3; if (axisX) tgt[0] += o * hw; else tgt[1] += o * hh; }
+    // About a field: by a way through the cells no danger is near, not straight at it.
+    const free2 = axisX && axisY && cand && G('thing', cand.id).move !== 'bounce';
+    if (free2 && bads.length) {
+      const goals = new Set((save.length ? [cand.id] : go).map((id) => { const [x, y] = mid(id); return `${Math.floor(x)},${Math.floor(y)}`; }));
+      for (const air of [0.9, 0.35]) {
+        const near = (x: number, y: number): boolean => bads.some((id) => { const far = Math.min(0.6, Math.hypot(x - mx, y - my0) / speed), [bx, by] = at(id, far), [ex, ey] = half(id); return Math.abs(bx - x) < ex + hw + air && Math.abs(by - y) < ey + hh + air; });
+        const from: [number, number] = [Math.floor(mx), Math.floor(my0)], prev = new Map<string, [number, number] | null>([[`${from}`, null]]), q = [from];
+        let end: [number, number] | undefined;
+        for (let i = 0; i < q.length && !end; i++) for (const [a, b] of [...DIRS, [1, 1], [1, -1], [-1, 1], [-1, -1]] as [number, number][]) {
+          const c: [number, number] = [q[i][0] + a, q[i][1] + b];
+          if (c[0] < 0 || c[1] < 0 || c[0] >= F.w || c[1] >= F.h || prev.has(`${c}`) || near(c[0] + 0.5, c[1] + 0.5)) continue;
+          prev.set(`${c}`, q[i]); q.push(c);
+          if (goals.has(`${c}`)) { end = c; break; }
+        }
+        if (!end) continue;
+        const path: [number, number][] = [];
+        for (let c: [number, number] | null = end; c; c = prev.get(`${c}`)!) path.unshift(c);
+        if (path.length > 3) { tgt![0] = path[2][0] + 0.5; tgt![1] = path[2][1] + 0.5; } else { const id = (save.length ? [cand.id] : go).find((g) => { const [x, y] = mid(g); return `${Math.floor(x)},${Math.floor(y)}` === `${end}`; }); if (id !== undefined) [tgt![0], tgt![1]] = mid(id); }
+        break;
+      }
+    }
     let best = Infinity, pick: [number, number] = [0, 0];
     for (const dx of axisX ? [0, 1, -1] : [0]) for (const dy of axisY ? [0, 1, -1] : [0]) {
       const d = dx && dy ? 0.707 : 1; let cost = 0;
-      for (const s of [0.05, 0.15, 0.25, 0.4, 0.55, 0.75, 1]) {
+      for (const s of free2 ? [0.05, 0.12, 0.2, 0.3] : [0.05, 0.15, 0.25, 0.4, 0.55, 0.75, 1]) {
         const x = Math.max(hw, Math.min(F.w - hw, mx + dx * d * speed * s)), y = Math.max(hh, Math.min(F.h - hh, my0 + dy * d * speed * s));
-        for (const id of bads) { const [bx, by] = at(id, s), [ex, ey] = half(id), gx = Math.abs(bx - x) - ex - hw, gy = Math.abs(by - y) - ey - hh, gap = Math.max(gx, gy); if (gap < 0.12) cost += 60 / (s + 0.1); else if (gap < 1.2) cost += (1.2 - gap) * 2; }
+        for (const id of bads) { const [bx, by] = at(id, s), [ex, ey] = half(id), gx = Math.abs(bx - x) - ex - hw, gy = Math.abs(by - y) - ey - hh, gap = Math.max(gx, gy); if (gap < 0.12) cost += 60 / (s + 0.1); else if (gap < 1.2 && !free2) cost += (1.2 - gap) * 2; }
       }
       if (tgt) cost += Math.min(...[0.1, 0.25].map((s) => Math.hypot(axisX ? mx + dx * d * speed * s - tgt[0] : 0, axisY ? my0 + dy * d * speed * s - tgt[1] : 0))) * 3;
       else if (aim === 'win') cost += Math.hypot(mx + dx * 2 - F.w / 2, (my0 + dy * 2 - F.h / 2) * (axisY ? 1 : 0)) * 0.1;
@@ -127,7 +152,6 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
     return new Set([...out].map((k) => pre + k));
   }
 
-  const DIRS: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   function walk(me: number, t: Any, go: number[], bads: number[], out: Set<string>, pre: string): Set<string> {
     const map = w.ids.get('map'), rows: string[] | undefined = map === undefined ? undefined : (G('tiles', map).rows as string).split('\n'), dig = rules.some((r) => r.when[2] === 'soil');
     const from: [number, number] = t.gx >= 0 ? [t.gx, t.gy] : cell(me), body = on(`${tagOf(me)}-body`).map((id) => `${cell(id)}`), goals = new Set(go.map((id) => `${cell(id)}`));

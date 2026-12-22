@@ -302,6 +302,7 @@ function en(text: string): Parsed {
         continue;
       }
     }
+    if (w === 'by' && /ing$/.test(nx) && verbEn(nx)) { use(i); subj = undefined; cur = undefined; type = 'main'; want = true; start = true; prep = ''; continue; }
     if (PREP.test(w)) {
       prep = w; use(i);
       if (w === 'back' && cur) cur.back = true;
@@ -515,7 +516,7 @@ export function read(raw: string): Table {
         if (aim && [f.obj, f.to].some((q) => q && ['edge', 'body'].includes(q.noun?.kind ?? ''))) aim = undefined;
         // Thrown is what flies; so is an arrow or a laser that is shot. What it is for is the target.
         const target = [thing(f.to), thing(f.with)].find((q) => q && q !== me && q !== aim);
-        if (aim && f.v !== 'destroy' && (f.v === 'throw' || target || (/^(화살|arrow|레이저|laser|불덩이|fireball|눈덩이|snowball|번개|lightning)/i.test(text.slice(...aim.at!)) && t.things.some((q) => q !== aim && q !== me && HARM.has(kindOf(q)))))) { aim.id = 'shot'; aim.move = 'shot'; aim.n = 'many'; aim = target; }
+        if (aim && f.v !== 'destroy' && (f.v === 'throw' || target || (/^(화살|arrow|레이저|laser|불덩이|fireball|눈덩이|snowball|번개|lightning)/i.test(text.slice(...aim.at!)) && t.things.some((q) => q !== aim && q !== me && HARM.has(kindOf(q)))))) { const was = aim.id; t.rules = t.rules.filter((r) => !r.when.includes(was)); aim.id = 'shot'; aim.move = 'shot'; aim.n = 'many'; aim = target; }
         if (f.v === 'destroy' && ball && !uses('shoot').length) {
           const b = aim ?? t.things.find((q) => kindOf(q) === 'brick');
           if (!b || b === ball) { unsaid(f); break; }
@@ -670,6 +671,9 @@ export function read(raw: string): Table {
   if (uses('dig').length && !t.rules.some((r) => r.when.includes('start'))) { /* it may stay below */ }
   // Going back up counts once something was brought from below.
   for (const r of t.rules) if (r.when[0] === 'touch' && r.when[2] === 'start') { const h = t.counts.find((c) => c.id.startsWith('have:')); if (h && !r.if) r.if = ['count', h.id, '>=', needs.get(h.id) ?? null]; }
+
+  // What is shot is meant for what does harm, when nothing else is named.
+  if (t.rules.some((r) => r.when[0] === 'key') && !t.rules.some((r) => r.when[1] === 'shot')) for (const x of t.things) if (!x.who && x.id !== 'shot' && HARM.has(kindOf(x))) rule(['touch', 'shot', x.id], [['gone', x.id], ['gone', 'shot']], x.at, 'implied');
 
   // ---- how each moves, where the sentence does not say
   const covers = t.rules.some((r) => r.when[0] === 'cover'), falls = t.things.some((x) => !x.who && x.move === 'down'), rises = t.things.some((x) => !x.who && x.move === 'up');

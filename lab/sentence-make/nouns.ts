@@ -59,7 +59,6 @@ export const NOUNS: Noun[] = [
     ⛷ | 스키, 스키어, skier, snowboarder
     🏊 | 잠수부, 다이버, diver, swimmer
     🤖 | 로봇, robot
-    🐉 | 용, 드래곤, dragon
     🧲 | 자석, magnet
     🧺 | 바구니, 접시, 그릇, basket, bucket, plate, bowl, net`),
   ...N('foe', `
@@ -86,6 +85,7 @@ export const NOUNS: Noun[] = [
     ❄ | 눈, 눈송이, 눈덩이, snow, snowflake, snowball
     💩 | 똥, 쓰레기, poop, trash, garbage, junk
     🦟 | 모기, 파리, mosquito, fly, flies, insect, bug, 벌레
+    🐉 | 용, 드래곤, dragon
     👹 | 도깨비, goblin, orc, troll, 오크, 고블린
     💀 | 해골, skeleton
     🧛 | 흡혈귀, 뱀파이어, vampire
@@ -213,5 +213,5 @@ export function nounOf(word: string): Noun | undefined {
 /** The sign drawn for what the sentence calls a thing ('' when there is none): its own, else that of its last word. */
 export function glyphOf(word: string, id: string): string {
   const own = nounOf(word) ?? word.split(/\s+/).reverse().map(nounOf).find((n) => n?.glyph);
-  return own?.glyph ?? (id === 'me' ? '🙂' : id === 'exit' ? '🏁' : '');
+  return own?.glyph ?? (id === 'me' || /^you$/i.test(word) ? '🙂' : id === 'exit' ? '🏁' : '');
 }

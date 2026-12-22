@@ -23,6 +23,7 @@ export default (k: Any): void => {
   k.component('rule', 'when it happens, if, what is done', [f('when', 'str', ''), f('if', 'str', '-'), f('do', 'str', ''), f('was', 'str', ''), f('t', 'int', 0)]);
   k.component('stream', 'brings parked things in from an edge', [f('of', 'str', ''), f('from', 'str', 'top'), f('every', 'fx', ONE), f('next', 'int', 20)]);
   k.component('clock', 'shows the seconds left of s', [f('s', 'int', 60), f('text', 'str', '%')]);
+  k.component('ending', 'what is shown once it has ended (@: whose win)', [f('won', 'str', ''), f('lost', 'str', '')]);
   k.component('count', 'a number of the game', [f('n', 'int', 0), f('text', 'str', '%')]);
 
   const div = (a: number, b: number): number => Math.floor(a / b);
@@ -237,7 +238,7 @@ export default (k: Any): void => {
       const id = w.match(`#${c.of}`).find((o: number) => !w.get(o, 'thing').on);
       if (id === undefined) continue;
       const t = w.get(id, 'thing'), p = w.get(id, 'pos'), b = w.get(id, 'box'), W = F.w * ONE, H = F.h * ONE;
-      const side = c.from === 'sides' ? (w.rand() & 1 ? 'left' : 'right') : c.from;
+      const side = c.from === 'sides' ? (w.rand() & 1 ? 'left' : 'right') : c.from === 'any' && t.move !== 'still' ? ['left', 'right', 'top', 'bottom'][w.rand() % 4] : c.from;
       const along = (n: number): number => ONE + (w.rand() % Math.max(1, n - 2 * ONE));
       t.on = 1; t.gx = t.gy = -1; t.kt = 0; t.vx = t.vy = 0;
       if (side === 'top' || side === 'bottom') { p.x = Math.min(W - b.w - ONE, along(W - b.w)); p.y = side === 'top' ? -b.h : H; }
@@ -309,7 +310,8 @@ export default (k: Any): void => {
     } else if (what === 'leave') {
       for (const a of list(w, A)) {
         const p = w.get(a, 'pos'), b = w.get(a, 'box'), any = B === 'any';
-        const out = ((any || B === 'left') && p.x + b.w <= 0) || ((any || B === 'right') && p.x >= F.w * ONE) || ((any || B === 'top') && p.y + b.h <= 0) || ((any || B === 'bottom') && p.y >= F.h * ONE);
+        // Who the keys move is held in the field: for them the edge itself is it.
+        const at = w.get(a, 'thing').who && !w.get(a, 'thing').cell, out = at ? ((any || B === 'left') && p.x <= 0) || ((any || B === 'right') && p.x + b.w >= F.w * ONE) || ((any || B === 'top') && p.y <= 0) || ((any || B === 'bottom') && p.y + b.h >= F.h * ONE) : ((any || B === 'left') && p.x + b.w <= 0) || ((any || B === 'right') && p.x >= F.w * ONE) || ((any || B === 'top') && p.y + b.h <= 0) || ((any || B === 'bottom') && p.y >= F.h * ONE);
         if (!out) continue;
         fire(a, -1);
         if (F.end) return;
@@ -345,6 +347,6 @@ export default (k: Any): void => {
     for (const id of w.query('count', 'label')) { const c = w.get(id, 'count'); w.get(id, 'label').text = c.text.replace('%', String(c.n)); }
     for (const id of w.query('clock', 'label')) { const c = w.get(id, 'clock'); if (!F.end) w.get(id, 'label').text = c.text.replace('%', String(Math.max(0, Math.ceil((c.s * w.hz - w.tick) / w.hz)))); }
     const end = w.ids.get('ending');
-    if (end !== undefined && F.end) { const l = w.get(end, 'label'), [won, lost] = w.get(end, 'count').text.split('|'); l.text = F.end === 1 ? won.replace('@', String(F.by)) : lost; }
+    if (end !== undefined && F.end) { const e = w.get(end, 'ending'); w.get(end, 'label').text = F.end === 1 ? e.won.replace('@', String(F.by)) : e.lost; }
   });
 };

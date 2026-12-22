@@ -94,7 +94,7 @@ function boxes(W: number, H: number, n: number, rnd: () => number): { g: string[
 }
 
 export function compose(t: Table, seed = 1): Game {
-  const rnd = rng(seed), ko = korean(t), W = 24, H = 14, chosen: Game['chosen'] = [], say = (id: string): string => wordOf(t, id);
+  const rnd = rng(seed), ko = korean(t), W = 24, H = 14, chosen: Game['chosen'] = [], say = (id: string): string => { const x = t.things.find((o) => o.id === id), w = wordOf(t, id); return x?.who && t.things.some((o) => o !== x && o.who && wordOf(t, o.id) === w) ? `${w} ${x.who}` : w; };
   const has = (form: string): boolean => t.place.some((p) => p.form === form), from = (id: string): string | undefined => t.place.find((p) => p.of === id && p.form.startsWith('from-'))?.form.slice(5);
   const rules: Rule[] = t.rules.map((r) => ({ ...r, when: [...r.when], if: r.if && [...r.if], do: r.do.map((d) => [...d]) }));
   const things: Thing[] = t.things.map((x) => ({ ...x })), get = (id: string): Thing | undefined => things.find((x) => x.id === id);
@@ -210,7 +210,7 @@ export function compose(t: Table, seed = 1): Game {
     });
   }
   // Eaten while its eater grows, the only one of it must come again.
-  for (const x of things) if (!x.who && x.move === 'still' && does('gone', x.id).length && !when('none', x.id).length && !isGoal(x) && !named.has('soil') && !has('maze') && !cover) {
+  for (const x of things) if (!x.who && ['still', 'roam'].includes(x.move) && does('gone', x.id).length && !when('none', x.id).length && !isGoal(x) && !named.has('soil') && !has('maze') && !cover) {
     const need = rules.find((r) => r.when[0] === 'count' && does('add', String(r.when[1])).some((q) => q.when.includes(x.id)));
     if (x.n === 'many' || (need && +need.when[3]! > (pos.get(x.id)?.length ?? 0))) for (const r of does('gone', x.id)) r.do.push(['make', x.id]);
   }
@@ -218,7 +218,8 @@ export function compose(t: Table, seed = 1): Game {
   // ---- the scene ----
   const out: string[] = [], bind: Record<string, string> = {}, words = (s: string): string => s.trim().replace(/\s+/g, '_') || '_';
   const SPEED: Record<string, number> = { 'keys-x': 11, 'keys-y': 10, 'keys-xy': 8, 'keys-step': 8, 'keys-turn': 7, 'keys-jump': 7, down: 4, up: 4, left: 5, right: 5, across: 4, bounce: 11, roam: 3, shot: 18, still: 0 };
-  out.push(`# ${t.text}`, '# Made from the meaning table by lab/sentence-make; the rules are the `rule` lines.', `world hz=60 seed=${seed}`, 'use ./parts.ts', '', 'entity game', '  pos 0 0', `  arena ${W1} ${H1}`, '', 'entity view', `  pos ${r2(W1 / 2)} ${r2(H1 / 2 + 0.9)}`, `  camera ${Math.max(W1, 24)} ${H1 + 4.6}`, '', 'entity ground', '  pos 0 0', `  box ${W1} ${H1}`, '  sprite color=#1c2129', '');
+  out.push(`# ${t.text}`, '# Made from the meaning table by lab/sentence-make; the rules are the `rule` lines.', `world hz=60 seed=${seed}`, 'use ./parts.ts', '', 'entity game', '  pos 0 0', `  arena ${W1} ${H1}`, '', 'entity view', `  pos ${r2(W1 / 2)} ${r2(H1 / 2 + 0.9)}`, `  camera ${Math.max(W1, 24)} ${H1 + 4.6}`, '', ...(g ? [] : ['entity ground', '  pos 0 0', `  box ${W1} ${H1}`, `  sprite color=${has('river') ? '#16344a' : '#1c2129'}`, '']));
+  if (has('lanes') && !g) { const n = t.place.find((p) => p.form === 'lanes')!.n ?? 4; for (let l = 0; l < n; l++) out.push(`entity lane_${l + 1}`, `  pos 0 ${r2(1.95 + (l * (H - 4.5)) / n + 0.1)}`, `  box ${W} ${r2((H - 4.5) / n - 0.2)}`, '  sprite color=#262c36', ''); }
   if (g) out.push('entity map', '  pos 0 0', `  tiles solid=${named.has('soil') ? '#=' : '#'} paint=#:#3b4252${named.has('soil') ? ',=:#7a5a3c' : ''}`, ...g.map((r) => `    ${r.join('')}`), '');
   const look: Look[] = [], taken = new Set<string>();
   things.forEach((x, i) => {
@@ -228,13 +229,13 @@ export function compose(t: Table, seed = 1): Game {
     // No two kinds of thing have the same colour.
     const said = COLORS[x.look?.color ?? ''], color = said && !taken.has(said) ? said : [x.who === 1 ? '#5bc0de' : x.who === 2 ? '#f0883e' : x.id === 'shot' ? '#ffe66d' : PALETTE[i % PALETTE.length], ...PALETTE].find((c) => !taken.has(c)) ?? '#ffffff';
     taken.add(color);
-    const shape = x.move === 'bounce' || x.id === 'shot' ? 'round' : 'box', glyph = ps.length && h >= 0.7 && w < 3 ? glyphOf(say(x.id), x.id) : '';
-    if (x.id !== 'shot' && x.id !== 'start') look.push({ at: x.at, word: say(x.id), color, shape, glyph });
+    const shape = x.move === 'bounce' || x.id === 'shot' ? 'round' : 'box', own = glyphOf(wordOf(t, x.id), x.id) || (/(one|ones|것|거)$|^(초록|빨강|파랑|노랑|하양|검정)/i.test(wordOf(t, x.id)) ? glyphOf(wordOf(t, things[i - 1]?.id ?? ''), '') : ''), glyph = ps.length && h >= 0.7 && w < 3 ? (own === '🍎' && x.look?.color === 'green' ? '🍏' : own) : '';
+    if (x.id !== 'shot') look.push({ at: x.at, word: say(x.id), color: x.id === 'start' ? '#2b4a3a' : color, shape, glyph: x.id === 'start' ? '' : glyph });
     const sprite = `  sprite ${glyph ? `glyph=${glyph} ` : ''}color=${color}${shape === 'round' ? '\n  round' : ''}`;
     if (x.id === 'start' && named.has('soil')) { bind.start = '#start'; }
     const wall = does('block', x.id).length || does('open', x.id).length || x.id === 'wall' || (cover && cover.when[1] === x.id) ? ' wall=1' : '', on = streams.has(x.id) || x.id === 'shot' ? ' on=0' : '';
     bind[x.id] = ps.length > 1 ? `#${safe(x.id)}` : safe(x.id);
-    const foe = things.find((o) => !o.who && when('touch', 'shot').some((r) => r.when.includes(o.id))), up = foe && (foe.move === 'down' || from(foe.id) === 'top');
+    const foe = things.find((o) => !o.who && o.id !== 'shot' && when('touch', 'shot').some((r) => r.when.includes(o.id))), up = foe && (foe.move === 'down' || from(foe.id) === 'top');
     const aim = x.id === 'shot' ? (up ? ' hy=-1' : foe?.move === 'up' ? ' hy=1' : foe?.move === 'left' ? ' hx=1' : '') : x.move === 'bounce' && mine.length === 1 ? ' hy=1' : '';
     ps.forEach((p, n) => {
       const px = p[0] + (cell && p[0] > -100 ? 0.1 : 0), py = p[1] + (cell && p[0] > -100 ? 0.1 : 0), lane = x.move === 'across' && !streams.has(x.id) ? ` hx=${Math.floor(n / 3) % 2 ? -1 : 1}` : '';
@@ -256,7 +257,9 @@ export function compose(t: Table, seed = 1): Game {
   // ---- what the player is told, from the rules ----
   const cond = (c: When0): string => {
     const [k, a, b, n] = c.map(String), A = say(a), B = say(b);
-    const s: Record<string, [string, string]> = { touch: [`${A}와(과) ${B}이(가) 닿으면`, `${A} touches ${B}`], 'touch-self': [`${A}이(가) 자기 몸에 닿으면`, `${A} touches itself`], leave: [`${A}이(가) ${ko ? { bottom: '아래로', top: '위로', left: '왼쪽으로', right: '오른쪽으로', any: '밖으로' }[b] : b} 나가면`, `${A} goes off (${b})`], key: ['누르면', 'the key is pressed'], every: [`${a}초마다`, `every ${a} s`], after: [`${a}초가 지나면`, `${a} seconds pass`], count: [`${nameOf(a)} ${n}${b === '<=' ? ' 이하면' : '이면'}`, `${nameOf(a)} ${b === '<=' ? 'is down to' : 'is'} ${n}`], none: [`${A}이(가) 하나도 없으면`, `no ${A} is left`], cover: [`${B}을(를) ${A}(으)로 다 덮으면`, `every ${B} has ${A} on it`] };
+    // The ending a Korean word takes by whether it ends in a consonant.
+    const j = (w: string, on: string, off: string): string => { const x = (w || ' ').charCodeAt((w || ' ').length - 1) - 0xac00; return w + (x >= 0 && x < 11172 && x % 28 ? on : off); };
+    const s: Record<string, [string, string]> = { touch: [`${j(A, '이', '가')} ${B}에 닿으면`, `${A} touches ${B}`], 'touch-self': [`${j(A, '이', '가')} 자기 몸에 닿으면`, `${A} touches itself`], leave: [`${j(A, '이', '가')} ${ko ? { bottom: '아래로', top: '위로', left: '왼쪽으로', right: '오른쪽으로', any: '밖으로' }[b] : b} 나가면`, `${A} goes off (${b})`], key: ['누르면', 'the key is pressed'], every: [`${a}초마다`, `every ${a} s`], after: [`${a}초가 지나면`, `${a} seconds pass`], count: [`${nameOf(a)} ${n}${b === '<=' ? ' 이하면' : '이면'}`, `${nameOf(a)} ${b === '<=' ? 'is down to' : 'is'} ${n}`], none: [`${j(A, '이', '가')} 하나도 없으면`, `no ${A} is left`], cover: [`${j(B, '을', '를')} ${j(A, '으로', '로')} 다 덮으면`, `every ${B} has ${A} on it`] };
     return (s[k] ?? [k, k])[ko ? 0 : 1];
   };
   const told = (r: Rule): string => (r.if ? (ko ? `${cond(r.if)} ` : `${cond(r.if)} and `) : '') + cond(r.when), lines: string[] = [];
@@ -264,7 +267,7 @@ export function compose(t: Table, seed = 1): Game {
   const keys: Game['keys'] = mine.map((x) => ({ who: x.who, key: { 'keys-x': 'left right', 'keys-y': 'up down' }[x.move] ?? 'left right up down', does: ko ? `${say(x.id)} 움직이기` : `move ${say(x.id)}` }));
   for (const r of when('key')) keys.push({ who: 1, key: 'space', does: r.do.map((d) => ({ make: ko ? '쏘기' : 'shoot' }[String(d[0])] ?? String(d[0]))).join(' ') });
   for (const c of chosen) c.says = lines.find((l) => l.includes(String(c.value))) ?? `${c.what} ${c.value}`;
-  out.push('entity ending', `  count text=${words(says.win.replace('{n}', '@'))}|${words(says.lose)}`, '  pin center', '  label _ color=#ffffff', '');
+  out.push('entity ending', `  ending won=${words(says.win.replace('{n}', '@'))} lost=${words(says.lose)}`, '  pin center', '  label _ color=#ffffff', '');
   // Under the field: what is what, which keys, and how it is won and lost.
   const unit = Math.max(W1, 24) / Math.max(1, look.length + 1);
   look.forEach((l, i) => out.push(`entity key_${i + 1}`, `  pos ${r2(unit * (i + 0.6))} ${r2(H1 + 0.3)}`, '  box 0.8 0.8', `  sprite ${l.glyph ? `glyph=${l.glyph} ` : ''}color=${l.color}`, ...(l.shape === 'round' ? ['  round'] : []), '', `entity name_${i + 1}`, `  pos ${r2(unit * (i + 0.6) + 0.4)} ${r2(H1 + 1.75)}`, `  label ${words(l.word)}`, ''));
