@@ -99,7 +99,8 @@ export const windowsStart = '@echo off\r\n"%~dp0node\\node.exe" "%~dp0lib\\src\\
 export const engineProgram = (platform: string): string =>
   platform.startsWith('darwin') ? 'Electron.app/Contents/MacOS/Electron' : platform.startsWith('win32') ? 'electron.exe' : 'electron';
 
-const readme = (platform: string, engine: boolean): string => {
+/** README.txt at the top of a bundle: the first commands, in an order that works, and the first-start warning. */
+export const readme = (platform: string, engine: boolean): string => {
   const win = platform.startsWith('win32');
   const kiln = win ? 'kiln.cmd' : './kiln';
   return [
@@ -107,7 +108,8 @@ const readme = (platform: string, engine: boolean): string => {
     '',
     'Nothing to install: unzip and run, from this folder:',
     `  ${kiln} new mygame`,
-    `  ${kiln} test mygame`,
+    `  ${kiln} solve mygame/game.kiln --out mygame/game.input   (finds the keys that win it)`,
+    `  ${kiln} test mygame                                      (plays them and checks the game)`,
     `  ${kiln} guide`,
     '',
     `The MCP server: ${kiln} mcp. \`kiln new\` writes a .mcp.json that starts it with this folder's Node.`,
@@ -117,6 +119,8 @@ const readme = (platform: string, engine: boolean): string => {
     win ? 'Windows: SmartScreen may say "Windows protected your PC"; More info, then Run anyway.'
       : platform.startsWith('darwin') ? 'macOS: if a downloaded zip was unpacked by Finder, run once: xattr -dr com.apple.quarantine <this folder>'
         : 'Linux: the zip keeps the programs executable when unpacked with unzip.',
+    '',
+    `Licences: Kiln is MIT OR Apache-2.0 (lib/LICENSE); what else is inside is listed in lib/THIRD-PARTY.md, Node's in node/LICENSE${engine ? ", Electron's and Chromium's in engine/LICENSE and engine/LICENSES.chromium.html" : ''}.`,
     '',
   ].join(win ? '\r\n' : '\n');
 };
