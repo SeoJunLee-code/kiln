@@ -94,7 +94,8 @@ for (const [id, dim] of opt('scenes', 'flat1000,flat5000,heap1000,heap4800').spl
   for (let r = 0; r < runs; r++) for (let k = 0; k < sides.length; k++) {
     const i = (k + r) % sides.length, o = await run(sides[i][1], 13);
     if (o.ms.length !== s.ticks || o.awake.length !== s.ticks || o.end.length !== 2 * count || o.end.some((x) => !Number.isFinite(x))) throw new Error(`${id} on ${sides[i][0]}: not a whole run`);
-    if (o.ms.filter((x) => x === 0).length > s.ticks / 2) throw new Error(`${id} on ${sides[i][0]}: most ticks took no time`);
+    const up = o.ms.filter((_, t) => o.awake[t] === count); // (asleep, a tick may well read 0)
+    if (up.filter((x) => x === 0).length > up.length / 2) throw new Error(`${id} on ${sides[i][0]}: most ticks took no time`);
     got[i].push(o);
   }
   const until = Math.min(...got.flat().map((o) => { const t = o.awake.findIndex((n) => n < count); return t < 0 ? s.ticks : t; }));
@@ -106,6 +107,6 @@ for (const [id, dim] of opt('scenes', 'flat1000,flat5000,heap1000,heap4800').spl
     lines.push(...rows.map((x) => JSON.stringify(x)));
     console.log(`| ${id} | ${kind} | ${sides[i][0]} | ${rows[0].ticks} | ${mid(rows.map((x) => x.p95))} | ${mid(rows.map((x) => x.max))} | ${mid(rows.map((x) => x.whole))} | ${Math.min(...rows.map((x) => x.awake))} of ${count} |`);
   });
+  if (opt('out', '')) writeFileSync(opt('out', ''), lines.join('\n') + '\n'); // after each scene, so what is measured is kept
 }
-if (opt('out', '')) writeFileSync(opt('out', ''), lines.join('\n') + '\n');
 server.close(); process.exit(0);
