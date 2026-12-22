@@ -149,19 +149,28 @@ try {
   const replay: string | null = /*play*/segOf(/*/play*/cfg.input ? await (await fetch('input')).text() : null/*play*/)/*/play*/;
   // A reload (`play`) imports them again from another base.
   let mouse = false;
-  const scripts = async (text: string, base: URL/*play*/, played = true/*/play*/): Promise<Mods> => {
-    const mods: Mods = { pre: [], post: [] };
+  const found = async (text: string, base: URL/*play*/, played = true/*/play*/): Promise<[string, Parameters<typeof useScript>[0]][]> => {
+    const out: [string, Parameters<typeof useScript>[0]][] = [];
     /*play*/if (played)/*/play*/ mouse = false;
     for (const m of text.matchAll(/^use\s+(\S+)\s*$/gm)) {
       // A built folder holds scripts as .js.
       const url = new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href;
       // The pointer and the mouse button are input only for a game whose scripts read them.
       /*play*/if (played)/*/play*/ mouse ||= /\bpointer\b|['"`]mouse['"`]/.test(await (await fetch(url)).text());
-      const why = useScript(await import(url), mods);
-      if (why) throw new Error(`E K134 script '${m[1]}': ${why}`);
+      out.push([m[1], await import(url)]);
+    }
+    return out;
+  };
+  // This is where scripts define their components; nothing waits in it.
+  const used = (all: [string, Parameters<typeof useScript>[0]][]): Mods => {
+    const mods: Mods = { pre: [], post: [] };
+    for (const [name, m] of all) {
+      const why = useScript(m, mods);
+      if (why) throw new Error(`E K134 script '${name}': ${why}`);
     }
     return mods;
   };
+  const scripts = async (text: string, base: URL): Promise<Mods> => used(await found(text, base));
   // A built game that does not use navigation was built without it.
   if (cfg.nav !== false) await import('../src/nav.ts');
   if (cfg.parent !== false) await import('../src/kin.ts');
@@ -733,14 +742,21 @@ try {
     await soon();
     if (mine !== version) return;
     // Scripts of its own, from a path of their own: what one keeps in a variable (against `guide script`) is not the played game's.
-    const b: Code = [text, await scripts(text, new URL(`v/${++asks}/game/`, location.href), false), now];
+    const copies = await found(text, new URL(`v/${++asks}/game/`, location.href), false);
     if (mine !== version) return;
-    const [x, y] = [a, b].map(([text, m, defs]) => {
-      define(defs);
-      const w = fresh(text, m);
-      changes?.(w);
-      return { w, defs, input: parseInput(input, 'input') };
-    }) as [Side, Side];
+    // The definitions are changed and put back (`now`) with no wait between, here and in each slice below: no frame,
+    // event or timer ever comes upon any but the played game's own.
+    let sides: Side[];
+    try {
+      const b: Code = [text, used(copies), now];
+      sides = [a, b].map(([text, m, defs]) => {
+        define(defs);
+        const w = fresh(text, m);
+        changes?.(w);
+        return { w, defs, input: parseInput(input, 'input') };
+      });
+    } finally { define(now); }
+    const [x, y] = sides;
     interface Side { w: World; defs: Defs; input: InputScript }
     const on = (s: Side): void => { if (s.w.tick < r.reached && !ends(s.w)) { define(s.defs); step(s.w, s.input); changes?.(s.w); } };
     try {
