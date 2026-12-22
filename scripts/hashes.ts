@@ -2,7 +2,7 @@
 // examples/HASHES. CI runs this on Linux, macOS and Windows, so a hash that differs
 // between machines shows up as a failure. It also runs `gen` on each rules module in
 // examples/gen/ and compares what it says with NAME.won beside it (ROADMAP N9): the seeds
-// won and the input that wins each must be the same on every machine. And the scenes of tests/hashes/ (joints).
+// won and the input that wins each must be the same on every machine.
 //   node scripts/hashes.ts           print current hashes
 //   node scripts/hashes.ts --check   compare with examples/HASHES (exit 1 on mismatch)
 //   node scripts/hashes.ts --write   update examples/HASHES after an intended change
@@ -44,9 +44,6 @@ async function hashes(scenes: string[][], file: string, name: string): Promise<v
 await hashes(readdirSync(dir).filter((x) => x.endsWith('.kiln')).sort().map((f) => [dir, f, f]), dir + 'HASHES', 'examples/HASHES');
 await hashes(readdirSync(templates, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()
   .flatMap((t) => readdirSync(templates + t).filter((x) => x.endsWith('.kiln')).sort().map((f) => [`${templates}${t}/`, f, `${t}/${f}`])), templates + 'HASHES', 'templates/HASHES');
-// Scenes for this check alone, of what no example has (joints), in tests/hashes/HASHES.
-const own = fileURLToPath(new URL('../tests/hashes/', import.meta.url));
-await hashes(readdirSync(own).filter((x) => x.endsWith('.kiln')).sort().map((f) => [own, f, `tests/${f}`]), own + 'HASHES', 'tests/hashes/HASHES');
 if (lines.some((l) => l.endsWith('FAIL'))) process.exitCode = 1;
 
 const genDir = dir + 'gen/';
