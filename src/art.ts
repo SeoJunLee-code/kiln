@@ -54,8 +54,6 @@ const light = (g: G, c: string, k: number): string => mix(g, c, '#ffffff', k);
 const dark = (g: G, c: string, k: number): string => mix(g, c, '#120c24', k);
 /** A number from 0 to 1 that a pair of whole numbers always gives. */
 const noise = (a: number, b: number): number => { let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-/** The same, smooth between whole numbers: the outline of a hill. */
-const smooth = (x: number, s: number): number => { const i = Math.floor(x), f = x - i, k = f * f * (3 - 2 * f); return noise(i, s) * (1 - k) + noise(i + 1, s) * k; };
 
 /** The colour of a picture that has none of its own. */
 const OWN: Record<string, string> = { hero: '#ffb84d', foe: '#e2506a', coin: '#ffc93c', gem: '#43d3e8', heart: '#f2546b', key: '#ffc93c', spikes: '#c9d2dd', liquid: '#2f86c9', door: '#4fbf6b', flag: '#f2546b', crate: '#b9824c', plank: '#b9824c', panel: '#d7dbe2' };
@@ -179,8 +177,13 @@ function calm(g: G, a: Art, w: World, cw: number, ch: number, image: (path: stri
 /** Whether something plays in a scene: its backdrop is then calm, and a plate behind words need not hide what is under it. */
 export const plays = (w: World): boolean => (bodies.get(w)?.length ?? 0) > 0;
 
+/** Where a 3D camera looks, for the backdrop behind it: degrees about the upright axis, and how far down the picture the horizon is, 0 to 1. */
+export interface Way { yaw: number; top: number }
+
 /** What is behind everything: the sky, a light in it, three layers further and nearer, what drifts, darker corners. px, py: how far the camera has gone, in pixels. */
-export function back(g: G, a: Art, cw: number, ch: number, px: number, py: number, w: World, image: (path: string) => HTMLImageElement | null, scale: number, ox: number, oy: number): void {
+export function back(g: G, a: Art, cw: number, ch: number, px: number, py: number, w: World, image: (path: string) => HTMLImageElement | null, scale: number, ox: number, oy: number, way?: Way): void {
+  // Turned once round, a thing drawn every `each` pixels comes back to where it was: how far it is moved, as a camera going `k` pixels a pixel would.
+  const round = 2 * Math.PI * 2.5 * cw, turn = way ? way.yaw / 360 : 0, moved = (k: number, each: number): number => (way ? turn * each * Math.max(1, Math.round((round * k) / each)) : px * k);
   const fill = g.createLinearGradient(0, 0, 0, ch), low = a.low, u = Math.min(cw, ch) / 12, t = a.t;
   fill.addColorStop(0, a.sky);
   fill.addColorStop(1, low);
@@ -196,23 +199,23 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
   };
   sun(cw * 0.76, ch * 0.26, ch * 0.75);
   if (a.drift === 'stars') for (let i = 0; i < 90; i++) {
-    const x = (((noise(i, 1) * cw * 1.2 - px * 0.03) % (cw * 1.1)) + cw * 1.1) % (cw * 1.1), y = noise(i, 2) * ch * (a.far === 'stars' ? 1 : 0.6), r = (0.4 + noise(i, 3)) * u * 0.05;
+    const x = (((noise(i, 1) * cw * 1.2 - moved(0.03, cw * 1.1)) % (cw * 1.1)) + cw * 1.1) % (cw * 1.1), y = noise(i, 2) * ch * (a.far === 'stars' ? 1 : 0.6), r = (0.4 + noise(i, 3)) * u * 0.05;
     g.fillStyle = `rgba(255,250,235,${(0.35 + 0.45 * Math.sin(t * (1 + noise(i, 4) * 2) + i)).toFixed(2)})`;
     blob(g, x, y, r, r);
   }
   // Each layer: how far down it starts, how much of the camera's way it goes, how much of the sky is on it.
   for (let n = 0; n < 3; n++) {
-    const k = 0.12 + n * 0.14, off = px * k, base = ch * (0.52 + n * 0.14) - py * k * 0.4, c = mix(g, mix(g, low, a.sky, 0.25), a.far === 'tiles' || a.far === 'rocks' ? a.sky : dark(g, a.grass ? a.lit : a.land, 0.25), (a.far === 'city' ? 0.45 : 0.22) + n * 0.2);
+    const k = 0.12 + n * 0.14, base = ch * ((way ? way.top : 0.52) + n * 0.14) - py * k * 0.4, c = mix(g, mix(g, low, a.sky, 0.25), a.far === 'tiles' || a.far === 'rocks' ? a.sky : dark(g, a.grass ? a.lit : a.land, 0.25), (a.far === 'city' ? 0.45 : 0.22) + n * 0.2);
     g.fillStyle = c;
     if (a.far === 'tiles') {
-      const s = u * (5 - n), d = t * u * 0.12 * (n + 1) + off;
+      const s = u * (5 - n), d = t * u * 0.12 * (n + 1) + moved(k, s), di = Math.floor(d / s), dj = Math.floor((d * 0.6) / s);
       g.globalAlpha = 0.16;
-      for (let i = -1; i < cw / s + 2; i++) for (let j = -1; j < ch / s + 2; j++) if (noise(i + n * 40, j) > 0.62) { slab(g, i * s - (d % s), j * s - ((d * 0.6) % s), s * 0.86, s * 0.86, s * 0.18); g.fill(); }
+      for (let i = -1; i < cw / s + 2; i++) for (let j = -1; j < ch / s + 2; j++) if (noise(i + di + n * 40, j + dj) > 0.62) { slab(g, i * s - d + di * s, j * s - d * 0.6 + dj * s, s * 0.86, s * 0.86, s * 0.18); g.fill(); }
       g.globalAlpha = 1;
       continue;
     }
     if (a.far === 'stars') {
-      const x = cw * (0.2 + n * 0.33) - off, y = ch * (0.72 - n * 0.27), r = u * (2.3 - n * 0.75);
+      const r0 = u * 2.3, all = round * k, at = cw * (0.2 + n * 0.33) - (way ? turn * all : px * k) + r0, x = (way ? ((at % all) + all) % all : at) - r0, y = ch * (0.72 - n * 0.27), r = u * (2.3 - n * 0.75);
       g.fillStyle = dark(g, n === 1 ? a.lit : a.land, 0.35);
       blob(g, x, y, r, r);
       g.save();
@@ -222,35 +225,44 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
       g.restore();
       continue;
     }
-    const step = a.far === 'city' || a.far === 'trees' ? u * (1.5 - n * 0.2) : u * 0.25, first = Math.floor(off / step) - 1;
+    // `all`: how many steps there are in a whole turn (a multiple of what the outline repeats by), after which they come again.
+    const wide = a.far === 'city' || a.far === 'trees' ? u * (1.5 - n * 0.2) : u * 0.25, by = a.far === 'rocks' ? 15 : a.far === 'hills' ? 14 - n * 2 : 1, all = way ? Math.max(1, Math.round((round * k) / wide / by)) * by : 0;
+    const step = all ? (round * k) / all : wide, off = all ? turn * round * k : px * k, first = Math.floor(off / step) - 1, at = (i: number): number => (all ? ((i % all) + all) % all : i), swell = all ? (2 * Math.PI * Math.round(all / 12.57)) / all : 0.5;
+    const hill = (i: number, d: number, s: number): number => { const x = at(i) / d, j = Math.floor(x), f = x - j, q = f * f * (3 - 2 * f); return noise(j, s) * (1 - q) + noise(all ? (j + 1) % (all / d) : j + 1, s) * q; };
     g.beginPath();
     g.moveTo(-step, ch + 1);
     for (let i = first; (i - 1) * step - off < cw + step; i++) {
       const x = i * step - off;
-      if (a.far === 'city') { const y = base - u * (0.4 + noise(i, 9 + n) * 3.2); g.lineTo(x, y); g.lineTo(x + step, y); } else if (a.far === 'trees') { const y = base - u * (1.4 + noise(i, 9 + n) * 2); g.lineTo(x, base); g.lineTo(x + step / 2, y); g.lineTo(x + step, base); } else g.lineTo(x, a.far === 'waves' ? base + u * (0.9 + 0.16 * Math.sin(i * 0.5 + t * (1.2 - n * 0.2) + n * 2)) : base - u * (smooth(i / (a.far === 'rocks' ? 5 : 14 - n * 2), 5 + n) * (a.far === 'rocks' ? 3.4 : 3)));
+      if (a.far === 'city') { const y = base - u * (0.4 + noise(at(i), 9 + n) * 3.2); g.lineTo(x, y); g.lineTo(x + step, y); } else if (a.far === 'trees') { const y = base - u * (1.4 + noise(at(i), 9 + n) * 2); g.lineTo(x, base); g.lineTo(x + step / 2, y); g.lineTo(x + step, base); } else g.lineTo(x, a.far === 'waves' ? base + u * (0.9 + 0.16 * Math.sin(i * swell + t * (1.2 - n * 0.2) + n * 2)) : base - u * (hill(i, a.far === 'rocks' ? 5 : 14 - n * 2, 5 + n) * (a.far === 'rocks' ? 3.4 : 3)));
     }
     g.lineTo(cw + step * 2, ch + 1);
     g.fill();
-    if (a.far === 'rocks') { g.save(); g.translate(0, base * 0.62 - ch * 0.12 * n); g.scale(1, -1); g.beginPath(); g.moveTo(-step, 2 * ch); for (let i = first; (i - 1) * step - off < cw + step; i++) g.lineTo(i * step - off, u * smooth(i / 3, 25 + n) * 2.6); g.lineTo(cw + step * 2, 2 * ch); g.fill(); g.restore(); }
+    if (a.far === 'rocks') { g.save(); g.translate(0, base * 0.62 - ch * 0.12 * n); g.scale(1, -1); g.beginPath(); g.moveTo(-step, 2 * ch); for (let i = first; (i - 1) * step - off < cw + step; i++) g.lineTo(i * step - off, u * hill(i, 3, 25 + n) * 2.6); g.lineTo(cw + step * 2, 2 * ch); g.fill(); g.restore(); }
     if (a.far === 'city') {
       g.fillStyle = mix(g, c, a.lit, 0.55);
       for (let i = first; (i - 1) * step - off < cw + step; i++) for (let j = 0; j < 7; j++) for (let m = 0; m < 3; m++) {
-        const top = base - u * (0.4 + noise(i, 9 + n) * 3.2);
-        if (noise(i * 31 + m, j + n * 60) > 0.55) g.fillRect(i * step - off + step * (0.16 + m * 0.26), top + u * (0.3 + j * 0.5), step * 0.13, u * 0.22);
+        const top = base - u * (0.4 + noise(at(i), 9 + n) * 3.2);
+        if (noise(at(i) * 31 + m, j + n * 60) > 0.55) g.fillRect(i * step - off + step * (0.16 + m * 0.26), top + u * (0.3 + j * 0.5), step * 0.13, u * 0.22);
       }
     }
   }
   if (a.drift === 'clouds') for (let i = 0; i < 5; i++) {
-    const s = u * (0.55 + noise(i, 41) * 0.7), way = cw + s * 8, x = (((noise(i, 42) * way + t * u * (0.12 + i * 0.05) - px * 0.08) % way) + way) % way - s * 4, y = ch * (0.08 + noise(i, 43) * 0.3);
+    const s = u * (0.55 + noise(i, 41) * 0.7), span = cw + s * 8, x = (((noise(i, 42) * span + t * u * (0.12 + i * 0.05) - moved(0.08, span)) % span) + span) % span - s * 4, y = ch * (0.08 + noise(i, 43) * 0.3);
     g.fillStyle = `rgba(255,255,255,${0.55 + noise(i, 44) * 0.3})`;
     for (const [dx, dy, r] of [[-1.3, 0.1, 0.75], [-0.4, -0.35, 1.05], [0.65, -0.1, 0.9], [1.6, 0.2, 0.6]]) blob(g, x + dx * s, y + dy * s, r * s, r * s * 0.72);
   }
   if (a.drift === 'dust') for (let i = 0; i < 26; i++) {
-    const x = (((noise(i, 51) * cw + Math.sin(t * 0.5 + i) * u * 0.6 - px * 0.3) % cw) + cw) % cw, y = (((noise(i, 52) * ch - t * u * (0.15 + noise(i, 53) * 0.25)) % ch) + ch) % ch, r = u * (0.03 + noise(i, 54) * 0.05), [p, q, b] = rgb(g, a.lit);
+    const x = (((noise(i, 51) * cw + Math.sin(t * 0.5 + i) * u * 0.6 - moved(0.3, cw)) % cw) + cw) % cw, y = (((noise(i, 52) * ch - t * u * (0.15 + noise(i, 53) * 0.25)) % ch) + ch) % ch, r = u * (0.03 + noise(i, 54) * 0.05), [p, q, b] = rgb(g, a.lit);
     g.fillStyle = `rgba(${p},${q},${b},${(0.25 + 0.25 * Math.sin(t * 2 + i)).toFixed(2)})`;
     blob(g, x, y, r, r);
   }
-  calm(g, a, w, cw, ch, image);
+  if (!way) calm(g, a, w, cw, ch, image);
+  else if (w.query('pos', 'box').length) {
+    // Behind a 3D scene with things in it: lit things are neither light nor dark, so a day is paler than on its own, as
+    // what is far off is, and a night deeper.
+    g.fillStyle = lum(rgb(g, low)) > 0.3 ? 'rgba(244,250,255,.5)' : 'rgba(8,6,22,.45)';
+    g.fillRect(0, 0, cw, ch);
+  }
   // Its corners a little darker.
   const v = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.45, cw / 2, ch / 2, Math.hypot(cw, ch) * 0.56);
   v.addColorStop(0, 'rgba(10,6,30,0)');
@@ -258,7 +270,7 @@ export function back(g: G, a: Art, cw: number, ch: number, px: number, py: numbe
   g.fillStyle = v;
   g.fillRect(0, 0, cw, ch);
   // A board has a plain sheet of its own behind it, so that its lines are one colour all over.
-  for (const b of boardsOf(w).all) { g.fillStyle = '#14161a'; g.fillRect((b.x - 0.1) * scale + ox, (b.y - 0.1) * scale + oy, (b.w + 0.2) * scale, (b.h + 0.2) * scale); }
+  if (!way) for (const b of boardsOf(w).all) { g.fillStyle = '#14161a'; g.fillRect((b.x - 0.1) * scale + ox, (b.y - 0.1) * scale + oy, (b.w + 0.2) * scale, (b.h + 0.2) * scale); }
 }
 
 /**
@@ -468,7 +480,8 @@ export function ink(g: G, on: boolean, glow = 0, size = 0): void {
       g.save();
       g.shadowColor = g.strokeStyle = lit ? `rgba(255,255,255,${glow})` : `rgba(20,14,38,${glow})`;
       g.shadowBlur = Math.min(26, Math.max(10, px * 0.5)) * (g.getTransform().a || 1);
-      g.lineWidth = Math.max(7, Math.min(px * 0.45, 9 + px * 0.1));
+      // A whole one is for words over a 3D view, whose sky may be of any light: a little wider.
+      g.lineWidth = Math.max(glow < 1 ? 7 : 11, Math.min(px * 0.45, 9 + px * 0.1));
       g.strokeText(s, x, y, m);
       // Twice over a bright backdrop; once where something plays, which it must not hide.
       if (glow > 0.5) g.strokeText(s, x, y, m);
@@ -480,4 +493,26 @@ export function ink(g: G, on: boolean, glow = 0, size = 0): void {
     g.strokeText(s, x, y, m);
     plain.call(g, s, x, y, m as number);
   };
+}
+
+// ---- Behind a 3D view: the same backdrop on a canvas of its own under the renderer's, which leaves clear what nothing is drawn on ----
+
+const under = new WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; was: string }>();
+/**
+ * The backdrop under a 3D canvas, or none (`a` null: hidden). It is drawn again when the camera has turned or a
+ * twentieth of a second of the game has gone by, at one pixel a CSS pixel: it is soft, and a frame has little time.
+ */
+export function behind(over: HTMLCanvasElement, a: Art | null, w: World, way: Way): HTMLCanvasElement | null {
+  // A camera that looks far down would have its horizon over the top of the picture, and one colour behind it: kept in sight.
+  way = { yaw: way.yaw, top: Math.max(0.4, Math.min(0.72, way.top)) };
+  let u = under.get(over);
+  if (!a) { if (u) u.c.hidden = true; return null; }
+  if (!u) { u = { c: document.createElement('canvas'), was: '' }; u.c.setAttribute('aria-hidden', 'true'); over.before(u.c); under.set(over, u); }
+  const { c } = u, cw = over.clientWidth, ch = over.clientHeight, key = `${cw} ${ch} ${Math.floor(a.t * 20)} ${way.yaw.toFixed(1)} ${way.top.toFixed(3)} ${a.sky} ${a.low} ${a.land} ${a.lit}`;
+  c.hidden = false;
+  if (key === u.was || !cw || !ch) return c;
+  u.was = key;
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  back(c.getContext('2d')!, { ...a, t: Math.floor(a.t * 20) / 20 }, cw, ch, 0, 0, w, () => null, 1, 0, 0, way);
+  return c;
 }
