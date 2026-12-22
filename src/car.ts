@@ -67,6 +67,9 @@ function pre(w: World): void {
   const race = raceOf(w), hz = w.hz;
   let going = true;
   if (race) {
+    // Over, and nobody here has finished: it was handed on by `keep` from the race before, and this one starts anew.
+    const cars = race.over ? ours(w) : [];
+    if (cars.length && !cars.some((id) => w.get(id, 'car')!.fin)) Object.assign(race, { t: 0, call: '', time: 0, place: 0, total: 0, times: '', over: 0 });
     const at = race.t, start = race.count * hz;
     going = at >= start;
     race.call = at < start ? `${race.count - Math.floor(at / hz)}` : at < start + hz ? 'Go' : '';

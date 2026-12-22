@@ -77,7 +77,9 @@ const shows = (text: string): string[] => {
   const kept = new Set<string>(), keys: string[] = [], blocks = [...text.matchAll(/^entity (\S+)\n((?: {2}.*\n?)*)/gm)];
   for (const [, name, body] of blocks) for (const c of (/^ {2}keep (\S+)/m.exec(body)?.[1] ?? '').split(',').filter(Boolean)) kept.add(`${name}.${c}`);
   for (const [, name, body] of blocks) { const l = /^ {2}label (\S+)/m.exec(body)?.[1] ?? ''; for (const m of l.matchAll(/\{([\w-]+\.\w+\.\w+)/g)) keys.push(m[1]); if (l.includes('%') && /^ {2}tally\b/m.test(body)) keys.push(`${name}.tally.n`); }
-  return [...new Set(keys)].filter((k) => kept.has(k.split('.').slice(0, 2).join('.')));
+  // A race that is driven again starts at 0 (src/car.ts): that is no loss.
+  const driven = /^ {2}car\b/m.test(text);
+  return [...new Set(keys)].filter((k) => kept.has(k.split('.').slice(0, 2).join('.')) && !(driven && k.split('.')[1] === 'race'));
 };
 /** `from`: every play that opens the scene `to`. */
 export function shown(from: Leg[], to: Leg, on: () => void): Left[] {
