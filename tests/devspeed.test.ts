@@ -61,6 +61,11 @@ test('ci.yml: made faster without a check less: every check on three OSes, and o
   // Main's pushes share a group in which nothing that runs is stopped; a run started again, and a train, are apart from it.
   assert.ok(y.includes("\n  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main') || github.sha }}\n  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n"));
   assert.ok(!y.includes('continue-on-error'));
+  // A job that hangs is stopped, in every workflow a pull request runs.
+  for (const w of ['ci', 'images', 'physgate', 'triage', 'prbody']) {
+    const t = readFileSync(new URL(`../.github/workflows/${w}.yml`, import.meta.url), 'utf8');
+    assert.equal(t.match(/^ {4}timeout-minutes: \d+/gm)?.length, t.match(/^ {4}runs-on:/gm)!.length, w);
+  }
 });
 
 test('checks.ts sees a command dropped on one OS, and not that jobs were joined', () => {
