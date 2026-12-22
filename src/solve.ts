@@ -2,7 +2,7 @@
 // space itself: over "which keys are held for the next few ticks", nearest-to-a-goal
 // first, with identical states merged. A result is a proof that the level can be finished, as an
 // input script that `kiln test` replays.
-import { evalTick, finish, gap, noteOf, parseExpects } from './expect.ts';
+import { evalTick, finish, gap, heard as isOf, noteOf, parseExpects } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { fmtFx } from './fx.ts';
 import { run } from './run.ts';
@@ -1192,7 +1192,7 @@ export function prepare(sceneText: string, opts: SolveOptions & { guard?: Guard 
       }
       let over = false;
       for (let j = w.events.length - 1; j >= 0 && w.events[j].tick === w.tick; j--) {
-        if (forbidden.some((f) => f.a === w.events[j].name && w.tick <= f.by)) return false;
+        if (forbidden.some((f) => isOf(f, w.events[j]) && w.tick <= f.by)) return false;
         if (w.events[j].name === 'load' && w.events[j].a) over = true;
       }
       // A trigger that loads another scene ends this one: whatever is still open stays open.

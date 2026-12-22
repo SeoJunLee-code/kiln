@@ -116,6 +116,7 @@ dir: heading in degrees, 0 is -z, 90 is +x.
 A race: an entity with race laps=3 gates=gate count=3 end=finish. Gates are entities tagged
 gate, in name order (gate1 is the line); a lap counts only through all of them in order.
 No car moves before Go; it emits go, lap (a: the car) and its end when the player finishes.
+Not a rival's: expect event lap of player by 1200.
 Show values with label: {NAME.comp.field}, :1 one decimal, :th a place (1st):
 entity hud
   pin top-left 0.3 0.3
@@ -593,7 +594,7 @@ EXPECT  A and B are entity names or #tags; N is a tick
 expect reach A B by N    A overlaps B at some tick <= N
 expect never A B         A never overlaps B
 expect gone A by N       A (or all with that #tag) was despawned
-expect event NAME by N   a trigger emitted NAME
+expect event NAME by N   NAME emitted; NAME of WHO: by WHO
 expect count NAME OP VALUE at N   NAME events emitted by tick N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text with a space: == "Game Over"
 # check 5  above expects: they show check 5 of SPEC.md or CHECKS.md (guide checks)

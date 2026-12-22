@@ -87,8 +87,8 @@ test('a comparison that turns on quotes, _ or %20 alone says the line to write, 
 });
 
 test('spaces without quotes: the line that was meant, as an edit', async () => {
-  const lines = ['at 5 over.label.text == Game Over', "at 5 over.label.text == 'Game Over'", 'at 5 over.label.text == "Game Over', 'event game over by 5', 'count game over == 1 at 5'];
-  const meant = ['at 5 over.label.text == "Game Over"', 'at 5 over.label.text == "Game Over"', 'at 5 over.label.text == "Game Over"', 'event "game over" by 5', 'count "game over" == 1 at 5'];
+  const lines = ['at 5 over.label.text == Game Over', "at 5 over.label.text == 'Game Over'", 'at 5 over.label.text == "Game Over', 'event game won by 5', 'count game won == 1 at 5'];
+  const meant = ['at 5 over.label.text == "Game Over"', 'at 5 over.label.text == "Game Over"', 'at 5 over.label.text == "Game Over"', 'event "game won" by 5', 'count "game won" == 1 at 5'];
   for (const [i, l] of lines.entries()) {
     const text = scene('x', l);
     try { run(text); assert.fail('read'); } catch (e) {
