@@ -110,7 +110,8 @@ try {
     }
   }
 } catch (e) { bad++; console.error(e); } finally {
-  if (session) await ask('DELETE', session).catch(() => null);
+  // (A page that hangs would keep the driver from answering.)
+  if (session) await Promise.race([ask('DELETE', session).catch(() => null), new Promise((r) => setTimeout(r, 5000))]);
   driver.kill();
 }
 process.exit(bad ? 1 : 0);
