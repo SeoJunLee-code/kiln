@@ -47,8 +47,6 @@ export function game(dir = 'proof/lite/game', quality = '0', root = at('..')): G
   return { dir: abs, name, title: `${name[0].toUpperCase()}${name.slice(1)}`, out: join(dirname(abs), 'FPS.md'), prefix: `${name}-`, levels, is3d, quality: q };
 }
 
-// Never throttle or stop drawing because the window is not the one being used.
-const AWAKE = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
 const FREE = ['--disable-frame-rate-limit', '--disable-gpu-vsync'];
 interface Config { name: string; what: string; args: string[]; throttle?: number; levels: string[] }
 // A 3D game with the GPU off draws WebGL2 on SwiftShader, which the browser gives a page only when asked.
@@ -116,7 +114,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 
 async function measure(g: Game, config: Config, level: string, run: number, end: number): Promise<Run> {
   const server = await serve(join(g.dir, `${level}.kiln`), join(g.dir, `${level}.input`), 0);
-  const browser = await launch({ args: [...AWAKE, ...config.args], window: { width: 1280, height: 800 } });
+  const browser = await launch({ args: config.args, window: { width: 1280, height: 800 } });
   try {
     const page = await browser.open(`http://127.0.0.1:${server.port}/${g.is3d ? `?quality=${g.quality}` : ''}`, null);
     for (let i = 0; i < 200 && !(await page.eval<boolean>('!!window.kiln')); i++) await sleep(50);

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { command } from '../src/commands.ts';
+import { newGame } from '../src/new.ts';
 import { checksIn, tagsIn } from '../src/speccheck.ts';
 
 // Made-up specs, not the sealed ones (proof/compare/sealed).
@@ -84,4 +85,18 @@ test('test DIR --spec: another list, and a SPEC.md is read only when the game ha
   assert.match((await command('test', { file: dir, spec: join(dir, 'SPEC.md') })).text, /^check 1 open -- A box moves\.$/m);
   assert.match((await command('test', { file: dir, spec: join(dir, 'none.md') })).text, /^E K001 spec: /);
   assert.ok(readFileSync(join(dir, 'game.kiln'), 'utf8').includes('expect event bump'));
+});
+
+test('test DIR --spec: a starter\'s comments number its own CHECKS.md, not the rows of another spec', async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'kiln-speccheck-')), 'game'), spec = join(dir, '..', 'SPEC.md');
+  newGame(dir, 'runner');
+  const head = '| # | Do | See |\n|---|---|---|\n', rows = readFileSync(join(dir, 'CHECKS.md'), 'utf8').split('\n').filter((l) => /^\| \d+ \|/.test(l));
+  writeFileSync(spec, head + Array.from({ length: 12 }, (_, i) => `| ${i + 1} | Do ${i + 1}. | See ${i + 1}. |\n`).join(''));
+  const other = (await command('test', { file: dir, spec })).text;
+  assert.match(other, /^checks SPEC\.md: 0 of 12 shown by test alone \(0%\) part=0 judge=0 open=12 FAIL=0$/m);
+  assert.match(other, /^W \d+ '# check N' and '# judge N' comments number rows of CHECKS\.md that SPEC\.md does not have; they are not counted/m);
+  // The rows the two lists share are the same check; the game's own list is read as before.
+  writeFileSync(spec, `${head}${rows.slice(0, 4).join('\n')}\n| 5 | Do 5. | See 5. |\n`);
+  assert.match((await command('test', { file: dir, spec })).text, /^checks SPEC\.md: 4 of 5 shown .* \[1,2,3,4\] part=0 judge=0 open=1 FAIL=0$/m);
+  for (const f of [undefined, join(dir, 'CHECKS.md')]) assert.match((await command('test', { file: dir, spec: f })).text, /^checks CHECKS\.md: 10 of 11 shown /m);
 });

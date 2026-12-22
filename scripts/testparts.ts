@@ -2,7 +2,7 @@
 // together the parts ran every file once.
 //
 //   node scripts/testparts.ts --part K --of N       the files of part K (1..N), one a line
-//   node scripts/testparts.ts --join RECORDS PARTS  ci.yml's last job: PARTS/tests-OS-K/{files.txt,tests.log} against
+//   node scripts/testparts.ts --join RECORDS PARTS --oses A,B  ci.yml's last job, for the OSes the run must have: PARTS/tests-OS-K/{files.txt,tests.log} against
 //                                                   the files in tests/, their counts put into RECORDS/evidence-OS/evidence.json
 //   node scripts/testparts.ts --times FILES...      tests/times.json again, from the lines of scripts/filetimes.mjs
 //
@@ -39,7 +39,7 @@ export function uncovered(ran: string[][], files: string[]): string[] {
   ];
 }
 
-function joinParts(records: string, dir: string): number {
+function joinParts(records: string, dir: string, oses: string[]): number {
   const files = testFiles(), byOs = new Map<string, string[]>();
   for (const d of readdirSync(dir).sort()) { const m = /^tests-(.+)-\d+$/.exec(d); if (m) byOs.set(m[1], [...(byOs.get(m[1]) ?? []), d]); }
   let bad = 0;
@@ -61,13 +61,14 @@ function joinParts(records: string, dir: string): number {
     writeFileSync(at, JSON.stringify(e, null, 2) + '\n');
     console.log(`${wrong.length ? 'E' : 'ok'} ${os}: ${files.length} test files in ${ds.length} part(s), ${total.pass}/${total.tests} passed, ${total.skipped} skipped`);
   }
-  if (!byOs.size) say(`E K904 no tests-OS-K folder in ${dir}`);
+  for (const os of oses) if (!byOs.has(os)) say(`E K904 ${os}: no tests-${os}-K folder in ${dir}, the run must have this OS`);
+  if (!oses.length) say('E K904 --oses names no OS');
   return bad;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const argv = process.argv.slice(2), num = (k: string): number => Number(argv[argv.indexOf(k) + 1]);
-  if (argv[0] === '--join') process.exitCode = joinParts(argv[1], argv[2]) ? 1 : 0;
+  if (argv[0] === '--join') process.exitCode = joinParts(argv[1], argv[2], argv.includes('--oses') ? (argv[argv.indexOf('--oses') + 1] ?? '').split(',').filter(Boolean) : []) ? 1 : 0;
   else if (argv[0] === '--times') {
     const t: Record<string, number> = {};
     for (const f of argv.slice(1)) for (const l of readFileSync(f, 'utf8').split('\n').filter(Boolean)) { const x = JSON.parse(l); t[x.file] = Math.round(x.ms / 100) / 10; }
@@ -75,7 +76,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`ok times files=${Object.keys(t).length}`);
   } else {
     const k = num('--part'), n = num('--of');
-    if (!(k >= 1 && k <= n)) { console.log('E usage: --part K --of N | --join RECORDS PARTS | --times FILES'); process.exit(2); }
+    if (!(k >= 1 && k <= n)) { console.log('E usage: --part K --of N | --join RECORDS PARTS --oses A,B | --times FILES'); process.exit(2); }
     console.log(parts(testFiles(), JSON.parse(readFileSync(join(ROOT, 'tests/times.json'), 'utf8')), n)[k - 1].join('\n'));
   }
 }
