@@ -134,3 +134,22 @@ test('a number that is not handed on to the next scene is told, though every pla
     if (lost) assert.match(said, /lives\.tally\.n is 3 in way2\.kiln whatever it was when way1\.kiln opened it/); else assert.doesNotMatch(said, /whatever it was/);
   });
 });
+
+test('a drag is tried in a game that reads the mouse and has no play with it', async () => {
+  // Paints where the mouse is; `on`: all the way (across or down) from where it was the tick before.
+  const script = (on: boolean): string => `export default (k) => {
+  k.component('b', 'where the mouse was', [{ name: 'x', type: 'int', def: -1 }, { name: 'y', type: 'int', def: -1 }]);
+  k.system((w) => {
+    const b = w.get(w.ids.get('board'), 'b'), t = w.get(w.ids.get('board'), 'tiles'), p = w.on('mouse') && w.pointer;
+    if (!p) { b.x = -1; return; }
+    const x = Math.floor(p.x / k.ONE), y = Math.floor(p.y / k.ONE), x0 = ${on} && b.x >= 0 ? b.x : x, y0 = ${on} && b.x >= 0 ? b.y : y;
+    t.rows = t.rows.split('\\n').map((r, j) => [...r].map((c, i) => (i >= Math.min(x, x0) && i <= Math.max(x, x0) && j >= Math.min(y, y0) && j <= Math.max(y, y0) ? '#' : c)).join('')).join('\\n');
+    b.x = x; b.y = y;
+  });
+};
+`, row = '    ..........\n', scene = `use ./p.ts\nworld hz=60\n\nentity board\n  pos 0 0\n  b\n  tiles paint=#:gold,.:gray\n${row.repeat(10)}\nexpect at 5 board.pos.x == 0\n`;
+  for (const on of [false, true]) await folder({ 'p.kiln': scene, 'p.ts': script(on) }, async (dir) => {
+    const said = (await told(dir, 8000)).join('\n');
+    if (on) assert.doesNotMatch(said, /the mouse held/); else assert.match(said, /the mouse held and drawn from 0\.5 0\.5 to 6\.5 0\.5 does one thing in one step and another in ten/);
+  });
+});
