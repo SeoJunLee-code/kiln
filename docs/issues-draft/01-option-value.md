@@ -2,13 +2,13 @@
 
 ## Baseline
 
-main `f7b9e00`, Linux, Node 24. An option that takes a value but is the last word on the line is
-dropped without a word, or fails with a message from Node instead of Kiln:
+main `e6835af`, Linux, Node 24. An option that takes a value but is the last word on the line is
+dropped without a word:
 
 ```
 $ kiln test b/game.kiln --input
-FAIL b/game.kiln:28 gone #coin by 600 -- still alive, #coin at 7.25,1.25
-FAIL b/game.kiln:29 event win by 600 -- events so far: none
+FAIL b/game.kiln:29 gone #coin by 600 -- still alive, #coin at 7.25,1.25
+FAIL b/game.kiln:31 event win by 600 -- events so far: none
 fail tick=600 hash=fb5c58d1 passed=0 failed=2
 (exit 1: it ran with no input, as if --input had not been given)
 $ kiln run b/game.kiln --out
@@ -17,9 +17,6 @@ ok tick=600 hash=fb5c58d1
 $ kiln run b/game.kiln --watch
 ok tick=600 hash=fb5c58d1
 (exit 0: nothing was watched)
-$ kiln run b/game.kiln --json
-E K002 --json: The "path" argument must be of type string or an instance of Buffer or URL. Received undefined
-(exit 2)
 ```
 
 An agent that forgets the file name gets a run that looks fine and is not what it asked for.
@@ -30,15 +27,15 @@ An agent that forgets the file name gets a run that looks fine and is not what i
 node src/cli.ts new b
 node src/cli.ts test b/game.kiln --input; echo "exit $?"
 node src/cli.ts run b/game.kiln --out; echo "exit $?"
-node src/cli.ts run b/game.kiln --json; echo "exit $?"
 ```
 
 ## Done when
 
 - Every option in `src/cli.ts` that reads the next word (`--input`, `--trace`, `--out`, `--before`,
-  `--edition`, `--watch`, `--at`, `--against`, `--focus`, `--fields`, `--keep`, `--set`, `--json`, and
+  `--edition`, `--watch`, `--at`, `--against`, `--focus`, `--fields`, `--keep`, `--set`, and
   `--step`/`--min`/`--max` for `tune`) prints `E K002 --NAME needs a value` and exits 2 when it is the
   last word or the next word starts with `--`.
+- `--json` is not one of them: without a file it asks for the reply as JSON (`apply --json FILE` takes one).
 - The numeric options keep their messages (`E K002 ticks must be a non-negative integer`, `E K002 --rounds must be a non-negative integer`, and so on).
 - Nothing else changes: `npm test` passes and `examples/HASHES` does not move.
 

@@ -47,8 +47,15 @@ const server = createServer((req, res) => {
   // fetched with CORS, which either header lets through when that site allows it.) Chrome and Edge, the window here,
   // isolate with either; a browser that does not know credentialless is not isolated and runs Box2D's compat build.
   res.writeHead(200, { 'content-type': TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'credentialless' });
-  res.end(asset(name));
+  res.end(name === 'index.html' && moved && files.has('engine/src/stay.js') ? asset(name).toString('utf8').replace('</body>', () => `${notice()}</body>`) : asset(name));
 });
+
+// Another program holds this game's port, so it runs at an address where the browser has none of its saves.
+let moved = false;
+const MOVED = `Another program is using port ${info.port}, so your saved progress is not here and what you save now will not be found next time. Close that program and start the game again.`;
+/** The same said in the window (a game has no console), on every page until it is clicked away; only in a game that saves
+ * (its build then has src/stay.ts). */
+const notice = () => `<div id="kiln-moved" style="position:fixed;left:0;right:0;top:0;z-index:99999;padding:8px 12px;background:#7a1f1f;color:#fff;font:14px/1.4 system-ui,sans-serif;cursor:pointer" onclick="try{sessionStorage.setItem('kiln-moved','seen')}catch{}this.remove()">${MOVED} (click to hide)</div><script>try{if(sessionStorage.getItem('kiln-moved'))document.getElementById('kiln-moved').remove()}catch{}</script>`;
 
 const listen = (port) => new Promise((resolve, reject) => {
   server.once('error', reject);
@@ -60,7 +67,7 @@ const fetchBytes = (url) => new Promise((resolve, reject) => {
     const parts = [];
     res.on('data', (d) => parts.push(d));
     res.on('end', () => (res.statusCode === 200 ? resolve(Buffer.concat(parts)) : reject(new Error(`${res.statusCode} ${url}`))));
-  }).on('error', reject);
+  }).on('error', reject).setTimeout(2000, function () { this.destroy(new Error(`no answer from ${url} in 2 s`)); });
 });
 
 /** Is the program on this port this same game, already running? */
@@ -107,8 +114,11 @@ async function main() {
   // The same port every time, so what the game keeps in the browser is found again.
   let port;
   try { port = await listen(info.port); } catch {
-    if (await same(info.port)) { console.log(`${info.title} is already running`); return; }
+    // (A program that takes the connection and says nothing is not this game: fetchBytes stops waiting.)
+    if (await same(info.port)) { console.log(`${info.title} is already running`); if (electron) process.exit(0); return; }
     port = await listen(0);
+    moved = true;
+    console.error(MOVED);
   }
   const url = `http://127.0.0.1:${port}/`;
   if (electron) return require('./window.cjs').open(url, info, args);

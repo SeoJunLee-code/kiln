@@ -1,5 +1,5 @@
 {
-  "max": 5,
+  "max": 8,
   "workers": [
     {
       "title": "Verify #153 B3 kernel (worker)",
@@ -519,7 +519,8 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
       "title": "Share link: a game small enough (scene and scripts, no big assets) goes whole in the link's # part to a player page on the Kiln site, so nothing is uploaded; a bigger game builds to a folder for GitHub Pages or itch.io; kiln share prints the link ($0; posting anything public waits for the owner)",
@@ -559,7 +560,7 @@
       "title": "Near-miss warnings: test and solve say when a goal was almost reached (missed by a small margin) and by how much ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnR4qsZkpb7TFGEq25F"
     },
     {
@@ -640,7 +641,7 @@
     {
       "title": "Kiln hub 17",
       "kind": "hub",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPUqhrxnFTJdtTNzUa"
     },
     {
@@ -652,7 +653,7 @@
     {
       "title": "Judge protocol v1.4 as the default (#330: S4 judge time -32%, S2 no difference, 3 judges a side): switch the default, keep --protocol v1.3, and name the protocol in every record so old v1.3 times are not compared with v1.4 ($0)",
       "kind": "mechanical",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRrVkY7QnwmzRXm9mj"
     },
     {
@@ -665,6 +666,24 @@
       "kind": "hub",
       "state": "active",
       "id": "session_013tULnQsxXHjHnGQ1bSZgVF"
+    },
+    {
+      "title": "Agent tool: try code in a running game: run a snippet at a chosen tick of a headless run, see what it returns and what it changed in the state, without touching the game's files ($0)",
+      "kind": "feature",
+      "lane": "forge",
+      "state": "active",
+      "id": "session_013tULnPrF4eWXFD2dmKeHVB"
+    },
+    {
+      "title": "Box2D spring joint without stiff= gives no force at all (main has it too, found in #325) while Rapier pulls the partner along: find the default, make both backends agree, test ($0; after #325)",
+      "kind": "core",
+      "state": "queued"
+    },
+    {
+      "title": "Kiln hub 19",
+      "kind": "hub",
+      "state": "active",
+      "id": "session_013tULnTSmHxC7GHmWoMPgYC"
     }
   ]
 }
