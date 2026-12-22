@@ -100,13 +100,15 @@ test('profile: the command says stages, counts, bytes and the hash run gives', a
 
 // A game with two systems: one spends its time in a loop, the other makes a new
 // array every tick. The profile names both by function, file and line, and the run still hashes as run's.
+// (busy is given enough to do that the sampler, which reads the stack now and then, sees it on a busy machine too: with a
+// fifth of it a Windows run saw nothing, "none sampled".)
 test('profile: the game\'s functions by time, and the functions that make bytes, each by file and line', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-profile-'));
   writeFileSync(join(dir, 'game.ts'), [
     "export default (k: any): void => {",
     "  let kept: number[] = [];",
     "  function slowSum(n: number): number { let s = 0; for (let i = 0; i < n; i++) s = (s + i * i) % 1000003; return s; }",
-    "  k.system(function busy(w: any) { if (slowSum(20000) < 0) w.tick = -1; });",
+    "  k.system(function busy(w: any) { if (slowSum(100000) < 0) w.tick = -1; });",
     "  k.system(function hoard() { kept = new Array(64).fill(0).map((x, i) => x + i); });",
     "};",
     "",

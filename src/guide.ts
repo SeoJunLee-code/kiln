@@ -210,8 +210,11 @@ navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (tel
 lifts, ladders): its way may go through it.`,
   },
   net: {
-    about: 'network play',
-    text: `world players=2 (to 64) and ctrl ... player=N, one entity per player:
+    about: 'network or shared keys',
+    text: `Two on one keyboard: a script reads w.on('w') 's' 'a' 'd' for one, 'up' 'down' 'left' 'right' for the other.
+W A S D walk as the arrows do in a game that asks for none of w s d; in one that does, a key asked for
+by name (a button's key= too) is only that. Fire: 'space' and 'enter'; without 'space', Space is 'a'.
+A NETWORK  world players=2 (to 64) and ctrl ... player=N, one entity per player:
   world players=2
   entity red
     ctrl 6 player=1
@@ -515,7 +518,7 @@ get(id, comp)  has(id, comp)  add(id, comp, {every field})  drop(id, comp)
 spawn(name) -> id   as that prefab (coin, coin2...); else throws if taken
 despawn(id)   emit(event, a, b) heard by expect, tally, sound
 ray(from, to) what is between: guide rays
-on(name) held: an action, a key ('p' 'escape' '1') or 'mouse'  pointer {x,y} fx|null
+on(name) held: an action, a key ('p' '1') 'mouse'; wasd: guide net  pointer {x,y} fx|null
 rand() uint32  tick  hz  gx gy gz  events: {tick, name, a, b}[]
 VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-point: 1 unit = k.ONE.
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
@@ -526,7 +529,7 @@ export default (k) => {
   k.component('game', 'run state', ['mode', 'was', 'score'].map((name) => ({ name, type: 'int', def: 0 })));
   k.system((w) => {
     const g = w.get(w.ids.get('game'), 'game');
-    const press = w.on('a') && !g.was;   // down this tick; on() alone: held
+    const press = w.on('a') && !g.was;   // new press; on() alone: held
     g.was = w.on('a') ? 1 : 0;
     if (press && g.mode !== 1) { g.mode = 1; g.score = 0; }   // mode: 0 title, 1 play, 2 over
     const hp = w.get(w.ids.get('hero'), 'pos'), hb = w.get(w.ids.get('hero'), 'box');

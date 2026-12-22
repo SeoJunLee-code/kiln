@@ -6,7 +6,6 @@
 // Chrome or Edge on the machine this is skipped.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,14 +16,19 @@ import { COLD_START, findChrome, launch, launches } from '../src/chrome.ts';
 const skip = findChrome() ? false : 'no Chrome or Edge on this machine';
 
 test('chrome: a page that never finishes loading fails in the time limit; a closed page answers nothing', { skip }, async () => {
-  // The response is begun and never ended, so the page's load event never fires.
-  const server = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.write('<p>still loading'); });
-  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
-  const port = (server.address() as { port: number }).port;
+  // The page is there, and a picture in it is asked for and never answered, so its load event never fires. Both come over
+  // DevTools: from a server on this machine the page itself was sometimes not there in the 10 s (Windows CI, three times
+  // since 12-18), and then it was Page.navigate that did not answer, which is not what is tested here.
+  let asked = 0;
+  const serve = { prefix: 'http://127.0.0.1/', answer: async (url: string) => {
+    if (url.endsWith('.png')) { asked++; return new Promise<never>(() => {}); }
+    return { status: 200, headers: { 'content-type': 'text/html' }, body: Buffer.from('<p>still loading<img src="never.png">') };
+  } };
   // Starting the browser gets its own, longer limit: a busy CI machine has taken most of 10 s.
   const browser = await launch({ timeout: 10000, start: 60000 });
   try {
-    await assert.rejects(browser.open(`http://127.0.0.1:${port}/`), /did not load in 10000ms/);
+    await assert.rejects(browser.open(serve.prefix, undefined, { serve }), /did not load in 10000ms/);
+    assert.equal(asked, 1);
     const page = await browser.open('data:text/html,<p>ready</p>');
     assert.equal(await page.eval('document.body.textContent'), 'ready');
     await page.close();
@@ -33,8 +37,6 @@ test('chrome: a page that never finishes loading fails in the time limit; a clos
     await page.close();
   } finally {
     await browser.close();
-    server.closeAllConnections();
-    server.close();
   }
 });
 
@@ -174,4 +176,45 @@ test('chrome: a browser that is stopped and answers nothing is killed by close, 
   assert.equal(code, 0, 'the process did not end by itself');
   assert.equal(said.how, 'kill');
   assert.ok(after < 10000, `ended ${after} ms after the browser was closed`);
+});
+
+test('chrome: when the browser goes, what waits on it fails then, not at the time limit, and so does what is asked after', { skip }, async () => {
+  // Under load a browser left before its answer to Browser.close reached here, and close waited out 30 s.
+  const browser = await launch({ timeout: 20000, start: 60000 });
+  const page = await browser.open('data:text/html,<p>ready</p>'), began = performance.now();
+  const stuck = page.eval('new Promise(() => {})').then(() => 'settled', (e: Error) => e.message);
+  await page.send('Browser.crash').catch(() => { /* its own answer never comes */ });
+  assert.equal(await stuck, 'Runtime.evaluate: the browser is gone');
+  await assert.rejects(page.eval('1'), /^Error: Runtime\.evaluate: the browser is gone$/);
+  await assert.rejects(browser.open('about:blank'), /^Error: Target\.createTarget: the browser is gone$/);
+  await browser.close();
+  // All of it inside the limit of one call: before, each waited its own.
+  assert.ok(performance.now() - began < 20000, `${Math.round(performance.now() - began)} ms`);
+});
+
+test('chrome: a browser that a signal ends as it starts is started once more, and says which; one that exits by itself is not', { skip: skip || (process.platform === 'win32' ? 'the stand-in is a shell script' : false) }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-died-')), stand = join(dir, 'browser'), starts = join(dir, 'starts');
+  // Does `how` in its first `times` starts, and is the browser after that.
+  const go = async (how: string, times: number): Promise<{ out: string; said: string; starts: number }> => {
+    writeFileSync(starts, '');
+    writeFileSync(stand, `#!/bin/sh\necho x >> '${starts}'\n[ $(wc -l < '${starts}') -le ${times} ] && { ${how}; }\nexec '${findChrome()}' "$@" --no-sandbox\n`, { mode: 0o755 });
+    const script = `const { launch } = await import(${JSON.stringify(new URL('../src/chrome.ts', import.meta.url).href)}); try { const b = await launch({ start: 60000 }); const p = await b.open('data:text/html,up'); console.log(await p.eval('document.body.textContent')); await b.close(); } catch (e) { console.log(e.message); }`;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, KILN_CHROME: stand } });
+    let out = '', said = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { said += d; });
+    await new Promise((ok) => child.once('close', ok));
+    return { out: out.trim(), said, starts: readFileSync(starts, 'utf8').length / 2 };
+  };
+  const once = await go('kill -KILL $$', 1);
+  assert.deepEqual([once.out, once.starts], ['up', 2]);
+  assert.match(once.said, /^kiln: browser ended by SIGKILL \d+ ms after it was started: it printed nothing; started once more$/m);
+  const twice = await go('echo why >&2; kill -ABRT $$', 2);
+  assert.match(twice.out, /^browser ended by SIGABRT \d+ ms after it was started: why$/);
+  assert.equal(twice.starts, 2);
+  for (const [how, says] of [['exit 3', /^browser exited with 3 \d+ ms after/], ['kill -TERM $$', /^browser ended by SIGTERM \d+ ms after/]] as const) {
+    const r = await go(how, 1);
+    assert.match(r.out, says);
+    assert.equal(r.starts, 1, how);
+  }
 });

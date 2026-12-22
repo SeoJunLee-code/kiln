@@ -99,7 +99,7 @@ test('prove: the key tables are the player page\'s, and the page takes no key fo
   };
   assert.deepEqual(table('KEYS'), KEYS_V2);
   assert.deepEqual(table('NAMED'), NAMED);
-  assert.match(src, /named = \(key: string\): string \| undefined => NAMED\[key\] \?\? \(\/\^\[c-zC-Z0-9\]\$\/\.test\(key\)/);
+  assert.match(src, /named = \(key: string\): string \| undefined => NAMED\[key\] \?\? \(\/\^\[c-z0-9\]\$\/\.test\(key\)/);
   assert.doesNotMatch(src, /e\.key === 'p'/);
 });
 

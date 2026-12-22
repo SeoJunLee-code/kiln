@@ -27,6 +27,8 @@ export interface Inspected {
   /** the scene file's name and its text as the page read it (what a save is written over) */
   scene: string;
   text: string;
+  /** does the game ask for this key (`,` as comma)? Then it is the game's, not the panel's */
+  wants?: (key: string) => boolean;
   /** the player calls this after each tick it steps, with the world at that tick */
   onStep: (f: (w: World) => void) => void;
   /** given what to call with the scene's text when the page reads it again after a change (web/player.ts) */
@@ -193,7 +195,7 @@ export function inspect(of: Inspected): () => void {
   addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     const by = ({ ',': -1, '.': 1, '<': -10, '>': 10 } as Record<string, number>)[e.key];
-    if (by) go(by);
+    if (by && !of.wants?.(e.key)) go(by);
   });
 
   // The entity looked into, by name, so that it is still found after a rewind.
