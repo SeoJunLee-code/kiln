@@ -350,7 +350,7 @@ test('surface: a game without it carries none of its code; with it, about 1.8 kB
   assert.doesNotMatch(text(plain.out), /surface|\bskins\b|\bslip\b/);
   assert.match(text(one.out), /'surface'/);
   assert.doesNotMatch(text(one.out), /\/\*\/?surface\*\//);
-  // Measured 1,760 bytes (2D Lite) on 2026-12-22.
+  // Measured 1,723 bytes (2D Lite) on 2026-12-22.
   assert.ok(one.bytes - plain.bytes < 1_850, `the part surface is ${one.bytes - plain.bytes} bytes`);
   // The Rapier adapter's side too.
   if (existsSync(root('backends/rapier/node_modules'))) {

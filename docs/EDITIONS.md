@@ -172,7 +172,7 @@ Since then the 2D Lite game has grown to 67,497 bytes with gamepad, audio and UI
 
 2026-12-22: what goes through what is a part, `pass` (the component `pass`, marked in `src/world.ts`, `src/sim.ts`, `src/kernel.ts`, `src/rigid.ts`, `src/turnbox.ts`, `src/car.ts` and `src/nav.ts`): a scene that has it, or a script that names it, brings it, 1,329 bytes on 2D Lite. A game without it carries 24 bytes more than before (the mover's id handed to the backend).
 
-2026-12-22: ground that is slippery or gives back is a part, `surface` (the component `surface`, marked in `src/world.ts`, `src/sim.ts`, `src/kernel.ts`, `src/rigid.ts`, `src/physics.ts` and `backends/rapier/index.ts`, whose adapters are now unmarked as the engine is): a scene that has it, or a script that names it, brings it, about 1,760 bytes on 2D Lite and 3,900 with Rapier. A game without it carries none of it.
+2026-12-22: ground that is slippery or gives back is a part, `surface` (the component `surface`, marked in `src/world.ts`, `src/sim.ts`, `src/kernel.ts`, `src/rigid.ts`, `src/physics.ts` and `backends/rapier/index.ts`, whose adapters are now unmarked as the engine is): a scene that has it, or a script that names it, brings it, about 1,720 bytes on 2D Lite, 3,390 with Box2D and 3,710 with Rapier. A game without it carries none of it.
 
 2026-12-22: a trigger that says who leaves it is a part, `exit` (the field `exit`, marked in `src/world.ts`, `src/sim.ts` and `src/rules.ts`): a scene whose trigger has it, or a script that names it, brings it, 686 bytes on 2D Lite.
 
