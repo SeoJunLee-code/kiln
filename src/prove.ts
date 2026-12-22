@@ -20,6 +20,7 @@ import { cloneWorld } from './solve.ts';
 import { startScene } from './gamemap.ts';
 import { loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
+import type { SavedLink } from './physics.ts';
 import type { Mods } from './run.ts';
 import { kept, parseScene, take } from './scene.ts';
 import { at as seenAt, boundsOf, colorIn, css, rgbOf, screenOf } from './screen.ts';
@@ -292,7 +293,16 @@ export interface Evidence { game: string; start: string; view: View; page?: Page
  * while the page is paused (P) time goes by and the world does not.
  */
 export class Player {
-  world!: World;
+  /** Those made or taken up again since it was set, so that the end of a row can lay them by (`proveQuiet`). */
+  static made?: Set<Player>;
+  private here!: World;
+  private laidBy?: SavedLink | null;
+  /** The game's world. One laid by gets its physics back as it was the moment it is looked at. */
+  get world(): World {
+    if (this.laidBy !== undefined) { const s = this.laidBy; this.laidBy = undefined; restoreLink(this.here, s); Player.made?.add(this); }
+    return this.here;
+  }
+  set world(w: World) { this.here = w; }
   /** ms since the program was started */
   ms = 0;
   private scene = '';
@@ -323,6 +333,7 @@ export class Player {
   /** The program as it opens. */
   static open(game: Game, view: View = { width: 960, height: 540 }, page: Page = 'v2'): Player {
     const p = new Player(game, view);
+    Player.made?.add(p);
     p.page = page;
     p.reset(game.entry, undefined);
     return p;
@@ -595,8 +606,10 @@ export class Player {
   fork(): Player {
     const c = Object.create(Player.prototype) as Player;
     Object.assign(c, this);
-    c.world = cloneWorld(this.world);
-    if (this.world.physics) restoreLink(c.world, saveLink(this.world));
+    c.world = cloneWorld(this.here);
+    c.laidBy = undefined;
+    if (this.here.physics) restoreLink(c.here, this.laidBy !== undefined ? this.laidBy : saveLink(this.here));
+    Player.made?.add(c);
     c.script = new Map([...this.script].map(([t, a]) => [t, a.slice()]));
     c.log = this.log.slice();
     c.held = new Set(this.held);
@@ -609,7 +622,12 @@ export class Player {
     return c;
   }
   /** Free what a copy holds outside the garbage collector (a physics world). */
-  dispose(): void { if (this.world?.physics) freeLink(this.world); }
+  dispose(): void { Player.made?.delete(this); this.laidBy = undefined; if (this.here?.physics) freeLink(this.here); }
+  /**
+   * Keep its physics as a saved state, not as a world of the backend: Box2D and Box3D hold 128 at once, and a search keeps more
+   * plays than that waiting. It can still be played on, copied and looked at.
+   */
+  layBy(): void { if (this.here?.physics && this.laidBy === undefined) { this.laidBy = saveLink(this.here); freeLink(this.here); } }
 
   /** The play so far, as evidence anyone can play again. */
   evidence(): Evidence {
@@ -664,6 +682,7 @@ export class Player {
           seen.add(key);
           if (novel) { const cell = novel(c); if (cells.has(cell)) { c.dispose(); continue; } cells.add(cell); }
           next.push({ p: c, score: o.score ? o.score(c.screen()) : 0 });
+          c.layBy();
         }
       }
       for (const q of frontier) q.p.dispose();
@@ -815,6 +834,7 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
     const r0 = performance.now();
     if (r.human !== undefined) { out.rows.push({ n: r.n, v: 'human', why: r.human, ms: 0 }); continue; }
     let p: Player | undefined;
+    const made = Player.made = new Set<Player>();
     try {
       p = c.open();
       const v = r.fn!(p, c);
@@ -826,6 +846,10 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
       else if (e instanceof Unseen) out.rows.push({ n: r.n, v: 'fail', why: err.message, ms: performance.now() - r0, evidence: ev });
       else if (p?.errors.length) out.rows.push({ n: r.n, v: 'fail', why: `the game threw: ${p.errors[0]}`, ms: performance.now() - r0, evidence: ev });
       else out.rows.push({ n: r.n, v: 'unknown', why: `the check itself failed: ${err.message.split('\n')[0]}`, ms: performance.now() - r0, evidence: ev });
+    } finally {
+      // A check may keep a play for a later row: it is laid by, not freed.
+      Player.made = undefined;
+      for (const q of made) q.layBy();
     }
   }
   out.ms = performance.now() - t0;

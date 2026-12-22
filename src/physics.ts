@@ -133,6 +133,8 @@ export interface BackendWorld {
 }
 export interface Backend {
   name: string;
+  /** How many worlds it holds at once: one more would be none, and a scene on it plain wrong (Box2D) or a crash (Box3D). */
+  most?: number;
   create(gravity: number[], dt: number): BackendWorld;
   /** A new world in a state that `save` returned. */
   restore(state: unknown): BackendWorld;
@@ -140,6 +142,10 @@ export interface Backend {
 
 export const BACKENDS = ['rapier', 'box2d', 'box3d'];
 const loaded = new Map<string, Backend>();
+/*play*/
+/** Told of each world a backend makes and of each that is freed: how a command frees what it leaves (src/owned.ts). */
+export const watch: { made?: (w: BackendWorld) => void; freed?: (w: BackendWorld) => void } = {};
+/*/play*/
 let rigid: typeof import('./rigid.ts') | undefined;
 
 /**
@@ -172,7 +178,7 @@ export async function loadBackend(name: string, file = 'scene', text?: string, r
     rigid ??= await import('./rigid.ts');
     // Same extension as this module: .ts from source, .js in a built folder.
     const ext = import.meta.url.slice(import.meta.url.lastIndexOf('.'));
-    loaded.set(name, (await import(new URL(`../backends/${name}/index${ext}`, import.meta.url).href)).default as Backend);
+    loaded.set(name, rigid.counted((await import(new URL(`../backends/${name}/index${ext}`, import.meta.url).href)).default as Backend));
   } catch (e) {
     throw new KilnFail([{
       code: 'K130', file, line: 0, msg: `physics backend '${name}' could not be loaded: ${(e as Error).message.split('\n')[0]}`,
@@ -209,6 +215,10 @@ export interface Link {
   fixed: Map<number, Int32Array>;
   /** What said which entity is which kind of body when they were last looked over (src/rigid.ts `rescan`). Not saved. */
   scanned?: number[];
+  /** The `writes` of the joints' table when the backend's joints were last made to say what it says (src/rigid.ts `sync`). Not saved. */
+  jointed?: number;
+  /** Whether some joint says when it breaks, as of `jointed`. Not saved. */
+  breaks?: boolean;
   /** A 2D backend's bodies as src/rigid.ts mirrors them (`Plane` there). Not saved. */
   plane?: import('./rigid.ts').Plane;
   /** A 3D block backend's bodies as src/rigid.ts mirrors them. Not saved. */

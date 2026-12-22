@@ -11,11 +11,12 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { engine, median, option } from './engine.ts';
 import { child, pool } from './pool.ts';
 import { ALL, textOf } from './scenes.ts';
 
-const HERE = new URL('../..', import.meta.url).pathname, BASE = 'eddb7ec';
+const HERE = fileURLToPath(new URL('../..', import.meta.url)), BASE = 'eddb7ec';
 const mode = process.argv[2], root = option('root', HERE)!, b2 = option('b2', 'box2d')!, b3 = option('b3', 'box3d')!, want = option('scenes')?.split(',');
 const scenes = ALL.filter((s) => s.timed && (!want || want.includes(s.id)));
 const backend = (dim: number): string => (dim === 2 ? b2 : b3);

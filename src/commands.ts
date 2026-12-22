@@ -18,6 +18,7 @@ import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
+import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
@@ -514,7 +515,9 @@ async function solveNear(from: string, s: SolveResult, so: SolveOptions & { file
 }
 
 /** Run one engine command. Shared by the CLI and the MCP server. Exit code: 0 ok, 1 expectation failed, 2 error. */
-export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
+export const command = (cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> => owning(() => answer(cmd, a));
+
+async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: number }> {
   const out: string[] = [], began = performance.now();
   /** Of the expects of a game that did not hold: the line that decides it. The whole answer is due in 5 s. */
   const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {

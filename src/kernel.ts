@@ -22,7 +22,7 @@
 // meet this tick is one, and a round mover only where it meets nothing at all (`region`); a round body that rests on
 // a plain box with its middle over the top can slide (it meets the top as a box would). Others are handed back.
 //
-// Left to the general way: a physics backend, tile maps, solids that move (their pushes and rides), crates (`push`), one-way solids, what goes through what (`pass`),
+// Left to the general way: a physics backend, tile maps, solids that move (their pushes and rides), crates (`push`), one-way solids, what goes through what (`pass`), movers that say what stopped them (`blocked`),
 // a body with `step`, one that rides a thing with `vel`, a mover with a `poly`, a second of more than 1024 ticks, and
 // position or speed columns that are not int32.
 import { isqrt, mul, tickShare } from './fx.ts';
@@ -106,7 +106,7 @@ const kZ: (Table | undefined)[] = [undefined, undefined], kZW = [-1, -1];
 export function boxReady(w: World, index: SolidIndex, k: number, C: Col[], mt: (Table | undefined)[], count: number, al: number[], late: number, shaped: boolean): boolean {
   shapes = shaped;
   if (w.hz > SHARE.length || !(w.hz > 0) || (w.hz | 0) !== w.hz) return false;
-  if (w.comps.get('push')?.size/*oneway*/ || w.comps.get('oneway')?.size/*/oneway*//*pass*/ || w.comps.get('pass')?.size/*/pass*/) return false;
+  if (w.comps.get('push')?.size/*oneway*/ || w.comps.get('oneway')?.size/*/oneway*//*pass*/ || w.comps.get('pass')?.size/*/pass*//*blocked*/ || w.comps.get('blocked')?.size/*/blocked*/) return false;
   for (let i = 0; i < 6; i++) if (!(C[i] instanceof Int32Array)) return false;
   // (A friction that is not a whole number takes the long way in `part`.)
   if (!(C[12] instanceof Int32Array) && C[12].length) return false;

@@ -468,6 +468,7 @@ function wrap(s: State): BackendWorld {
 
 const backend: Backend = {
   name: 'box2d',
+  most: 128,   // B2_MAX_WORLDS
   create(gravity: number[], dt: number): BackendWorld {
     return wrap({ world: makeWorld(gravity), dt, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
   },
