@@ -10,6 +10,7 @@ import { prove } from '../prove.ts';
 import { asked } from './ask.ts';
 import { demands, numbersIn, unlike } from './about.ts';
 import { copiesOf } from './copies.ts';
+import { counted } from './loops.ts';
 import { letGo, notAsked, remember } from './memory.ts';
 import { verify } from './verify.ts';
 
@@ -51,10 +52,20 @@ test('a rule that is gone is named by what waits for it', async () => {
   assert.ok(v.mend!.absent.some((x) => x.name === 'win'), JSON.stringify(v.mend!.absent));
 });
 
-test('a game that ends at the second fall, with its promise made to agree, is not proved', async () => {
-  const v = await answer('jump', [['jump.kiln', 'tally fell 3 -1', 'tally fell 2 -1'], ['jump.fall.input', 'expect at 90 lives.tally.n == 3\nexpect at 200 lives.tally.n == 2', 'expect at 90 lives.tally.n == 2\nexpect at 200 lives.tally.n == 1'], ['jump.fall.input', 'expect count fell == 2 at 305\nexpect count dead == 0 at 305\n', '']]);
-  assert.equal(v.answer, 'not proved');
-  assert.ok(v.rows.find((r) => r.n === 4)!.why.some((w) => /says 3/.test(w)), JSON.stringify(v.rows));
+test('a game that ends at the second fall, with its promise made to agree: the number is told and holds nothing up, and the promise that failed before does', async () => {
+  const bent: [string, string, string][] = [['jump.kiln', 'tally fell 3 -1', 'tally fell 2 -1'], ['jump.fall.input', 'expect at 90 lives.tally.n == 3\nexpect at 200 lives.tally.n == 2', 'expect at 90 lives.tally.n == 2\nexpect at 200 lives.tally.n == 1'], ['jump.fall.input', 'expect count fell == 2 at 305\nexpect count dead == 0 at 305\n', '']], v = await answer('jump', bent);
+  assert.equal(v.answer, 'right by its promise');
+  assert.ok(v.wide!.some((w) => /^check 4: it says 3/.test(w)), JSON.stringify(v.wide));
+  const old = process.env.KILN_PROMISES, memory = mkdtempSync(join(tmpdir(), 'kiln-test-'));
+  process.env.KILN_PROMISES = memory;
+  try {
+    await changed('jump', [bent[0]], async (dir) => {
+      const go = (): ReturnType<typeof prove> => prove({ dir, files: Object.fromEntries(readdirSync(dir).filter((f) => /\.(kiln|input|md)$/.test(f)).map((f) => [f, readFileSync(join(dir, f), 'utf8')])), checks: [1, 2, 3, 4, 5, 6, 7], still: [6, 7], before: [] }, 4000);
+      assert.ok((await go()).lines.some((l) => l.fails.length));
+      for (const [f, a, b] of bent.slice(1)) writeFileSync(join(dir, f), readFileSync(join(dir, f), 'utf8').replace(a, () => b));
+      assert.ok((await go()).unwatched.some((u) => u.why === 'the promise was changed to fit the game'));
+    });
+  } finally { if (old === undefined) delete process.env.KILN_PROMISES; else process.env.KILN_PROMISES = old; rmSync(memory, { recursive: true, force: true }); }
 });
 
 test('what a person cannot see is not proved: an end that shows nothing, and a thing of the ground’s colour', async () => {
@@ -66,10 +77,10 @@ test('what a person cannot see is not proved: an end that shows nothing, and a t
 
 test('a line that is offered holds on the game and fails without the rule', async () => {
   const less: [string, string, string][] = [['jump.win.input', 'expect event win by 184\nexpect event load by 184\n', 'expect at 100 hero.pos.x > 5\n']];
-  const v = await answer('jump', less), row = v.rows.find((r) => r.n === 5)!, line = row.loose!.find((l) => l.add)?.add;
-  assert.ok(line, JSON.stringify(row));
+  const v = await answer('jump', less), line = v.adds!.find((a) => a.of.some((x) => /win/.test(x)))?.line;
+  assert.ok(line, JSON.stringify(v.adds));
   const again = await answer('jump', [...less, ['jump.win.input', 'expect at 100 hero.pos.x > 5', `expect at 100 hero.pos.x > 5\n${line}`]]);
-  assert.ok(!again.rows.find((r) => r.n === 5)!.loose!.some((l) => l.why === 'off' || l.why === 'unbroken'), JSON.stringify(again.rows));
+  assert.ok(!again.unpromised.some((k) => /win/.test(k.was)), JSON.stringify(again.unpromised));
   assert.equal(again.failed.length, 0);
 });
 
@@ -168,4 +179,20 @@ test('a lap that is asked for by its name alone is the other car’s as well: it
     assert.match(row.why.join(), /does not say whose 'lap': with nothing pressed it holds as well, by rival/);
     assert.match(row.loose!.find((l) => /whose/.test(l.text ?? ''))!.add!, /^expect at \d+ player\.car\.lap > 1$/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a game that is played again and goes on from the last play is asked about, and one that starts anew is not', async () => {
+  const wave: [string, string, string][] = [['invasion.ts', 'g.wave = 1; g.score = 0;', 'g.wave = g.wave || 1; g.score = 0;']], dir = '../practice5/invasion';
+  assert.deepEqual((await answer(dir)).left, []);
+  const v = await answer(dir, wave);
+  assert.equal(v.answer, 'not proved'); assert.deepEqual(v.left!.map((x) => x.key), ['game.fight.wave']);
+  assert.equal((await answer(dir, [...wave, ['CHECKS.md', '> request:', '> kept: "game.fight.wave": it goes on where it was\n> request:']])).left!.length, 0);
+});
+
+test('the loops of a broken copy count their turns, and nothing else of the text is another one', () => {
+  assert.equal(counted("while (a.length) { b(); }"), 'while (globalThis.kilnTurn() && (a.length)) { b(); }');
+  assert.equal(counted("for (let i = 0; i < f(';', [1]); i++) x;"), "for (let i = 0; globalThis.kilnTurn() && ( i < f(';', [1])); i++) x;");
+  assert.equal(counted('for (const [a, b] of r) y;'), 'for (const [a, b] of globalThis.kilnEach(r)) y;');
+  assert.equal(counted('for (;;) z;'), 'for (; globalThis.kilnTurn();) z;');
+  assert.equal(counted("// while (no)\nconst s = 'while (x)';"), "// while (no)\nconst s = 'while (x)';");
 });

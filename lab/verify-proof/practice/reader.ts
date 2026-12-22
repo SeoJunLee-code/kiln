@@ -16,11 +16,11 @@ if (what === 'out') {
   console.log(`${all.size} questions: ${hands.map((h) => h.length).join(', ')}`);
 } else {
   const into: Record<string, string | null> = existsSync(a) ? json(a) : {};
-  let blank = 0, none = 0, filled = 0, bad = 0;
+  let blank = 0, none = 0, again = 0, filled = 0, bad = 0;
   for (const f of readdirSync(b).filter((x) => /^answers-\d+\.json$/.test(x))) {
     const keys = json(join(b, f.replace('answers', 'keys'))) as string[], got = json(join(b, f)) as Record<string, string | null>;
-    keys.forEach((k, i) => { const x = got[i] ?? null; into[k] = x; if (x === null) blank++; else if (x === 'not asked') none++; else if (/^expect [^?]+$/.test(x)) filled++; else { bad++; into[k] = null; } });
+    keys.forEach((k, i) => { const x = got[i] ?? null; into[k] = x; if (x === null) blank++; else if (x === 'not asked') none++; else if (x === 'kept' || x === 'anew') again++; else if (/^expect [^?]+$/.test(x)) filled++; else { bad++; into[k] = null; } });
   }
   writeFileSync(a, JSON.stringify(into, null, 1));
-  console.log(`filled in ${filled}, not asked ${none}, left blank ${blank}, not a line ${bad}`);
+  console.log(`filled in ${filled}, not asked ${none}, kept or anew ${again}, left blank ${blank}, not a line ${bad}`);
 }

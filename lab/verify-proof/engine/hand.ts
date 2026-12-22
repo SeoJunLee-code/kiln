@@ -23,6 +23,7 @@ import { fields } from './record.ts';
 import type { Record_ } from './record.ts';
 import type { Sight } from './sight.ts';
 import type { Left, Leg } from './again.ts';
+import { counted, tick } from './loops.ts';
 import { open } from './plays.ts';
 import type { Case } from './plays.ts';
 
@@ -31,7 +32,7 @@ export interface Failed { line: number; tick: number; note: string; self?: boole
 /** `sig`: how the play ended, to tell whether anything changed at all. */
 export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; /** by tick, the texts on the screen then */ texts?: Record<number, string[]>; /** the scene it opened */ opened?: string; /** things that were there at its start and are not at its end */ left?: string[]; /** of the events the expects ask of: is a text on the screen another after the last of them than just before it? */ after?: Record<string, boolean>; record?: Record_ }
 /** `sigs`: how the right plays ended. `only`: of the play, just the expects of this check. `mend`: does `put` make the expect `first` hold, which others of `bad`, and then does every play hold? */
-export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look' | 'again'; cases: number[]; end?: number; copy?: number; put?: Copy; only?: number; /** to its end, whatever fails, with its record */ whole?: boolean; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
+export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look' | 'again'; cases: number[]; end?: number; /** events of the other end */ others?: string[]; /** when its own end came */ over?: number; copy?: number; put?: Copy; only?: number; /** to its end, whatever fails, with its record */ whole?: boolean; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
 export interface Reply { id: number; left?: Left[]; look?: Looked; flips?: boolean; mends?: boolean; turned?: string[]; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, Note>> }
 /** How a promise held in the right play. `whole`: what it asks of is a whole number; `counts`: it is a count (of things, or a tally). */
 export interface Note { note: string; by: number; op: string; whole: boolean; counts: boolean }
@@ -97,7 +98,7 @@ async function modsOf(files: Map<string, string>, scene: string, changed?: strin
   const at = join(tmp, `${process.pid}-${workerData.n}-${made++}`);
   last = at;
   mkdirSync(at, { recursive: true });
-  for (const [f, t] of files) if (f.endsWith('.ts')) writeFileSync(join(at, f), t);
+  for (const [f, t] of files) if (f.endsWith('.ts')) writeFileSync(join(at, f), t === game.files.get(f) ? t : counted(t));
   return { mods: await loadMods(text, join(at, scene)), file: join(at, scene) };
 }
 
@@ -125,6 +126,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     const each = (w: World): void => {
       world = w;
       on();
+      tick();
       if (!own) { const every = parseExpects(raw ?? parseScene(text, c.scene).expects, w, c.from); own = every.filter((e) => !mine || mine.has(e.line)); over = Math.max(lastTick(o.only === undefined && o.line === undefined ? every : own), w.tick); end = over + tail; heard = w.events.length; start = places(w); start0 = w.names.filter((n): n is string => n != null); told = w.events.length; marks = ticksOf(own, over).add(w.tick); if (eyes) { asked = picked(own, c, w); if (asked.size) see = eyes(w, dir); } }
       if (w.tick <= over) evalTick(w, own);
       while (met.length < w.events.length) { const e = w.events[met.length]; met.push([w.tick, e.name, e.a]); }
@@ -198,10 +200,10 @@ parentPort!.on('message', async (j: Job) => {
   }
   if (j.what === 'again') {
     // One case: what is left after a key that starts it anew. More: one after another, and the first scene opened again.
-    const { across, within } = await import('./again.ts'), leg = async (c: Case): Promise<Leg> => { const text = game.files.get(c.scene)!, file = join(dir, c.scene); await loadBackend(physicsOf(text), file, text, async (p) => new Uint8Array(readFileSync(join(dir, p)))); return { scene: c.scene, text, input: c.input === undefined ? undefined : game.files.get(c.input)!.split('\n').map((l) => (/^\s*(expect\b|#)/.test(l) ? '' : l)).join('\n'), mods: (await modsOf(game.files, c.scene)).mods, file }; };
+    const { across, after, drag, within } = await import('./again.ts'), leg = async (c: Case): Promise<Leg> => { const text = game.files.get(c.scene)!, file = join(dir, c.scene); await loadBackend(physicsOf(text), file, text, async (p) => new Uint8Array(readFileSync(join(dir, p)))); return { scene: c.scene, text, input: c.input === undefined ? undefined : game.files.get(c.input)!.split('\n').map((l) => (/^\s*(expect\b|#)/.test(l) ? '' : l)).join('\n'), mods: (await modsOf(game.files, c.scene)).mods, file }; };
     const legs: Leg[] = [];
     for (const id of j.cases) legs.push(await leg(game.cases[id]));
-    r.left = j.cases.length > 1 ? across(legs, on) : within(legs[0], j.end!, on);
+    r.left = j.cases.length > 1 ? across(legs, on) : [...within(legs[0], j.end!, on), ...(j.others?.length ? after(legs[0], j.over!, j.others, on) : []), ...drag(legs[0], on)];
     parentPort!.postMessage(r);
     return;
   }

@@ -1,5 +1,7 @@
 // Played again, is it as it was the first time? This is asked of every game by playing it, and nothing is read of its words:
 //   across  a scene that is opened again (title > space > lost > space), against the first time it was opened on that way
+//   after   an end, and then the other end, with nothing more pressed
+//   drag    the mouse held and drawn over the same way at one go and step by step: a hand is as often quick as slow
 //   within  a key after which most of what a play had changed is back as at the start: what is not back with it
 // What is another one is a question, not a fault: a best score stays on purpose.
 import { run } from '../../../src/run.ts';
@@ -9,7 +11,7 @@ import { labelText } from '../../../src/sim.ts';
 import { fields } from './record.ts';
 
 /** `key`: `NAME.comp.field`. `was`: at the first start. `at`: where it was seen: the scenes that were played, or the key and its tick. */
-export interface Left { key: string; was: string; at: string; scene: string }
+export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string }
 export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string }
 /** Where a thing stands, how it is drawn and what a text says follow from the rest, and a clock runs on. */
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
@@ -42,6 +44,32 @@ export function across(legs: Leg[], on: () => void): Left[] {
   run(t.text, { file: t.file, mods: t.mods, kept: before, ticks: 3, each: (w) => { if (w.tick === 2) for (const k of other) values.set(k, raw(w, k)); } });
   const as = goes();
   return other.filter((k) => goes(k, values.get(k)) !== as).map((key) => ({ key, was: first.at(-1)![key] ?? 'nothing', at, scene: t.scene }));
+}
+
+/** From the tick at which a play was won (or lost) on, for ten seconds with nothing more pressed. `others`: the events that mean the opposite. */
+export function after(l: Leg, end: number, others: string[], on: () => void): Left[] {
+  const input = l.input?.split('\n').filter((x) => { const m = /^\s*(\d+)\s/.exec(x); return !m || +m[1] <= end; }).join('\n');
+  let came: { tick: number; name: string } | undefined, own = false;
+  run(l.text, { input, inputFile: l.scene.replace(/\.kiln$/, '.input'), file: l.file, mods: l.mods, ticks: end + 600, each: (w) => { on(); if (w.tick === end) own = w.events.some((e) => others.includes(e.name)); if (w.tick > end && !came) came = w.events.find((e) => e.tick > end && others.includes(e.name)); } });
+  return came && !own ? [{ key: `${came.name} after the end`, was: '', at: '', scene: l.scene, text: `the play ends at tick ${end}, and with nothing more pressed '${came.name}' comes at ${came.tick}, which is the other end` }] : [];
+}
+
+/** What is drawn, and where: what is hidden is left out. */
+const drawn = (w: World): string => w.query('sprite').flatMap((id) => { const s = w.get(id, 'sprite')!, p = w.get(id, 'pos'); return s.alpha === 0 || s.color === 'transparent' ? [] : [`${s.color} ${s.image} ${p?.x} ${p?.y}`]; }).join('|') + w.query('label').map((id) => labelText(w, id)).join('|');
+
+/** From where the mouse is first pressed, drawn six units on and held: in one step, and in ten, over the same time. */
+export function drag(l: Leg, on: () => void): Left[] {
+  const lines = (l.input ?? '').split('\n'), down = lines.findIndex((x) => /^\s*\d+\s+mouse\s+(down|tap)/.test(x));
+  if (down < 0) return [];
+  const t = +/\d+/.exec(lines[down])![0], at = lines.flatMap((x) => { const m = /^\s*(\d+)\s+pointer\s+(\S+)\s+(\S+)/.exec(x); return m && +m[1] <= t ? [{ x: +m[2], y: +m[3] }] : []; }).at(-1);
+  if (!at) return [];
+  const before = lines.filter((x) => { const m = /^\s*(\d+)\s/.exec(x); return !m || +m[1] < t || (+m[1] === t && /pointer/.test(x)); }), n = (v: number): string => String(+v.toFixed(3));
+  const go = (dx: number, dy: number, steps: number): string => {
+    const out: string[] = [], moves = Array.from({ length: steps }, (_, i) => `${t + 14 - steps + i + 1} pointer ${n(at.x + (dx * (i + 1)) / steps)} ${n(at.y + (dy * (i + 1)) / steps)}`);
+    try { const e = run(l.text, { input: [...before, `${t} mouse down`, ...moves, `${t + 16} mouse up`].join('\n'), file: l.file, mods: l.mods, ticks: t + 40, each: (w) => { on(); if (w.tick > t + 17) out.push(drawn(w)); } }); return `${out.join('\n')} ${e.world.events.map((x) => x.name).join(' ')}`; } catch { return ''; }
+  };
+  for (const [dx, dy] of [[6, 0], [0, 6]]) { const quick = go(dx, dy, 1), slow = go(dx, dy, 10); if (quick && slow && quick !== slow) return [{ key: 'a quick drag', was: '', at: '', scene: l.scene, text: `the mouse held and drawn from ${n(at.x)} ${n(at.y)} to ${n(at.x + dx)} ${n(at.y + dy)} does one thing in one step and another in ten` }]; }
+  return [];
 }
 
 /** One play, watched at its key presses. `seed`: at this tick the dice are as at the start, to see what is only another throw. */

@@ -20,6 +20,7 @@ import { copiesOf } from './copies.ts';
 import type { Copy } from './copies.ts';
 import type { Job, Note, Played, Reply } from './hand.ts';
 import type { Looked } from './look.ts';
+import { LOOPS } from './loops.ts';
 import { keptOf, notAsked } from './memory.ts';
 import { tells } from './record.ts';
 import type { Record_ } from './record.ts';
@@ -217,6 +218,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       if (r !== 'hung' && r.played.some((p) => p.whole !== right.get(c.id)!.whole)) twice.push(`${c.scene}${c.input ? ` with ${c.input}` : ''}: two plays of it do not end the same (a script reads a clock or a die, or keeps something in a variable of its own)`);
     }));
     // Played again: every scene that a game comes back to, and every play in which a key starts it anew.
+    const asks = (n: number): string[] => game.cases.flatMap((c) => c.tags.filter((x) => x.n === n).map((x) => game.files.get(c.from)!.split('\n')[x.line - 1].trim()));
+    const ends = (x: string): string[] => checks.filter((n) => game.rows[n]?.is === x).flatMap((n) => asks(n).flatMap((l) => /^expect (?:event (\S+) by|count (\S+) (?:==|>=) [1-9])/.exec(l)?.slice(1).filter(Boolean) ?? [])).filter((e) => e !== 'load');
     const left: Left[] = [], ways: number[][] = [], from = startScene(dir).scene;
     // From the first scene on, by the plays that open another one, until one that carries something is there again.
     const go = (path: number[], at: string): void => {
@@ -227,7 +230,10 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     };
     if (from && [...game.files].some(([f, t]) => f.endsWith('.kiln') && /^ {2}keep /m.test(t))) go([], from);
     if (!failed.length && !cannot.length && o.sieve !== false) await Promise.all([...ways, ...game.cases.filter((c) => c.input && !right.get(c.id)!.failed.length).map((c) => [c.id])].map(async (cases) => {
-      const r = await hands.do({ id: id++, what: 'again', cases, end: right.get(cases[0])!.ticks, until: Infinity }, 5000);
+      const c = game.cases[cases[0]], is = (x: string): string[] => [...new Set(c.tags.flatMap((t) => (game.rows[t.n]?.is === x ? asks(t.n) : [])))], other = is('win').length && !is('lose').length ? 'lose' : is('lose').length && !is('win').length ? 'win' : undefined;
+      const others = other && cases.length === 1 && !right.get(c.id)!.opened ? ends(other).filter((e) => !ends(other === 'win' ? 'lose' : 'win').includes(e)) : [];
+      const mineEnds = other ? ends(other === 'win' ? 'lose' : 'win') : [], over = right.get(c.id)!.record?.events.find((e) => mineEnds.includes(e[1]))?.[0];
+      const r = await hands.do({ id: id++, what: 'again', cases, end: right.get(cases[0])!.ticks, others: over === undefined ? [] : others, over, until: Infinity }, 5000);
       if (r !== 'hung') for (const x of r.left ?? []) if (!left.some((y) => y.key === x.key)) left.push(x);
     }));
     lap('twice');
@@ -270,7 +276,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       const w = new Map(mine.map((c) => [c.id, worth(k, c)])), promised = mine.filter((c) => c.tags.length).sort((x, y) => w.get(y.id)! - w.get(x.id)!);
       // Plays that promise something first; the others only say whether anything changed.
       const r = await hands.do({ id: id++, what: 'copy', copy: k.id, cases: [...promised, ...mine.filter((c) => !c.tags.length)].map((c) => c.id), sigs, until: due });
-      if (r === 'hung') return void state.set(k.id, 'hung');
+      if (r === 'hung' || r.played.some((p) => p.error?.includes(LOOPS))) return void state.set(k.id, 'hung');
       const hit = credit(k, r.played), last = r.played.at(-1);
       if (hit && last) for (const key of [`${k.file}:${k.line} ${last.case}`, `${k.file} ${last.case}`]) hits.set(key, (hits.get(key) ?? 0) + 1);
       for (const p of r.played) if (!p.failed.length) { passed.add(`${k.id} ${p.case}`); if (p.record) (others.get(k.id) ?? others.set(k.id, new Map()).get(k.id)!).set(p.case, p.record); if (p.sig !== right.get(p.case)!.sig) (other.get(p.case) ?? other.set(p.case, new Set()).get(p.case)!).add(k.id); }
@@ -283,7 +289,6 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const each = async <T>(todo: T[], f: (x: T) => Promise<void>, due = Infinity): Promise<void> => { let i = 0; await Promise.all(Array.from({ length: threads }, async () => { while (i < todo.length && now() < due) await f(todo[i++]); })); };
     const must = copies.filter((k) => k.kind !== 'script' && k.kind !== 'thing'), more = copies.filter((k) => k.kind === 'script');
     // What each row must be seen to know (about.ts): a copy of what it names, and its numbers one more and one less.
-    const asks = (n: number): string[] => game.cases.flatMap((c) => c.tags.filter((x) => x.n === n).map((x) => game.files.get(c.from)!.split('\n')[x.line - 1].trim()));
     /** When the events came that the row's expects ask of, in seconds. */
     const happened = (n: number): number[] => { const names = new Set(asks(n).flatMap((a) => /^expect (?:event|count) ([\w-]+)/.exec(a)?.[1] ?? [])); return game.cases.filter((c) => c.tags.some((x) => x.n === n)).flatMap((c) => right.get(c.id)!.record!.events.filter((e) => names.has(e[1])).map((e) => e[0] / 60)); };
     const figures = new Set([...game.files].flatMap(([f, x]) => [...x.matchAll(f.endsWith('.input') ? /^\s*\d+\s+(\d)\s+(?:down|tap)\b/gm : /\bkey=(\d)\b/g)].map((m) => m[1])));
@@ -319,8 +324,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const seen = await looking;
     lap('look');
     const late = must.filter((k) => !state.has(k.id)).length, count = (s: string): number => [...state.values()].filter((x) => x === s).length;
-    // What is read out of the words of a row is a guess. KILN_GUESS=0: it is told and holds nothing up, to measure what the guesses are worth.
-    const guesses: string[] = [], GUESS = process.env.KILN_GUESS !== '0';
+    // What is read out of the words of a row is a guess: it is told, and holds nothing up. Only what was played does.
+    const guesses: string[] = [];
     const wides: string[] = [], says = (n?: number) => (v: string): boolean => n !== undefined && /^\d+$/.test(v) && wordOf(game.rows[n]?.text ?? '', +v) !== undefined;
     const offer = (c: Case, r: Record_, n?: number, of?: (name: string) => boolean): string[] => tells(right.get(c.id)!.record!, r, still.get(c.id)?.record, false, of, says(n));
     // A line for a demand that is not met: true of the game, and false of a copy that breaks the very thing. None is offered when there is none.
@@ -408,13 +413,10 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         const by = lineFor.get(d), at = d.copies[0];
         if (d.kind === 'any') { why.push(`none of the ${must.length + more.length} broken copies breaks it`); loose.push({ why: 'unbroken', ...first, ...by }); }
         else if (!broke.get(n)!.size) continue; // said already
-        else if (d.kind === 'about') { const text = `its expects fail on no copy that touches what it speaks of (${d.says})${by ? '' : `; no line that would show it was found, its play ends at ${Math.max(...mine.map((c) => right.get(c.id)!.ticks))}`}`; if (!GUESS) { guesses.push(`check ${n}: ${text}`); continue; } why.push(text); loose.push({ why: 'off', ...first, ...by, text }); }
+        else if (d.kind === 'about') { const text = `its expects fail on no copy that touches what it speaks of (${d.says})${by ? '' : `; no line that would show it was found, its play ends at ${Math.max(...mine.map((c) => right.get(c.id)!.ticks))}`}`; guesses.push(`check ${n}: ${text}`); }
         else { const text = `it says ${d.says}, and with ${at.by === 1 ? 'one more' : 'one less'} in ${at.file}:${at.line} '${at.was.trim()}' it holds as well`; why.push(text); loose.push({ why: 'number', ...first, ...by, text }); }
       }
-      for (const { v, at } of about.get(n)!.lacks) { const text = at ? `it says ${v}, and ${at.file}:${at.line} '${at.was.trim()}' has another number` : `it says ${v}, and neither a rule of the game nor an expect of it has that number`; if (!GUESS) { guesses.push(`check ${n}: ${text}`); continue; } why.push(text);
-        // Where the game has that number at some tick of the row's own play, that is the line.
-        const by = mine.flatMap((c) => Object.entries(right.get(c.id)!.record!.at).flatMap(([t, f]) => Object.entries(f).filter(([k, x]) => x === String(v) && /\.tally\.n$|\.label\.text$/.test(k) && ofRow(n)(k)).map(([k]) => ({ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: `expect at ${t} ${k} == ${v}` }))))[0];
-        loose.push({ why: 'number', ...first, ...by, text, ...(at ? { mend: 'game' as const, do: `make it ${v} in ${at.file}:${at.line}` } : {}) }); }
+      for (const { v, at } of about.get(n)!.lacks) { const text = at ? `it says ${v}, and ${at.file}:${at.line} '${at.was.trim()}' has another number` : `it says ${v}, and neither a rule of the game nor an expect of it has that number`; guesses.push(`check ${n}: ${text}`); }
       // A game is lost by doing nothing as well as by doing wrong.
       if (!none.has(n) && game.rows[n]?.is !== 'lose' && idleHolds(n)) { why.push('it holds with nothing pressed (if there is nothing to do, say none under Do)'); const c = mine.find((x) => still.get(x.id)?.record && offer(x, still.get(x.id)!.record!, n, ofRow(n)).length), [add, ...or] = c ? offer(c, still.get(c.id)!.record!, n, ofRow(n)) : []; loose.push({ why: 'no-act', ...(c ? { from: c.from, line: c.tags.find((x) => x.n === n)!.line, add, or } : first) }); }
       // An event is asked for by its name alone, and more than one thing gives it: it comes with nothing pressed, of another one.
@@ -431,19 +433,16 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       const see = game.rows[n]?.see ?? '';
       if (ON_SCREEN.test(see) && !mine.some((c) => (right.get(c.id)!.sight ?? []).some((x) => x.how !== 'nothing to see' && tags(c, x.line).includes(n)) || c.tags.some((x) => x.n === n && /expect (gone|event load|count load)\b/.test(game.files.get(c.from)!.split('\n')[x.line - 1])))) {
         const text = 'it speaks of what is to be seen, and its expects ask of nothing on the screen';
-        if (!GUESS) { guesses.push(`check ${n}: ${text}`); } else {
-        const by = mine.flatMap((c) => { const r = still.get(c.id)?.record, [line, ...or] = r ? tells(right.get(c.id)!.record!, r, undefined, true, ofRow(n), says(n)) : []; return line ? [{ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: line, or }] : []; })[0];
-        why.push(text); loose.push({ why: 'blind', ...(by ?? first) }); }
+        guesses.push(`check ${n}: ${text}`);
       }
       for (const { text, mend, do: todo, sure } of onScreen(n, mine)) {
-        if (!sure && !GUESS) { guesses.push(`check ${n}: ${text}`); continue; }
+        if (!sure) { guesses.push(`check ${n}: ${text}`); continue; }
         why.push(text);
         // Of what is gone, the line is at hand: a thing the row names (or that its own events are of) that was there and is not.
         const by = !/^it says that something is gone/.test(text) ? undefined : mine.flatMap((c) => { const names = right.get(c.id)!.left ?? [], x = names.find((y) => ofRow(n)(y)), at = right.get(c.id)!.record!.end; return x ? [{ from: c.from, line: c.tags.find((y) => y.n === n)!.line, add: `expect gone ${x} by ${at}` }] : []; })[0];
         loose.push({ why: 'seen', ...first, ...by, text, mend, do: todo });
       }
-      // An expect that lets more pass than what came is too wide where the row says the very number; elsewhere it is told.
-      for (const x of wide(game, mine, n, notes)) if (says(n)(x.was)) { why.push(x.text); loose.push({ why: 'blunt', from: x.from, line: x.line, to: x.to }); } else wides.push(x.where);
+      for (const x of wide(game, mine, n, notes)) wides.push(says(n)(x.was) ? `check ${n}: ${x.text}` : x.where);
       const changed = new Set([...broke.get(n)!, ...mine.flatMap((c) => [...(other.get(c.id) ?? [])])]).size;
       return { n, v: why.length ? 'loose' : 'shown', why, broke: broke.get(n)!.size, changed, loose };
     });
@@ -465,8 +464,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     lap('rows');
     ms.all = Math.round(now() - began);
     return {
-      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || left.some((x) => !stays.has(x.key)) || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.some((k) => !let_(k)) || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, left: left.filter((x) => !stays.has(x.key)), unlike: odd, twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set([...guesses, ...wides])], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
+      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || left.some((x) => !stays.has(x.key)) || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.some((k) => !let_(k)) || late || !rows.length ? 'not proved' : 'right by its promise',
+      look: seen, left: left.filter((x) => !stays.has(x.key)), twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set([...guesses, ...wides, ...odd])], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
       copies: { all: must.length + more.length, played: state.size, must: must.length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }
@@ -508,7 +507,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of v.unpromised) console.log(`${k.kind === 'cond' ? 'condition' : 'rule'} nobody promises  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);
     for (const a of v.adds ?? []) console.log(`  to promise ${a.file}:${a.at}, under a new check in ${a.to}:  ${a.line}`);
     for (const r of v.rows) for (const l of r.loose ?? []) if (l.add) console.log(`  to show check ${r.n}, under it in ${l.from}:  ${l.add}`);
-    for (const x of v.left ?? []) console.log(`played again  ${x.key} was ${x.was} at the first start, and is another one after ${x.at}: is it to stay (> kept: "${x.key}": why) or to start anew?`);
+    for (const x of v.left ?? []) console.log(x.text ? `played on  ${x.text}: is it to be so (> kept: "${x.key}": why)?` : `played again  ${x.key} was ${x.was} at the first start, and is another one after ${x.at}: is it to stay (> kept: "${x.key}": why) or to start anew?`);
     for (const k of v.extra ?? []) console.log(`nobody asked for it, says CHECKS.md  ${k.file}:${k.line}  ${k.was}${k.said ? `  -- but see ${k.said}` : ''}`);
     for (const w of v.wide ?? []) console.log(`note  ${w}`);
     for (const k of v.untested ?? []) console.log(`note  no play tells this condition from its opposite  ${k.file}:${k.line}  ${k.what}`);

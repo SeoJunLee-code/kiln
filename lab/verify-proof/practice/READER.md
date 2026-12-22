@@ -22,6 +22,10 @@ Answer each question by itself, from the request, the row and the play, and noth
 - `null` when it is asked for and you still cannot tell what the line is to be. Do not guess: a wrong line is worse than a
   blank.
 
+Where `expect` is `kept or anew`, the row is the whole table, and the question is about what is left of one play in the
+next. Answer `"kept"` when the request or the table wants it to stay (a best score, a number that goes on), `"anew"` when a
+new play is to begin without it, `null` when neither tells you.
+
 Mind when things are pressed: a question about tick 84 is about what has been done by then.
 
 Write a JSON object from each `id` to your answer, for instance {"0": "expect at 90 hero.pos.x > 40", "1": null, "2": "not asked"}.

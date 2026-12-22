@@ -65,16 +65,20 @@ async function reader(dir: string, game: string, first: Verdict): Promise<Verdic
       if (l.to) say(l.from, r.n, / say by /.test(l.to) ? { expect: now.replace(/ by \d+$/, ' by ?'), ask: 'by which tick is it to have come, at the latest?' } : { expect: now.replace(/ (?:>=|<=|>|<|!=) \S+/, ' == ?'), ask: 'exactly which value is it to be?' }, { replace: l.line });
       else if (l.add) say(l.from, r.n, many([l.add, ...(l.or ?? [])], row, l.from), { after: l.line });
     }
-    const free: string[] = [];
+    const free: string[] = [], stay: string[] = [];
+    for (const x of v.left ?? []) {
+      const q = { request, row: p.checks.map((c) => `${c.n}: ${p.rows[c.n]?.text ?? ''}`).join('\n'), play: '(the whole game, played again)', expect: 'kept or anew', ask: x.text ? `${x.text}. Is it to be so ("kept"), or is that a mistake ("anew")?` : `${x.key} is ${x.was} at the first start, and another value when it is played again (${x.at}). Is it to stay as it was left ("kept") or to start anew ("anew")?` }, key = JSON.stringify([game, 'left', x.key, q.ask]), got = answers[key];
+      if (got === undefined) questions.set(key, { key, ...q }); else if (got === 'kept') stay.push(x.key);
+    }
     for (const a of v.adds ?? []) say(a.to, undefined, many([a.line, ...a.or], '', a.to), {}, () => free.push(...a.of));
-    if (!put.length && !free.length) break;
+    if (!put.length && !free.length && !stay.length) break;
     // From the end of each file up, so that no line moves before it is used; a rule of its own gets a row of its own.
     const files = new Map(p.files);
     for (const x of put.filter((y) => y.after ?? y.replace).sort((a, b) => (b.after ?? b.replace)! - (a.after ?? a.replace)!)) { const ls = files.get(x.file)!.split('\n'); if (x.replace) ls[x.replace - 1] = x.line; else ls.splice(x.after!, 0, x.line); files.set(x.file, ls.join('\n')); }
     let rows = list.trimEnd().split('\n');
     for (const x of put.filter((y) => !(y.after ?? y.replace))) { const last = rows.findLastIndex((l) => /^\|\s*\d+\s*\|/.test(l)), k = Math.max(...rows.map((l) => +(/^\|\s*(\d+)\s*\|/.exec(l)?.[1] ?? 0))) + 1; rows = [...rows.slice(0, last + 1), `| ${k} | rule | none | it does its part | (decided) |`, ...rows.slice(last + 1)]; files.set(x.file, `${files.get(x.file)!.trimEnd()}\n\n# check ${k}\n${x.line}\n`); }
     for (const [f, t] of files) if (/\.(kiln|input)$/.test(f)) writeFileSync(join(dir, f), t);
-    writeFileSync(join(dir, 'CHECKS.md'), `${rows.join('\n')}\n${free.map((x) => `> not asked: "${x}": the request does not speak of it\n`).join('')}`);
+    writeFileSync(join(dir, 'CHECKS.md'), `${rows.join('\n')}\n${free.map((x) => `> not asked: "${x}": the request does not speak of it\n`).join('')}${stay.map((x) => `> kept: "${x}": it stays\n`).join('')}`);
     v = await verify(dir, { budget: 1 });
   }
   return v;

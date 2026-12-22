@@ -26,6 +26,8 @@ export async function complete(at: string, deny = false): Promise<{ put: string[
       put.push(`${x.from} check ${x.n}: ${x.add ?? ls[x.line - 1]}`);
       writeFileSync(join(at, x.from), ls.join('\n'));
     }
+    const stay = (v.left ?? []).map((x) => `> kept: "${x.key}": it stays`);
+    if (stay.length) { writeFileSync(list, `${text('CHECKS.md').trimEnd()}\n${stay.join('\n')}\n`); put.push(...stay); }
     if (deny) { const free = [...new Set([...v.unpromised, ...v.untouched].map((k) => `> not asked: "${k.was.trim()}": nobody asked for it`))]; if (free.length) writeFileSync(list, `${text('CHECKS.md').trimEnd()}\n${free.join('\n')}\n`); put.push(...free); }
     else for (const a of v.adds ?? []) {
       const rows = text('CHECKS.md').trimEnd().split('\n'), last = rows.findLastIndex((l) => /^\|\s*\d+\s*\|/.test(l)), n = Math.max(...rows.map((l) => +(/^\|\s*(\d+)\s*\|/.exec(l)?.[1] ?? 0))) + 1, wide = /\|\s*Is\s*\|/i.test(text('CHECKS.md'));
