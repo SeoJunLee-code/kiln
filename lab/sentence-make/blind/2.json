@@ -1,0 +1,272 @@
+[
+  {
+    "s": "허수아비가 되어서 논에 날아오는 참새를 돌 던져 쫓아내고 벼를 60초 동안 지키는 게임",
+    "player": "a scarecrow",
+    "controls": "throw stones at sparrows (whether it can walk is not said)",
+    "things": ["scarecrow", "sparrows flying in", "stones", "rice field", "60-second timer"],
+    "win": "protect the rice for 60 seconds",
+    "lose": "not said (implied: the rice is not protected)",
+    "must": ["the player is a scarecrow in a rice field", "sparrows fly in toward the rice", "the player throws stones and a hit drives a sparrow away", "sparrows can harm the rice if left alone", "a 60-second countdown that ends in a win"]
+  },
+  {
+    "s": "A raccoon sneaks through a backyard at night and steals 8 sandwiches without waking the dog.",
+    "player": "a raccoon",
+    "controls": "move around the backyard, sneak, take sandwiches",
+    "things": ["raccoon", "8 sandwiches", "1 sleeping dog", "backyard at night"],
+    "win": "steal all 8 sandwiches",
+    "lose": "the dog wakes up",
+    "must": ["the player moves a raccoon", "exactly 8 sandwiches to steal, with progress shown", "a sleeping dog that the player's actions can wake", "waking the dog is a failure", "it looks like a backyard at night"]
+  },
+  {
+    "s": "make a game where a mountain goat jumps up ledges to the top of a cliff while eagles try to knock it off",
+    "player": "a mountain goat",
+    "controls": "move and jump from ledge to ledge",
+    "things": ["mountain goat", "ledges", "cliff with a top", "eagles (more than one)"],
+    "win": "reach the top of the cliff",
+    "lose": "not said (implied: being knocked off by an eagle or falling)",
+    "must": ["the player controls a goat that jumps", "ledges that lead upward", "eagles that attack the goat", "an eagle hit knocks the goat off its ledge", "reaching the top wins"]
+  },
+  {
+    "s": "붕어빵 장사하는 게임 만들어줘, 손님이 기다리다 화내기 전에 구워서 팔고 하루에 3만원 벌면 성공",
+    "player": "a bungeoppang (fish-shaped pastry) seller",
+    "controls": "bake bungeoppang and sell it to customers",
+    "things": ["bungeoppang", "something to bake it on", "waiting customers with patience", "money total", "a day as the time limit", "target of 30,000 won"],
+    "win": "earn 30,000 won in one day",
+    "lose": "not said (implied: the day ends with less than 30,000 won)",
+    "must": ["baking bungeoppang is a step the player does", "customers come and wait", "customers get angry if they wait too long", "selling adds money that is shown", "a day that ends", "30,000 won in the day means success"]
+  },
+  {
+    "s": "Two castles take turns firing cannons at each other, you set the angle and power, first to knock down the other one's 3 towers wins.",
+    "player": "one of the two castles (its cannon)",
+    "controls": "set the angle, set the power, fire",
+    "things": ["2 castles", "a cannon on each castle", "3 towers per castle", "cannonballs"],
+    "win": "knock down the other castle's 3 towers first",
+    "lose": "the other castle knocks down your 3 towers first",
+    "must": ["two castles facing each other", "strict turn taking", "angle and power are both adjustable and both change the shot", "each castle has 3 towers that can be knocked down", "the first side to destroy all 3 wins"]
+  },
+  {
+    "s": "낮에는 눈사람을 만들고 밤에는 그 눈사람들이 늑대를 막아주는 게임이에요, 다섯 밤을 버티면 이겨요",
+    "player": "not said (someone who builds snowmen)",
+    "controls": "build snowmen during the day (anything at night is not said)",
+    "things": ["snowmen", "wolves", "day phase", "night phase", "5 nights"],
+    "win": "survive 5 nights",
+    "lose": "not said (implied: the wolves get through)",
+    "must": ["day and night alternate", "the player builds snowmen by day", "wolves come at night", "the snowmen built by day hold back the wolves", "a night counter, and surviving 5 nights wins"]
+  },
+  {
+    "s": "파이프를 돌려서 물이 꽃밭까지 흘러가게 연결하는 퍼즐",
+    "player": "not said (a cursor or selection over the pipes)",
+    "controls": "rotate pipe pieces",
+    "things": ["pipe pieces", "water", "flower bed"],
+    "win": "the pipes connect so that water reaches the flower bed",
+    "lose": "not said",
+    "must": ["pipe pieces that rotate by keyboard", "a water source and a flower bed", "water flows only through pipes that connect", "the puzzle is solved when water reaches the flower bed", "the puzzle is not solved at the start and can be solved"]
+  },
+  {
+    "s": "Shopping cart race through a supermarket, 3 laps against 3 other carts, and don't hit the shoppers",
+    "player": "a shopping cart",
+    "controls": "drive and steer the cart",
+    "things": ["player's cart", "3 rival carts", "3 laps", "supermarket track", "shoppers"],
+    "win": "not said outright (implied: finish 3 laps ahead of the other carts)",
+    "lose": "not said (hitting shoppers must be avoided; the penalty is not said)",
+    "must": ["the player drives a shopping cart", "exactly 3 rival carts that really race", "3 laps with a lap counter", "a supermarket setting", "shoppers as obstacles, with some bad effect when hit", "a finish with a race result"]
+  },
+  {
+    "s": "I want a detective game where you walk around a train, talk to 6 passengers and accuse the one who stole the necklace, but you only get one guess.",
+    "player": "a detective",
+    "controls": "walk around the train, talk to passengers, accuse one",
+    "things": ["detective", "train", "6 passengers", "1 thief among them", "stolen necklace", "1 accusation"],
+    "win": "accuse the passenger who stole the necklace",
+    "lose": "accuse the wrong passenger (only one guess)",
+    "must": ["walking around inside a train", "6 passengers who can all be talked to", "what they say gives clues to the thief", "the player can accuse a passenger", "only one accusation, which ends the game right or wrong"]
+  },
+  {
+    "s": "닭싸움! 한 발로 깡충깡충 뛰면서 상대를 밀쳐 넘어뜨려라, 3판 2선승",
+    "player": "a person hopping on one leg (Korean 'chicken fight' game)",
+    "controls": "hop on one leg and shove the opponent",
+    "things": ["player fighter on one leg", "1 opponent on one leg", "best of 3 rounds"],
+    "win": "knock the opponent over in 2 rounds",
+    "lose": "be knocked over in 2 rounds",
+    "must": ["both fighters hop on one leg (not chickens boxing)", "the player can bump or shove the opponent", "a fighter who falls over loses the round", "best of 3, first to 2 round wins", "the round score is shown"]
+  },
+  {
+    "s": "햄스터 키우기, 밥 주고 씻기고 놀아주면서 7일 동안 행복도가 0이 되지 않게 하기",
+    "player": "the hamster's owner",
+    "controls": "feed, wash and play with the hamster",
+    "things": ["1 hamster", "happiness value", "7 days"],
+    "win": "get through 7 days with happiness above 0",
+    "lose": "happiness reaches 0",
+    "must": ["a hamster on screen", "three separate actions: feed, wash, play", "a happiness value that is shown and goes down over time", "a day counter up to 7", "happiness at 0 loses and lasting 7 days wins"]
+  },
+  {
+    "s": "an elevator operator game where you take people to the floor they want before they lose patience, miss 5 people and you're fired",
+    "player": "an elevator operator (the elevator)",
+    "controls": "move the elevator between floors, pick up and drop off people",
+    "things": ["elevator", "several floors", "passengers each with a wanted floor", "patience for each passenger", "miss counter up to 5"],
+    "win": "not said",
+    "lose": "5 people missed (out of patience): fired",
+    "must": ["an elevator the player moves up and down", "passengers whose wanted floor is visible", "passengers' patience runs out over time", "delivering to the right floor counts as a success", "the game ends with being fired after 5 misses"]
+  },
+  {
+    "s": "A kid drops water balloons in a hedge maze to soak 4 rivals, but gets soaked too if standing too close.",
+    "player": "a kid",
+    "controls": "walk through the maze and drop water balloons",
+    "things": ["kid", "hedge maze", "water balloons", "4 rivals"],
+    "win": "soak all 4 rivals",
+    "lose": "get soaked by standing too close to a balloon's burst",
+    "must": ["a maze with hedge walls that block movement", "the player drops water balloons that burst", "4 rivals who can be soaked", "the player's own balloon can soak the player", "soaking all 4 wins"]
+  },
+  {
+    "s": "구구단 문제를 맞히면 기사가 용을 때리고 틀리면 용한테 맞는 게임, 목숨은 3개",
+    "player": "a knight",
+    "controls": "answer multiplication-table questions",
+    "things": ["knight", "dragon", "multiplication questions", "3 lives"],
+    "win": "not said outright (implied: the dragon is beaten)",
+    "lose": "lose all 3 lives",
+    "must": ["multiplication-table questions answered by keyboard", "a right answer makes the knight hit the dragon", "a wrong answer makes the dragon hit the knight", "3 lives shown, one lost per hit taken", "the game ends when the lives run out", "the questions vary"]
+  },
+  {
+    "s": "소나기가 오기 전에 빨랫줄에서 빨래 12장을 걷는 게임, 바람에 날아가는 건 땅에 떨어뜨리지 말고 뛰어서 잡아야 됨",
+    "player": "not said (a person bringing in the laundry)",
+    "controls": "move, take laundry off the line, jump to catch flying laundry",
+    "things": ["clothesline", "12 pieces of laundry", "wind", "rain shower coming as the time limit"],
+    "win": "collect the 12 pieces before the shower",
+    "lose": "the shower comes first (what happens when a piece lands on the ground is not said)",
+    "must": ["12 pieces of laundry with a count shown", "laundry is taken off a clothesline", "wind blows some pieces away", "the player can jump to catch flying pieces", "letting a piece touch the ground is bad", "a time limit shown as the coming rain"]
+  },
+  {
+    "s": "a sloth climbs a tall tree eating leaves but has to hang perfectly still whenever the jaguar looks",
+    "player": "a sloth",
+    "controls": "climb, eat leaves, stay still",
+    "things": ["sloth", "tall tree", "leaves", "1 jaguar that looks at times"],
+    "win": "not said (implied: reach the top of the tree)",
+    "lose": "not said outright (implied: moving while the jaguar looks)",
+    "must": ["the player climbs a tree as a sloth", "leaves to eat on the way", "a jaguar that alternates between looking and not looking", "the player can see when the jaguar is looking", "moving while it looks is punished and staying still is safe"]
+  },
+  {
+    "s": "개미 여왕이 일개미를 낳아서 먹이를 모으고 병정개미를 키워 옆에 있는 빨간 개미굴을 무너뜨리는 전략 게임",
+    "player": "the ant queen (her colony)",
+    "controls": "produce worker ants, gather food, raise soldier ants, attack the red nest",
+    "things": ["ant queen", "worker ants", "soldier ants", "food", "red ant nest next door"],
+    "win": "destroy the red ant nest",
+    "lose": "not said",
+    "must": ["the player can produce worker ants", "workers gather food as a resource", "the player can raise soldier ants", "soldiers attack a red ant nest", "destroying the red nest wins"]
+  },
+  {
+    "s": "같은 떡끼리 밀어서 합치면 더 큰 떡이 되는 퍼즐인데 판이 꽉 차면 끝나요",
+    "player": "not said (the player pushes the rice cakes on the board)",
+    "controls": "push the rice cakes in a direction",
+    "things": ["rice cakes of several sizes", "a board"],
+    "win": "not said",
+    "lose": "the board fills up",
+    "must": ["rice cakes on a board", "the player pushes them with the keyboard", "two of the same kind merge into a bigger one", "different kinds do not merge", "the game ends when the board is full"]
+  },
+  {
+    "s": "Archery contest with wind that keeps changing, you get 10 arrows and need 80 points to win the medal",
+    "player": "an archer",
+    "controls": "aim and shoot arrows",
+    "things": ["target", "10 arrows", "changing wind", "score", "medal at 80 points"],
+    "win": "score 80 points or more with 10 arrows",
+    "lose": "use all 10 arrows with less than 80 points",
+    "must": ["aiming and shooting at a target", "exactly 10 arrows with the number left shown", "wind that is shown, changes and bends the shot", "points depend on where the arrow lands", "80 points wins the medal"]
+  },
+  {
+    "s": "Fit all the suitcases into the car trunk like falling blocks, no gaps left, before the 2 minute timer runs out",
+    "player": "the falling suitcase",
+    "controls": "move and place suitcases as they fall (turning them is not said)",
+    "things": ["suitcases of different shapes", "car trunk", "2-minute timer"],
+    "win": "all suitcases fit in the trunk with no gaps before time runs out",
+    "lose": "the 2 minutes run out",
+    "must": ["suitcases fall like blocks and the player steers them", "the space to fill is a car trunk", "gaps matter: a trunk with gaps does not win", "a visible 2-minute countdown", "the trunk can really be filled with the suitcases given"]
+  },
+  {
+    "s": "지하 10층까지 내려가는 던전 탐험인데 내가 한 칸 움직일 때마다 몬스터도 한 칸 움직이고 죽으면 처음부터 다시",
+    "player": "a dungeon explorer",
+    "controls": "move one tile at a time (fighting is not said)",
+    "things": ["dungeon with 10 floors", "monsters", "a way down on each floor"],
+    "win": "reach floor 10 underground",
+    "lose": "die, and start again from the beginning",
+    "must": ["movement one tile at a time on a grid", "monsters move one tile only when the player moves", "floors that go down to the 10th, with the floor number shown", "the player can die to monsters", "death restarts from the first floor"]
+  },
+  {
+    "s": "Bee game!! collect pollen from the flowers in the right color order and bring it back to the hive, watch out for wasps",
+    "player": "a bee",
+    "controls": "fly around, collect pollen, return to the hive",
+    "things": ["bee", "flowers in several colors", "a color order", "hive", "wasps (more than one)"],
+    "win": "not said outright (implied: bring the pollen, collected in the right order, to the hive)",
+    "lose": "not said (implied: caught by wasps)",
+    "must": ["the player flies a bee", "flowers in different colors", "the color order is told to the player and is enforced", "pollen is brought to a hive", "wasps that are a danger to the bee"]
+  },
+  {
+    "s": "잠수함을 몰고 산소가 떨어지기 전에 조난당한 다이버 6명을 구해라, 상어한테는 어뢰를 쏠 수 있다",
+    "player": "a submarine",
+    "controls": "steer the submarine, pick up divers, fire torpedoes",
+    "things": ["submarine", "6 stranded divers", "oxygen gauge", "sharks", "torpedoes"],
+    "win": "rescue all 6 divers",
+    "lose": "the oxygen runs out",
+    "must": ["the player steers a submarine underwater", "6 divers to rescue with a count shown", "oxygen that goes down and is shown", "running out of oxygen loses", "sharks that can be hit with torpedoes"]
+  },
+  {
+    "s": "스케이트보드 타고 계속 달리면서 쓰레기통 뛰어넘는 거, 3번 부딪히면 끝",
+    "player": "a skateboarder",
+    "controls": "jump (the riding goes on by itself)",
+    "things": ["skateboarder", "trash cans", "crash counter up to 3"],
+    "win": "not said (endless)",
+    "lose": "crash 3 times",
+    "must": ["the player rides a skateboard that keeps moving", "trash cans come as obstacles", "the player can jump over them", "hits are counted and shown", "the game ends at the 3rd hit, not earlier"]
+  },
+  {
+    "s": "A firefighter goes floor by floor in a burning apartment building, hosing down the flames and carrying out 5 people, and nobody gets left behind.",
+    "player": "a firefighter",
+    "controls": "move between floors, spray the hose, carry people out",
+    "things": ["firefighter", "burning apartment building with several floors", "flames", "hose", "5 people"],
+    "win": "carry out all 5 people",
+    "lose": "not said outright (implied: someone is left behind)",
+    "must": ["a building with several floors to move through", "flames that the hose puts out", "5 people to carry out, with a count", "people are carried to an exit, not just touched", "winning needs all 5"]
+  },
+  {
+    "s": "관제사가 돼서 비행기 15대를 서로 부딪히지 않게 활주로에 착륙시켜 주세요",
+    "player": "an air traffic controller",
+    "controls": "choose planes and direct them to the runway",
+    "things": ["15 planes", "runway", "more than one plane in the air at a time"],
+    "win": "land all 15 planes",
+    "lose": "planes collide with each other",
+    "must": ["the player directs planes, as a controller rather than a pilot", "a runway where planes land", "several planes in the air at once", "a collision between planes is a failure", "15 planes in total, with a count of landings"]
+  },
+  {
+    "s": "A waiter carries a wobbling stack of plates across a busy restaurant to table 9 without dropping more than 2.",
+    "player": "a waiter",
+    "controls": "walk and keep the stack of plates balanced",
+    "things": ["waiter", "wobbling stack of plates", "busy restaurant with people in the way", "table 9"],
+    "win": "reach table 9 with no more than 2 plates dropped",
+    "lose": "drop more than 2 plates (the 3rd drop)",
+    "must": ["the waiter carries a visible stack of plates", "the stack wobbles in response to movement", "plates can fall and drops are counted", "a busy restaurant with obstacles or people", "table 9 is marked as the goal", "2 drops are allowed and the 3rd loses"]
+  },
+  {
+    "s": "페인트 롤러로 바닥을 칠해서 90초 뒤에 컴퓨터보다 더 넓게 칠했으면 이기는 게임",
+    "player": "a paint roller (or a person with one)",
+    "controls": "move around and paint the floor",
+    "things": ["player's paint roller", "computer opponent", "floor to paint", "90-second timer"],
+    "win": "have painted more floor than the computer after 90 seconds",
+    "lose": "the computer has painted more after 90 seconds",
+    "must": ["moving paints the floor in the player's color", "a computer opponent that paints in another color", "a 90-second countdown", "the painted areas are compared at the end", "the larger area wins"]
+  },
+  {
+    "s": "Fly a paper plane across the classroom by riding the air from the fans, and don't let it touch the floor.",
+    "player": "a paper plane",
+    "controls": "steer the paper plane",
+    "things": ["paper plane", "classroom", "fans (more than one) that blow air", "floor"],
+    "win": "get across the classroom",
+    "lose": "the plane touches the floor",
+    "must": ["the player steers a paper plane", "the plane sinks by itself", "fans push the plane with their air", "touching the floor loses", "the far side of the classroom is the goal"]
+  },
+  {
+    "s": "A platformer about a girl and her shadow where you swap between the two to press switches and get both of them to the exit, 10 levels",
+    "player": "a girl and her shadow, one at a time",
+    "controls": "move, jump, swap between girl and shadow, press switches",
+    "things": ["girl", "shadow", "switches", "exit", "10 levels"],
+    "win": "get both the girl and the shadow to the exit in all 10 levels",
+    "lose": "not said",
+    "must": ["two characters, a girl and her shadow", "a key that swaps control between them", "switches that change something in the level", "a level is finished only when both reach the exit", "10 different levels", "platformer movement with jumping"]
+  }
+]

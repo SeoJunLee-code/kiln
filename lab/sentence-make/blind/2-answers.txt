@@ -1,0 +1,605 @@
+ok 0, part 10, no input 2, refused 18; words not understood 304 of 396
+
+## 1 part
+허수아비가 되어서 논에 날아오는 참새를 돌 던져 쫓아내고 벼를 60초 동안 지키는 게임
+game GAME 1
+key left right up down: 나 움직이기
+rule 이김: 60초가 지나면
+rule 짐: 나가 돌에 닿으면
+thing me (not in the sentence) x1 player 1 keys-xy -> me
+thing t3 22-23 "돌" xmany to:me -> #t3
+table said after 60 > win
+table implied touch me t3 > lose
+unread 0-4 "허수아비": 모르는 말
+unread 10-12 "논에": 모르는 말
+unread 18-20 "참새": 모르는 말
+unread 24-26 "던져": 말은 알지만 규칙으로 못 옮긴 말
+unread 32-34 "벼를": 모르는 말
+unread 42-45 "지키는": 말은 알지만 규칙으로 못 옮긴 말
+win game.win.input, tick 3601
+lose game.lose.input, tick 94
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 6 of 12 words
+
+## 2 part
+A raccoon sneaks through a backyard at night and steals 8 sandwiches without waking the dog.
+game GAME 2
+key left right up down: move dog
+rule Lose: when dog touches backyard
+rule Win: when Score is 8
+thing t1 27-35 "backyard" x1 roam -> t1
+thing t2 58-68 "sandwiches" x8 still -> #t2
+thing t3 88-91 "dog" x1 player 1 keys-xy -> t3
+table said touch t3 t1 > lose
+table said touch t3 t2 > gone t2, add score 1
+table said count score >= 8 > win
+unread 2-9 "raccoon": a word it does not know
+unread 10-16 "sneaks": a word it does not know
+unread 77-83 "waking": a word it does not know
+win game.win.input, tick 343
+lose game.lose.input, tick 50
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 3 of 11 words
+
+## 3 part
+make a game where a mountain goat jumps up ledges to the top of a cliff while eagles try to knock it off
+game GAME 3
+key left right up down: move you
+rule Win: when you touches top
+rule Lose: when 90 seconds pass
+thing me (not in the sentence) x1 player 1 keys-xy -> me
+thing t1 57-60 "top" x1 still -> t1
+thing t3 78-84 "eagles" xmany roam -> #t3
+table said touch me t3 > push t3
+table implied touch me t1 > win
+table open after ? > lose
+chosen after = 90 (the sentence does not say)
+unread 20-28 "mountain": a word it does not know
+unread 29-33 "goat": a word it does not know
+unread 34-39 "jumps": known, but no rule for it
+unread 43-49 "ledges": a word it does not know
+unread 66-71 "cliff": a word it does not know
+unread 85-88 "try": a word it does not know
+win game.win.input, tick 82
+lose game.lose.input, tick 5401
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 6 of 12 words
+
+## 4 refused
+붕어빵 장사하는 게임 만들어줘, 손님이 기다리다 화내기 전에 구워서 팔고 하루에 3만원 벌면 성공
+fail 못 알아들었다: no game was made
+unread 0-3 "붕어빵": 모르는 말
+unread 4-8 "장사하는": 모르는 말
+unread 18-21 "손님이": 모르는 말
+unread 22-26 "기다리다": 모르는 말
+unread 27-30 "화내기": 모르는 말
+unread 31-33 "전에": 모르는 말
+unread 34-37 "구워서": 모르는 말
+unread 38-40 "팔고": 모르는 말
+unread 41-44 "하루에": 모르는 말
+unread 45-48 "3만원": 모르는 말
+unread 49-51 "벌면": 모르는 말
+unread 52-54 "성공": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 5 refused
+Two castles take turns firing cannons at each other, you set the angle and power, first to knock down the other one's 3 towers wins.
+fail Not understood: no game was made
+unread 0-3 "Two": a word it does not know
+unread 4-11 "castles": a word it does not know
+unread 12-16 "take": a word it does not know
+unread 17-22 "turns": a word it does not know
+unread 23-29 "firing": a word it does not know
+unread 30-37 "cannons": a word it does not know
+unread 41-45 "each": a word it does not know
+unread 46-51 "other": a word it does not know
+unread 57-60 "set": a word it does not know
+unread 65-70 "angle": a word it does not know
+unread 75-80 "power": a word it does not know
+unread 82-87 "first": a word it does not know
+unread 91-96 "knock": a word it does not know
+unread 97-101 "down": a word it does not know
+unread 106-111 "other": a word it does not know
+unread 112-115 "one": a word it does not know
+unread 118-119 "3": a word it does not know
+unread 120-126 "towers": a word it does not know
+unread 127-131 "wins": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 6 part
+낮에는 눈사람을 만들고 밤에는 그 눈사람들이 늑대를 막아주는 게임이에요, 다섯 밤을 버티면 이겨요
+game GAME 6
+key left right up down: 눈사람 움직이기
+rule 이김: 45초가 지나면
+rule 짐: 눈사람이 늑대에 닿으면
+thing t2 4-7 "눈사람" x1 player 1 keys-xy -> t2
+thing t4 25-27 "늑대" xmany roam -> #t4
+table said after ? > win
+table implied touch t2 t4 > lose
+chosen after = 45 (the sentence does not say)
+unread 0-2 "낮에": 모르는 말
+unread 13-15 "밤에": 모르는 말
+unread 29-33 "막아주는": 말은 알지만 규칙으로 못 옮긴 말
+unread 34-39 "게임이에요": 모르는 말
+unread 41-43 "다섯": 말은 알지만 규칙으로 못 옮긴 말
+unread 44-46 "밤을": 말은 알지만 규칙으로 못 옮긴 말
+win game.win.input, tick 2701
+lose game.lose.input, tick 33
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 6 of 12 words
+
+## 7 refused
+파이프를 돌려서 물이 꽃밭까지 흘러가게 연결하는 퍼즐
+fail 못 알아들었다: no game was made
+unread 0-4 "파이프를": 모르는 말
+unread 5-8 "돌려서": 모르는 말
+unread 9-11 "물이": 모르는 말
+unread 12-16 "꽃밭까지": 모르는 말
+unread 17-21 "흘러가게": 모르는 말
+unread 22-26 "연결하는": 모르는 말
+unread 27-29 "퍼즐": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 8 part
+Shopping cart race through a supermarket, 3 laps against 3 other carts, and don't hit the shoppers
+game GAME 8
+key left right up down: move you
+rule Lose: when you touches supermarket
+rule Lose: when you touches laps
+rule Win: when 45 seconds pass
+thing me (not in the sentence) x1 player 1 keys-xy -> me
+thing t1 29-40 "supermarket" x1 roam -> t1
+thing t2 44-48 "laps" x3 roam -> #t2
+table said touch me t1 > lose
+table said touch me t2 > lose
+table open after ? > win
+chosen after = 45 (the sentence does not say)
+unread 0-8 "Shopping": a word it does not know
+unread 9-13 "cart": a word it does not know
+unread 14-18 "race": known, but no rule for it
+unread 59-64 "other": known, but no rule for it
+unread 65-70 "carts": a word it does not know
+unread 90-98 "shoppers": a word it does not know
+win game.win.input, tick 2701
+lose game.lose.input, tick 33
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 6 of 14 words
+
+## 9 part
+I want a detective game where you walk around a train, talk to 6 passengers and accuse the one who stole the necklace, but you only get one guess.
+game GAME 9
+key left right up down: move detective
+rule Win: when Score is 1 and detective touches way out
+rule Lose: when detective touches train
+thing t1 9-18 "detective" x1 player 1 keys-xy -> t1
+thing t2 48-53 "train" xmany across -> #t2
+thing t4 109-117 "necklace" x1 still -> t4
+table said touch t1 t4 > gone t4, add score 1
+table said touch t1 exit if count score >= ? > win
+table implied touch t1 t2 > lose
+chosen score = 1 (the sentence does not say)
+unread 2-6 "want": a word it does not know
+unread 34-38 "walk": a word it does not know
+unread 55-59 "talk": a word it does not know
+unread 63-64 "6": known, but no rule for it
+unread 65-75 "passengers": a word it does not know
+unread 80-86 "accuse": a word it does not know
+unread 140-145 "guess": a word it does not know
+win game.win.input, tick 104
+lose game.lose.input, tick 81
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 7 of 16 words
+
+## 10 refused
+닭싸움! 한 발로 깡충깡충 뛰면서 상대를 밀쳐 넘어뜨려라, 3판 2선승
+fail 못 알아들었다: no game was made
+unread 0-3 "닭싸움": 모르는 말
+unread 5-6 "한": 모르는 말
+unread 7-9 "발로": 모르는 말
+unread 10-14 "깡충깡충": 모르는 말
+unread 15-18 "뛰면서": 모르는 말
+unread 19-22 "상대를": 모르는 말
+unread 23-25 "밀쳐": 모르는 말
+unread 26-31 "넘어뜨려라": 모르는 말
+unread 33-35 "3판": 모르는 말
+unread 36-39 "2선승": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 11 refused
+햄스터 키우기, 밥 주고 씻기고 놀아주면서 7일 동안 행복도가 0이 되지 않게 하기
+fail 못 알아들었다: no game was made
+unread 0-3 "햄스터": 모르는 말
+unread 4-7 "키우기": 모르는 말
+unread 9-10 "밥": 모르는 말
+unread 11-13 "주고": 모르는 말
+unread 14-17 "씻기고": 모르는 말
+unread 18-23 "놀아주면서": 모르는 말
+unread 24-26 "7일": 모르는 말
+unread 27-29 "동안": 모르는 말
+unread 30-34 "행복도가": 모르는 말
+unread 35-37 "0이": 모르는 말
+unread 38-40 "되지": 모르는 말
+unread 41-43 "않게": 모르는 말
+unread 44-46 "하기": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 12 fail
+an elevator operator game where you take people to the floor they want before they lose patience, miss 5 people and you're fired
+game GAME 12
+key left right: move you
+key space: shoot
+rule Lose: when people goes off (bottom)
+rule Win: when 45 seconds pass
+thing t1 32-35 "you" x1 player 1 keys-x -> t1
+thing t2 105-111 "people" x5 down -> #t2
+table said leave t2 bottom > lose
+table said key shoot > make shot
+table open after ? > win
+chosen after = 45 (the sentence does not say)
+unread 3-11 "elevator": a word it does not know
+unread 12-20 "operator": a word it does not know
+unread 36-40 "take": known, but no rule for it
+unread 41-47 "people": a word it does not know
+unread 66-70 "want": a word it does not know
+unread 88-96 "patience": a word it does not know
+unread 116-122 "you're": a word it does not know
+win NO INPUT FOUND
+lose game.lose.input, tick 246
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+fail no input that ends it both ways; read - ms, made - ms, proved - ms, all - ms; unread 7 of 14 words
+
+## 13 fail
+A kid drops water balloons in a hedge maze to soak 4 rivals, but gets soaked too if standing too close.
+game GAME 13
+key left right up down: move kid
+rule Lose: when balloons goes off (bottom)
+rule Win: when kid touches way out
+thing t1 2-5 "kid" x1 player 1 keys-xy -> t1
+thing t2 18-26 "balloons" xmany down -> #t2
+table said leave t2 bottom > lose
+table said touch t1 exit > win
+unread 12-17 "water": a word it does not know
+unread 32-37 "hedge": a word it does not know
+unread 46-50 "soak": a word it does not know
+unread 51-52 "4": known, but no rule for it
+unread 53-59 "rivals": a word it does not know
+unread 70-76 "soaked": a word it does not know
+unread 84-92 "standing": a word it does not know
+unread 97-102 "close": a word it does not know
+win NO INPUT FOUND
+lose NO INPUT FOUND
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+fail no input that ends it both ways; read - ms, made - ms, proved - ms, all - ms; unread 8 of 16 words
+
+## 14 part
+구구단 문제를 맞히면 기사가 용을 때리고 틀리면 용한테 맞는 게임, 목숨은 3개
+game GAME 14
+key left right up down: 기사 움직이기
+key space: 쏘기
+rule 짐: 목숨 0 이하면
+rule 이김: 점수 5이면
+thing t1 4-6 "문제" xmany still -> #t1
+thing t2 12-14 "기사" x1 player 1 keys-xy -> t2
+thing t3 16-17 "용" xmany roam -> #t3
+table implied key shoot > make shot
+table said touch shot t1 > gone t1, gone shot, add score 1
+table said touch t2 t3 > add life -1, back t2
+table said count life <= 0 > lose
+table open count score >= ? > win
+chosen score = 5 (the sentence does not say)
+unread 0-3 "구구단": 모르는 말
+unread 19-22 "때리고": 모르는 말
+unread 23-26 "틀리면": 모르는 말
+win game.win.input, tick 131
+lose game.lose.input, tick 108
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 3 of 11 words
+
+## 15 refused
+소나기가 오기 전에 빨랫줄에서 빨래 12장을 걷는 게임, 바람에 날아가는 건 땅에 떨어뜨리지 말고 뛰어서 잡아야 됨
+fail 못 알아들었다: no game was made
+unread 0-4 "소나기가": 모르는 말
+unread 5-7 "오기": 모르는 말
+unread 8-10 "전에": 모르는 말
+unread 11-16 "빨랫줄에서": 모르는 말
+unread 17-19 "빨래": 모르는 말
+unread 20-24 "12장을": 모르는 말
+unread 25-27 "걷는": 모르는 말
+unread 32-35 "바람에": 모르는 말
+unread 36-40 "날아가는": 모르는 말
+unread 41-42 "건": 모르는 말
+unread 43-45 "땅에": 모르는 말
+unread 46-51 "떨어뜨리지": 모르는 말
+unread 52-54 "말고": 모르는 말
+unread 55-58 "뛰어서": 모르는 말
+unread 59-62 "잡아야": 모르는 말
+unread 63-64 "됨": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 16 refused
+a sloth climbs a tall tree eating leaves but has to hang perfectly still whenever the jaguar looks
+fail Not understood: no game was made
+unread 2-7 "sloth": a word it does not know
+unread 8-14 "climbs": a word it does not know
+unread 17-21 "tall": a word it does not know
+unread 22-26 "tree": a word it does not know
+unread 27-33 "eating": a word it does not know
+unread 34-40 "leaves": a word it does not know
+unread 52-56 "hang": a word it does not know
+unread 57-66 "perfectly": a word it does not know
+unread 67-72 "still": a word it does not know
+unread 73-81 "whenever": a word it does not know
+unread 86-92 "jaguar": a word it does not know
+unread 93-98 "looks": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 17 refused
+개미 여왕이 일개미를 낳아서 먹이를 모으고 병정개미를 키워 옆에 있는 빨간 개미굴을 무너뜨리는 전략 게임
+fail 못 알아들었다: no game was made
+unread 0-2 "개미": 모르는 말
+unread 3-6 "여왕이": 모르는 말
+unread 7-11 "일개미를": 모르는 말
+unread 12-15 "낳아서": 모르는 말
+unread 16-19 "먹이를": 모르는 말
+unread 20-23 "모으고": 모르는 말
+unread 24-29 "병정개미를": 모르는 말
+unread 30-32 "키워": 모르는 말
+unread 33-35 "옆에": 모르는 말
+unread 39-41 "빨간": 모르는 말
+unread 42-46 "개미굴을": 모르는 말
+unread 47-52 "무너뜨리는": 모르는 말
+unread 53-55 "전략": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 18 refused
+같은 떡끼리 밀어서 합치면 더 큰 떡이 되는 퍼즐인데 판이 꽉 차면 끝나요
+fail 못 알아들었다: no game was made
+unread 0-2 "같은": 모르는 말
+unread 3-6 "떡끼리": 모르는 말
+unread 7-10 "밀어서": 모르는 말
+unread 11-14 "합치면": 모르는 말
+unread 15-16 "더": 모르는 말
+unread 17-18 "큰": 모르는 말
+unread 19-21 "떡이": 모르는 말
+unread 25-29 "퍼즐인데": 모르는 말
+unread 30-32 "판이": 모르는 말
+unread 33-34 "꽉": 모르는 말
+unread 35-37 "차면": 모르는 말
+unread 38-41 "끝나요": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 19 refused
+Archery contest with wind that keeps changing, you get 10 arrows and need 80 points to win the medal
+fail Not understood: no game was made
+unread 0-7 "Archery": a word it does not know
+unread 8-15 "contest": a word it does not know
+unread 21-25 "wind": a word it does not know
+unread 31-36 "keeps": a word it does not know
+unread 37-45 "changing": a word it does not know
+unread 51-54 "get": a word it does not know
+unread 55-57 "10": a word it does not know
+unread 58-64 "arrows": a word it does not know
+unread 69-73 "need": a word it does not know
+unread 74-76 "80": a word it does not know
+unread 77-83 "points": a word it does not know
+unread 87-90 "win": a word it does not know
+unread 95-100 "medal": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 20 refused
+Fit all the suitcases into the car trunk like falling blocks, no gaps left, before the 2 minute timer runs out
+fail Not understood: no game was made
+unread 0-3 "Fit": a word it does not know
+unread 4-7 "all": a word it does not know
+unread 12-21 "suitcases": a word it does not know
+unread 22-26 "into": a word it does not know
+unread 31-34 "car": a word it does not know
+unread 35-40 "trunk": a word it does not know
+unread 41-45 "like": a word it does not know
+unread 46-53 "falling": a word it does not know
+unread 54-60 "blocks": a word it does not know
+unread 62-64 "no": a word it does not know
+unread 65-69 "gaps": a word it does not know
+unread 70-74 "left": a word it does not know
+unread 76-82 "before": a word it does not know
+unread 87-88 "2": a word it does not know
+unread 89-95 "minute": a word it does not know
+unread 96-101 "timer": a word it does not know
+unread 102-106 "runs": a word it does not know
+unread 107-110 "out": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 21 refused
+지하 10층까지 내려가는 던전 탐험인데 내가 한 칸 움직일 때마다 몬스터도 한 칸 움직이고 죽으면 처음부터 다시
+fail 못 알아들었다: no game was made
+unread 0-2 "지하": 모르는 말
+unread 3-8 "10층까지": 모르는 말
+unread 9-13 "내려가는": 모르는 말
+unread 14-16 "던전": 모르는 말
+unread 17-21 "탐험인데": 모르는 말
+unread 22-24 "내가": 모르는 말
+unread 25-26 "한": 모르는 말
+unread 27-28 "칸": 모르는 말
+unread 29-32 "움직일": 모르는 말
+unread 33-36 "때마다": 모르는 말
+unread 37-41 "몬스터도": 모르는 말
+unread 42-43 "한": 모르는 말
+unread 44-45 "칸": 모르는 말
+unread 46-50 "움직이고": 모르는 말
+unread 51-54 "죽으면": 모르는 말
+unread 55-59 "처음부터": 모르는 말
+unread 60-62 "다시": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 22 refused
+Bee game!! collect pollen from the flowers in the right color order and bring it back to the hive, watch out for wasps
+fail Not understood: no game was made
+unread 0-3 "Bee": a word it does not know
+unread 11-18 "collect": a word it does not know
+unread 19-25 "pollen": a word it does not know
+unread 26-30 "from": a word it does not know
+unread 35-42 "flowers": a word it does not know
+unread 50-55 "right": a word it does not know
+unread 56-61 "color": a word it does not know
+unread 62-67 "order": a word it does not know
+unread 72-77 "bring": a word it does not know
+unread 81-85 "back": a word it does not know
+unread 93-97 "hive": a word it does not know
+unread 99-104 "watch": a word it does not know
+unread 105-108 "out": a word it does not know
+unread 113-118 "wasps": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 23 part
+잠수함을 몰고 산소가 떨어지기 전에 조난당한 다이버 6명을 구해라, 상어한테는 어뢰를 쏠 수 있다
+game GAME 23
+key left right up down: 잠수함 움직이기
+rule 짐: 공기 0 이하면
+rule 이김: 점수 6이면
+thing t1 0-3 "잠수함" x1 player 1 keys-xy -> t1
+thing t2 25-28 "다이버" x6 roam -> #t2
+table implied every 1 > add air -1
+table said count air <= 0 > lose
+table said touch t1 t2 > gone t2, add score 1
+table said count score >= 6 > win
+chosen air start = 45 (the sentence does not say)
+unread 20-24 "조난당한": 모르는 말
+unread 38-42 "상어한테": 모르는 말
+unread 44-46 "어뢰": 모르는 말
+unread 48-49 "쏠": 말은 알지만 규칙으로 못 옮긴 말
+unread 50-51 "수": 모르는 말
+win game.win.input, tick 329
+lose game.lose.input, tick 2701
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 5 of 13 words
+
+## 24 refused
+스케이트보드 타고 계속 달리면서 쓰레기통 뛰어넘는 거, 3번 부딪히면 끝
+fail 못 알아들었다: no game was made
+unread 0-6 "스케이트보드": 모르는 말
+unread 7-9 "타고": 모르는 말
+unread 10-12 "계속": 모르는 말
+unread 13-17 "달리면서": 모르는 말
+unread 18-22 "쓰레기통": 모르는 말
+unread 23-27 "뛰어넘는": 모르는 말
+unread 31-33 "3번": 모르는 말
+unread 34-38 "부딪히면": 모르는 말
+unread 39-40 "끝": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 25 part
+A firefighter goes floor by floor in a burning apartment building, hosing down the flames and carrying out 5 people, and nobody gets left behind.
+game GAME 25
+key left right up down: move firefighter
+rule Win: when firefighter touches way out
+rule Win: when Score is 5 and firefighter touches way out
+rule Lose: when firefighter touches flames
+thing t1 2-13 "firefighter" x1 player 1 keys-xy -> t1
+thing t2 83-89 "flames" xmany roam -> #t2
+thing t3 109-115 "people" x5 still -> #t3
+table said touch t1 exit > win
+table said touch t1 t3 > gone t3, add score 1
+table said touch t1 exit if count score >= 5 > win
+table implied touch t1 t2 > lose
+unread 39-46 "burning": a word it does not know
+unread 47-56 "apartment": a word it does not know
+unread 57-65 "building": a word it does not know
+unread 67-73 "hosing": a word it does not know
+unread 121-127 "nobody": a word it does not know
+unread 133-137 "left": a word it does not know
+unread 138-144 "behind": known, but no rule for it
+win game.win.input, tick 342
+lose game.lose.input, tick 41
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 7 of 18 words
+
+## 26 refused
+관제사가 돼서 비행기 15대를 서로 부딪히지 않게 활주로에 착륙시켜 주세요
+fail 못 알아들었다: no game was made
+unread 0-4 "관제사가": 모르는 말
+unread 5-7 "돼서": 모르는 말
+unread 8-11 "비행기": 모르는 말
+unread 12-16 "15대를": 모르는 말
+unread 17-19 "서로": 모르는 말
+unread 20-24 "부딪히지": 모르는 말
+unread 25-27 "않게": 모르는 말
+unread 28-32 "활주로에": 모르는 말
+unread 33-37 "착륙시켜": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 27 refused
+A waiter carries a wobbling stack of plates across a busy restaurant to table 9 without dropping more than 2.
+fail Not understood: no game was made
+unread 2-8 "waiter": a word it does not know
+unread 9-16 "carries": a word it does not know
+unread 19-27 "wobbling": a word it does not know
+unread 28-33 "stack": a word it does not know
+unread 37-43 "plates": a word it does not know
+unread 44-50 "across": a word it does not know
+unread 53-57 "busy": a word it does not know
+unread 58-68 "restaurant": a word it does not know
+unread 72-77 "table": a word it does not know
+unread 78-79 "9": a word it does not know
+unread 80-87 "without": a word it does not know
+unread 88-96 "dropping": a word it does not know
+unread 97-101 "more": a word it does not know
+unread 102-106 "than": a word it does not know
+unread 107-108 "2": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 28 refused
+페인트 롤러로 바닥을 칠해서 90초 뒤에 컴퓨터보다 더 넓게 칠했으면 이기는 게임
+fail 못 알아들었다: no game was made
+unread 0-3 "페인트": 모르는 말
+unread 4-7 "롤러로": 모르는 말
+unread 8-11 "바닥을": 모르는 말
+unread 12-15 "칠해서": 모르는 말
+unread 16-19 "90초": 모르는 말
+unread 20-22 "뒤에": 모르는 말
+unread 23-28 "컴퓨터보다": 모르는 말
+unread 29-30 "더": 모르는 말
+unread 31-33 "넓게": 모르는 말
+unread 34-38 "칠했으면": 모르는 말
+unread 39-42 "이기는": 모르는 말
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
+
+## 29 part
+Fly a paper plane across the classroom by riding the air from the fans, and don't let it touch the floor.
+game GAME 29
+key left right up down: move plane
+rule Lose: when plane touches fans
+rule Win: when 45 seconds pass
+thing t1 12-17 "plane" x1 player 1 keys-xy -> t1
+thing t3 66-70 "fans" xmany roam -> #t3
+table said touch t1 t3 > lose
+table open after ? > win
+chosen after = 45 (the sentence does not say)
+unread 0-3 "Fly": known, but no rule for it
+unread 6-11 "paper": a word it does not know
+unread 29-38 "classroom": a word it does not know
+unread 42-48 "riding": known, but no rule for it
+unread 53-56 "air": known, but no rule for it
+unread 82-85 "let": a word it does not know
+win game.win.input, tick 2701
+lose game.lose.input, tick 33
+next: say the unread words another way, or add their rule to game.kiln (a `rule` line; parts.ts lists the words)
+part the game leaves out the unread words; read - ms, made - ms, proved - ms, all - ms; unread 6 of 13 words
+
+## 30 refused
+A platformer about a girl and her shadow where you swap between the two to press switches and get both of them to the exit, 10 levels
+fail Not understood: no game was made
+unread 2-12 "platformer": a word it does not know
+unread 13-18 "about": a word it does not know
+unread 21-25 "girl": a word it does not know
+unread 34-40 "shadow": a word it does not know
+unread 51-55 "swap": a word it does not know
+unread 56-63 "between": a word it does not know
+unread 68-71 "two": a word it does not know
+unread 75-80 "press": a word it does not know
+unread 81-89 "switches": a word it does not know
+unread 94-97 "get": a word it does not know
+unread 98-102 "both": a word it does not know
+unread 118-122 "exit": a word it does not know
+unread 124-126 "10": a word it does not know
+unread 127-133 "levels": a word it does not know
+next: say who the player is, what is done to what, and how it is won or lost (a cat catches falling fish; miss three and it ends)
