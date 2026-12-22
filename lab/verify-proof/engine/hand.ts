@@ -28,7 +28,7 @@ import type { Case } from './plays.ts';
 /** `self`: it asks for the look of a control that the pointer is on or that is held down, where the player draws an edge of its own (web/player.ts, 'A control under the pointer'): src/screen.ts does not list that, so the state cannot say that nothing shows. */
 export interface Failed { line: number; tick: number; note: string; self?: boolean }
 /** `sig`: how the play ended, to tell whether anything changed at all. */
-export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; /** by tick, the texts on the screen then */ texts?: Record<number, string[]>; /** the scene it opened */ opened?: string; /** things that were there at its start and are not at its end */ left?: string[]; /** of the events the expects ask of: did a text on the screen change after the last of them? */ after?: Record<string, boolean>; record?: Record_ }
+export interface Played { case: number; failed: Failed[]; ticks: number; sig: string; /** of the whole state at the end, asked for where a script could keep or read what it must not */ whole?: string; ms: number; error?: string; diags?: Diag[]; saw?: { tick: number; name: string }[]; sight?: Sight[]; /** by tick, the texts on the screen then */ texts?: Record<number, string[]>; /** the scene it opened */ opened?: string; /** things that were there at its start and are not at its end */ left?: string[]; /** of the events the expects ask of: is a text on the screen another after the last of them than just before it? */ after?: Record<string, boolean>; record?: Record_ }
 /** `sigs`: how the right plays ended. `only`: of the play, just the expects of this check. `mend`: does `put` make the expect `first` hold, which others of `bad`, and then does every play hold? */
 export interface Job { id: number; what: 'right' | 'still' | 'copy' | 'twice' | 'mend' | 'look'; cases: number[]; copy?: number; put?: Copy; only?: number; /** to its end, whatever fails, with its record */ whole?: boolean; sigs?: Record<number, string>; first?: { case: number; line: number }; bad?: { case: number; line: number }[]; until: number }
 export interface Reply { id: number; look?: Looked; flips?: boolean; mends?: boolean; turned?: string[]; played: Played[]; still?: Played[]; late: boolean; events?: Record<number, string[]>; lines?: Record<number, Record<string, number[]>>; notes?: Record<number, Record<number, Note>> }
@@ -117,7 +117,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     // As `run` plays it (every expect read after every tick, over at the last tick one names or when a scene is loaded),
     // but ended here: `run` closes with a hash of the whole state, which nothing here reads.
     let asked: Map<number, { line: number; name: string }[]> | undefined, see: ReturnType<typeof import('./sight.ts').eyes> | undefined;
-    let marks = new Set<number>(), told = 0;
+    let marks = new Set<number>(), told = 0, before = '';
     const texts = (w: World): string => w.query('label').map((id) => labelText(w, id)).join('|');
     // An event is counted from the tick it is first there after, which is not always the one written on it.
     const met: Record_['events'] = [], at: Record_['at'] = {}, self = new Set<number>(), eyes = o.sight && c.tags.length ? (await import('./sight.ts')).eyes : undefined;
@@ -129,7 +129,7 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
       while (met.length < w.events.length) met.push([w.tick, w.events[met.length].name]);
       if (marks.has(w.tick)) at[w.tick] = fields(w);
       if (see && asked!.has(w.tick)) { const got = see(w, asked!.get(w.tick)!); (out.sight ??= []).push(...got.sights); (out.texts ??= {})[w.tick] = got.texts; }
-      if (o.sight && tail) for (; told < w.events.length; told++) { const e = w.events[told].name; if (own.some((x) => (x.kind === 'event' || x.kind === 'count') && x.a === e)) ends[e] = texts(w); }
+      if (o.sight && tail) { for (; told < w.events.length; told++) { const e = w.events[told].name; if (own.some((x) => (x.kind === 'event' || x.kind === 'count') && x.a === e)) ends[e] = before; } before = texts(w); }
       if (!o.stop) for (const e of own) if (e.kind === 'at' && e.by === w.tick && e.ok === false && ownEdge(w, e)) self.add(e.line);
       if (o.until !== undefined && performance.timeOrigin + performance.now() > o.until) { late = true; throw new Stop(); }
       if (w.tick === over && tail) finish(own, w);

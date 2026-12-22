@@ -260,7 +260,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     /** When the events came that the row's expects ask of, in seconds. */
     const happened = (n: number): number[] => { const names = new Set(asks(n).flatMap((a) => /^expect (?:event|count) ([\w-]+)/.exec(a)?.[1] ?? [])); return game.cases.filter((c) => c.tags.some((x) => x.n === n)).flatMap((c) => right.get(c.id)!.record!.events.filter((e) => names.has(e[1])).map((e) => e[0] / 60)); };
     const figures = new Set([...game.files].flatMap(([f, x]) => [...x.matchAll(f.endsWith('.input') ? /^\s*\d+\s+(\d)\s+(?:down|tap)\b/gm : /\bkey=(\d)\b/g)].map((m) => m[1])));
-    const about = new Map(checks.map((n) => [n, demands(n, game.rows[n]?.text ?? '', asks(n), copies, game.rows[n]?.is === 'thing' || none.has(n), happened(n), figures)])), wants = [...about.values()].flatMap((a) => a.list), met = (d: Demand): boolean => d.copies.some((k) => broke.get(d.n)!.has(k.id));
+    const written = new Set([...game.files].flatMap(([f, x]) => (/\.(kiln|ts)$/.test(f) ? (x.replace(/^\s*(?:#(?![0-9a-f]{3,8}\b)|\/\/|expect ).*$/gm, '').match(/(?<![\w.#])\d+(?:\.\d+)?(?![\w.])/g) ?? []).map(Number) : [])));
+    const about = new Map(checks.map((n) => [n, demands(n, game.rows[n]?.text ?? '', asks(n), copies, game.rows[n]?.is === 'thing' || none.has(n), happened(n), figures, written)])), wants = [...about.values()].flatMap((a) => a.list), met = (d: Demand): boolean => d.copies.some((k) => broke.get(d.n)!.has(k.id));
     // A promise that no copy failed first may only have come second: the copies again, in its own plays, with its own expects alone.
     const alone = async (d: Demand): Promise<void> => {
       const rank = (k: Copy): number => (state.get(k.id) === 'seen' ? 0 : state.get(k.id) === 'changed' ? 1 : k.kind === 'thing' ? 2 : 3), from = [...d.copies].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
@@ -355,13 +356,13 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       const own = mine.filter((c) => c.input && c.from === c.input && c.tags.every((x) => x.n === n)).map((c) => ({ c, last: Math.max(-1, ...[...game.files.get(c.input!)!.matchAll(/^\s*(\d+)\s+\S+\s+(?:down|tap)\b/gm)].map((m) => +m[1])) }));
       if (/^(rule|win|lose)$/.test(row.is) && own.length === mine.length && own.length && own.every(({ c, last }) => last >= 0 && c.tags.every((x) => +(/(?:at|by) (\d+)/.exec(game.files.get(c.from)!.split('\n')[x.line - 1])?.[1] ?? Infinity) <= last))) short(`nothing is asked after the last key of its play (at ${own[0].last})`, 'expect what comes of that key');
       // What is to be seen of a key comes after it is pressed.
-      for (const [key, name] of KEYS_SAID) if (name.test(row.text)) {
+      if (/^(control|rule)$/.test(row.is)) for (const [key, name] of KEYS_SAID) if (name.test(row.text) && (!/^(left|right|up|down)$/.test(key) || /\b(?:press|hold|tap)\b|누른|누르/i.test(row.text))) {
         const at = mine.map((c) => ({ c, t: c.input === undefined ? undefined : [...game.files.get(c.input)!.matchAll(/^\s*(\d+)\s+(\S+)\s+(?:down|tap)\b/gm)].find((m) => m[2] === key)?.[1] })).filter((x) => x.t !== undefined);
         if (at.length && at.every(({ c, t }) => c.tags.filter((x) => x.n === n).every((x) => +(/(?:at|by) (\d+)/.exec(game.files.get(c.from)!.split('\n')[x.line - 1])?.[1] ?? Infinity) <= +t!))) short(`it speaks of the key '${key}', and none of its expects comes after it is pressed (at ${at[0].t})`, 'expect what comes of that key');
       }
       // A text that is asked for is one the row speaks of.
       const asked = lines.flatMap((l) => /\.label\.text == (\S+)$/.exec(l)?.[1] ?? []);
-      if (row.is === 'thing' && asked.length && words.size && !asked.some((t) => [...saidWords(t.replace(/_/g, ' '))].some((w) => words.has(w)))) wrong(`it asks for the text '${asked[0].replace(/_/g, ' ')}', and the row does not speak of such a text`, 'write the text that the row speaks of, and expect that');
+      if (row.is === 'thing' && /\bsays?\b|\breads?\b|["“`]|보인다|나온다/i.test(row.see) && asked.length && words.size && !asked.some((t) => [...saidWords(t.replace(/_/g, ' '))].some((w) => words.has(w)))) wrong(`it asks for the text '${asked[0].replace(/_/g, ' ')}', and the row does not speak of such a text`, 'write the text that the row speaks of, and expect that');
       return out.filter((x, i) => out.findIndex((y) => y.text === x.text) === i).slice(0, 3);
     };
     const rows = checks.map((n): Row => {

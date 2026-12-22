@@ -7,7 +7,7 @@
  *  `script` a sum or a number of a script. The verdict needs the first three; of the last, as many as there is time for:
  *  what a script adds and by how much is as often a size or a place as a rule. `thing`: a text or a picture taken away, a
  *  place or a size changed: played only for a promise about that thing. `value`, `by`: the number changed, and by how much. */
-export interface Copy { id: number; kind: 'rule' | 'cond' | 'number' | 'script' | 'thing'; block?: string; value?: number; by?: 1 | -1; /** the name before it, of `laps=3` */ key?: string; file: string; line: number; was: string; now: string; what: string; at?: [number, number] }
+export interface Copy { id: number; kind: 'rule' | 'cond' | 'number' | 'script' | 'thing'; block?: string; value?: number; by?: 1 | -1; /** the name it is of: `laps=3`, `g.missed === 3` */ key?: string; file: string; line: number; was: string; now: string; what: string; at?: [number, number] }
 
 /** Lines that make something happen. Those that only place, size or draw a thing are not among them. */
 const RULES = new Set(['trigger', 'tally', 'when', 'button', 'push', 'race', 'ctrl', 'drive', 'car', 'solid', 'timer', 'bounce', 'nav', 'pace', 'body', 'impulse', 'force', 'rigid', 'vel', 'thing', 'rule']);
@@ -55,7 +55,7 @@ export function scriptCopies(file: string, text: string): Omit<Copy, 'id'>[] {
       if (m[0] === '++' && /\bfor \([^)]*$/.test(code.slice(0, m.index))) continue;
       // A number a condition is held against is a number of a rule.
       if (/^\d/.test(m[0]) && / (?:[<>]=?|[!=]==) $/.test(code.slice(0, m.index))) {
-        for (const by of [1, -1] as const) if (+m[0] + by >= 0) { const t = String(+m[0] + by); out.push({ kind: 'number', value: +m[0], by, file, line: i + 1, was: l, now: l.slice(0, m.index) + t + l.slice(m.index + m[0].length), what: `'${m[0]}' -> '${t}' in '${l.trim().slice(0, 80)}'`, at: [m.index, m.index + m[0].length] }); }
+        for (const by of [1, -1] as const) if (+m[0] + by >= 0) { const t = String(+m[0] + by); out.push({ kind: 'number', value: +m[0], by, key: /(\w+)(?: as number\))? (?:[<>]=?|[!=]==) $/.exec(code.slice(0, m.index))?.[1], file, line: i + 1, was: l, now: l.slice(0, m.index) + t + l.slice(m.index + m[0].length), what: `'${m[0]}' -> '${t}' in '${l.trim().slice(0, 80)}'`, at: [m.index, m.index + m[0].length] }); }
         continue;
       }
       const now = l.slice(0, m.index) + to(m[0]) + l.slice(m.index + m[0].length);

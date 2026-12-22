@@ -34,7 +34,8 @@ export function eyes(w: World, dir: string): (w: World, asked: { line: number; n
         const on = (Math.max(0, Math.min(it.x + it.w, s.width) - Math.max(it.x, 0)) * Math.max(0, Math.min(it.y + it.h, s.height) - Math.max(it.y, 0))) / (it.w * it.h || 1);
         if (on < (it.kind === 'text' ? 0.5 : 0.3)) continue;
         // In 3D things pass before each other all the time, and the picture costs the most: only that it is in the view is asked.
-        if (it.kind === 'text' || !p) { best = 'seen'; continue; }
+        // One that lets the ground show through (alpha) is not in the picture of what is on top.
+        if (it.kind === 'text' || !p || (it.alpha ?? 1) < 0.5) { best = 'seen'; continue; }
         const l = lookAt(p, it, (x) => x >= 0 && root(x) === root(id));
         if (l.top <= 0.05) { if (best === 'outside') best = 'covered'; } else if (l.apart >= SAME / 2) best = 'seen'; else if (best !== 'seen') best = 'blends';
       }
