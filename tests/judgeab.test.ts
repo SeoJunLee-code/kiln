@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -59,4 +59,18 @@ test('judgeab: plays lists each play command with its machine time and its seeks
     { message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: 'seek "Lap 2/3" from t=1: NOT SEEN (x)\nok trial game_ms=1 machine_ms=20 hash=0\nok trial game_ms=1 machine_ms=5 hash=0' }] } },
   ].map((x) => JSON.stringify(x)).join('\n')
   assert.deepEqual(plays(log), [{ command: 'node trial.mjs --plan p.json --out o', ms: 25, seeks: ['seek "Lap 2/3" from t=1: NOT SEEN (x)'] }])
+})
+
+test('judgeab: 5.5 and 5.6 of one family are two arms, each judged in its own folder; the old names stay 5.5', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {
+  assert.deepEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5-20990101', 'claude-haiku-5-5'].map(short), ['opus', 'sonnet', 'opus', 'haiku'])
+  assert.deepEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-sonnet-5-6-20261201', 'claude-opus-5', 'other-1.0'].map(short), ['opus56', 'sonnet56', 'sonnet56', 'opus5', 'other10'])
+  assert.equal(armOf('S4-opus56v14-1'), 'opus56v14')
+  const dir = mkdtempSync(join(tmpdir(), 'judgeab-arms-')), out = join(dir, 'out'), fake = join(dir, 'claude')
+  const reply = JSON.stringify({ checks: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, { v: 'pass', why: 'stand-in' }])) })
+  writeFileSync(fake, `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ type: 'result', subtype: 'success', result: reply, total_cost_usd: 0, num_turns: 1, usage: {} }))})\n`)
+  chmodSync(fake, 0o755)
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../bench/judgeab.ts', import.meta.url)), 'run', '--out', out, '--cap', '9', '--spec', 'S4', '--reps', '1', '--usd', '1', '--models', 'claude-opus-5-5,claude-opus-5-6'], { encoding: 'utf8', env: { ...process.env, KILN_CLAUDE: fake, KILN_LEDGER: join(dir, 'ledger.jsonl') } })
+  assert.equal(r.status, 0, r.stdout.slice(0, 300))
+  assert.deepEqual(readdirSync(out).sort(), ['S4-opus56v14-1', 'S4-opusv14-1'])
+  assert.deepEqual(readdirSync(out).sort().map((n) => JSON.parse(readFileSync(join(out, n, 'run.json'), 'utf8')).model), ['claude-opus-5-6', 'claude-opus-5-5'])
 })

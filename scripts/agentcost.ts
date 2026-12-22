@@ -187,10 +187,12 @@ export function tune(log: string): Tune {
   return out;
 }
 
-// Prices per million tokens, Anthropic's first-party list as cached by the claude-api reference
-// on 2026-11-03: input, output, cache read. A cache write is 1.25x input for a 5-minute entry,
+// Prices per million tokens, Anthropic's first-party list
+// (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-21): input, output, cache read. A cache write is 1.25x input for a 5-minute entry,
 // 2x for a 1-hour one. Check the price page before quoting these as today's.
 export const PRICES: Record<string, { input: number; output: number; read: number }> = {
+  'claude-sonnet-5-6': { input: 2, output: 10, read: 0.1 },
+  'claude-opus-5-6': { input: 4, output: 20, read: 0.2 },
   'claude-sonnet-5-5': { input: 2, output: 10, read: 0.1 },
   'claude-opus-5-5': { input: 4, output: 20, read: 0.2 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, read: 0.01 },
@@ -198,8 +200,8 @@ export const PRICES: Record<string, { input: number; output: number; read: numbe
   'claude-sonnet-5': { input: 2, output: 10, read: 0.2 },
   'claude-opus-5': { input: 5, output: 25, read: 0.5 },
 };
-export const priceOf = (model: string): { input: number; output: number; read: number } | undefined =>
-  PRICES[model] ?? Object.entries(PRICES).find(([k]) => model.startsWith(k))?.[1];
+/** The price of a model ID, with or without its date (claude-opus-5-5-20990101). Any other ID has none: a new model must not be priced as an older one whose name it begins with. */
+export const priceOf = (model: string): { input: number; output: number; read: number } | undefined => PRICES[model.replace(/-\d{8}$/, '')];
 
 /** One request to the model, as the log's assistant lines report it (lines of one response share an id). */
 export type Request = { id: string; input: number; write5m: number; write1h: number; read: number; output: number };

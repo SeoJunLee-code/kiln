@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { BUILD_PROMPT, FIX_PROMPT, buildFacts, cells, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
+import { BUILD_PROMPT, FIX_PROMPT, buildFacts, cells, claudeCode, feedback, gate, judgeCalls, judgeKit, judgePrompt, keptLine, ledgerEntry, MONTH_CAP, PROTOCOL, SERIES_CAP, median, parseVerdict, plan, ratios, readAnswers, roundPrompts, runClaude, runPrice, sample, specParts, tableText, type SeriesRecord } from '../scripts/ttvg.ts'
 import { godotAutoload, steps, timeline } from '../scripts/ttvg/playbox.ts'
 
 const SPEC = `# A spec\n\nintro\n\n---\n\n# Game\n\nDo things.\n\n---\n\n## Screen pass checks\n\n| # | Do | See |\n|---|---|---|\n| 1 | Start. | A title. |\n| 2 | Press Enter. | It runs. |\n| 3 | Press P. | Paused. |\n`
@@ -219,7 +219,7 @@ test('every judge record names its protocol: run.json, series.json and the ledge
   mkdirSync(game)
   // It stands in for both the builder and the judge, says every check passes, and costs nothing.
   const reply = JSON.stringify({ checks: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i + 1, { v: 'pass', why: 'stand-in' }])) })
-  writeFileSync(fake, `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ type: 'result', subtype: 'success', result: reply, total_cost_usd: 0, num_turns: 1, usage: {} }))})\n`)
+  writeFileSync(fake, `#!${process.execPath}\nconsole.log('{"type":"system","subtype":"init","claude_code_version":"2.1.354"}')\nconsole.log(${JSON.stringify(JSON.stringify({ type: 'result', subtype: 'success', result: reply, total_cost_usd: 0, num_turns: 1, usage: {} }))})\n`)
   chmodSync(fake, 0o755)
   const json = (f: string): Record<string, unknown> => JSON.parse(readFileSync(f, 'utf8'))
   const env = { KILN_LEDGER: ledger }
@@ -230,9 +230,16 @@ test('every judge record names its protocol: run.json, series.json and the ledge
     assert.equal(ttvg(['series', '--spec', 'S4', '--engine', 'kiln', '--rep', '1', '--out', join(out, 'series'), '--claude', fake, ...said], env).status, 0)
     assert.equal(json(join(out, 'judge', 'x', 'run.json')).protocol, want)
     assert.equal(json(join(out, 'series', 'S4-kiln-1', 'series.json')).protocol, want)
+    for (const f of [join(out, 'judge', 'x', 'run.json'), join(out, 'series', 'S4-kiln-1', 'series.json')]) assert.equal(json(f).claudeCode, '2.1.354')
     const lines = readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     assert.deepEqual(lines.map((l) => [l.setup, l.source]), [['judge-kiln-trial', `ttvg-${want}`], ['kiln', `ttvg-${want}`], ['judge-kiln-trial', `ttvg-${want}`]])
   }
+})
+
+test('the paid workflows install a Claude Code that knows the 5.6 models (2.1.354 or later), and the records say which one ran', () => {
+  for (const y of ['ttvg', 'judgeab']) assert.ok(Number(/claude-code@2\.1\.(\d+) /.exec(readFileSync(new URL(`../.github/workflows/${y}.yml`, import.meta.url), 'utf8'))?.[1]) >= 354, y)
+  assert.equal(claudeCode('{"type":"system","subtype":"init","claude_code_version":"2.1.354"}\n'), '2.1.354')
+  assert.equal(claudeCode('{"type":"result"}'), undefined)
 })
 
 test('the sample is fixed by the seed: two per engine, no spec twice within an engine', () => {
