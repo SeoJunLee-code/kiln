@@ -22,3 +22,8 @@ expect count crash == 0 at 164
 expect count crash == 1 at 166
 expect at 166 hero.pos.x == 21.36798
 expect at 166 game.run.dist == 17
+
+# check 10: the panel is handed this run's distance, the best, and that it is new
+expect at 166 game.run.last == 17
+expect at 166 game.run.best == 17
+expect at 166 game.run.fresh == 1

@@ -48,4 +48,7 @@ entity audio
 
 # check 9
 expect event menu by 60
-# judge 10: the best distance and New best! are kept from the run before
+
+# check 10: the panel reads the kept run (run.idle.input shows what it is handed)
+expect at 1 got.label.text == {game.run.last}_m____Coins:_{coins.tally.n}
+expect at 1 best.label.text == Best:_{game.run.best}_m
