@@ -85,6 +85,9 @@ export function unpassed(runs: Run[]): string {
       if (!js.length) return `no job ${want.replace('(', '').trim()}`;
       const bad = js.find((j) => j.conclusion !== 'success');
       if (bad) return `${bad.name} is ${bad.conclusion ?? 'not done'}`;
+      // "test (OS, K, N)": parts 1..N, each there. One without N is the first, or the whole.
+      const at = js.map((j) => /, (\d+)(?:, (\d+))?\)$/.exec(j.name)).filter((m) => m !== null), n = Math.max(0, ...at.map((m) => Number(m[2] ?? 1)));
+      for (let k = 1; k <= n; k++) if (!at.some((m) => Number(m[1]) === k)) return `no part ${k} of ${n} of ${want.replace('(', '').trim()}`;
     }
   }
   return '';

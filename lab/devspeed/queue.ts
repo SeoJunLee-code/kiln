@@ -2,6 +2,7 @@
 // A first-in first-out queue: `total` jobs at a time, `macos` of them on macOS.
 //
 //   node lab/devspeed/queue.ts            the table for 1, 3 and 6 pull requests pushed together
+//   node lab/devspeed/queue.ts --train    the same for trains, macOS's tests in 1, 2 and 3 parts
 //   node lab/devspeed/queue.ts --seen F   the most jobs seen running at once in a record of collect.ts
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,12 @@ export const PLANS: [string, Plan][] = [
   ['Windows 5, Ubuntu 3, macOS 2', cut({ macos: 2, windows: 5, ubuntu: 3 }, true)],
   ['Windows 5, Ubuntu 3, macOS 3', cut({ macos: 3, windows: 5, ubuntu: 3 }, true)],
 ];
+// A train or a push to main since #420, the only runs that ask for macOS: minutes of train 51040916918 (macOS tests 13.1, package
+// 5.0; then Windows and Ubuntu), macOS's tests in `n` parts, each with its own half a minute to get ready.
+export const train = (n: number): Plan => [
+  ...Array.from({ length: n }, () => ({ os: 'macos' as const, min: n > 1 ? 0.5 + (12.6 / n) * LOSS : 13.1 })), { os: 'macos', min: 5 },
+  ...[6.9, 5.6, 4.3, 3.6, 3.3, 3.2].map((min) => ({ os: 'windows' as const, min })), ...[6.3, 4.2, 3.7].map((min) => ({ os: 'ubuntu' as const, min })),
+];
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf('--seen');
@@ -57,6 +64,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       let n = 0, max = 0; for (const [, d] of ev) { n += d; max = Math.max(max, n); }
       console.log(`${os || 'all'} at once: ${max}`);
     }
+  } else if (process.argv.includes('--train')) {
+    for (const macos of [3, 5]) for (const runs of [1, 2, 3, 4]) console.log(`macOS places ${macos}, ${runs} at once: ${[1, 2, 3].map((n) => `${n} part(s) ${finish(train(n), runs, { total: 40, macos }).map((x) => x.toFixed(1)).join('/')}`).join(' | ')}`);
   } else for (const macos of [3, 4, 5]) {
     // The account's own limit is not known: with a job waiting, 2 to 5 of these macOS jobs ran at once, 6 to 8 for
     // moments (2026-12-14..21), beside jobs of other workflows this record does not hold.
