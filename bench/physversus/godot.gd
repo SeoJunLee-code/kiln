@@ -20,14 +20,16 @@ var jolt: bool = ProjectSettings.get_setting("physics/3d/physics_engine") == "Jo
 var ms := PackedFloat64Array()
 var awake := PackedInt32Array()
 var last := 0
+var seen := 0
+var web := OS.has_feature("web") # browser.ts: the scene is in the pack, and what is written goes to the page
 
 func num(a: PackedStringArray, i: int) -> float: return a[i].to_float()
 
 func _ready() -> void:
-	var args := OS.get_cmdline_user_args()
+	var args := FileAccess.get_file_as_string("res://args.txt").split(" ") if web else OS.get_cmdline_user_args()
 	flat = args[2] == "2"
 	timing = args.size() > 3 and args[3] == "time"
-	out = FileAccess.open(args[1], FileAccess.WRITE)
+	out = FileAccess.open("user://out.txt" if web else args[1], FileAccess.WRITE)
 	sub = Engine.physics_ticks_per_second / 60
 	var lines := FileAccess.get_file_as_string(args[0]).strip_edges().split("\n")
 	var head := lines[0].split(" ")
@@ -127,14 +129,15 @@ func tick() -> void:
 	if frame > 0 and frame % sub == 0:
 		var t := frame / sub
 		if timing:
-			ms.append((now - last) / 1000.0); last = now
+			var drawn := Engine.get_process_frames()
+			ms.append((now - last) / 1000.0 * (-1 if web and drawn != seen else 1)); seen = drawn # below 0: a frame was drawn, and the screen waited for, in between
 			var n := 0
 			for i in bodies.size(): if rows[i].kind == 1 and not bodies[i].sleeping: n += 1
 			awake.append(n)
 			if t == ticks: out.store_line(" ".join(Array(ms))); out.store_line(" ".join(Array(awake))); write()
 			last = Time.get_ticks_usec() # counting the awake is not the engine's time
 		elif t % every == 0: write()
-		if t == ticks: out.close(); get_tree().quit(); return
+		if t == ticks: done(); return
 	elif frame == 0: last = now
 	frame += 1
 	for i in paced:
@@ -144,6 +147,11 @@ func tick() -> void:
 			elif r.p[r.axis] <= r.lo + 1e-5: r.v[r.axis] = r.speed
 		r.p[r.axis] += r.v[r.axis] / Engine.physics_ticks_per_second
 		bodies[i].position = Vector2(r.p.x, -r.p.y) * PX if flat else r.p
+
+func done() -> void:
+	out.close()
+	if web: JavaScriptBridge.get_interface("window").physversus = FileAccess.get_file_as_string("user://out.txt"); get_tree().physics_frame.disconnect(tick)
+	else: get_tree().quit()
 
 func write() -> void:
 	var a := PackedStringArray()
