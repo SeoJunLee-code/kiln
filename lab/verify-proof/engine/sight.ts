@@ -12,6 +12,8 @@ import { SAME, lookAt } from '../../sentence-proof/see.ts';
 /** `moves`: the view is not always the same, so what is outside of it now is not lost. */
 export type How = 'seen' | 'covered' | 'outside' | 'blends' | 'clear' | 'nothing to see';
 export interface Sight { line: number; name: string; how: How; text: boolean }
+/** What lets the things behind it show (the dark of a night, a veil) covers nothing. */
+const SOLID = 0.95;
 const VIEW = { width: 960, height: 540 };
 
 export function eyes(w: World, dir: string): (w: World, asked: { line: number; name: string }[]) => { sights: Sight[]; texts: string[] } {
@@ -19,7 +21,7 @@ export function eyes(w: World, dir: string): (w: World, asked: { line: number; n
   // A camera that follows something shows a part of the level: what it does not show now is no fault.
   const follows = w.query('camera').length > 0 || w.query('eye').length > 0;
   return (now, asked) => {
-    const s = drawn(now, b, VIEW, look), p = s.mode === '3d' ? undefined : paint(s), root = (id: number): number => { let r = id; for (let k = 0; k < 8; k++) { const to = now.ids.get(now.get(r, 'parent')?.to as string); if (to === undefined) break; r = to; } return r; };
+    const s = drawn(now, b, VIEW, look), p = s.mode === '3d' ? undefined : paint({ ...s, items: s.items.filter((it) => it.kind === 'text' || (it.alpha ?? 1) >= SOLID) }), root = (id: number): number => { let r = id; for (let k = 0; k < 8; k++) { const to = now.ids.get(now.get(r, 'parent')?.to as string); if (to === undefined) break; r = to; } return r; };
     // The texts of a scene stand where they are; only what is on the screen is read.
     const texts = s.items.filter((it) => it.kind === 'text' && it.x + it.w / 2 > 0 && it.x + it.w / 2 < s.width && it.y + it.h / 2 > 0 && it.y + it.h / 2 < s.height).map((it) => it.text!);
     return { texts, sights: asked.flatMap(({ line, name }): Sight[] => {
@@ -35,7 +37,7 @@ export function eyes(w: World, dir: string): (w: World, asked: { line: number; n
         if (on < (it.kind === 'text' ? 0.5 : 0.3)) continue;
         // In 3D things pass before each other all the time, and the picture costs the most: only that it is in the view is asked.
         // One that lets the ground show through (alpha) is not in the picture of what is on top.
-        if (it.kind === 'text' || !p || (it.alpha ?? 1) < 0.5) { best = 'seen'; continue; }
+        if (it.kind === 'text' || !p || (it.alpha ?? 1) < SOLID) { best = 'seen'; continue; }
         const l = lookAt(p, it, (x) => x >= 0 && root(x) === root(id));
         if (l.top <= 0.05) { if (best === 'outside') best = 'covered'; } else if (l.apart >= SAME / 2) best = 'seen'; else if (best !== 'seen') best = 'blends';
       }

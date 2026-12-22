@@ -51,5 +51,7 @@ export async function look(dir: string): Promise<Looked> {
   for (const f of scenes) for (const m of text(f).matchAll(/^entity (\S+)\n((?: {2}.*\n?)*)/gm)) if (/^ {2}(tally (?!none\b)|timer )/m.test(m[2]) && /^ {2}label /m.test(m[2]) && !/^ {2}label .*[%{]/m.test(m[2]) && !/^ {2}button /m.test(m[2]) && !scripts.includes(`'${m[1]}'`)) lost.push(`${m[1]} (${f}) counts, and its own text does not say the number (% stands for it)`);
   // `%/4` beside a count that is full at three.
   for (const f of scenes) for (const m of text(f).matchAll(/^entity (\S+)\n((?: {2}.*\n?)*)/gm)) { const full = /^ {2}tally .*\bhit=(\d+)/m.exec(m[2])?.[1], says = /^ {2}label \S*%_*(?:\/|of)_*(\d+)/m.exec(m[2])?.[1]; if (full && says && full !== says) lost.push(`${m[1]} (${f}) says it is full at ${says}, and it is at ${full}`); }
-  return { errors, unseen: [...lost, ...s.filter((x) => !TASTE.test(x))], notes: [...notes, ...s.filter((x) => TASTE.test(x))] };
+  // A script brings on what waits outside of the screen; whether these plays came to that says nothing of the game.
+  const waits = (x: string): boolean => scripts !== '' && /is never on the screen$/.test(x), told = (x: string): boolean => TASTE.test(x) || waits(x);
+  return { errors, unseen: [...lost, ...s.filter((x) => !told(x))], notes: [...notes, ...s.filter(told)] };
 }
