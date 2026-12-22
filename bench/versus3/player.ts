@@ -12,7 +12,6 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { type Browser, type Page, launch } from '../../src/chrome.ts';
 import { startScene } from '../../src/gamemap.ts';
-import { GPU_SWITCHES } from '../../src/look.ts';
 import { decodePng, type Picture } from '../../src/png.ts';
 
 export const WAYS = ['web', 'godot', 'kiln'] as const;
@@ -39,6 +38,9 @@ export interface Play {
 /** A game made ready. Opened with the same `home`, it finds what it kept there the last time. Several can be open at once. */
 export interface Installed { open(home: string): Promise<Play>; close(): Promise<void> }
 export interface Tools { godot?: string; /** The Kiln that builds the page: a command and its first arguments. */ kiln?: string[] }
+
+/** WebGL in software. No WebGPU: without a GPU its canvas stays empty on a screenshot (2026-12-22, headless and under xvfb), so a Kiln game in 3D is seen as on a browser that has none. */
+const GL = ['--enable-unsafe-swiftshader'];
 
 const wait = (ms: number): Promise<void> => new Promise((ok) => setTimeout(ok, ms));
 
@@ -88,7 +90,7 @@ async function pageInstalled(dir: string, drop: () => void): Promise<Installed> 
   });
   const homeOf = async (home: string): Promise<{ url: string; browser: Browser }> => {
     if (!homes.has(home)) {
-      const browser = await launch({ timeout: 60000, args: [...GPU_SWITCHES, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] }), server = serve();
+      const browser = await launch({ timeout: 60000, args: [...GL, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] }), server = serve();
       await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
       homes.set(home, { server, browser, url: `http://127.0.0.1:${(server.address() as { port: number }).port}/` });
     }

@@ -41,7 +41,7 @@ export class Stage {
   /** Past the title screen, into the game. */
   async start(): Promise<void> {
     if (!this.play) await this.open();
-    if (!this.bar('cyan')) throw new Unreached('no title screen with a cyan bar');
+    if (!await this.until(() => this.bar('cyan'), 180)) throw new Unreached('no title screen with a cyan bar');
     await this.press('Enter');
     if (!await this.until(() => !this.bar('cyan'), 90)) throw new Unreached('Enter does not leave the title screen');
     await this.step(4);
@@ -49,7 +49,8 @@ export class Stage {
   /** What the bars and Enter must do in every game but its own rules: the title alone at first, and gone in the game. */
   async titled(): Promise<string | void> {
     await this.open();
-    if (!this.bar('cyan')) return 'no cyan bar of 200 x 40 when the game opens';
+    // Three seconds for what a game shows while it loads.
+    if (!await this.until(() => this.bar('cyan'), 180)) return 'no cyan bar of 200 x 40 when the game opens';
     const others = [...new Set(this.all.filter((p) => p.colour !== 'cyan').map((p) => p.colour))];
     if (others.length) return `${others.join(', ')} on the title screen`;
     await this.wait(30); await this.look();

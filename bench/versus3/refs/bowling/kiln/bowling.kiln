@@ -1,0 +1,66 @@
+# Bowling. 1 unit = half a metre; the ball rolls towards -z, y grows down and the lane's top is y 0.
+world hz=60 gravity=0,20
+use ./bowling.ts
+
+entity game
+  bowling
+entity view
+  pos 0 0 -8
+  eye 0 -4 15 fov=42
+  sky #101216 light=1.6
+entity lane
+  pos -1.1 0 -21
+  box 2.2 1 22.5
+  solid
+  sprite color=#8a8478
+entity gutterl
+  pos -1.9 0.12 -21
+  box 0.8 1 22.5
+  solid
+  sprite color=#2c3038
+entity gutterr
+  pos 1.1 0.12 -21
+  box 0.8 1 22.5
+  solid
+  sprite color=#2c3038
+entity edgel
+  pos -2.1 -0.15 -21
+  box 0.2 1 22.5
+  solid
+  sprite color=#4a4f5a
+entity edger
+  pos 1.9 -0.15 -21
+  box 0.2 1 22.5
+  solid
+  sprite color=#4a4f5a
+entity ball
+  pos -0.22 -0.44 0
+  box 0.44 0.44 0.44
+  rigid ball density=6 friction=0.1
+  sprite color=#3050FF mesh=ball.obj
+entity bar
+  pin center 0 -2.5
+  box 9 1.1
+  sprite color=#20D0FF
+entity said
+  pin center 0 0
+  font 1.2
+  label Bowling color=#dddddd
+entity hint
+  pin center 0 1.4
+  font 0.5
+  label Enter_to_play color=#bbbbbb
+
+prefab skittle
+  pos 0 0 0
+  box 0.24 0.76 0.24
+  rigid cylinder density=2 friction=0.4
+  sprite color=#FFE020
+  tag skittle
+prefab pip
+  pin top-left 2 0.4
+  box 0.36 0.36
+  sprite color=#20D040
+  tag pip
+
+expect at 5 game.bowling.mode == 0
