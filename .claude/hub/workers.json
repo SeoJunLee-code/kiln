@@ -519,7 +519,7 @@
       "title": "S2 re-measure after the starter templates: TTVG S2, 3 series, same protocol as 2026-12-17, against the 0/3 then; report passes, build tokens and TTVG (API cap $10)",
       "kind": "mechanical",
       "lane": "ledger",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnSifjPwSpVn47uozak"
     },
     {
