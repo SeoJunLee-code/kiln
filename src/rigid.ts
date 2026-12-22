@@ -406,7 +406,7 @@ function passSync(w: World, link: Link): void {
     const n = w.names[id]!, r = names ? tags!.at(id) : -1, by = (refs.has(n) ? n : '') + (r < 0 ? '' : hashed.get(names![r]) ?? ''), g = groups.indexOf(by);
     return g < 0 ? groups.push(by) - 1 : g;
   };
-  const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K132', file: 'scene', line: 0, msg, hint }]); };
+  const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
   const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
   if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
