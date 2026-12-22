@@ -2,6 +2,7 @@
 //   node lab/review-phys/tick.ts --scene ID --backend B [--threads K] [--root DIR] [--variant V] [--seed S] [--read]
 // Prints one JSON line. Tick 1 (it makes every body) is not among the timed ones but is given apart, as is everything before it.
 // --read: after each step every rigid body's place is read inside the timer too (work put off until something reads is then counted).
+import { fileURLToPath } from 'node:url';
 import { bodiesHash, engine, flag, median, option, pct, r4, usage } from './engine.ts';
 import { scene, textOf, vary } from './scenes.ts';
 
@@ -11,7 +12,7 @@ process.env.KILN_PHYS_THREADS = String(threads);
 const text = vary(textOf(s), option('variant', 'none')!, Number(option('seed', '1'))).replace('physics=rapier', `physics=${backend}`);
 
 const t0 = performance.now();
-const e = await engine(option('root', new URL('../..', import.meta.url).pathname)!);
+const e = await engine(option('root', fileURLToPath(new URL('../..', import.meta.url)))!);
 await e.loadBackend(backend);
 const t1 = performance.now();
 const ws = Array.from({ length: s.envs }, () => e.parse(text));

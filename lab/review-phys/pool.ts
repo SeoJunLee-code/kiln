@@ -1,9 +1,10 @@
 // Child processes, at most `many` at once. Timing uses one at a time; the quality ruler does not read a clock.
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 export function child(file: string, args: string[], env: Record<string, string> = {}, limitS = 600): Promise<any> {
   return new Promise((done) => {
-    const p = spawn(process.execPath, [new URL(file, import.meta.url).pathname, ...args], { env: { ...process.env, REVIEW_SPAWNED: String(performance.timeOrigin + performance.now()), ...env } });
+    const p = spawn(process.execPath, [fileURLToPath(new URL(file, import.meta.url)), ...args], { env: { ...process.env, REVIEW_SPAWNED: String(performance.timeOrigin + performance.now()), ...env } });
     let out = '', err = '';
     p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
     const timer = setTimeout(() => p.kill('SIGKILL'), limitS * 1000);
