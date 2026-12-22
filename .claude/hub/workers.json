@@ -859,6 +859,18 @@
       "kind": "research",
       "lane": "cost",
       "state": "queued"
+    },
+    {
+      "title": "Screen list vs player: src/screen.ts misses the far-background order (parallax under 100) and the font size, so kiln prove says the runner's floor is hidden; make it say what the player draws, test both ($0)",
+      "kind": "core",
+      "lane": "engine",
+      "state": "queued"
+    },
+    {
+      "title": "Editor template: title, generation count and help are cut off in a 1080p window; fix and test at 1080p ($0)",
+      "kind": "feature",
+      "lane": "engine",
+      "state": "queued"
     }
   ]
 }
