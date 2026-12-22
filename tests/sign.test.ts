@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { agreed } from '../bench/screenagree.ts';
@@ -139,7 +139,17 @@ test('sign: WebGPU and WebGL2 draw the same picture', { skip }, async () => {
 });
 
 test('sign: the display list is the picture', { skip }, async () => {
-  for (const [scene, ticks, least] of [[SCENE, [0, 20], 12], [WALK, [0, 460], 4]] as const) for (const a of await agreed(scene, browser, [...ticks])) {
+  // A machine with no font for Hangul (the Linux CI) draws an empty box of another width for it, and there is nothing to hold
+  // the list to: there the same scenes are compared with a Latin letter for each. Where there is one, they are as written.
+  const page = await browser.open('about:blank'), wide = await page.eval<number>("(() => { const g = document.createElement('canvas').getContext('2d'); g.font = '600 100px ui-monospace, Consolas, monospace'; return g.measureText('\uac00').width / 100; })()");
+  await page.close();
+  const drawable = (scene: string): string => {
+    if (wide > 0.8) return scene;
+    const dir = temp(), from = dirname(scene);
+    for (const f of readdirSync(from)) if (/\.(svg|input|kiln)$/.test(f)) writeFileSync(join(dir, f), readFileSync(join(from, f), 'utf8').replace(/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7a3]/g, 'n'));
+    return join(dir, basename(scene));
+  };
+  for (const [scene, ticks, least] of [[SCENE, [0, 20], 12], [WALK, [0, 460], 4]] as const) for (const a of await agreed(drawable(scene), browser, [...ticks])) {
     assert.ok(a.points > 3000 && a.texts >= least, `${a.points} points, ${a.texts} texts`);
     assert.ok(a.bad <= a.points * 0.002 && !a.badTexts, `${scene} at ${a.tick}: ${JSON.stringify(a.parted)}`);
   }
