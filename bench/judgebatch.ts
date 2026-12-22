@@ -25,7 +25,7 @@ export const GAMES: Record<string, string> = {
   S2: 'proof/ttvg/v12/S2-kiln-1/run/game',
   S4x: 'proof/ttvg/s4x/game',
 }
-/** The spec a game is judged by: S4x is a copy of the S4 game with defects put in (proof/ttvg/s4x/README.ko.md; which checks they break is not written in the repository). */
+/** The spec a game is judged by: S4x is the S4 game with its drag put right (proof/ttvg/s4x/base) and defects put in (proof/ttvg/s4x/README.ko.md; which checks they break is not written in the repository). */
 export const specOf = (game: string): string => game.replace(/x$/, '')
 /** Both protocols are named, so the arms stay what they were whatever ttvg.ts's default is. */
 export const ARMS = [{ arm: 'A', protocol: 'v1.3' }, { arm: 'B', protocol: 'v1.4' }] as const
