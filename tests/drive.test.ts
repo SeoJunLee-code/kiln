@@ -4,12 +4,14 @@
 // "The game") it holds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { loadBackend, physicsOf } from '../src/physics.ts';
+import { told } from '../src/proof/told.ts';
 import { prove } from '../src/prove.ts';
 import { run } from '../src/run.ts';
 import { parseScene } from '../src/scene.ts';
@@ -207,6 +209,44 @@ test('race (S2 lines 7-11): the recorded race wins three laps in order; the laps
   const alone = run(scene, { ticks: 3400 }).world, rival = car(alone, 'rival');
   assert.ok(rival.fin > 0, 'the computer car finished');
   assert.ok(rival.fin > Math.round(n(race.total) * 60), `beatable: the computer took ${rival.fin / 60} s, the player ${n(race.total)} s`);
+});
+
+test('race: opened again from its finish screen, with `keep race` on both as guide cars has it, it starts anew; the screen keeps what it shows', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-race-again-')), from = fileURLToPath(new URL('../templates/race', import.meta.url));
+  cpSync(from, dir, { recursive: true });
+  const end = join(dir, 'finished.kiln');
+  writeFileSync(end, readFileSync(end, 'utf8').replace('load:title.kiln', 'load:race.kiln'));
+  const keys = readFileSync(join(dir, 'race.input'), 'utf8').split('\n').filter((l) => /^\s*\d+ /.test(l)).join('\n');
+  // It was 34.7 s from the first tick on, without a countdown, and no lap was counted any more.
+  writeFileSync(join(dir, 'race.again.input'), `scene race.kiln\n${keys}\nscene finished.kiln\nexpect at 5 race.race.total > 30\n30 enter down\n32 enter up\nscene race.kiln\nexpect at 1 race.race.time == 0\nexpect at 1 race.race.call == 3\nexpect at 1 race.race.over == 0\nexpect event go by 200\nexpect at 240 race.race.time > 0.5\nexpect at 240 race.race.time < 1.5\n`);
+  const r = await command('test', { file: dir });
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /^race\.again\.input ok .* path=race\.kiln>finished\.kiln>race\.kiln$/m);
+  // And that it starts at 0 is not told as something lost on the way.
+  assert.doesNotMatch((await told(dir, 600_000)).join('\n'), /race\.kiln shows/);
+});
+
+test('race: it stays over in its own scene when the car that finished is taken away', () => {
+  const scene = readFileSync(join(GAME, 'race.kiln'), 'utf8').replace(/^ .*load:.*\n/m, ''), input = readFileSync(join(GAME, 'race.input'), 'utf8');
+  let end = 0;
+  const w = run(scene, { input, ticks: 3300, each: (x) => { if (!end && x.events.some((e) => e.name === 'finish')) end = x.tick; if (end && x.tick === end + 5) x.despawn(x.ids.get('player')!); } }).world, race = w.get(w.ids.get('race')!, 'race')!;
+  assert.ok(end > 0 && w.tick > end + 200 && !w.ids.has('player'), `finished at ${end}, played to ${w.tick}`);
+  assert.equal(race.over, 1);
+  assert.equal(w.events.filter((e) => e.name === 'go').length, 1);
+  assert.ok(n(race.total) > 20);
+});
+
+test('race: a finish screen with a car in it, and no gate, shows what the race came to', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-race-panel-'));
+  cpSync(fileURLToPath(new URL('../templates/race', import.meta.url)), dir, { recursive: true });
+  const end = join(dir, 'finished.kiln'), keys = readFileSync(join(dir, 'race.input'), 'utf8').split('\n').filter((l) => /^\s*\d+ /.test(l)).join('\n');
+  // As an agent wrote it to show the car's place: the car is there, handed on or not.
+  for (const keep of ['', '  keep car\n']) {
+    writeFileSync(end, `${readFileSync(new URL('../templates/race/finished.kiln', import.meta.url), 'utf8')}\nentity shown\n  pos 0 0 0\n  box 1 1 1\n  vel\n  car\n${keep}`);
+    writeFileSync(join(dir, 'race.panel.input'), `scene race.kiln\n${keys}\nscene finished.kiln\nexpect at 5 race.race.total > 30\n`);
+    const r = await command('test', { file: dir });
+    assert.equal(r.code, 0, r.text);
+  }
 });
 
 test('car: two cars that meet are put apart, neither passes through', () => {

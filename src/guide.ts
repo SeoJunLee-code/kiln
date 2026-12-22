@@ -137,7 +137,8 @@ entity call
   pin center
   label {race.race.call}             3, 2, 1, Go, then nothing
 entity over
-  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}`,
+  when finish load:finished.kiln    keep race on both: there {race.race.times} {race.race.total:1}
+Opened again it starts anew.`,
   },
   physics: {
     about: 'falling, tumbling bodies',
