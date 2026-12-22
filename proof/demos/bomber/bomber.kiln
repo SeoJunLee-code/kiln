@@ -1,0 +1,104 @@
+# Bomber: two players on two machines (or a page each) blow up rocks. The names each writes and the
+# host's Start go to the other page; bombs, fire, points and the end: rules.ts.
+world hz=60 players=2 seed=5
+use ./rules.ts
+
+entity look
+  art cave
+entity screen
+  pos 0 0
+  box 13 9
+  sprite alpha=0
+  camera 14 11
+entity map
+  pos 0 0
+  tiles spawn=r:rock
+    #############
+    #..r.r.r.r..#
+    #.#r#.#.#r#.#
+    #r..r.r.r..r#
+    #.#.#r#r#.#.#
+    #r..r.r.r..r#
+    #.#r#.#.#r#.#
+    #..r.r.r.r..#
+    #############
+prefab rock
+  box 1 1
+  solid
+  sprite glyph=# color=#a9744f
+  tag rock
+prefab bomb
+  pos 0 0
+  box 0.7 0.7
+  round
+  sprite color=#26262e
+  bomb
+  tag bomb
+prefab flame
+  pos 0 0
+  box 0.8 0.8
+  round
+  sprite color=orange
+  flame
+  tag flame
+
+entity p1
+  pos 1.1 1.1
+  box 0.8 0.8
+  vel
+  sprite @ color=#e4572e
+  player 1
+  label One
+entity p2
+  pos 11.1 7.1
+  box 0.8 0.8
+  vel
+  sprite @ color=#2e86e4
+  player 2
+  label Two
+
+entity score1
+  pin top-left 0.3 0.3
+  label _
+entity score2
+  pin top-right -0.3 0.3
+  label _
+
+# The lobby: a name each, which only its player sees and types in, and the host's Start.
+# (A page opened without ?net, and look, show both players' at once.)
+entity name1
+  pin center 0 -0.8
+  box 6 1
+  label Your_name
+  sprite color=#2b2f3a
+  field event=named max=12
+  for 1
+entity name2
+  pin center 0 -2.2
+  box 6 1
+  label Your_name
+  sprite color=#2b2f3a
+  field event=named max=12
+  for 2
+entity start
+  pin center 0 0.8
+  box 4 1.2
+  label Start
+  button start
+  for 1
+entity wait
+  pin center 0 2.2
+  label The_host_starts
+  for 2
+entity result
+  pin center
+  label _
+  state
+
+expect event start by 60
+expect at 60 p2.label.text == 보라
+expect event boom by 200
+expect gone rock1 by 200
+expect at 400 p1.player.points == 1
+expect at 400 result.state.mode == 1
+
