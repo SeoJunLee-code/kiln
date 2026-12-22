@@ -175,3 +175,17 @@ test('chrome: a browser that is stopped and answers nothing is killed by close, 
   assert.equal(said.how, 'kill');
   assert.ok(after < 10000, `ended ${after} ms after the browser was closed`);
 });
+
+test('chrome: when the browser goes, what waits on it fails then, not at the time limit, and so does what is asked after', { skip }, async () => {
+  // Under load a browser left before its answer to Browser.close reached here, and close waited out 30 s.
+  const browser = await launch({ timeout: 20000, start: 60000 });
+  const page = await browser.open('data:text/html,<p>ready</p>'), began = performance.now();
+  const stuck = page.eval('new Promise(() => {})').then(() => 'settled', (e: Error) => e.message);
+  await page.send('Browser.crash').catch(() => { /* its own answer never comes */ });
+  assert.equal(await stuck, 'Runtime.evaluate: the browser is gone');
+  await assert.rejects(page.eval('1'), /^Error: Runtime\.evaluate: the browser is gone$/);
+  await assert.rejects(browser.open('about:blank'), /^Error: Target\.createTarget: the browser is gone$/);
+  await browser.close();
+  // All of it inside the limit of one call: before, each waited its own.
+  assert.ok(performance.now() - began < 20000, `${Math.round(performance.now() - began)} ms`);
+});
