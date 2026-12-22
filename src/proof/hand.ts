@@ -13,7 +13,7 @@ import type { Mods } from '../run.ts';
 import { parseScene } from '../scene.ts';
 import { labelText } from '../sim.ts';
 import type { World } from '../world.ts';
-import { across, after, drag, gaps, held, shown, within } from './again.ts';
+import { across, after, drag, gaps, held, lost, shown, within } from './again.ts';
 import type { Left, Leg } from './again.ts';
 import { counted, tick } from './loops.ts';
 import { apply } from './mends.ts';
@@ -31,7 +31,7 @@ export interface Job {
    *  one than `sigs`? `again`: one case, looked at after its end and its restarts; more, one after another; `to`: into that scene. */
   what: 'right' | 'mend' | 'still' | 'copy' | 'again';
   cases: number[]; put?: Change; first?: { case: number; line: number }; until: number;
-  sigs?: Record<number, string>; to?: string; ends?: { over: number; others: string[] }; /** with `again`: only these keys, held; or only the gaps in the walls */ hold?: string[]; gaps?: boolean;
+  sigs?: Record<number, string>; to?: string; /** with `to`, further on in the game: what of the first case does it not take over? The others are of the same scene */ on?: boolean; ends?: { over: number; others: string[] }; /** with `again`: only these keys, held; or only the gaps in the walls */ hold?: string[]; gaps?: boolean;
 }
 export interface Reply { id: number; played: Played[]; lines?: Record<number, Record<string, number[]>>; flips?: boolean; mends?: boolean; /** with `mends`: the `sig` of each case played */ sigs?: Record<number, string>; noticed?: boolean; changed?: boolean; late?: boolean; left?: Left[] }
 
@@ -145,7 +145,7 @@ parentPort!.on('message', async (j: Job) => {
     const legs: Leg[] = [];
     for (const id of j.cases) legs.push(await leg(game.cases[id].scene, game.cases[id].input));
     const l = legs[0];
-    r.left = j.gaps ? gaps(l, on) : j.hold ? j.hold.flatMap((k) => held(l, k, on)) : j.to !== undefined ? shown(legs, await leg(j.to), on) : legs.length > 1 ? across(legs, on) : [...within(l, (await play(game.files, game.cases[j.cases[0]], { mods: l.mods }))!.ticks, on), ...(j.ends ? after(l, j.ends.over, j.ends.others, on) : []), ...drag(l, on)];
+    r.left = j.gaps ? gaps(l, on) : j.hold ? j.hold.flatMap((k) => held(l, k, on)) : j.to !== undefined && j.on ? lost(l, legs.slice(1), await leg(j.to), on) : j.to !== undefined ? shown(legs, await leg(j.to), on) : legs.length > 1 ? across(legs, on) : [...within(l, (await play(game.files, game.cases[j.cases[0]], { mods: l.mods }))!.ticks, on), ...(j.ends ? after(l, j.ends.over, j.ends.others, on) : []), ...drag(l, on)];
   } else {
     const k = j.put!, files = new Map(game.files).set(k.file, apply(game.files.get(k.file)!, k)), mods = new Map<string, Mods>();
     const sigs: Record<number, string> = {}, go = async (id: number, line?: number): Promise<boolean> => {

@@ -6,6 +6,7 @@ import { command } from '../src/commands.ts';
 import { loadMods } from '../src/load.ts';
 import { Game, Player } from '../src/prove.ts';
 import { run } from '../src/run.ts';
+import { labelText } from '../src/sim.ts';
 
 const of = (name: string): string => fileURLToPath(new URL(`../templates/${name}`, import.meta.url));
 
@@ -41,6 +42,17 @@ test('templates: the race\'s end panel says the place, the total and the laps of
   const total = Number(/1st place\s+Total (\d+\.\d) s/.exec(says())?.[1]), laps = (/Laps: ([\d. ]+)/.exec(says())?.[1] ?? '').trim().split(' ').map(Number);
   assert.equal(laps.length, 3, says());
   assert.equal(laps.reduce((a, b) => a + b, 0).toFixed(1), total.toFixed(1), says());
+});
+
+test('templates: who comes in second in the race reads so on its end panel', async () => {
+  const text = (f: string): string => readFileSync(`${of('race')}/${f}`, 'utf8');
+  for (const [first, place] of [[false, '1st'], [true, '2nd']] as const) {
+    // The other car is over the line before the player's.
+    const race = run(text('race.kiln'), { file: `${of('race')}/race.kiln`, input: text('race.input'), ticks: 2400, each: (w) => { if (first && w.tick === 2200) w.get(w.ids.get('rival')!, 'car')!.fin = 1900; } });
+    assert.equal(race.load, 'finished.kiln');
+    const { world } = run(text('finished.kiln'), { file: `${of('race')}/finished.kiln`, kept: race.kept, ticks: 1 });
+    assert.match(labelText(world, world.ids.get('info')!), new RegExp(`^${place} place +Total 34\\.7 s$`));
+  }
 });
 
 test('done: what the game\'s # judge notes leave to a person is said, and stops nothing', async () => {
