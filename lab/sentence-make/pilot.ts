@@ -7,32 +7,41 @@ import '../../src/round.ts';
 import { useScript } from '../../src/api.ts';
 import type { Mods } from '../../src/run.ts';
 import { parseScene } from '../../src/scene.ts';
-import { hash, step } from '../../src/sim.ts';
+import { hash, parseInput, step } from '../../src/sim.ts';
 import type { InputScript } from '../../src/sim.ts';
 import type { World } from '../../src/world.ts';
 import type { Game } from './place.ts';
 
-export interface Played { input: string; script: InputScript; end: 0 | 1 | 2; by: number; tick: number; hash: string; ms: number }
+/** fired: the rules that happened, each with the tick it first did. */
+export interface Played { input: string; script: InputScript; end: 0 | 1 | 2; by: number; tick: number; hash: string; ms: number; fired: Record<string, number> }
+const firedIn = (w: World): Record<string, number> => { const out: Record<string, number> = {}; for (const e of w.events) if (/^r\d+$/.test(e.name)) out[e.name] ??= e.tick; return out; };
 interface R { when: string[]; if: string[] | null; do: string[][] }
 type Any = any;
+/** Kept from the start: a thread that proves given code has no clock left to give it (givenwork.ts). */
+const now = performance.now.bind(performance);
+/** The scripts of a game: parts.ts, and what was given with it. */
+export type Scripts = { default: unknown } | { default: unknown }[];
 const ONE = 65536, KEYS = ['left', 'right', 'up', 'down', 'space'];
 
-export function open(game: Game, script: { default: unknown }, seed = 0): World {
+export function open(game: Game, script: Scripts, seed = 0): World {
   const mods: Mods = { pre: [], post: [] };
-  const why = useScript(script as Any, mods); // first: it brings the components the scene names
-  if (why) throw new Error(why);
+  // First: they bring the components the scene names.
+  for (const s of Array.isArray(script) ? script : [script]) { const why = useScript(s as Any, mods); if (why) throw new Error(why); }
   const w = parseScene(seed ? game.scene.replace(/seed=\d+/, `seed=${seed}`) : game.scene, 'game.kiln').world;
   w.pre = mods.pre; w.post = mods.post;
   return w;
 }
 
-export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lose', opts: { react?: number; seed?: number; ticks?: number; idle?: boolean } = {}): Played {
-  const t0 = performance.now(), w = open(game, script, opts.seed), react = opts.react ?? 8, inputs: InputScript = new Map(), lines: string[] = [], G: (c: string, id: number) => Any = (c, id) => w.get(id, c);
+export function pilot(game: Game, script: Scripts, aim: 'win' | 'lose' | `r${number}`, opts: { react?: number; seed?: number; ticks?: number; idle?: boolean } = {}): Played {
+  const t0 = now(), w = open(game, script, opts.seed), react = opts.react ?? 8, inputs: InputScript = new Map(), lines: string[] = [], G: (c: string, id: number) => Any = (c, id) => w.get(id, c);
   const rules: R[] = w.query('rule').map((id) => { const c = G('rule', id); return { when: c.when.split(':'), if: c.if === '-' ? null : c.if.split(':'), do: c.do.split('+').map((d: string) => d.split(':')) }; });
   const F = G('arena', w.ids.get('game')!), players = w.query('thing').filter((id) => G('thing', id).who).sort((a, b) => G('thing', a).who - G('thing', b).who), held = new Set<string>();
   const on = (tag: string): number[] => w.match(`#${tag}`).filter((id) => G('thing', id)?.on), num = (id: string): number => { const e = w.ids.get(id); return e === undefined ? 0 : G('count', e).n; };
   const holds = (c: string[]): boolean => { const n = num(c[1]), v = +c[3]; return c[2] === '>=' ? n >= v : c[2] === '<=' ? n <= v : c[2] === '==' ? n === v : c[2] === '>' ? n > v : n < v; };
   const tagOf = (id: number): string => G('tag', id).name;
+  /** Aimed at one rule: its own happening is what is wanted, and the end is when it has happened. */
+  const one = aim === 'win' || aim === 'lose' ? undefined : rules[w.query('rule').findIndex((id) => w.names[id] === aim)];
+  const reached = (): boolean => !!one && w.events.some((e) => e.name === aim);
   const ends = (what: string, who: number): R[] => rules.filter((r) => r.do.some((d) => d[0] === what && (!d[1] || !who || +d[1] === who)));
 
   /** The happenings that bring a rule about, from the state as it is: what to make happen, one step back at a time. */
@@ -66,10 +75,10 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
   const hold = new Map<string, number>();
   function choose(me: number): Set<string> {
     const t = G('thing', me), my = tagOf(me), out = new Set<string>(), pre = t.who === 2 ? '2:' : '';
-    const good = aim === 'win' ? 'win' : 'lose', bad = aim === 'win' ? 'lose' : 'win', side = t.who === 2 ? 2 : players.length > 1 ? 1 : 0;
-    const wants = ends(good, side).concat(aim === 'lose' && players.length > 1 ? ends('win', 2) : []).flatMap((r) => lead(r, my));
+    const good = aim === 'lose' ? 'lose' : 'win', bad = aim === 'lose' ? 'win' : 'lose', side = t.who === 2 ? 2 : players.length > 1 ? 1 : 0;
+    const wants = one ? lead(one, my) : ends(good, side).concat(aim === 'lose' && players.length > 1 ? ends('win', 2) : []).flatMap((r) => lead(r, my));
     const fears = ends(bad, 0).filter((r) => !(players.length > 1 && r.do.some((d) => d[0] === 'win'))).flatMap((r) => lead({ ...r, if: null }, my));
-    if (aim === 'win') for (const r of rules) for (const d of r.do) if (d[0] === 'add' && ((+d[2] < 0 && !fears.length) || +d[2] < 0) && ends('win', 0).some((q) => q.when[1] === d[1] || q.if?.[1] === d[1])) fears.push(...lead({ ...r, if: null }, my));
+    if (aim !== 'lose') for (const r of rules) for (const d of r.do) if (d[0] === 'add' && ((+d[2] < 0 && !fears.length) || +d[2] < 0) && ends('win', 0).some((q) => q.when[1] === d[1] || q.if?.[1] === d[1])) fears.push(...lead({ ...r, if: null }, my));
     // Whom to go to, and whom to keep from: what is feared to leave is gone to, what is wanted to leave is let go.
     const other = (x: Want): string | null => (x.a === my ? x.b : x.b === my ? x.a : null);
     const go: number[] = [], shun: number[] = [], shoot: number[] = [];
@@ -142,7 +151,7 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
         for (const id of bads) { const [bx, by] = at(id, s), [ex, ey] = half(id), gx = Math.abs(bx - x) - ex - hw, gy = Math.abs(by - y) - ey - hh, gap = Math.max(gx, gy); if (gap < 0.12) cost += 60 / (s + 0.1); else if (gap < 1.2 && !free2) cost += (1.2 - gap) * 2; }
       }
       if (tgt) cost += Math.min(...[0.1, 0.25].map((s) => Math.hypot(axisX ? mx + dx * d * speed * s - tgt[0] : 0, axisY ? my0 + dy * d * speed * s - tgt[1] : 0))) * 3;
-      else if (aim === 'win') cost += Math.hypot(mx + dx * 2 - F.w / 2, (my0 + dy * 2 - F.h / 2) * (axisY ? 1 : 0)) * 0.1;
+      else if (aim !== 'lose') cost += Math.hypot(mx + dx * 2 - F.w / 2, (my0 + dy * 2 - F.h / 2) * (axisY ? 1 : 0)) * 0.1;
       if (cost < best - 1e-9) { best = cost; pick = [dx, dy]; }
     }
     // Nearly there: the key is let go sooner than the next look.
@@ -182,7 +191,7 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
   }
 
   const most = opts.ticks ?? 60 * 150;
-  while (!F.end && w.tick < most) {
+  while (!F.end && !reached() && w.tick < most) {
     for (const id of w.query('thing', 'pos')) { const p = G('pos', id), q = was.get(id); if (q && Math.abs(p.x - q[0]) < ONE && Math.abs(p.y - q[1]) < ONE) vel.set(id, [((p.x - q[0]) / ONE) * w.hz, ((p.y - q[1]) / ONE) * w.hz]); else vel.delete(id); was.set(id, [p.x, p.y]); }
     const cellwise = players.some((id) => G('thing', id).cell);
     if (!opts.idle && w.tick > 0 && (cellwise ? players.some((id) => G('thing', id).gx < 0) || w.tick % react === 0 : w.tick % react === 0)) {
@@ -195,11 +204,18 @@ export function pilot(game: Game, script: { default: unknown }, aim: 'win' | 'lo
     }
     step(w, inputs);
   }
-  return { input: lines.join('\n') + '\n', script: inputs, end: F.end, by: F.by, tick: w.tick, hash: hash(w), ms: performance.now() - t0 };
+  return { input: lines.join('\n') + '\n', script: inputs, end: F.end, by: F.by, tick: w.tick, hash: hash(w), ms: now() - t0, fired: firedIn(w) };
+}
+
+/** An input someone else found, played to its end. */
+export function played(game: Game, script: Scripts, text: string, seed = 0, most = 60 * 150): Played {
+  const t0 = now(), w = open(game, script, seed), F = w.get(w.ids.get('game')!, 'arena') as Any, input = parseInput(text);
+  while (!F.end && w.tick < most) step(w, input);
+  return { input: text.trim() + '\n', script: input, end: F.end, by: F.by, tick: w.tick, hash: hash(w), ms: now() - t0, fired: firedIn(w) };
 }
 
 /** The input played again from the start: the same end, at the same tick, or it is no proof. */
-export function replay(game: Game, script: { default: unknown }, p: Played, seed = 0): boolean {
+export function replay(game: Game, script: Scripts, p: Played, seed = 0): boolean {
   const w = open(game, script, seed), F = w.get(w.ids.get('game')!, 'arena') as Any;
   while (!F.end && w.tick < p.tick) step(w, p.script);
   return F.end === p.end && w.tick === p.tick && hash(w) === p.hash;

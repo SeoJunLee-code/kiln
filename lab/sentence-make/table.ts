@@ -1,5 +1,5 @@
 // The meaning table (TABLE.ko.md) as types, and the numbers a table leaves open.
-export type By = 'said' | 'implied' | 'open';
+export type By = 'said' | 'implied' | 'open' | 'given';
 export type At = [number, number] | null;
 export interface Thing { id: string; at: At; by: By; n: number | 'many'; who: 0 | 1 | 2; move: string; look?: { color?: string; size?: string }; speed?: number }
 export interface Place { form: string; at: At; by: By; n?: number; of?: string }
@@ -10,6 +10,8 @@ export interface Table {
   v: 1; text: string; ok: boolean;
   things: Thing[]; place: Place[]; counts: Count[]; rules: Rule[];
   feel: { at: At }[]; unread: { at: At; why: 'word' | 'rule' | 'conflict' }[]; noLose?: At;
+  /** The places in the sentence someone else read (given.ts). */
+  given?: [number, number][];
 }
 export const korean = (t: Table): boolean => /[가-힣]/.test(t.text);
 /** What the sentence calls a thing; a thing it does not name gets a plain word. */

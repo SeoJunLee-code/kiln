@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { answer } from './answer.ts';
+import { answer, answerGiven } from './answer.ts';
+import type { Given } from './given.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), made = new Map<string, string>();
 export function serve(port = 4790): Promise<Server> {
@@ -14,7 +15,7 @@ export function serve(port = 4790): Promise<Server> {
     const path = new URL(req.url ?? '/', 'http://x').pathname, send = (code: number, type: string, body: string | Buffer): void => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
     if (req.method === 'POST' && path === '/make') {
       let body = ''; req.on('data', (c) => { body += c; if (body.length > 1e5) req.destroy(); });
-      req.on('end', () => { try { const q = JSON.parse(body) as { sentence?: unknown; out?: unknown }; if (typeof q.sentence !== 'string') return send(400, 'text/plain; charset=utf-8', 'fail: {"sentence": "...", "out": "DIR"}\n'); const a = answer(q.sentence, typeof q.out === 'string' ? q.out : undefined); send(200, 'text/plain; charset=utf-8', a.text); } catch (e) { send(500, 'text/plain; charset=utf-8', `fail ${(e as Error).message}\n`); } });
+      req.on('end', async () => { try { const q = JSON.parse(body) as { sentence?: unknown; out?: unknown; given?: Given | 'how' }; if (typeof q.sentence !== 'string') return send(400, 'text/plain; charset=utf-8', 'fail: {"sentence": "...", "out": "DIR"}\n'); const to = typeof q.out === 'string' ? q.out : undefined, a = q.given ? await answerGiven(q.sentence, q.given, to) : answer(q.sentence, to); send(200, 'text/plain; charset=utf-8', a.text); } catch (e) { send(500, 'text/plain; charset=utf-8', `fail ${(e as Error).message}\n`); } });
       return;
     }
     if (path === '/') return send(200, 'text/html; charset=utf-8', readFileSync(join(ROOT, 'lab/sentence-make/page.html')));
