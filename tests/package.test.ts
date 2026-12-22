@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ELECTRON, PLATFORMS, electron, hostPlatform, html5, layout } from '../src/package.ts';
+import { ELECTRON, PLATFORMS, electron, hostPlatform, html5, layout, pinned } from '../src/package.ts';
 import { entry, extractZip, readZip, unpack, writeZip } from '../src/zip.ts';
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
@@ -132,4 +135,37 @@ test('package: the game in Electron reaches the same state hash as headless, wit
       assert.equal(seen.hash, want, name);
     }
   } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('pinned: a 5xx or a cut connection is tried again, a 404 and a wrong SHA-256 are not, and giving up says what to do', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-pinned-')), body = 'the pinned bytes', sha = createHash('sha256').update(body).digest('hex'), was = process.env.KILN_CACHE;
+  // What the server does on each request, in order; the last one goes on.
+  let plan: (number | 'drop' | 'cut')[] = [], asked = 0;
+  const server = createServer((_, res) => {
+    const act = plan[Math.min(asked++, plan.length - 1)];
+    if (act === 'drop') res.socket!.destroy();
+    else if (act === 'cut') { res.writeHead(200, { 'content-length': body.length }); res.write(body.slice(0, 4), () => res.socket!.destroy()); } else { res.writeHead(act); res.end(act === 200 ? body : 'no'); }
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/f`;
+  const get = (name: string, does: typeof plan, want = sha): Promise<string> => { plan = does; asked = 0; return pinned(name, url, want, [1, 1, 1]); };
+  try {
+    process.env.KILN_CACHE = dir;
+    assert.equal(readFileSync(await get('a', [502, 'drop', 'cut', 200]), 'utf8'), body);
+    assert.equal(asked, 4);
+    await get('a', [500]);
+    assert.equal(asked, 0, 'the kept file is used');
+    await assert.rejects(get('b', [502]), (e: Error) => /: 502, after 4 tries \(hint: .*save it as /.test(e.message) && e.message.includes(join(dir, 'kiln', 'b')));
+    assert.equal(asked, 4);
+    await assert.rejects(get('b', ['drop']), /after 4 tries/);
+    await assert.rejects(get('b', [404]), /: 404$/);
+    assert.equal(asked, 1);
+    await assert.rejects(get('b', [200], '0'.repeat(64)), /SHA-256 .* expected 0000/);
+    assert.equal(asked, 1);
+    assert.ok(!existsSync(join(dir, 'kiln', 'b')), 'nothing wrong is kept');
+  } finally {
+    if (was === undefined) delete process.env.KILN_CACHE; else process.env.KILN_CACHE = was;
+    server.closeAllConnections(); server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

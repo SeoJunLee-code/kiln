@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { affected, failedFiles, index, missed, ownerOf, scan, task } from '../scripts/repomap.ts';
+import { affected, failedFiles, index, missed, scan, task } from '../scripts/repomap.ts';
 import type { Index } from '../scripts/repomap.ts';
 
 test('repomap: top-level declarations and local imports are read from the text', () => {
@@ -60,9 +60,6 @@ test('repomap: a change reaches the tests that import it, start the CLI on it, o
   assert.deepEqual(failedFiles('ℹ tests 9\nℹ fail 0\n'), []);
   assert.deepEqual(missed(failedFiles(log), affected(['docs/PARITY.md'], idx, read)), ['tests/a.test.ts']);
   assert.deepEqual(missed(failedFiles(log), affected(['package.json'], idx, read)), [], 'everything was chosen: nothing missed');
-  assert.equal(ownerOf('src/sim.ts'), 'opus', 'every routed file is Opus\'s since 2026-12-03');
-  assert.equal(ownerOf('src/session.ts'), 'opus');
-  assert.equal(ownerOf('docs/x.md'), 'any');
 });
 
 test('repomap --task (N5): the definition with its comment, the uses outside it and outside tests, and the tests in two groups', () => {
@@ -92,7 +89,7 @@ test('repomap --task on this repository: one answer, and a name it does not know
   const run = (name: string) => spawnSync(process.execPath, ['scripts/repomap.ts', '--task', name], { cwd: root, encoding: 'utf8' });
   const ok = run('disagreements');
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  assert.match(ok.stdout, /^def src\/evidence\.ts:\d+ export function disagreements \(owner \w+; last commit /m);
+  assert.match(ok.stdout, /^def src\/evidence\.ts:\d+ export function disagreements \(last commit /m);
   assert.match(ok.stdout, /^use scripts\/evidence\.ts:\d+ /m);
   assert.match(ok.stdout, /^tests naming it: .*tests\/evidence\.test\.ts/m);
   assert.match(ok.stdout, /^ok task disagreements defined=1 /m);

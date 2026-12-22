@@ -12,11 +12,21 @@ import { build } from './build.ts';
 
 const LAUNCHER = fileURLToPath(new URL('launcher.cjs', import.meta.url));
 
-/** A port this game gets every time (40000 to 49999). */
+// Numbers from 20000 to 29999 that other programs are known to listen on: DNP, Syncthing, Barrier, Minecraft, CockroachDB,
+// Steam's game servers with MongoDB, RethinkDB.
+const TAKEN = [[20000, 20000], [22000, 22000], [24800, 24800], [25565, 25575], [26257, 26257], [27000, 27050], [28015, 28017]];
+
+/**
+ * The port this game gets every time (20000 to 29999): what it saves in the browser belongs to that address. Below the
+ * numbers a system hands to outgoing connections (Linux from 32768, macOS and Windows from 49152), any of which may be in
+ * use when the game starts, and above the last port browsers refuse (10080).
+ */
 export function portOf(title: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < title.length; i++) h = Math.imul(h ^ title.charCodeAt(i), 0x01000193);
-  return 40000 + ((h >>> 0) % 10000);
+  let port = 20000 + ((h >>> 0) % 10000);
+  for (const [from, to] of TAKEN) if (port >= from && port <= to) port = to + 1;
+  return port;
 }
 
 /** Build the game into `dir` with what the launcher needs beside it; returns every file. */
