@@ -1019,9 +1019,13 @@ try {
       /*/play*/
     },
   });
+  try { sessionStorage.removeItem('kiln again'); } catch { /* nothing kept */ }
 } catch (e) {
+  // A file that did not arrive (what fetch and import say of it in Chrome, Firefox and Safari), before the game ran.
+  const lost = e instanceof TypeError && /fetch|dynamically imported|Load failed|Importing a module/.test(e.message);
   // The panel is where an error is read.
   document.body.classList.remove('bare');
   $('error').textContent = (e as Error).message;
+  if (lost) (window as unknown as { kilnLost: (what: string) => void }).kilnLost((e as Error).message);
   throw e;
 }

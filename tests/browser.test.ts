@@ -1632,6 +1632,61 @@ test('browser: a built 2D game runs on Box2D by default, compat on a plain host 
   }
 });
 
+// Windows now and then refuses Chrome a connection to its own machine (5 of 28,855 opens of a built page, 2026-12-22):
+// a game (`kiln desktop` serves it so) then showed a line of text and no game.
+test('browser: a game one of whose files does not arrive is opened once more, and only then says so', { skip }, async () => {
+  const { build } = await import('../src/build.ts');
+  const { createServer } = await import('node:http');
+  const { existsSync, extname } = { ...await import('node:fs'), ...await import('node:path') };
+  const src = mkdtempSync(join(tmpdir(), 'kiln-lost-')), out = mkdtempSync(join(tmpdir(), 'kiln-lost-site-'));
+  writeFileSync(join(src, 'one.kiln'), 'entity a\n  pos 0 0\n  box 1 1\n  car\n');
+  build(join(src, 'one.kiln'), out);
+  // Every connection the file `lost` is asked for on is cut, in the first `pages` openings of the page.
+  let lost = '', pages = 0, opened = 0;
+  const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
+  const server = createServer((req, res) => {
+    const path = new URL(req.url!, 'http://x').pathname.slice(1) || 'index.html';
+    if (path === 'index.html') opened++;
+    if (path === lost && opened <= pages) return void req.socket.destroy();
+    if (!existsSync(join(out, path))) return void res.writeHead(404).end();
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/plain', 'cache-control': 'no-store' }).end(readFileSync(join(out, path)));
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/?paused`;
+  const end = `(async () => { for (let i = 0; i < 500 && !window.kiln && !document.getElementById('error').textContent; i++) await new Promise((r) => setTimeout(r, 20));
+    return { runs: !!window.kiln, says: document.getElementById('error').textContent, mark: sessionStorage.getItem('kiln again'), save: localStorage.getItem('a save') }; })()`;
+  const go = async (file: string, lostIn: number): Promise<{ got: { runs: boolean; says: string; mark: string | null; save: string | null }; opened: number }> => {
+    lost = file; pages = lostIn; opened = 0;
+    const page = await browser.open(url, { width: 320, height: 200 }, { init: "localStorage.setItem('a save', 'kept')" });
+    try {
+      for (let i = 0; ; i++) {
+        // The page may be leaving for its second time just then.
+        try { const got = await page.eval<any>(end); if (got.runs || got.mark === null || i > 5) return { got, opened }; } catch (e) { if (i > 20) throw e; }
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    } finally { await page.close(); }
+  };
+  try {
+    assert.ok(existsSync(join(out, 'engine/src/car.js')));
+    // A module of the player, one it asks for itself, and a file it fetches.
+    for (const file of ['engine/src/scene.js', 'engine/src/car.js', 'game/one.kiln']) {
+      const { got, opened } = await go(file, 0);
+      assert.deepEqual([got, opened], [{ runs: true, says: '', mark: null, save: 'kept' }, 1], file);
+      const back = await go(file, 1);
+      assert.deepEqual([back.got, back.opened], [{ runs: true, says: '', mark: null, save: 'kept' }, 2], `${file}: lost once`);
+      const gone = await go(file, Infinity);
+      assert.equal(gone.opened, 2, `${file}: opened once more and no more`);
+      assert.match(gone.got.says, /^the player did not start: one of its files did not arrive/, file);
+      assert.deepEqual([gone.got.runs, gone.got.mark, gone.got.save], [false, null, 'kept'], file);
+    }
+    // An error of the game's own is said at once.
+    writeFileSync(join(out, 'game/one.kiln'), 'entity a\n  nosuch 1\n');
+    const wrong = await go('', 0);
+    assert.equal(wrong.opened, 1);
+    assert.match(wrong.got.says, /nosuch/);
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
 // 2026-12-21: kiln desktop's page is cross-origin isolated (Box2D's threads). With COEP require-corp a picture on another site
 // that sends no Cross-Origin-Resource-Policy was blocked and the sprite fell back to its box; credentialless loads it.
 test('browser: a desktop game shows a picture from another site and stays cross-origin isolated', { skip }, async () => {
@@ -2297,8 +2352,11 @@ test('browser: a player one of whose files does not arrive says so', { skip }, a
   // The same pages, but the connection a module is asked for on is cut: the browser drops all the player's modules then.
   const cut = createServer(async (req, res) => {
     if (req.url === '/engine/src/scene.ts') return void req.socket.destroy();
-    const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
-    res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+    // A module still on its way when the page has said so is cut off by the end of the test: nobody is left to hear of it.
+    try {
+      const r = await fetch(`http://127.0.0.1:${site.port}${req.url}`);
+      res.writeHead(r.status, { 'content-type': r.headers.get('content-type')! }).end(Buffer.from(await r.arrayBuffer()));
+    } catch { req.socket.destroy(); }
   });
   await new Promise<void>((ok) => cut.listen(0, '127.0.0.1', ok));
   try {

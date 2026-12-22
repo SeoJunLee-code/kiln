@@ -89,6 +89,8 @@ test('agent run replayed: Kiln refuses what it refused, takes every repair, and 
   mkdirSync(game);
   copyFileSync(join(RUN, 'SPEC.md'), join(dir, 'SPEC.md'));
   assert.equal((await command('new', { file: game })).code, 0);
+  // What `new` has made since then: the agent's folder had one scene and no input.
+  for (const f of ['won.kiln', 'won.input']) rmSync(join(game, f));
   copyFileSync(join(RUN, 'game/hero.glb'), join(game, 'hero.glb'));
   const kiln = server(dir);
   try {
