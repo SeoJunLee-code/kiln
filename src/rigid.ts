@@ -621,6 +621,9 @@ function carries(w: World, key: number, half: number[], len: number, as?: Lets):
   return !(w.link as Link).world.cast(WIDE, VEC, DIR, len, as);
 }
 
+/** What `sweep` works with: made once, as it runs for every mover on every axis and none of it outlives the call (nothing it calls sweeps). */
+const SWEEP = { half: [0, 0, 0], from: [0, 0, 0], dir: [0, 0, 0], thin: [0, 0, 0], at: [0, 0, 0] };
+
 /**
  * The box (corner `cur`, `size`) of the mover `id` wants to go `want` along axis `a`, all in fixed-point;
  * `pace` is what it would cover this tick with nothing in its way. If a rigid body is in the
@@ -631,16 +634,15 @@ function carries(w: World, key: number, half: number[], len: number, as?: Lets):
  */
 export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: Clear): { go: number; id: number } | null {
   const { world, pass } = w.link as Link, as = pass?.of.get(id), hangs = !w.has(id, 'body');
-  const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
-  const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE, as), thin: number[] | undefined;
+  const sign = want > 0 ? 1 : -1, half = SWEEP.half, from = SWEEP.from, dir = SWEEP.dir, thin = SWEEP.thin;
+  for (let k = 0; k < 3; k++) { half[k] = thin[k] = size[k] / ONE / 2; from[k] = cur[k] / ONE + half[k]; dir[k] = k === a ? sign : 0; }
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, as);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
   // it some way along. Asked again a hair thinner across its way, a body beside it is not met, and
   // the mover slides along it.
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
-    thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
     hit = world.cast(thin, from, dir, (want * sign) / ONE, as);
   }
@@ -653,8 +655,8 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
         return less;
       }
     } else {
-      thin ??= [half[0], half[1], half[2]];
-      const at = [from[0], from[1], from[2]];
+      const at = SWEEP.at;
+      at[0] = from[0]; at[1] = from[1]; at[2] = from[2];
       topless(at, thin, 0);
       hit = world.cast(thin, at, dir, (want * sign) / ONE, as);
       if (!hit) return null;
@@ -775,7 +777,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
   /*play*/probe.at?.('feed');/*/play*/
   world.step();
-  link.fresh.clear();
+  // (Clearing an empty set makes it anew inside.)
+  if (link.fresh.size) link.fresh.clear();
   /*play*/probe.at?.('solver');/*/play*/
   if (weighing) snap(w, link);
 
