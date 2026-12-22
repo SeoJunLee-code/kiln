@@ -14,10 +14,10 @@ index 10f3b96..a280a2b 100644
  	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
  	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
 diff --git a/src/distance_joint.c b/src/distance_joint.c
-index b41aa68..74436e3 100644
+index b41aa68..470c640 100644
 --- a/src/distance_joint.c
 +++ b/src/distance_joint.c
-@@ -501,6 +501,14 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
+@@ -501,6 +501,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
  					impulseScale = base->constraintSoftness.impulseScale;
  				}
  
@@ -26,34 +26,128 @@ index b41aa68..74436e3 100644
 +				if ( useBias )
 +				{
 +					float across = b3MaxFloat( b3Dot( vr, vr ) - Cdot * Cdot, 0.0f );
-+					bias -= 0.5f * context->h * across / b3MaxFloat( length, B3_LINEAR_SLOP );
++					float reach = b3MaxFloat( length, B3_LINEAR_SLOP );
++
++					// Not where the pull turns the bodies about each other faster than a sub-step follows (a chain of ropes with a heavy
++					// end): there it would feed what shakes.
++					float swing = context->h * joint->upperImpulse * ( mA + mB ) / reach;
++					bias -= 0.5f * context->h * across / reach * b3ClampFloat( 2.0f - 5.0f * swing, 0.0f, 1.0f );
 +				}
 +
  				float impulse = -massScale * joint->axialMass * ( Cdot + bias ) - impulseScale * joint->upperImpulse;
  				float newImpulse = b3MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index bfdbed9..9f21ca2 100644
+index bfdbed9..4bf9d01 100644
 --- a/src/joint.c
 +++ b/src/joint.c
-@@ -1803,7 +1803,16 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
+@@ -1800,10 +1800,54 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
+ }
+ #endif
+ 
++// Kiln (k3/box3d.patch): a link of a taut chain, pulled at `r` from its centre by `impulse` a sub-step at either end, swings across the pull at
++// a rate of w^2 = 2 pull |r| / inertia. Past what a sub-step of `h` follows (w h = 2) it gains energy until the chain flies apart, however
++// well the joints are solved: short light links, strong gravity, a heavy end. Such a link, and only such, is taken to have as much
++// inertia across `r` as keeps (w h)^2 at a half (geometric stiffness, Andrews et al. 2017).
++static void b3SteadyInertia( b3Matrix3* invInertia, b3Vec3 r, float impulse, float h )
++{
++	float length = b3Length( r );
++	if ( impulse == 0.0f || length < B3_LINEAR_SLOP )
++	{
++		return;
++	}
++
++	b3Vec3 a = b3MulSV( 1.0f / length, r );
++	b3Vec3 u = b3Perp( a );
++	b3Vec3 v = b3Cross( a, u );
++	float most = b3MaxFloat( b3Dot( u, b3MulMV( *invInertia, u ) ), b3Dot( v, b3MulMV( *invInertia, v ) ) );
++	float over = 4.0f * h * impulse * length * most;
++	if ( over <= 1.0f )
++	{
++		return;
++	}
++
++	// S I^-1 S, with S = c + (1 - c) a a^T: less by c^2 across a, the same about it.
++	float c = 1.0f / sqrtf( over );
++	b3Matrix3 m = *invInertia;
++	m.cx = b3MulAdd( b3MulSV( c, m.cx ), ( 1.0f - c ) * b3Dot( a, m.cx ), a );
++	m.cy = b3MulAdd( b3MulSV( c, m.cy ), ( 1.0f - c ) * b3Dot( a, m.cy ), a );
++	m.cz = b3MulAdd( b3MulSV( c, m.cz ), ( 1.0f - c ) * b3Dot( a, m.cz ), a );
++	b3Vec3 ma = b3MulMV( m, a );
++	invInertia->cx = b3MulAdd( b3MulSV( c, m.cx ), ( 1.0f - c ) * a.x, ma );
++	invInertia->cy = b3MulAdd( b3MulSV( c, m.cy ), ( 1.0f - c ) * a.y, ma );
++	invInertia->cz = b3MulAdd( b3MulSV( c, m.cz ), ( 1.0f - c ) * a.z, ma );
++}
++
++void b3SteadyJoint( b3JointSim* base, const b3BodySim* simA, const b3BodySim* simB, b3Vec3 linearImpulse, float h )
++{
++	float impulse = b3Length( linearImpulse );
++	b3SteadyInertia( &base->invIA, b3RotateVector( simA->transform.q, b3Sub( base->localFrameA.p, simA->localCenter ) ), impulse, h );
++	b3SteadyInertia( &base->invIB, b3RotateVector( simB->transform.q, b3Sub( base->localFrameB.p, simB->localCenter ) ), impulse, h );
++}
++
  void b3PrepareJoint( b3JointSim* joint, b3StepContext* context )
  {
  	// Clamp joint hertz based on the time step to reduce jitter.
 -	float hertz = b3MinFloat( joint->constraintHertz, 0.25f * context->inv_h );
-+	// Kiln (k3/box3d.patch): up to half the sub-steps' rate, not a quarter, as joints are solved JOINT_ITERATIONS times in one (solver.c).
-+	// What turns on a point, three eighths, and less with fewer than 240 sub-steps a second, down to 0.15 at 120: a taut chain shakes across
-+	// too fast for them. At a half, one in a hundred chains with a weight of a hundred links on its end flew apart.
-+	float rate = 0.5f;
-+	if ( joint->type == b3_sphericalJoint || joint->type == b3_revoluteJoint )
-+	{
-+		float fine = b3MinFloat( context->inv_h / 240.0f, 1.0f );
-+		rate = b3MaxFloat( 0.375f * fine * fine, 0.15f );
-+	}
++	// Kiln (k3/box3d.patch): up to a half of the sub-steps' rate, not 1/4, as joints are solved more than once in one (solver.c
++	// JOINT_ITERATIONS); a ball or a hinge up to 3/8.
++	float rate = joint->type == b3_sphericalJoint || joint->type == b3_revoluteJoint ? 0.375f : 0.5f;
 +	float hertz = b3MinFloat( joint->constraintHertz, rate * context->inv_h );
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
+@@ -2037,6 +2081,20 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
+ 	b3TracyCZoneEnd( solve_joints );
+ }
+ 
++// Kiln (k3/box3d.patch): once more, all of them in pass 1, the stiff ones in pass 2 (solver.c JOINT_ITERATIONS).
++void b3SolveJointsAgain_Overflow( b3StepContext* context, int pass )
++{
++	b3JointSim* joints = context->graph->colors[B3_OVERFLOW_INDEX].jointSims.data;
++	int jointCount = context->graph->colors[B3_OVERFLOW_INDEX].jointSims.count;
++	for ( int i = 0; i < jointCount; ++i )
++	{
++		if ( pass == 1 || b3IsStiffJoint( joints + i ) )
++		{
++			b3SolveJoint( joints + i, context, true );
++		}
++	}
++}
++
+ void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint )
+ {
+ 	b3Body* bodyA = b3Array_Get( world->bodies, joint->edges[0].bodyId );
+diff --git a/src/joint.h b/src/joint.h
+index 20f293b..b26a6b5 100644
+--- a/src/joint.h
++++ b/src/joint.h
+@@ -458,6 +458,13 @@ b3JointSim* b3GetJointSim( b3World* world, b3Joint* joint );
+ b3JointSim* b3GetJointSimCheckType( b3JointId jointId, b3JointType type );
+ 
+ void b3PrepareJoint( b3JointSim* joint, b3StepContext* context );
++// Kiln (k3/box3d.patch): the inertia a joint sees of a body that swings too fast for a sub-step (joint.c).
++static inline bool b3IsStiffJoint( const b3JointSim* joint )
++{
++	return joint->type == b3_weldJoint || joint->type == b3_prismaticJoint;
++}
++void b3SolveJointsAgain_Overflow( b3StepContext* context, int pass );
++void b3SteadyJoint( b3JointSim* base, const b3BodySim* simA, const b3BodySim* simB, b3Vec3 linearImpulse, float h );
+ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context );
+ void b3SolveJoint( b3JointSim* joint, b3StepContext* context, bool useBias );
+ 
+diff --git a/src/revolute_joint.c b/src/revolute_joint.c
+index c37502e..64a9ae4 100644
+--- a/src/revolute_joint.c
++++ b/src/revolute_joint.c
+@@ -288,6 +288,7 @@ void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
+ 	base->invMassB = bodySimB->invMass;
+ 	base->invIA = bodySimA->invInertiaWorld;
+ 	base->invIB = bodySimB->invInertiaWorld;
++	b3SteadyJoint( base, bodySimA, bodySimB, base->revoluteJoint.linearImpulse, context->h );
+ 
+ 	b3Matrix3 invInertiaSum = b3AddMM( base->invIA, base->invIB );
+ 	base->fixedRotation = b3Det( invInertiaSum ) < 1000.0f * FLT_MIN;
 diff --git a/src/scheduler.c b/src/scheduler.c
 index 314580f..f6963f2 100644
 --- a/src/scheduler.c
@@ -91,20 +185,41 @@ index 314580f..f6963f2 100644
  
  		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
 diff --git a/src/solver.c b/src/solver.c
-index 7f5306c..5442395 100644
+index 7f5306c..8191735 100644
 --- a/src/solver.c
 +++ b/src/solver.c
 @@ -28,6 +28,9 @@
  // these are useful for solver testing
  #define ITERATIONS 1
  #define RELAX_ITERATIONS 1
-+// Kiln (k3/box3d.patch): how many times joints are solved in a sub-step before positions move, contacts once. A joint can be as stiff as
-+// this carries it (joint.c b3PrepareJoint): solved once, a chain with a weight on its end flies apart at 120 Hz.
++// Kiln (k3/box3d.patch): joints are solved twice in a sub-step before positions move, those that hold every turn (fixed, slider) three
++// times, contacts once. A joint can be as stiff as this carries it (joint.c b3PrepareJoint).
 +#define JOINT_ITERATIONS 3
  
  #if ( defined( __GNUC__ ) || defined( __clang__ ) ) && ( defined( __i386__ ) || defined( __x86_64__ ) )
  static void b3Pause( void )
-@@ -479,6 +482,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
+@@ -303,6 +306,20 @@ static void b3SolveJointsTask( b3SolverBlock block, b3StepContext* context, bool
+ 	b3TracyCZoneEnd( solve_joints );
+ }
+ 
++// Kiln (k3/box3d.patch): the third pass, of fixed joints and sliders alone.
++static void b3SolveStiffJointsTask( b3SolverBlock block, b3StepContext* context )
++{
++	b3JointSim* joints = context->graph->colors[block.colorIndex].jointSims.data;
++
++	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
++	{
++		if ( b3IsStiffJoint( joints + i ) )
++		{
++			b3SolveJoint( joints + i, context, true );
++		}
++	}
++}
++
+ #define B2_MAX_CONTINUOUS_SENSOR_HITS 8
+ 
+ typedef struct b3ContinuousContext
+@@ -479,6 +496,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
  }
  
  // Continuous collision of dynamic versus static
@@ -115,7 +230,7 @@ index 7f5306c..5442395 100644
  static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* taskContext, float dt )
  {
  	b3TracyCZoneNC( ccd, "CCD", b3_colorDarkGoldenRod, true );
-@@ -593,6 +600,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -593,6 +614,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  		// The move event was written before CCD, so correct it with the impact pose
  		b3BodyMoveEvent* event = b3Array_Get( world->bodyMoveEvents, bodySimIndex );
  		event->transform = fastBodySim->transform;
@@ -126,7 +241,7 @@ index 7f5306c..5442395 100644
  
  		// Prepare AABBs for broad-phase.
  		// Even though a body is fast, it may not move much. So the AABB may not need enlargement.
-@@ -756,6 +767,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -756,6 +781,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  		moveEvents[simIndex].transform = sim->transform;
  		moveEvents[simIndex].bodyId = (b3BodyId){ sim->bodyId + 1, worldId, body->generation };
  		moveEvents[simIndex].fellAsleep = false;
@@ -137,7 +252,22 @@ index 7f5306c..5442395 100644
  
  		// reset applied force and torque
  		sim->force = b3Vec3_zero;
-@@ -1233,6 +1248,7 @@ static void b3SolverTask( void* taskContext )
+@@ -1027,6 +1056,14 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+ 			}
+ 			break;
+ 
++		case b3_stageSolveJoints:
++			b3SolveJointsTask( block, context, true, workerIndex );
++			break;
++
++		case b3_stageSolveStiffJoints:
++			b3SolveStiffJointsTask( block, context );
++			break;
++
+ 		case b3_stageIntegratePositions:
+ 			b3IntegratePositionsTask( block, context );
+ 			break;
+@@ -1233,6 +1270,7 @@ static void b3SolverTask( void* taskContext )
  		profile->prepareConstraints += b3GetMillisecondsAndReset( &ticks );
  
  		int graphSyncIndex = 1;
@@ -145,17 +275,17 @@ index 7f5306c..5442395 100644
  		int subStepCount = context->subStepCount;
  		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
  		{
-@@ -1285,6 +1301,19 @@ static void b3SolverTask( void* taskContext )
+@@ -1285,6 +1323,19 @@ static void b3SolverTask( void* taskContext )
  				graphSyncIndex += 1;
  			}
  
 +			for ( int j = 1; j < JOINT_ITERATIONS; ++j )
 +			{
-+				b3SolveJoints_Overflow( context, useBias );
++				b3SolveJointsAgain_Overflow( context, j );
 +
 +				for ( int colorIndex = 0; colorIndex < activeColorCount; ++colorIndex )
 +				{
-+					int jointStageIndex = context->jointSolveStage + colorIndex;
++					int jointStageIndex = context->jointSolveStage + ( j - 1 ) * activeColorCount + colorIndex;
 +					syncBits = ( jointSolveSyncIndex << 16 ) | jointStageIndex;
 +					b3ExecuteMainStage( stages + jointStageIndex, context, syncBits );
 +				}
@@ -165,7 +295,7 @@ index 7f5306c..5442395 100644
  			profile->solveImpulses += b3GetMillisecondsAndReset( &ticks );
  
  			// Integrate positions
-@@ -1361,7 +1390,7 @@ static void b3SolverTask( void* taskContext )
+@@ -1361,7 +1412,7 @@ static void b3SolverTask( void* taskContext )
  		// Signal workers to finish
  		b3AtomicStoreU32( &context->atomicSyncBits, UINT_MAX );
  
@@ -174,16 +304,16 @@ index 7f5306c..5442395 100644
  		return;
  	}
  
-@@ -1774,6 +1803,8 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1774,6 +1825,8 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stageCount += 1;
  		// b3_stageStoreImpulses
  		stageCount += 1;
-+		// b3_stageSolve of the joints alone
-+		stageCount += activeColorCount;
++		// b3_stageSolveJoints, b3_stageSolveStiffJoints
++		stageCount += ( JOINT_ITERATIONS - 1 ) * activeColorCount;
  
  		b3SolverStage* stages = b3StackAlloc( &world->stack, stageCount * sizeof( b3SolverStage ), "stages" );
  		b3SyncBlock* bodyBlocks = b3StackAlloc( &world->stack, bodyDim.count * sizeof( b3SyncBlock ), "body blocks" );
-@@ -1781,6 +1812,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1781,6 +1834,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  			b3StackAlloc( &world->stack, convexPrepareDim.count * sizeof( b3SyncBlock ), "convex blocks" );
  		b3SyncBlock* meshBlocks = b3StackAlloc( &world->stack, meshPrepareDim.count * sizeof( b3SyncBlock ), "mesh blocks" );
  		b3SyncBlock* jointBlocks = b3StackAlloc( &world->stack, jointPrepareDim.count * sizeof( b3SyncBlock ), "joint blocks" );
@@ -198,7 +328,7 @@ index 7f5306c..5442395 100644
  		b3SyncBlock* graphBlocks = b3StackAlloc( &world->stack, graphBlockCount * sizeof( b3SyncBlock ), "graph blocks" );
  
  		// Prepare body blocks
-@@ -1833,6 +1872,16 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1833,6 +1894,22 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stage = b3InitStage( stage, b3_stageStoreWideImpulses, convexBlocks, convexPrepareDim.count, UINT8_MAX );
  		stage = b3InitStage( stage, b3_stageStoreImpulses, meshBlocks, meshPrepareDim.count, UINT8_MAX );
  
@@ -208,14 +338,20 @@ index 7f5306c..5442395 100644
 +		{
 +			uint8_t colorIndex = (uint8_t)activeColorIndices[i];
 +			b3InitBlocks( baseJointBlock, graphJointDims[i], colorJointCounts[i], b3_graphJointBlock, colorIndex );
-+			stage = b3InitStage( stage, b3_stageSolve, baseJointBlock, graphJointDims[i].count, colorIndex );
++			for ( int j = 1; j < JOINT_ITERATIONS; ++j )
++			{
++				b3InitStage( stage + ( j - 1 ) * activeColorCount, j == 1 ? b3_stageSolveJoints : b3_stageSolveStiffJoints, baseJointBlock,
++							 graphJointDims[i].count, colorIndex );
++			}
++			stage += 1;
 +			baseJointBlock += graphJointDims[i].count;
 +		}
++		stage += ( JOINT_ITERATIONS - 2 ) * activeColorCount;
 +
  		B3_ASSERT( (int)( stage - stages ) == stageCount );
  
  		B3_ASSERT( workerCount <= B3_MAX_WORKERS );
-@@ -1846,6 +1895,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1846,6 +1923,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stepContext->convexBlocks = convexBlocks;
  		stepContext->meshBlocks = meshBlocks;
  		stepContext->jointBlocks = jointBlocks;
@@ -223,7 +359,7 @@ index 7f5306c..5442395 100644
  		stepContext->graphBlocks = graphBlocks;
  		stepContext->wideConstraints = wideConstraints;
  		stepContext->wideContactCount = wideContactCount;
-@@ -1929,6 +1979,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
+@@ -1929,6 +2007,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
  	b3GraphColor* overflow = world->constraintGraph.colors + B3_OVERFLOW_INDEX;
  
  	b3StackFree( &world->stack, stepContext->graphBlocks );
@@ -232,10 +368,19 @@ index 7f5306c..5442395 100644
  	b3StackFree( &world->stack, stepContext->meshBlocks );
  	b3StackFree( &world->stack, stepContext->convexBlocks );
 diff --git a/src/solver.h b/src/solver.h
-index bc61563..37e16b6 100644
+index bc61563..16e3f5a 100644
 --- a/src/solver.h
 +++ b/src/solver.h
-@@ -316,6 +316,10 @@ typedef struct b3StepContext
+@@ -105,6 +105,8 @@ typedef enum b3SolverStageType
+ 	b3_stageIntegrateVelocities,
+ 	b3_stageWarmStart,
+ 	b3_stageSolve,
++	b3_stageSolveJoints,
++	b3_stageSolveStiffJoints,
+ 	b3_stageIntegratePositions,
+ 	b3_stageRelax,
+ 	b3_stageRestitution,
+@@ -316,6 +318,10 @@ typedef struct b3StepContext
  
  	b3SolverStage* stages;
  	int stageCount;
@@ -246,6 +391,18 @@ index bc61563..37e16b6 100644
  	int orchestratorIndex;
  	bool enableWarmStarting;
  
+diff --git a/src/spherical_joint.c b/src/spherical_joint.c
+index 94d58aa..43a34d3 100644
+--- a/src/spherical_joint.c
++++ b/src/spherical_joint.c
+@@ -311,6 +311,7 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context )
+ 	base->invMassB = bodySimB->invMass;
+ 	base->invIA = bodySimA->invInertiaWorld;
+ 	base->invIB = bodySimB->invInertiaWorld;
++	b3SteadyJoint( base, bodySimA, bodySimB, base->sphericalJoint.linearImpulse, context->h );
+ 
+ 	b3Matrix3 invInertiaSum = b3AddMM( base->invIA, base->invIB );
+ 	base->fixedRotation = b3Det( invInertiaSum ) < 1000.0f * FLT_MIN;
 diff --git a/src/timer.c b/src/timer.c
 index db6a830..ba7f647 100644
 --- a/src/timer.c

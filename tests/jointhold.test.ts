@@ -43,11 +43,10 @@ for (const backend of ['box3d', 'box2d', 'rapier']) {
 }
 
 // A rope tied to a mover that turns round in one tick, and what hangs on it whirls: on Box3D it opened by up to 9.6 mm here with no stiffness
-// and by 23 with Box3D's own (the straight step of what goes round a circle; k3/box3d.patch, distance_joint.c). And a chain with a weight of
-// a hundred links on its end, which has to neither open far nor fly apart.
+// and by 23 with Box3D's own (the straight step of what goes round a circle; k3/box3d.patch, distance_joint.c).
 const middle = (w: any, n: string): number[] => { const id = w.ids.get(n), p = w.get(id, 'pos'), b = w.get(id, 'box'); return [(p.x + b.w / 2) / ONE, (p.y + b.h / 2) / ONE, (p.z + b.d / 2) / ONE]; };
 const apart = (a: number[], b: number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
-test('box3d: a rope on a mover that turns round in one tick keeps its length, and a chain with a heavy end holds', async (t) => {
+test('box3d: a rope on a mover that turns round in one tick keeps its length', async (t) => {
   await loadBackend('box3d');
   const head = 'world hz=60 gravity=0,20 physics=box3d\nentity far\n  pos 0 500 50\n  box 1 1 1\n  solid\n';
   for (const v of [2, 4, 6, 8]) {
@@ -57,9 +56,30 @@ test('box3d: a rope on a mover that turns round in one tick keeps its length, an
     t.diagnostic(`rope, mover at ${v}: open ${(1000 * open).toFixed(2)} mm`);
     assert.ok(open < 0.002, `mover at ${v}: the rope is ${(1000 * open).toFixed(1)} mm longer`);
   }
-  const n = 15, w = parseScene(head + Array.from({ length: n }, (_, i) => `entity l${i}\n  pos ${0.5 * i} -0.06 -0.06\n  box 0.5 0.12 0.12\n  rigid\n  joint ball ${i ? `l${i - 1}` : 'world'} -0.25 0 0\n`).join('') + `entity end\n  pos ${0.5 * n} -0.3 -0.3\n  box 0.6 0.6 0.6\n  rigid ball density=6.4\n  joint ball l${n - 1} -0.3 0 0\n`).world; let far = 0;
-  for (let i = 0; i < 600; i++) { step(w); far = Math.max(far, apart(middle(w, 'end'), [0, 0, 0]) - (0.5 * n + 0.3)); }
-  freeLink(w);
-  t.diagnostic(`chain of ${n}, a weight of 100 links: ${(1000 * far).toFixed(0)} mm longer at most`);
-  assert.ok(far < 1.2, `the chain is ${(1000 * far).toFixed(0)} mm longer`);
+});
+
+// A taut chain's light links swing across the pull faster than a sub-step follows when they are short, gravity strong and the end heavy, and
+// the chain then flew apart (review of #399: 22 of 36 such chains; ropes ended in states that were no numbers). k3/box3d.patch, joint.c
+// b3SteadyInertia.
+test('box3d: chains of short links with an end of 100 links\' weight hold, at 30, 60 and 120 ticks a second', async (t) => {
+  await loadBackend('box3d');
+  const N = 15, state = new Float64Array(13);
+  for (const hz of [30, 60, 120]) for (const kind of ['ball', 'hinge', 'rope']) for (const [L, g] of [[0.5, 20], [0.3, 30], [0.2, 30]] as const) {
+    const h = [0.475 * L, 0.15 * L, 0.15 * L], R = 0.45 * L, rope = kind === 'rope';
+    let s = `world hz=${hz} gravity=0,${g} physics=box3d\nentity far\n  pos 0 500 50\n  box 1 1 1\n  solid\n`;
+    for (let i = 0; i <= N; i++) {
+      const b = i < N ? h : [R, R, R], x = (i + 0.5) * L;
+      s += `entity c${i}\n  pos ${b.map((k, a) => (a ? 0 : x) - k).join(' ')}\n  box ${b.map((k) => 2 * k).join(' ')}\n  rigid density=${i < N ? 1 : (100 * h[0]! * h[1]! * h[2]!) / R ** 3}\n`;
+      s += `  joint ${kind} ${i ? `c${i - 1}` : 'world'} ${rope && i ? '' : `${-L / 2} 0 0`}${kind === 'hinge' ? ' axis=z' : ''}${rope && i ? `length=${L}` : ''}\n`;
+    }
+    const w = parseScene(s).world; let open = 0;
+    for (let i = 0; i < 10 * hz; i++) {
+      step(w);
+      for (let k = 0; k <= N; k++) { w.link!.world.read(w.ids.get(`c${k}`)!, state); assert.ok(state.every(Number.isFinite), `${kind}, link ${L}, ${hz} ticks: no number at tick ${i}`); }
+      open = Math.max(open, apart(middle(w, `c${N}`), [0, 0, 0]) - (N + 0.5) * L);
+    }
+    freeLink(w);
+    t.diagnostic(`${hz} ticks, ${kind}, link ${L}, gravity ${g}: ${(100 * open / (N * L)).toFixed(0)}% longer at most`);
+    assert.ok(open < (hz === 30 ? 1.6 : hz === 60 ? 0.5 : 0.2) * N * L, `${kind}, link ${L}, ${hz} ticks: ${open.toFixed(1)} longer`);
+  }
 });
