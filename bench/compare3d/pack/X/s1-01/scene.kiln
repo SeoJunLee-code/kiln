@@ -1,0 +1,58 @@
+# Walk round the thing to the goal behind it: walking straight on, it stands in the way. 1 = 1 m.
+world hz=60 gravity=0,30
+
+entity player
+  pos -2.525 -1.6 -0.25
+  box 0.5 1.6 0.5
+  vel
+  body
+  ctrl 4 plane=xz
+  sprite color=#ff8000
+
+entity object
+  pos -0.825 -0.75 -0.17812
+  box 1.65 0.75 0.35625
+  solid
+  sprite mesh=object.glb
+
+entity goal
+  pos 1.825 -0.08 -0.4
+  box 0.8 0.08 0.8
+  sprite color=#ffe000
+
+entity floor
+  pos -3.725 0 -3.07812
+  box 7.45 1 6.15625
+  solid
+  sprite color=#cbbb9f
+
+entity kerb_left
+  pos -3.725 -0.3 -3.07812
+  box 0.3 0.3 6.15625
+  solid
+  sprite color=#8d8371
+
+entity kerb_right
+  pos 3.425 -0.3 -3.07812
+  box 0.3 0.3 6.15625
+  solid
+  sprite color=#8d8371
+
+entity kerb_back
+  pos -3.425 -0.3 -3.07812
+  box 6.85 0.3 0.3
+  solid
+  sprite color=#8d8371
+
+entity kerb_front
+  pos -3.425 -0.3 2.77812
+  box 6.85 0.3 0.3
+  solid
+  sprite color=#8d8371
+
+entity view
+  pos 0 -0.8 0
+  eye -0.72909 -2.18727 4.66961 fov=45
+  sky #cfe0ee fog=60
+
+expect reach player goal by 600
