@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ofBoard, ofThing } from '../scripts/contrast.ts';
 import { stats } from '../scripts/firstscreen.ts';
-import { KINDS, PICTURES, pictureOf, titleOf } from '../src/art.ts';
+import { KINDS, PICTURES, boardsOf, pictureOf, titleOf } from '../src/art.ts';
 import { build, usedParts } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
@@ -158,6 +158,17 @@ test('art: the lines of a board are as alike as they were, with a sheet under it
       assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02, JSON.stringify({ sheet, was, now }));
     }
   } finally { await browser.close(); }
+});
+
+test('art: a board that moves or grows as one, its cells as many, takes its sheet with it', () => {
+  const w = parseScene(Array.from({ length: 48 }, (_, i) => `entity c${i}\n  pos ${i % 8} ${Math.floor(i / 8)}\n  box 0.9 0.9\n  sprite color=#1b2230\n`).join('')).world;
+  const of = (): number[] => { const { all: [b] } = boardsOf(w); return [b.x, b.y, b.w, b.h].map((v) => +v.toFixed(2)); }, ids = w.query('box');
+  assert.deepEqual(of(), [0, 0, 7.9, 5.9]);
+  assert.equal(boardsOf(w), boardsOf(w), 'one that stands still is read once');
+  for (const i of ids) w.get(i, 'pos')!.x = (w.get(i, 'pos')!.x as number) + 3 * 65536;
+  assert.deepEqual(of(), [3, 0, 7.9, 5.9]);
+  for (const i of ids) for (const [c, f] of [['pos', 'x'], ['pos', 'y'], ['box', 'w'], ['box', 'h']]) w.get(i, c)![f] = (w.get(i, c)![f] as number) * 2;
+  assert.deepEqual(of(), [6, 0, 15.8, 11.8]);
 });
 
 test('art: the top words of the middle column are the title, as big as there is room for; a number, a corner and a size of its own are not', () => {
