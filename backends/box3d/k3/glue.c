@@ -737,7 +737,9 @@ static b3Transform frameOf( const double* f )
 K3 int k3_joint_create( int w, int kind, int a, int b, int ground )
 {
 	World* world = worlds + w;
-	b3JointDef base = { 0 };
+	// Box3D's own defaults, and only the bodies and frames filled in: a base made of zeros says no stiffness either (constraintHertz), and
+	// the joint then lets what it holds drift away (a bar on a hinge opened its pin by 102 mm in 10 s; until 2026-12-22).
+	b3JointDef base = b3DefaultWeldJointDef().base;
 	base.bodyIdA = idOf( a >= 0 ? a : ground );
 	base.bodyIdB = idOf( b );
 	base.localFrameA = frameOf( scratch );
