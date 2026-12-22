@@ -29,14 +29,17 @@ function some(xs: string[], sep: string, room = ROOM): string {
 }
 
 export async function told(where: string, ms: number): Promise<string[]> {
-  const until = now() + ms, dir = resolve(where), g = open(dir), tmp = mkdtempSync(join(tmpdir(), 'kiln-told-')), hands = new Hands(dir, tmp, Math.max(1, Math.min(4, availableParallelism()))), out: string[] = [];
+  const until = now() + ms, dir = resolve(where), g = open(dir), tmp = mkdtempSync(join(tmpdir(), 'kiln-told-')), hands = new Hands(dir, tmp, Math.max(1, Math.min(4, availableParallelism())), Math.max(1, ms / 5000)), out: string[] = [];
   const textOf = (from: string): string[] => g.files.get(from)!.split('\n').map((l) => l.trim());
   try {
     for (const b of [bent(g)]) if (b.length) out.push(`failed once, and then changed or taken out: ${some(b.reverse().map((x) => `${x.from} \`${cut(x.was)}\`${x.note ? ` (${cut(x.note, 50)})` : ''}`), '; ')}`);
 
+    // What there was no time for, or did not answer: it is said, for a silence would read as nothing found.
+    let dropped = 0, total = g.cases.length;
     const right = new Map<number, Played>(), ran = new Map<number, Record<string, Set<number>>>(), long = [...g.cases].sort((a, b) => (g.files.get(b.input ?? '')?.length ?? 0) - (g.files.get(a.input ?? '')?.length ?? 0));
     await Promise.all(long.map(async (c) => {
       const r = await hands.do({ what: 'right', cases: [c.id], until: Infinity }, 5000);
+      if (!r) dropped++;
       if (!r || r.played[0].failed.length) return;
       right.set(c.id, r.played[0]); ran.set(c.id, Object.fromEntries(Object.entries(r.lines![c.id]).map(([f, l]) => [f, new Set(l)])));
     }));
@@ -90,8 +93,9 @@ export async function told(where: string, ms: number): Promise<string[]> {
     ];
     const pairs = walks.map((x, i) => async () => {
       const way = wayTo(x.scene), ids = [...(way ?? []), ...x.by], more = x.by.length ? plays.filter((o) => o.id !== x.by[0] && o.scene === x.scene).slice(0, 4).map((o) => o.id) : [], all = [...ids, ...more];
-      beyond[i] = (await hands.do({ what: 'again', cases: all, lasts: all.map((id) => right.get(id)!.ticks), past: ids.length, from: way?.length ?? 0, loose: !way, press: x.press, to: x.to, until }, 5000))?.left ?? [];
-      return undefined;
+      const r = await hands.do({ what: 'again', cases: all, lasts: all.map((id) => right.get(id)!.ticks), past: ids.length, from: way?.length ?? 0, loose: !way, press: x.press, to: x.to, until }, 5000);
+      beyond[i] = r?.left ?? [];
+      return !!r;
     });
     const jobs = [...pairs, ...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...undrawn.map((id) => () => hands.do({ what: 'again', cases: [id], drag: true, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
       const p = right.get(c.id)!, own = p.events.find(([, n]) => WON.test(n) || LOST.test(n)), others = own && [...new Set([...g.files.values()].flatMap((t) => [...t.matchAll(/\b(\w+)\b/g)].map((m) => m[1])))].filter((n) => (WON.test(own[1]) ? LOST : WON).test(n));
@@ -101,14 +105,16 @@ export async function told(where: string, ms: number): Promise<string[]> {
     const names = (c: (typeof cases)[number]): RegExpExecArray[] => textOf(c.from).map((l) => /^expect (?:event (\S+) by|count (\S+) (?:>=?|==) [1-9]\d* at) (\d+)$/.exec(l)).filter((m): m is RegExpExecArray => !!m && (m[1] ?? m[2]) !== 'load'), whose: string[] = [];
     const idle = cases.filter((c) => c.input && !c.parts && names(c).length).map((c) => async () => {
       const r = await hands.do({ what: 'still', cases: [c.id], until: Infinity }, 5000), p = r?.played[0];
-      if (!p) return;
+      if (!p) return false;
       for (const m of names(c)) {
         const e = m[1] ?? m[2], of = (q: Played): Set<string> => new Set(q.events.filter(([t, n]) => n === e && t <= +m[3]).map((x) => x[2])), here = of(right.get(c.id)!), there = of(p), line = textOf(c.from).indexOf(m[0]) + 1;
         const cars = e === 'lap' ? [...g.files.get(c.scene)!.matchAll(/^entity (\S+)\n(?: {2}.*\n)*? {2}car\b/gm)].map((x) => x[1]) : [], own = [...new Set([...here, ...cars])].filter((o) => !there.has(o));
         if (there.size && own.length && !p.failed.some((f) => f.line === line)) whose.push(`${c.from}:${line} \`${m[0]}\` holds with nothing pressed, by ${[...there].join(', ')}: ask for ${own[0]}'s own, as \`${m[0].replace(` ${e} `, ` ${e} of ${own[0]} `)}\``);
       }
+      return true;
     });
-    await Promise.all([...jobs.map(async (j) => { if (now() < until) take((await j())?.left); }), ...idle.map(async (f) => { if (now() < until) await f(); })]);
+    total += jobs.length + idle.length;
+    await Promise.all([...jobs, ...idle].map(async (j) => { const r = now() < until ? await j() : false; if (r === false || r === undefined) dropped++; else if (typeof r === 'object') take(r.left); }));
     if (whose.length) out.push(`does not say whose: ${some(whose, '; ')}`);
     // Said once: that it shows 0 after every play is why it was looked at.
     for (const x of [...left]) if (x.lost && left.some((y) => y.text?.startsWith(`${x.scene} shows `) && y.text.includes(x.lost!))) left.splice(left.indexOf(x), 1);
@@ -147,6 +153,7 @@ export async function told(where: string, ms: number): Promise<string[]> {
     const lines = [...new Map(free.sort((a, b) => a.id - b.id).map((k) => [`${k.file}:${k.line}`, k])).values()];
     if (lines.length) out.push(`without it the game plays otherwise, and no expect fails: ${some(lines.map((k) => `${k.file}:${k.line} \`${cut(k.was.trim(), 60)}\`${k.now === '' ? '' : ` (${k.what})`}`), '; ')}`);
     if (looked < all.length) out.push(`(time for ${looked} of ${all.length} such lines and conditions)`);
+    if (dropped) out.push(`not all was looked at: ${dropped} of ${total} plays of the game found no time, so what is not said here may not have been looked for (done --budget 60 takes the time)`);
 
     // Texts a person reads, that no expect asks for.
     const asked = new Set([...g.files].filter(([f]) => /\.(kiln|input)$/.test(f)).flatMap(([, t]) => [...t.matchAll(/^\s*expect at \d+ ([\w-]+)\.label\.text /gm)].map((m) => m[1])));

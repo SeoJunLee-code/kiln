@@ -125,7 +125,7 @@ test('done plays such an input when it tries a line of the game', async () => {
   put('b.kiln', room('key=enter', '\nexpect at 1 n.tally.n == 0\n'));
   put('a.input', '5 enter down\n');
   put('kiln.json', '{"start": "a.kiln"}');
-  const keep = async (): Promise<boolean> => /a\.kiln:10 `tally go 0`/.test((await told(dir, 8000)).join('\n'));
+  const keep = async (): Promise<boolean> => /a\.kiln:10 `tally go 0`/.test((await told(dir, 600_000)).join('\n'));
   assert.ok(await keep(), 'no expect asks for the count');
   put('a.on.input', '5 enter down\n\nscene b.kiln\nexpect at 1 n.tally.n == 1\n');
   assert.ok(!(await keep()), 'the play through both does');

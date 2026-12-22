@@ -135,7 +135,7 @@ export interface CmdArgs {
   topic?: string;
   /** check: the largest edition the game may need (lite, standard); more is an error */
   edition?: string;
-  /** solve: seconds before it gives up and reports the furthest attempt (default 45) */
+  /** solve: seconds before it gives up and reports the furthest attempt (default 45). done, test: seconds for what is looked for by playing on, instead of what is left of five */
   budget?: number;
   /** run, test, apply: values to print as the run goes: "ball.pos,lives.tally.n" */
   watch?: string;
@@ -402,7 +402,7 @@ async function profiled(text: string, file: string, script: InputScript, ticks: 
  * scene that is there; the game plays through from its first scene (test --follow).
  * A person still has to look at it: none of this sees the screen.
  */
-async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean): Promise<{ text: string; code: number }> {
+async function finished(target: string, edition?: string, nears?: CmdArgs['nears'], why?: boolean, budget?: number): Promise<{ text: string; code: number }> {
   const began = performance.now();
   if (!existsSync(target)) return { text: `E K001 done: nothing at '${target}' (hint: give the game folder)\nfail done\n`, code: 2 };
   const dir = statSync(target).isDirectory() ? target : dirname(target);
@@ -458,6 +458,16 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
   const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
   if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
+  // Before the rest is told, which takes the time that is left.
+  // The variable is for the trial that asks whether this line is of any use (docs/EXP-ASKED-2026-12-22.ko.md).
+  const ask = why && checked.code !== 2 && !process.env.KILN_TRIAL_UNASKED ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
+  // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
+  // A scene that has no expect is no reason to stop: what is there is played all the same.
+  if (why && open.every((i) => i.name === 'expects')) {
+    const more = await (await import('./proof/told.ts')).told(dir, budget ? budget * 1000 : Math.max(500, 4200 - (performance.now() - began)));
+    if (more.length) lines.push(`${open.length ? 'the expects there are hold' : 'every expect holds'}, which does not make the game right. Found by playing it, and stops nothing:`, ...more.map((l) => `  ${l}`));
+  }
+  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
   // What can be counted on its screens, one fact at a time (src/looks.ts): it stops nothing either.
   if (checked.code !== 2) {
     const { firstScreen, looksOf, quiet, tellLooks } = await import('./looks.ts'), notes: import('./looks.ts').LookNote[] = [], read = (f: string): [string, string] => [join(dir, f), readFileSync(join(dir, f), 'utf8')];
@@ -467,15 +477,6 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     const said = tellLooks(notes);
     if (said) lines.push(said);
   }
-  // Before the rest is told, which takes the time that is left.
-  // The variable is for the trial that asks whether this line is of any use (docs/EXP-ASKED-2026-12-22.ko.md).
-  const ask = why && checked.code !== 2 && !process.env.KILN_TRIAL_UNASKED ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
-  // Every expect holds, and that is all it says. What was found by playing on is told, and stops nothing (src/proof/told.ts).
-  if (why && !open.length) {
-    const more = await (await import('./proof/told.ts')).told(dir, Math.max(500, 4200 - (performance.now() - began)));
-    if (more.length) lines.push('every expect holds, which does not make the game right. Found by playing it, and stops nothing:', ...more.map((l) => `  ${l}`));
-  }
-  // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
   if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
@@ -524,7 +525,7 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
   const wrong = async (dir: string, failed: { from: string; lines: number[] }[]): Promise<string[]> => {
     const notes = new Map(out.flatMap((l) => { const m = /\bFAIL (.*?):(\d+) .*? -- (.*)$/.exec(l); return m ? [[`${basename(m[1])}:${m[2]}`, m[3]] as const] : []; }));
     (await import('./proof/memory.ts')).failed(resolve(dir), failed.flatMap((f) => f.lines.map((line) => ({ from: f.from, line, note: notes.get(`${f.from}:${line}`) ?? '' }))));
-    return (await import('./proof/wrong.ts')).whyWrong(dir, failed, Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
+    return (await import('./proof/wrong.ts')).whyWrong(dir, failed, a.budget ? a.budget * 1000 : Math.min(3000, Math.max(500, 4300 - (performance.now() - began))));
   };
   const done = (code: number) => ({ text: out.join('\n') + '\n', code });
   if (!COMMANDS.includes(cmd)) return out.push(`E K003 unknown command '${cmd}' (hint: valid: ${COMMANDS.join(' ')})`), done(2);
@@ -660,7 +661,7 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
   if (a.file && a.scene === undefined && cmd !== 'done' && cmd !== 'apply' && existsSync(a.file) && statSync(a.file).isDirectory()) {
     try { a = { ...a, file: sceneOf(a.file) }; } catch (e) { return out.push(`E K001 ${(e as Error).message}${scenesBelow(a.file)}`), done(2); }
   }
-  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why);
+  if (cmd === 'done') return finished(a.file ?? '.', a.edition, a.nears, a.why, a.budget);
   // `check part.glb` (.gltf, .obj): a 3D part, by itself: the glTF spec (the validator) and its shape.
   if (cmd === 'check' && a.file && a.scene === undefined && /\.(glb|gltf|obj)$/i.test(a.file)) {
     if (!existsSync(a.file)) return out.push(`E K001 ${a.file} does not exist`), done(2);
