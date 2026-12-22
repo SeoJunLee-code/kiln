@@ -39,6 +39,9 @@ export function letGo(checks: string): Map<number, string> {
 /** Lines of the game that CHECKS.md says nobody asked for: `> not asked: "trigger #ground land": the dust is my own idea`. The line stands in it as in the game, so that one that is changed is asked about again. */
 export const notAsked = (checks: string): Set<string> => new Set([...checks.matchAll(/^>\s*not asked\s*:\s*"(.+)"\s*:\s*\S.*$/gim)].map((m) => plain(m[1])));
 
+/** What stays on purpose when the game is played again: `> kept: "score.tally.n": the best score`. */
+export const keptOf = (checks: string): Set<string> => new Set([...checks.matchAll(/^>\s*kept\s*:\s*"(.+)"\s*:\s*\S.*$/gim)].map((m) => plain(m[1])));
+
 /** Writes down what failed and what holds again, and gives the lines that failed and are not there any more. `all`: every expect of the promise as it is now. */
 export function remember(dir: string, all: Line[], failed: (Line & { actual: string })[], checks: string): { bent: Bent[]; cut: boolean } {
   const { had, cut } = read(dir), open = new Map<string, Entry>(), key = (x: Line): string => `${x.n} ${plain(x.line)}`, add = (e: Omit<Entry, 'prev' | 'mark'>): void => {

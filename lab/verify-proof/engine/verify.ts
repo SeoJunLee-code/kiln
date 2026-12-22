@@ -12,6 +12,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
+import type { Left } from './again.ts';
 import { demands, pairs, saidWords, stem, speaksOf, unlike, wordOf } from './about.ts';
 import type { Demand } from './about.ts';
 import type { Bases } from './ask.ts';
@@ -19,7 +20,7 @@ import { copiesOf } from './copies.ts';
 import type { Copy } from './copies.ts';
 import type { Job, Note, Played, Reply } from './hand.ts';
 import type { Looked } from './look.ts';
-import { notAsked } from './memory.ts';
+import { keptOf, notAsked } from './memory.ts';
 import { tells } from './record.ts';
 import type { Record_ } from './record.ts';
 import { startScene } from '../../../src/gamemap.ts';
@@ -36,6 +37,8 @@ export interface Verdict {
   unpromised: Copy[]; untouched: Copy[];
   /** rules that CHECKS.md says nobody asked for */
   extra?: Extra[];
+  /** played again, what is not as at the first start and CHECKS.md does not say is kept */
+  left?: Left[];
   /** those whose taking out changed only how it looks: told, never held against the promise */
   looks?: Copy[];
   copies: { all: number; played: number; must: number; late: number; seen: number; changed: number; same: number; idle: number; hung: number };
@@ -212,6 +215,20 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     if (scripted.length) await Promise.all(scripted.map(async (c) => {
       const r = await hands.do({ id: id++, what: 'twice', cases: [c.id], until: Infinity }, 5000);
       if (r !== 'hung' && r.played.some((p) => p.whole !== right.get(c.id)!.whole)) twice.push(`${c.scene}${c.input ? ` with ${c.input}` : ''}: two plays of it do not end the same (a script reads a clock or a die, or keeps something in a variable of its own)`);
+    }));
+    // Played again: every scene that a game comes back to, and every play in which a key starts it anew.
+    const left: Left[] = [], ways: number[][] = [], from = startScene(dir).scene;
+    // From the first scene on, by the plays that open another one, until one that carries something is there again.
+    const go = (path: number[], at: string): void => {
+      if (ways.length >= 8 || path.length > 6) return;
+      const next = [...new Map(game.cases.filter((c) => c.scene === at && right.get(c.id)!.opened).map((c) => [right.get(c.id)!.opened, c] as const)).values()];
+      if (path.some((p) => game.cases[p].scene === at)) { if (next[0] && /^ {2}keep /m.test(game.files.get(at)!)) ways.push([...path, next[0].id]); return; }
+      for (const c of next) go([...path, c.id], right.get(c.id)!.opened!);
+    };
+    if (from && [...game.files].some(([f, t]) => f.endsWith('.kiln') && /^ {2}keep /m.test(t))) go([], from);
+    if (!failed.length && !cannot.length && o.sieve !== false) await Promise.all([...ways, ...game.cases.filter((c) => c.input && !right.get(c.id)!.failed.length).map((c) => [c.id])].map(async (cases) => {
+      const r = await hands.do({ id: id++, what: 'again', cases, end: right.get(cases[0])!.ticks, until: Infinity }, 5000);
+      if (r !== 'hung') for (const x of r.left ?? []) if (!left.some((y) => y.key === x.key)) left.push(x);
     }));
     lap('twice');
     if (cannot.length) {
@@ -436,7 +453,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     // For each rule nobody promises, the line that would: true of the game as it is, and not of the game without the rule.
     // Where no expect can tell the two apart (a label that the engine fills in as it draws), that is said and not held against it.
     // What CHECKS.md says nobody asked for is told and not held against it.
-    const adds: Add[] = [], unsaid: Copy[] = [], free = notAsked(game.list), let_ = (k: Copy): boolean => free.has(k.was.trim().replace(/\s+/g, ' ')), request = /^>\s*request\s*:\s*(.*)$/im.exec(game.list)?.[1] ?? '', extra: Extra[] = [...new Map([...missed, ...untouched].filter(let_).map((k) => [`${k.file}:${k.line}`, k])).values()].map((k) => { const said = speaksOf(k, request, game.rows); return { file: k.file, line: k.line, was: k.was.trim(), ...(said ? { said } : {}) }; });
+    const stays = keptOf(game.list), adds: Add[] = [], unsaid: Copy[] = [], free = notAsked(game.list), let_ = (k: Copy): boolean => free.has(k.was.trim().replace(/\s+/g, ' ')), request = /^>\s*request\s*:\s*(.*)$/im.exec(game.list)?.[1] ?? '', extra: Extra[] = [...new Map([...missed, ...untouched].filter(let_).map((k) => [`${k.file}:${k.line}`, k])).values()].map((k) => { const said = speaksOf(k, request, game.rows); return { file: k.file, line: k.line, was: k.was.trim(), ...(said ? { said } : {}) }; });
     for (const k of missed) if (!untouched.includes(k) && !let_(k)) {
       const by = [...(others.get(k.id) ?? [])].flatMap(([id, r]) => { const [line, ...or] = offer(game.cases[id], r); return line ? [{ c: game.cases[id], line, or }] : []; })[0];
       if (!by) unsaid.push(k); else { unpromised.push(k); const same = adds.find((a) => a.line === by.line && a.to === by.c.from); if (!same) adds.push({ file: k.file, at: k.line, to: by.c.from, line: by.line, or: by.or, of: [k.was.trim()] }); else if (!same.of.includes(k.was.trim())) same.of.push(k.was.trim()); }
@@ -448,8 +465,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     lap('rows');
     ms.all = Math.round(now() - began);
     return {
-      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.some((k) => !let_(k)) || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, unlike: odd, twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set([...guesses, ...wides])], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
+      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || left.some((x) => !stays.has(x.key)) || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.some((k) => !let_(k)) || late || !rows.length ? 'not proved' : 'right by its promise',
+      look: seen, left: left.filter((x) => !stays.has(x.key)), unlike: odd, twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set([...guesses, ...wides])], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
       copies: { all: must.length + more.length, played: state.size, must: must.length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }
@@ -491,6 +508,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of v.unpromised) console.log(`${k.kind === 'cond' ? 'condition' : 'rule'} nobody promises  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);
     for (const a of v.adds ?? []) console.log(`  to promise ${a.file}:${a.at}, under a new check in ${a.to}:  ${a.line}`);
     for (const r of v.rows) for (const l of r.loose ?? []) if (l.add) console.log(`  to show check ${r.n}, under it in ${l.from}:  ${l.add}`);
+    for (const x of v.left ?? []) console.log(`played again  ${x.key} was ${x.was} at the first start, and is another one after ${x.at}: is it to stay (> kept: "${x.key}": why) or to start anew?`);
     for (const k of v.extra ?? []) console.log(`nobody asked for it, says CHECKS.md  ${k.file}:${k.line}  ${k.was}${k.said ? `  -- but see ${k.said}` : ''}`);
     for (const w of v.wide ?? []) console.log(`note  ${w}`);
     for (const k of v.untested ?? []) console.log(`note  no play tells this condition from its opposite  ${k.file}:${k.line}  ${k.what}`);
