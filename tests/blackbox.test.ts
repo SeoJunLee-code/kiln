@@ -29,3 +29,9 @@ test('blackbox: a recorded S1 game whose judge failed the pause fails it here, a
   const r = await s1(game('v1/S1-kiln-3'));
   assert.deepEqual(of(r, 'fail'), ['9']);
 });
+
+test('blackbox: a game whose player and camera move through a still world is played like one that scrolls', async () => {
+  const r = await s1(fileURLToPath(new URL('../templates/runner', import.meta.url)));
+  // The starter has no bar that moves up and down (4, 11) and one colour of sky (10); the rest it does.
+  assert.deepEqual(of(r, 'pass'), ['1', '2', '3', '5', '6', '7', '8', '9', '12'], JSON.stringify(r));
+});

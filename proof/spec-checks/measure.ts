@@ -84,6 +84,7 @@ const GAMES: Game[] = [
     [7, 'run.kiln', 'button paused pause key=p', 'button paused key=p'],
     [8, 'runner.ts', 'FASTER = fx(0.2)', 'FASTER = fx(0)'],
     [9, 'over.kiln', 'load:title.kiln key=escape', 'load:title.kiln key=q'],
+    [10, 'runner.ts', 'e.tick === w.tick - 1', 'e.tick === w.tick'],
   ] },
   { ...template('race'), breaks: [
     [1, 'title.kiln', 'label Press_Enter', 'label Press'],

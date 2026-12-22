@@ -51,6 +51,16 @@ export function tagsIn(text: string, file: string): Tag[] {
   return out;
 }
 
+/**
+ * The comments that speak of `checks`, and those that speak of the game's `own` list instead: a number
+ * is a row of the list it was written for, and a starter's rows are not those of a spec given later.
+ */
+export function ofList(tags: Tag[], checks: SpecCheck[], own: SpecCheck[]): [Tag[], Tag[]] {
+  const row = (list: SpecCheck[], n: number): string | undefined => list.find((c) => c.n === n)?.text.replace(/\s+/g, ' ');
+  const there = (t: Tag): boolean => { const mine = row(own, t.n); return mine !== undefined && mine !== row(checks, t.n); };
+  return [tags.filter((t) => !there(t)), tags.filter(there)];
+}
+
 /** The file that lists the game's checks: CHECKS.md in the game folder, else the SPEC.md `done` reads. */
 export const checksFile = (dir: string): string | undefined => [join(dir, 'CHECKS.md'), join(dir, 'SPEC.md'), join(dir, '..', 'SPEC.md')].find((f) => existsSync(f));
 
