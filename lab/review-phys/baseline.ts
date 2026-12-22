@@ -48,7 +48,7 @@ if (mode === 'run') {
     for (const id of ids) console.log(`| ${id} | ${[...names.map((e) => (cell(id, e).length ? one(id, e) : '—')), ...extra.map((x) => x[1](id))].join(' | ')} |`);
   };
   const cv = (xs: number[]): number => { const a = xs.reduce((x, y) => x + y, 0) / xs.length; return Math.sqrt(xs.reduce((x, y) => x + (y - a) ** 2, 0) / Math.max(1, xs.length - 1)) / a; };
-  console.log(`기계: ${m.cpu} (${m.family}), ${m.cores}코어, ${m.l3}, 메모리 ${m.memoryMB} MB, ${m.os} (${m.vm}), Node ${m.node}\n엔진 ${m.engine}${m.new ? `, 새 엔진 ${m.new}` : ''}, 하네스 ${m.harness}, ${m.at}, 시작 전 부하 ${m.loadBefore.map(f).join(' ')}\n명령: \`${m.command}\``);
+  console.log(`기계: ${m.cpu} (${m.family.replace(/\s+/g, ' ')}), ${m.cores}코어, ${m.l3.replace(/\s+/g, ' ')}, 메모리 ${m.memoryMB} MB, ${m.os} (${m.vm}), Node ${m.node}\n엔진 ${m.engine}${m.new ? `, 새 엔진 ${m.new}` : ''}, 하네스 ${m.harness}, ${m.at}, 시작 전 부하 ${m.loadBefore.map(f).join(' ')}\n명령: \`${m.command}\``);
   const failed = rows.filter((r) => !r.ok);
   console.log(`실행 ${rows.length}번, 실패 ${failed.length}번, 실행 중 load1 중앙값 ${f(median(rows.map((r) => r.load1)))}, steal 중앙값 ${(100 * median(rows.map((r) => r.steal))).toFixed(2)}% 최대 ${(100 * Math.max(...rows.map((r) => r.steal))).toFixed(2)}%`);
   table('틱 p95 (ms): 새 프로세스들의 중앙값 [최소–최대] 변동계수', (id, e) => { const x = cell(id, e).map((r) => r.p95); return `${f(median(x))} [${f(Math.min(...x))}–${f(Math.max(...x))}] ${(100 * cv(x)).toFixed(0)}%`; },
