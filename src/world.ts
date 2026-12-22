@@ -48,6 +48,9 @@ defineComponent('push', 'on a solid: movers shove it instead of stopping (one at
 // Only a game with the part `oneway` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts).
 /*oneway*/defineComponent('oneway', 'on a solid: blocks only what comes down onto its top along gravity (a one-way platform); a ctrl body on it drops through with down and up. On tiles: chars, the characters that do so',
   [f('chars', 'str', '')], 'platform');/*/oneway*/
+// Only a game with the part `blocked` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the kernel and src/expect.ts).
+/*blocked*/defineComponent('blocked', 'on a mover: engine-set each tick to the name of what stopped its left, right, up, down (y), back (-z), front (+z) side; \'\': nothing did (none in an expect)',
+  [f('left', 'str', ''), f('right', 'str', ''), f('up', 'str', ''), f('down', 'str', ''), f('back', 'str', ''), f('front', 'str', '')], 'rays');/*/blocked*/
 // Only a game with the part `pass` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
 /*pass*/defineComponent('pass', 'what: names or #tags, joined by commas. It and they go through each other: neither blocks, pushes or carries the other (one side says it), and nav takes it for open ground. For solids, tiles, movers, crates; rigid: physics=rapier only. The rest blocks as before; triggers see both',
   [f('what', 'str')], 'platform');/*/pass*/
