@@ -895,6 +895,12 @@
       "kind": "core",
       "lane": "speed",
       "state": "queued"
+    },
+    {
+      "title": "Packaging gives up on one 5xx answer while it fetches a pinned file (502 from GitHub in CI job 157247785929): ask again a few times with a pause for 5xx and a cut connection only, the SHA check stays, and say what to do when it still fails ($0)",
+      "kind": "mechanical",
+      "lane": "release",
+      "state": "queued"
     }
   ]
 }
