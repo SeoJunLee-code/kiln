@@ -566,7 +566,7 @@ SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   once, optional
 entity NAME                         then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
-prefab NAME                         components, for tiles spawn=, like NAME or a script
+prefab NAME                         components, for w.spawn, tiles spawn= or like NAME
 use ./file.ts                       load a script (SCRIPTS)
 expect ...                          a check (EXPECT)
 # comment
