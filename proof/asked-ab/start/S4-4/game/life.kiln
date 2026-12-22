@@ -1,0 +1,171 @@
+world hz=60 gravity=0,0
+use ./life.ts
+
+expect at 2 game.life.gen == 0
+expect at 2 game.life.run == 0
+expect at 35 game.life.gen == 0
+expect at 60 game.life.gen == 1
+
+prefab cell
+  box 0.92 0.92
+  sprite color=#1b1f2a
+  tag cell
+
+entity map
+  pos 0 0
+  tiles spawn=.:cell
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+    ........................................
+
+entity cam
+  pos 31 15
+  box 0.1 0.1
+  camera 66 34
+
+entity game
+  life
+
+entity buttons
+  pin bottom-right -0.1 -0.1
+  grid cols=2 gap=0.1 pad=0.1
+  sprite color=#232b3d
+  box 4 4
+
+entity play
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Play
+  button play key=space
+
+entity step
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Step
+  button step key=n
+
+entity clear
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Clear
+  button clear key=c
+
+entity random
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Random
+  button random key=r
+
+entity slower
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Slower
+  button slower key=minus
+
+entity faster
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Faster
+  button faster key=plus
+
+entity undo
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Undo
+  button undo key=z
+
+entity pad1
+  in buttons
+  box 1.9 0.7
+  sprite color=#232b3d
+
+entity glider
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Glider
+  button glider
+
+entity blinker
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Blinker
+  button blinker
+
+entity block
+  in buttons
+  box 1.9 0.7
+  sprite color=#2e5d9e
+  label Block
+  button block
+
+entity infos
+  pin top-right -0.1 0.1
+  grid cols=1 gap=0.1 pad=0.1
+  sprite color=#232b3d
+  box 4 3
+
+entity gen
+  in infos
+  box 3 0.6
+  sprite color=#232b3d
+  label Generation_0
+
+entity alive
+  in infos
+  box 3 0.6
+  sprite color=#232b3d
+  label Alive_0
+
+entity cellpos
+  in infos
+  box 3 0.6
+  sprite color=#232b3d
+  label Cell_-
+
+entity speed
+  in infos
+  box 3 0.6
+  sprite color=#232b3d
+  label Speed_5
+
+entity stable
+  in infos
+  box 3 0.6
+  sprite color=#232b3d
+  label _

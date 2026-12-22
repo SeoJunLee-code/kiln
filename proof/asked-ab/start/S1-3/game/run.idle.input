@@ -1,0 +1,24 @@
+# Nothing touched (its twin: run.idle2.input).
+
+# check 2
+expect at 0 hero.pos.y == 6
+expect at 60 hero.pos.y == 10.2
+expect at 160 hero.pos.y == 10.2
+expect at 60 game.run.dist == 5
+expect at 160 game.run.dist > 15
+
+# check 4
+expect at 70 coins.tally.n == 0
+expect at 72 coins.tally.n == 1
+expect at 70 coin1.pos.x == 12
+expect at 72 coin1.pos.x > 60
+
+# check 5
+expect event crash by 166
+expect event load by 166
+
+# check 6
+expect count crash == 0 at 164
+expect count crash == 1 at 166
+expect at 166 hero.pos.x == 21.36798
+expect at 166 game.run.dist == 17
