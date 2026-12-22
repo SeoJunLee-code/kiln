@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { lodOf } from '../src/lod.ts';
 import { buildModel, loadGltf, splitGlb } from '../web/gltf.ts';
 import { decodeIndices, decodeTriangles, decodeVertices, decodeView, unfilter } from '../web/meshopt.ts';
 
-const at = (f: string): string => new URL(`../${f}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const at = (f: string): string => fileURLToPath(new URL(`../${f}`, import.meta.url));
 const bytes = (...parts: (number | ArrayLike<number>)[]): Uint8Array => Uint8Array.from(parts.flatMap((p) => (typeof p === 'number' ? [p] : [...Array.from(p)])));
 const zeros = (n: number): number[] => new Array(n).fill(0);
 const u32 = (b: Uint8Array): number[] => [...new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length))];

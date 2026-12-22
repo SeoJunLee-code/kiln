@@ -3,13 +3,14 @@ import { appendFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
 import { axes, lowest, needs, why } from '../src/edition.ts';
 import { lodOf } from '../src/lod.ts';
 import { vramOf } from '../src/vram.ts';
 import { parseScene, schemaText } from '../src/scene.ts';
 
-const root = (p: string): string => new URL(`../${p}`, import.meta.url).pathname.replace(/^\/(\w:)/, '$1');
+const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const editionOf = (text: string): string => lowest(needs(parseScene(text), text));
 const BOX = 'entity a\n  pos 0 0\n  box 1 1\n';
 /** What check calls a `rot` or `quat` on a box met turned (src/edition.ts). */
