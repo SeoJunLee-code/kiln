@@ -1,0 +1,62 @@
+# Blue drives under red and fires up, five times; then both try to go on, and R.
+20 right down
+259 right up
+262 up down
+266 up up
+270 enter down
+274 enter up
+340 right down
+579 right up
+582 up down
+586 up up
+590 enter down
+594 enter up
+660 right down
+899 right up
+902 up down
+906 up up
+910 enter down
+914 enter up
+980 right down
+1219 right up
+1222 up down
+1226 up up
+1230 enter down
+1234 enter up
+1300 right down
+1539 right up
+1542 up down
+1546 up up
+1550 enter down
+1554 enter up
+1640 right down
+1660 right up
+1670 enter down
+1674 enter up
+1700 f down
+1704 f up
+1720 r down
+1724 r up
+
+# check 5
+expect at 269 duel.duel.blue == 0
+expect at 269 blue.pos.x > 17
+expect event hit by 305
+expect at 305 duel.duel.blue == 1
+expect at 305 duel.duel.red == 0
+expect at 305 blue.pos.x == 1.6
+expect at 305 red.pos.x == 17.5
+
+# check 6
+expect at 1570 duel.duel.blue == 4
+expect at 1570 result.label.text == _
+expect event won by 1585
+expect at 1585 duel.duel.blue == 5
+expect at 1585 result.label.text == Blue_wins!
+expect at 1700 blue.pos.x == 1.6
+expect count fire == 5 at 1715
+
+# check 7
+expect at 1730 duel.duel.blue == 0
+expect at 1730 result.label.text == _
+expect at 1730 red.pos.y == 2

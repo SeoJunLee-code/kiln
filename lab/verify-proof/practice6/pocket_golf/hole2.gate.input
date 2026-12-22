@@ -1,0 +1,9 @@
+# A straight shot while the gate is down in the way.
+100 a down
+135 a up
+
+# check 2: off the gate and back
+expect at 170 ball.pos.x > 8.5
+expect at 190 ball.pos.x < 8
+expect at 400 ball.pos.x < 5
+expect count holed == 0 at 400

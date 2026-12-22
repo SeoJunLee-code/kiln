@@ -1,0 +1,60 @@
+# Blue and red at the same time: up and down, then in, then back; shells at the block in the middle.
+20 up down
+20 k down
+80 up up
+80 k up
+90 right down
+90 j down
+100 enter down
+104 enter up
+110 enter down
+114 enter up
+200 right up
+230 j up
+240 left down
+240 i down
+260 left up
+260 i up
+270 down down
+270 l down
+290 down up
+290 l up
+300 f down
+304 f up
+
+# check 1
+expect at 19 blue.pos.y == 9.1
+expect at 80 blue.pos.y == 5.1
+expect at 80 blue.rot.angle == 0
+expect at 150 blue.pos.x > 5
+expect at 150 blue.rot.angle == 90
+expect at 200 blue.pos.x == 8.1
+expect at 260 blue.pos.x < 7
+expect at 260 blue.rot.angle == 270
+expect at 290 blue.pos.y > 6
+expect at 290 blue.rot.angle == 180
+
+# check 2
+expect at 19 red.pos.y == 2
+expect at 80 red.pos.y == 6
+expect at 150 red.pos.x == 13.5
+expect at 150 red.rot.angle == 270
+expect at 260 red.pos.y < 5
+expect at 260 red.rot.angle == 0
+expect at 290 red.pos.x > 12
+expect at 290 red.rot.angle == 90
+
+# check 3: the second Enter at 110 finds the shell still in the air
+expect at 99 blueshell.pos.x < 0
+expect at 105 blueshell.pos.x > 3.5
+expect count fire == 1 at 200
+expect at 302 redshell.pos.x > 13
+expect count fire == 2 at 310
+
+# check 4
+expect at 128 blueshell.pos.x > 8
+expect event thud by 132
+expect at 132 blueshell.pos.x < 0
+expect count hit == 0 at 320
+expect at 320 duel.duel.blue == 0
+expect at 320 duel.duel.red == 0

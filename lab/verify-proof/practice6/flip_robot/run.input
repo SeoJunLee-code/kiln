@@ -1,0 +1,32 @@
+# Nine flips, no spike touched.
+73 a down
+74 a up
+142 a down
+143 a up
+211 a down
+212 a up
+288 a down
+289 a up
+356 a down
+357 a up
+416 a down
+417 a up
+493 a down
+494 a up
+562 a down
+563 a up
+631 a down
+632 a up
+
+# check 1
+expect at 1 tries.tally.n == 1
+
+# check 2
+expect at 1 robot.pos.x < 2.2
+expect at 60 robot.pos.x == 9
+
+# check 6
+expect event out by 750
+expect event load by 750
+expect count hurt == 0 at 747
+expect at 747 tries.tally.n == 1

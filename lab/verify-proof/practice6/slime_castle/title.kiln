@@ -1,0 +1,31 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#22223b
+entity name
+  pin center 0 -3
+  font 1.2
+  label Slime_Castle
+entity how1
+  pin center 0 -1.4
+  font 0.5
+  label Arrow_keys:_walk____Space:_swing_the_sword
+entity how2
+  pin center 0 -0.6
+  font 0.5
+  label Clear_a_room_of_slimes_to_open_its_door.
+entity how3
+  pin center 0 0.2
+  font 0.5
+  label You_have_four_hearts;_red_hearts_heal_one.
+entity how4
+  pin center 0 1
+  font 0.5
+  label The_Slime_King_waits_in_the_third_room.
+entity start
+  pin center 0 2.6
+  box 6 1.2
+  sprite color=#e63946
+  label Start_(Enter)
+  button start load:room1.kiln key=enter

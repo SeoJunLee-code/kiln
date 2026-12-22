@@ -1,0 +1,42 @@
+# Twelve weak shots at the block.
+20 a down
+35 a up
+170 a down
+185 a up
+320 a down
+335 a up
+470 a down
+485 a up
+620 a down
+635 a up
+770 a down
+785 a up
+920 a down
+935 a up
+1070 a down
+1085 a up
+1220 a down
+1235 a up
+1370 a down
+1385 a up
+1520 a down
+1535 a up
+1670 a down
+1685 a up
+
+# check 3
+expect at 40 card.golf.strokes == 1
+expect at 190 card.golf.strokes == 2
+expect at 1650 card.golf.strokes == 11
+
+# check 2: a short hold rolls a little way and stops
+expect at 170 ball.pos.x > 6
+expect at 170 ball.pos.x < 7
+expect at 170 ball.vel.x == 0
+
+# check 7
+expect at 1690 card.golf.strokes == 12
+expect count out == 0 at 1700
+expect event out by 1760
+expect event load by 1760
+expect count holed == 0 at 1744

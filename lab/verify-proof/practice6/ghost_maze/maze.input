@@ -1,0 +1,85 @@
+# The whole maze without being caught.
+0 right down
+75 right up
+75 left down
+105 left up
+105 up down
+135 up up
+135 left down
+165 left up
+165 right down
+195 right up
+195 up down
+225 up up
+225 right down
+270 right up
+270 down down
+330 down up
+330 up down
+420 up up
+420 left down
+600 left up
+600 down down
+630 down up
+630 right down
+660 right up
+660 left down
+690 left up
+690 down down
+750 down up
+750 right down
+840 right up
+840 up down
+870 up up
+870 right down
+915 right up
+915 up down
+945 up up
+945 left down
+1035 left up
+1035 up down
+1065 up up
+1065 right down
+1110 right up
+1110 down down
+1125 down up
+1125 up down
+1140 up up
+1140 right down
+1185 right up
+1185 down down
+1200 down up
+1200 up down
+1215 up up
+1215 right down
+1260 right up
+1260 down down
+1275 down up
+1275 up down
+1290 up up
+1290 left down
+1320 left up
+1320 right down
+1335 right up
+1335 left down
+1455 left up
+1455 down down
+1515 down up
+1515 right down
+1545 right up
+1545 left down
+1575 left up
+1575 down down
+
+# check 1
+expect at 1 dots.tally.n == 59
+expect at 1 lives.tally.n == 3
+expect at 1 red.pos.x < 2
+expect at 1 pink.pos.x > 12
+
+# check 6
+expect at 1582 dots.tally.n == 1
+expect at 1582 lives.tally.n == 3
+expect gone #dot by 1583
+expect event clear by 1583
+expect event load by 1583

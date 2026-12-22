@@ -1,0 +1,23 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#2d6a4f
+entity name
+  pin center 0 -3
+  font 1.2
+  label You_win!
+entity how1
+  pin center 0 -1.4
+  font 0.5
+  label The_Slime_King_is_beaten
+entity how2
+  pin center 0 -0.6
+  font 0.5
+  label and_the_castle_is_yours.
+entity again
+  pin center 0 2.6
+  box 6 1.2
+  sprite color=#e63946
+  label To_the_title_(Enter)
+  button again load:title.kiln key=enter

@@ -1,0 +1,108 @@
+# 성냥개비 21개: 컴퓨터와 번갈아 1~3개씩 가져간다. 규칙은 matches.ts, 여기는 놓인 모습.
+world hz=60 seed=11
+use ./matches.ts
+
+entity cam
+  pos 8 5
+  box 0 0
+  camera 16 10
+
+entity table
+  pos 0.5 2.8
+  box 15 4.2
+  sprite color=#264653
+  nim
+
+prefab match
+  box 0.35 2.1
+  sprite glyph=| image=match.svg
+
+entity m1
+  like match
+  pos 1.05 3.8
+entity m2
+  like match
+  pos 1.73 3.8
+entity m3
+  like match
+  pos 2.41 3.8
+entity m4
+  like match
+  pos 3.09 3.8
+entity m5
+  like match
+  pos 3.77 3.8
+entity m6
+  like match
+  pos 4.45 3.8
+entity m7
+  like match
+  pos 5.13 3.8
+entity m8
+  like match
+  pos 5.81 3.8
+entity m9
+  like match
+  pos 6.49 3.8
+entity m10
+  like match
+  pos 7.17 3.8
+entity m11
+  like match
+  pos 7.85 3.8
+entity m12
+  like match
+  pos 8.53 3.8
+entity m13
+  like match
+  pos 9.21 3.8
+entity m14
+  like match
+  pos 9.89 3.8
+entity m15
+  like match
+  pos 10.57 3.8
+entity m16
+  like match
+  pos 11.25 3.8
+entity m17
+  like match
+  pos 11.93 3.8
+entity m18
+  like match
+  pos 12.61 3.8
+entity m19
+  like match
+  pos 13.29 3.8
+entity m20
+  like match
+  pos 13.97 3.8
+entity m21
+  like match
+  pos 14.65 3.8
+
+entity count
+  pin top 0 0.6
+  font 0.8
+  label 남은_성냥_{table.nim.left}개
+entity rule
+  pin top 0 1.8
+  label 마지막_하나를_가져가는_쪽이_진다
+entity did
+  pin top 0 2.8
+  label _ color=#8ecae6
+entity say
+  pin bottom 0 -1.9
+  font 0.5
+  label 네_차례:_1,_2,_3_키로_가져가기
+entity result
+  pin center 0 2.5
+  font 0.55
+  label _
+
+entity again
+  pin bottom 0 -0.4
+  box 3.4 0.9
+  sprite color=#e76f51
+  label 다시_(R)
+  button again reset:all key=r

@@ -1,0 +1,10 @@
+30 enter down
+34 enter up
+
+# check 7
+expect at 1 name.label.text == 실패
+expect at 1 how.label.text == 깃발_문을_3개_놓쳤어요
+
+# check 8
+expect event again by 32
+expect event load by 32

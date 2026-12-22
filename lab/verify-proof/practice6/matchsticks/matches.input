@@ -1,0 +1,32 @@
+# 컴퓨터에게 늘 4로 나눠 1이 남는 수를 넘겨서 이긴다.
+29 1 down
+30 1 up
+129 2 down
+130 2 up
+229 1 down
+230 1 up
+329 3 down
+330 3 up
+429 2 down
+430 2 up
+529 2 down
+530 2 up
+
+# check 1
+expect at 1 table.nim.left == 21
+expect at 1 say.label.text == 네_차례:_1,_2,_3_키로_가져가기
+expect at 28 table.nim.left == 21
+expect at 28 m21.pos.x > 0
+
+# check 2
+expect at 28 table.nim.left == 21
+expect at 30 table.nim.left == 20
+expect gone m21 by 30
+
+# check 5
+expect at 588 table.nim.left == 1
+expect at 588 result.label.text == _
+expect event won by 592
+expect at 590 table.nim.left == 0
+expect at 590 result.label.text == 이겼다!_컴퓨터가_마지막_성냥을_가져갔다
+expect at 590 say.label.text == R_키를_누르면_다시

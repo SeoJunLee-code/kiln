@@ -1,0 +1,7 @@
+30 enter down
+34 enter up
+
+# check 1
+expect at 1 name.label.text == Flip_Robot
+expect event start by 32
+expect event load by 32

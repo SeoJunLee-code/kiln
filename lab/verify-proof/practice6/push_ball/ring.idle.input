@@ -1,0 +1,19 @@
+# 가만히 있으면 빨간 공들이 밀어 떨어뜨린다. 세 번이면 끝.
+
+# check 3
+expect at 1 red1.pos.x < -4.4
+expect at 200 red1.pos.x > -1.1
+expect at 200 red1.pos.z > 3
+expect at 200 red2.pos.z > 1
+expect at 200 red3.pos.x < 1.5
+expect at 200 red3.pos.z > 1
+
+# check 5
+expect at 380 lives.tally.n == 3
+expect at 390 lives.tally.n == 2
+
+# check 7
+expect at 905 lives.tally.n == 1
+expect event dead by 1400
+expect event load by 1400
+expect count clear == 0 at 1364

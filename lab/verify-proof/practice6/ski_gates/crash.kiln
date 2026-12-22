@@ -1,0 +1,25 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#343a40
+entity name
+  pin center 0 -1.8
+  font 1.1
+  label 쿵!_실패
+entity how
+  pin center 0 -0.3
+  font 0.5
+  label 나무에_부딪혔어요
+entity passed
+  pin center 0 0.6
+  font 0.5
+  label 통과한_문_%개
+  tally none 0
+  keep tally
+entity again
+  pin center 0 2.4
+  box 6 1.2
+  sprite color=#d00000
+  label 처음으로_(Enter)
+  button again load:title.kiln key=enter

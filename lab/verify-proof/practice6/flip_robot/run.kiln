@@ -1,0 +1,94 @@
+# Flip Robot: it runs by itself, Space flips gravity. The flip is in flip.ts, the course is here.
+world hz=60 gravity=0,30
+use ./flip.ts
+
+entity ceiling
+  pos -20 -10
+  box 140 12
+  solid
+  sprite color=#5a189a
+entity floor
+  pos -20 7
+  box 140 12
+  solid
+  sprite color=#5a189a
+
+entity robot
+  pos 2 6.1
+  box 0.9 0.9
+  vel
+  body
+  robot
+  rot 0
+  camera 16 10 limit=0,0,98,9
+  sprite image=robot.svg
+
+prefab low
+  box 1 1.2
+  tag spike
+  poly 0,1.2,0.5,0,1,1.2
+  sprite color=#ffba08
+  trigger robot hurt
+prefab high
+  box 1 1.2
+  tag spike
+  poly 0,0,1,0,0.5,1.2
+  sprite color=#ffba08
+  trigger robot hurt
+entity spike1
+  like low
+  pos 14 5.8
+entity spike2
+  like high
+  pos 22 2
+entity spike3
+  like low
+  pos 30 5.8
+entity spike4
+  like low
+  pos 31 5.8
+entity spike5
+  like high
+  pos 39 2
+entity spike6
+  like low
+  pos 47 5.8
+entity spike7
+  like high
+  pos 54 2
+entity spike8
+  like high
+  pos 55 2
+entity spike9
+  like low
+  pos 63 5.8
+entity spike10
+  like high
+  pos 71 2
+entity spike11
+  like low
+  pos 79 5.8
+entity spike12
+  like low
+  pos 80 5.8
+
+entity exit
+  pos 90 2
+  box 1.5 5
+  sprite color=#80ffdb
+  font 0.5
+  label EXIT color=#1a1a40
+  trigger robot out load:win.kiln
+
+# a spike starts the run over; the count of tries goes on
+entity tries
+  pin top-left 0.4 0.3
+  font 0.55
+  label Try_%
+  tally hurt 1
+  keep tally
+entity again
+  when hurt reset:all
+entity help
+  pin bottom 0 -0.4
+  label Space:_flip_gravity

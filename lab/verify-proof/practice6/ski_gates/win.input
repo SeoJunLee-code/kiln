@@ -1,0 +1,10 @@
+30 enter down
+34 enter up
+
+# check 5
+expect at 1 name.label.text == 도착!_성공!
+expect at 1 how.label.text == 끝까지_내려왔어요
+
+# check 8
+expect event again by 32
+expect event load by 32

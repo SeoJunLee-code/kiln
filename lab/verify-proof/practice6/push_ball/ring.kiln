@@ -1,0 +1,75 @@
+# 밀어내기: 떠 있는 판 위에서 파란 공으로 빨간 공 셋을 밀어 떨어뜨린다.
+# 빨간 공이 달려드는 힘은 chase.ts, 나머지는 모두 여기 있다.
+world hz=60 gravity=0,20 physics=rapier
+use ./chase.ts
+
+entity cam
+  pos 0 0 1.5
+  box 0 0 0
+  eye 0 -13 11
+  sky #1d3557 light=1 fog=80
+entity ring
+  pos -7 0 -7
+  box 14 1 14
+  solid
+  sprite color=#e9c46a
+entity rim
+  pos -7.3 0.15 -7.3
+  box 14.6 0.6 14.6
+  sprite color=#bc6c25
+
+entity me
+  pos -0.5 -1 4
+  box 1 1 1
+  vel
+  rigid ball density=2 damp=0.6 spin=0.3
+  drive 26 top=7
+  sprite color=#4cc9f0 mesh=ball.obj
+
+prefab red
+  box 1 1 1
+  tag red
+  rigid ball density=1 damp=0.3 spin=0.3
+  vel
+  force
+  chase 2.2 5
+  sprite color=#e63946 mesh=ball.obj
+entity red1
+  like red
+  pos -4.5 -1 -3
+entity red2
+  like red
+  pos -0.5 -1 -5
+entity red3
+  like red
+  pos 3.5 -1 -3
+
+# 판 아래로 떨어지면 닿는 곳
+entity pit
+  pos -60 9 -60
+  box 120 1 120
+  trigger #red out despawn-other
+entity pit2
+  pos -60 9 -60
+  box 120 1 120
+  trigger me fell
+entity back
+  when fell reset:me
+
+entity lives
+  pin top-right -0.4 0.4
+  font 0.6
+  label 목숨_%
+  tally fell 3 -1 then=dead
+entity reds
+  pin top-left 0.4 0.4
+  font 0.6
+  label 남은_빨간_공_%
+  tally out 3 -1 then=clear
+entity help
+  pin bottom 0 -0.4
+  label 화살표로_굴려서_빨간_공을_밀어내세요
+entity end1
+  when clear load:win.kiln
+entity end2
+  when dead load:lose.kiln

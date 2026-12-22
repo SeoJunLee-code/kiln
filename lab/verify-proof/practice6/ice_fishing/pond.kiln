@@ -1,0 +1,116 @@
+# 얼음낚시: 위아래 키로 바늘을 내렸다 올려 물고기를 낚는다. 규칙은 fishing.ts.
+world hz=60
+use ./fishing.ts
+
+entity cam
+  pos 10 7.5
+  box 0 0
+  camera 20 15
+
+entity sky
+  pos -20 -10
+  box 60 13
+  sprite color=#dff6ff
+entity water
+  pos -20 3
+  box 60 30
+  sprite color=#0077b6
+entity iceleft
+  pos -20 3
+  box 29.3 0.6
+  sprite color=#ffffff
+entity iceright
+  pos 10.7 3
+  box 29.3 0.6
+  sprite color=#ffffff
+entity angler
+  pos 6.6 0.6
+  box 3.8 2.4
+  sprite image=angler.svg
+
+entity line
+  pos 10.12 1.2
+  box 0.06 2.4
+  sprite color=#111111
+entity hook
+  pos 9.95 3.6
+  box 0.4 0.5
+  vel
+  sprite color=#e9ecef
+
+prefab fish
+  box 1.5 0.9
+  vel
+  anim 1
+  sprite glyph=f image=fish.svg
+  fish 1
+entity fish1
+  like fish
+  pos 3 5.4
+  pace x 0 18.5 2.5
+entity fish2
+  like fish
+  pos 14 6.8
+  pace x 0 18.5 3
+entity fish3
+  like fish
+  pos 6 9.8
+  pace x 0 18.5 3.5
+entity fish4
+  like fish
+  pos 16 11
+  pace x 0 18.5 2.8
+entity gold
+  like fish
+  pos 1 13.4
+  pace x 0 18.5 5
+  sprite glyph=g image=gold.svg
+  fish 2
+
+prefab jelly
+  box 1.1 1.3
+  vel
+  tag jelly
+  sprite glyph=j image=jelly.svg
+entity jelly1
+  like jelly
+  pos 1 8.1
+  pace x 1 17.5 2
+entity jelly2
+  like jelly
+  pos 17 11.9
+  pace x 1 17.5 2.4
+
+entity game
+  fishing
+
+entity caught
+  pin top-left 0.3 0.2
+  font 0.5
+  label 잡은_물고기_{game.fishing.caught}/10 color=#03045e
+entity lines
+  pin top-right -0.3 0.2
+  font 0.5
+  label 남은_줄_{game.fishing.lines} color=#9d0208
+entity clock
+  pin top-right -0.3 0.9
+  font 0.5
+  label 남은_시간_%초 color=#03045e
+  timer 90 timeup
+entity band
+  pin center 0 -2
+  box 11 1
+  sprite color=#03045e alpha=0
+entity say
+  pin center 0 -2
+  font 0.6
+  label _
+entity help
+  pin bottom-left 0.3 -0.3
+  label 아래/위_화살표:_바늘_내리기/올리기
+entity again
+  pin bottom-right -0.2 -0.2
+  box 2.6 0.8
+  sprite color=#03045e
+  label 다시_(R)
+  button again reset:all key=r

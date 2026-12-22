@@ -1,0 +1,28 @@
+# Three lobs, one for each target: 50 degrees with power 12, 13 and 15.
+10 up down
+13 up up
+30 a down
+34 a up
+200 right down
+203 right up
+220 a down
+224 a up
+400 right down
+403 right up
+410 right down
+413 right up
+440 a down
+444 a up
+
+# check 5
+expect at 40 gun.gun.targets == 3
+expect gone target1 by 170
+expect at 180 gun.gun.targets == 2
+
+# check 6
+expect at 400 gun.gun.targets == 1
+expect at 440 result.label.text == _
+expect event won by 620
+expect gone #target by 620
+expect at 620 result.label.text == All_three_down_-_you_win!
+expect at 620 gun.gun.shots == 2

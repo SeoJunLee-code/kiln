@@ -1,0 +1,25 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#1d3557
+entity name
+  pin center 0 -1.8
+  font 1.1
+  label 도착!_성공!
+entity how
+  pin center 0 -0.3
+  font 0.5
+  label 끝까지_내려왔어요
+entity passed
+  pin center 0 0.6
+  font 0.5
+  label 통과한_문_%개
+  tally none 12
+  keep tally
+entity again
+  pin center 0 2.4
+  box 6 1.2
+  sprite color=#d00000
+  label 처음으로_(Enter)
+  button again load:title.kiln key=enter

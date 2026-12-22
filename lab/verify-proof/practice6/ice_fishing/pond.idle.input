@@ -1,0 +1,13 @@
+# 물 위에서 위 화살표를 눌러 본 다음, 시간을 흘려보낸다.
+400 up down
+600 up up
+
+# check 1
+expect at 600 hook.pos.y == 3.6
+
+# check 7
+expect at 2700 clock.timer.left == 2700
+expect at 5390 say.label.text == _
+expect event timeup by 5405
+expect at 5410 say.label.text == 시간_끝!_10마리를_못_채웠다
+expect at 5410 game.fishing.mode == 2

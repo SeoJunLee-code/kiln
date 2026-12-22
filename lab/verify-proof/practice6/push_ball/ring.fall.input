@@ -1,0 +1,30 @@
+# 네 방향으로 조금씩 굴려 보고, 아래로 굴러 떨어진다.
+5 up down
+20 up up
+25 down down
+45 down up
+50 left down
+62 left up
+70 right down
+90 right up
+100 down down
+190 down up
+
+# check 2: 위(z가 준다), 아래, 왼쪽(x가 준다), 오른쪽
+expect at 4 me.pos.z == 4
+expect at 20 me.vel.z < -3
+expect at 20 me.pos.z < 3.8
+expect at 45 me.vel.z > 1.5
+expect at 62 me.vel.x < -2
+expect at 90 me.vel.x > 2
+
+# check 5
+expect at 185 lives.tally.n == 3
+expect event fell by 195
+expect at 200 lives.tally.n == 2
+expect at 200 me.pos.x == -0.5
+expect at 200 me.pos.z == 4
+expect at 200 me.vel.z == 0
+expect at 200 reds.tally.n == 3
+expect at 200 red1.pos.x > -2
+expect at 200 red1.pos.z > 2

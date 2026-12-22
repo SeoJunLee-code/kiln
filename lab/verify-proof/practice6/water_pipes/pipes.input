@@ -1,0 +1,72 @@
+# 위에서 아래로 길을 따라 16번 눌러 물을 탱크까지 보낸다.
+60 pointer 3 3
+64 mouse down
+67 mouse up
+80 pointer 5 7
+84 mouse down
+87 mouse up
+98 mouse down
+101 mouse up
+114 pointer 7 7
+118 mouse down
+121 mouse up
+134 pointer 9 7
+138 mouse down
+141 mouse up
+152 mouse down
+155 mouse up
+166 mouse down
+169 mouse up
+182 pointer 9 5
+186 mouse down
+189 mouse up
+200 mouse down
+203 mouse up
+214 mouse down
+217 mouse up
+230 pointer 11 5
+234 mouse down
+237 mouse up
+248 mouse down
+251 mouse up
+264 pointer 11 9
+268 mouse down
+271 mouse up
+282 mouse down
+285 mouse up
+296 mouse down
+299 mouse up
+312 pointer 13 9
+316 mouse down
+319 mouse up
+392 pointer 5 5
+396 mouse down
+399 mouse up
+
+# check 1
+expect at 5 board.board.turns == 0
+expect at 5 board.board.wet == 0
+expect at 5 result.label.text == 파이프를_눌러_돌리세요
+expect at 5 p00.sprite.image == i_dry.svg
+
+# check 3
+expect at 60 p00.sprite.image == i_dry.svg
+expect at 70 p00.sprite.image == i_wet.svg
+expect at 70 p10.sprite.image == l_wet.svg
+expect at 70 p11.sprite.image == i_wet.svg
+expect at 70 p53.sprite.image == i_dry.svg
+
+# check 4
+expect at 316 result.label.text == 파이프를_눌러_돌리세요
+expect at 316 tank.sprite.color == #6c757d
+expect event won by 332
+expect at 332 result.label.text == 성공!_물이_탱크까지_닿았다
+expect at 332 tank.sprite.color == #219ebc
+expect at 332 board.board.turns == 16
+expect at 340 clock.timer.left > 3260
+expect at 412 clock.timer.left > 3260
+
+# check 6
+expect at 412 board.board.turns == 16
+expect at 412 p11.rot.angle == 0
+expect at 412 result.label.text == 성공!_물이_탱크까지_닿았다

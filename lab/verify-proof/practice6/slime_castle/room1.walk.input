@@ -1,0 +1,29 @@
+# Every way once, a swing to each side in the empty part of the room, then on to the shut door.
+5 up down
+15 up up
+17 a down
+20 a up
+40 down down
+50 down up
+60 left down
+66 left up
+68 a down
+75 a up
+
+# check 1
+expect at 4 hero.pos.x == 1.6
+expect at 15 hero.pos.y == 4.35
+expect at 15 sword.pos.y < 4.1
+expect at 50 hero.pos.y == 5.1
+expect at 50 sword.pos.y > 5.8
+expect at 66 hero.pos.x == 1.15
+expect at 66 sword.pos.x < 1
+
+# check 2
+expect at 15 sword.box.h == 0.35
+expect at 19 sword.box.h == 1.1
+expect at 19 sword.pos.y == 3.25
+expect at 35 sword.box.h == 0.35
+expect at 70 sword.box.w == 1.1
+expect at 90 sword.box.w == 0.35
+expect count swing == 2 at 100

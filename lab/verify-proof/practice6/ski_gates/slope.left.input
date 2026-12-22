@@ -1,0 +1,10 @@
+# 왼쪽 끝까지.
+10 left down
+40 left up
+50 left down
+120 left up
+
+# check 2
+expect at 40 skier.pos.x < 5
+expect at 49 skier.pos.x > 4
+expect at 119 skier.pos.x == 0

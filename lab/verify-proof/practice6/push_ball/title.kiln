@@ -1,0 +1,27 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#1d3557
+entity name
+  pin center 0 -3
+  font 1.3
+  label 밀어내기
+entity how1
+  pin center 0 -1
+  font 0.5
+  label 화살표로_파란_공을_굴려
+entity how2
+  pin center 0 -0.2
+  font 0.5
+  label 빨간_공_세_개를_판_밖으로_밀어내세요
+entity how3
+  pin center 0 0.6
+  font 0.5
+  label 내가_떨어지면_목숨이_하나_줄어요_(목숨_3개)
+entity start
+  pin center 0 2.6
+  box 5 1.2
+  sprite color=#e63946
+  label 시작_(Enter)
+  button start load:ring.kiln key=enter

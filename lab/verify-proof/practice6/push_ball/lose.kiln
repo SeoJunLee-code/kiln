@@ -1,0 +1,19 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#343a40
+entity name
+  pin center 0 -1.6
+  font 1.2
+  label 졌다...
+entity how
+  pin center 0 0
+  font 0.5
+  label 목숨_3개를_다_잃었어요
+entity again
+  pin center 0 2.2
+  box 5 1.2
+  sprite color=#e63946
+  label 다시_하기_(Enter)
+  button again load:ring.kiln key=enter

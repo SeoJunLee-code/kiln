@@ -1,0 +1,35 @@
+# 첫 손님(커피)에게 커피, 둘째 손님(주스)에게 우유, 그다음 R.
+100 1 down
+110 1 up
+200 3 down
+210 3 up
+230 2 down
+234 2 up
+300 r down
+304 r up
+
+# check 1
+expect at 40 order.label.text == _
+expect at 62 order.label.text == 커피_주세요
+expect at 62 bubble.pos.y == 3.6
+expect at 199 order.label.text == 주스_주세요
+
+# check 2
+expect at 99 shop.shop.served == 0
+expect at 102 shop.shop.served == 1
+expect at 102 say.label.text == 고마워요!
+expect at 102 shop.shop.missed == 0
+expect at 150 shop.shop.served == 1
+
+# check 3
+expect at 199 shop.shop.missed == 0
+expect at 202 shop.shop.missed == 1
+expect at 202 shop.shop.served == 1
+expect at 202 say.label.text == 이거_말고요!_(손님이_갔다)
+expect at 240 shop.shop.missed == 1
+
+# check 7
+expect event again by 302
+expect at 310 shop.shop.served == 0
+expect at 310 shop.shop.missed == 0
+expect at 380 order.label.text == 커피_주세요

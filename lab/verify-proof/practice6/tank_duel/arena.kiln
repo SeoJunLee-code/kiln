@@ -1,0 +1,92 @@
+# Tank Duel: two players on one keyboard, first to five hits. Rules in tanks.ts.
+world hz=60
+use ./tanks.ts
+
+entity cam
+  pos 10 6
+  box 0 0
+  camera 20 15
+
+entity arena
+  pos 0 0
+  tiles paint=#:#6c584c,.:#dde5b6
+    ####################
+    #..................#
+    #..................#
+    #....##......##....#
+    #....#........#....#
+    #........##........#
+    #........##........#
+    #....#........#....#
+    #....##......##....#
+    #..................#
+    #..................#
+    ####################
+
+entity blue
+  pos 1.6 9.1
+  box 0.9 0.9
+  vel
+  rot 0
+  tank 0
+  sprite image=blue.svg
+entity red
+  pos 17.5 2
+  box 0.9 0.9
+  vel
+  rot 180
+  tank 1 2
+  sprite image=red.svg
+
+entity blueshell
+  pos -50 0
+  box 0.3 0.3
+  round
+  vel
+  shell blue red
+  sprite color=#1d4ed8
+entity redshell
+  pos -50 0
+  box 0.3 0.3
+  round
+  vel
+  shell red blue
+  sprite color=#9d0208
+
+entity duel
+  duel
+entity bluescore
+  pin top-left 0.4 0.2
+  font 0.7
+  label Blue_{duel.duel.blue} color=#74a9ff
+entity redscore
+  pin top-right -0.4 0.2
+  font 0.7
+  label Red_{duel.duel.red} color=#ff7b95
+entity goal
+  pin top 0 0.3
+  label First_to_5
+entity bluekeys
+  pin bottom-left 0.4 -0.2
+  label Blue:_arrows,_Enter_fires
+entity redkeys
+  pin bottom-right -0.4 -0.2
+  label Red:_I_J_K_L,_F_fires
+entity band
+  pin center
+  box 11 2.4
+  sprite color=#111111 alpha=0
+entity result
+  pin center 0 -0.35
+  font 1
+  label _
+entity more
+  pin center 0 0.6
+  font 0.45
+  label _
+entity again
+  pin bottom 0 -0.95
+  box 3.6 0.75
+  sprite color=#386641
+  label New_duel_(R)
+  button again reset:all key=r

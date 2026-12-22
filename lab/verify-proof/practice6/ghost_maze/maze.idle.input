@@ -1,0 +1,12 @@
+# Nothing pressed: the ghosts come three times.
+
+# check 4
+expect at 120 red.pos.x > 2.5
+expect at 120 pink.pos.x < 12.5
+
+# check 7
+expect at 520 lives.tally.n == 1
+expect count caught == 2 at 520
+expect event dead by 780
+expect count caught == 3 at 774
+expect event load by 780

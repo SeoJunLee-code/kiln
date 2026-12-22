@@ -1,0 +1,11 @@
+# Straight into the pond.
+20 a down
+50 a up
+
+# check 4
+expect at 66 ball.pos.x > 5
+expect event splash by 72
+expect at 72 ball.pos.x == 2.75
+expect at 72 ball.pos.y == 8.25
+expect at 100 ball.pos.x == 2.75
+expect at 100 card.golf.strokes == 1

@@ -1,0 +1,26 @@
+29 1 down
+30 1 up
+129 1 down
+130 1 up
+229 1 down
+230 1 up
+329 1 down
+330 1 up
+429 2 down
+430 2 up
+529 1 down
+530 1 up
+629 1 down
+630 1 up
+660 1 down
+662 1 up
+
+# check 6
+expect at 628 table.nim.left == 1
+expect at 628 result.label.text == _
+expect event lost by 632
+expect count won == 0 at 700
+expect at 640 result.label.text == 졌다!_마지막_성냥을_내가_가져갔다
+expect count mytake == 7 at 640
+expect count mytake == 7 at 700
+expect at 700 result.label.text == 졌다!_마지막_성냥을_내가_가져갔다

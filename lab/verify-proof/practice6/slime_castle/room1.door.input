@@ -1,0 +1,27 @@
+# Straight to the shut door, and stay there until the slimes have bitten four times.
+5 right down
+
+# check 1
+expect at 100 hero.pos.x > 8
+
+# check 4
+expect at 190 hero.pos.x == 14.2
+expect at 250 hero.pos.x == 14.2
+expect at 250 room.room.left == 2
+expect at 250 door.pos.x == 15
+expect count leave == 0 at 483
+
+# check 5: a bite, a second of rest, the next bite
+expect at 302 hero.life.n == 4
+expect at 302 heart4.sprite.alpha == 100
+expect event ouch by 305
+expect at 305 hero.life.n == 3
+expect at 305 heart4.sprite.alpha == 20
+expect at 305 heart3.sprite.alpha == 100
+expect at 360 hero.life.n == 3
+expect count ouch == 2 at 365
+
+# check 8
+expect at 480 hero.life.n == 1
+expect event dead by 485
+expect event load by 485

@@ -1,0 +1,316 @@
+# 스키 활강: 눈밭이 위로 흘러가고 스키 타는 사람은 좌우로만 움직인다. 스크립트 없이 장면만으로 된 게임.
+world hz=60
+
+entity cam
+  pos 8 6
+  box 0 0
+  camera 16 12
+entity snow
+  pos -30 -20
+  box 80 60
+  sprite color=#edf6f9
+
+# 스키어: 보이지 않는 난간 사이라 좌우로만 간다
+entity skier
+  pos 7.5 2.4
+  box 0.9 1.1
+  vel
+  ctrl 6
+  sprite image=skier.svg
+entity tip
+  parent skier 0 0.4
+  box 0.02 0.02
+  sprite color=#343a40 alpha=0
+prefab rail
+  solid
+  sprite color=#edf6f9 alpha=0
+entity railtop
+  like rail
+  pos -10 1.4
+  box 36 1
+entity railbottom
+  like rail
+  pos -10 3.5
+  box 36 1
+entity railleft
+  like rail
+  pos -1 1
+  box 1 4
+entity railright
+  like rail
+  pos 16 1
+  box 1 4
+
+# 눈밭: 문과 나무는 모두 여기에 매여 1초에 5칸씩 위로 간다
+entity course
+  pos 0 0
+  box 0 0
+  vel 0 -5
+
+# 문 하나: 깃발 그림, 두 깃발 사이의 선, 그 양옆의 선
+prefab flags
+  box 4.4 1.3
+  sprite image=gate.svg
+prefab between
+  box 4.2 0.1
+  sprite color=#edf6f9 alpha=0
+  trigger tip pass
+prefab outside
+  box 20 0.1
+  sprite color=#edf6f9 alpha=0
+  trigger tip miss
+prefab tree
+  box 1.3 1.9
+  tag tree
+  sprite image=tree.svg
+  trigger skier crash
+
+entity flags1
+  like flags
+  parent course 8 13.45
+entity gate1
+  like between
+  parent course 8 14.05
+entity left1
+  like outside
+  parent course -4.1 14.05
+entity right1
+  like outside
+  parent course 20.1 14.05
+entity flags2
+  like flags
+  parent course 5 22.45
+entity gate2
+  like between
+  parent course 5 23.05
+entity left2
+  like outside
+  parent course -7.1 23.05
+entity right2
+  like outside
+  parent course 17.1 23.05
+entity flags3
+  like flags
+  parent course 10 31.45
+entity gate3
+  like between
+  parent course 10 32.05
+entity left3
+  like outside
+  parent course -2.1 32.05
+entity right3
+  like outside
+  parent course 22.1 32.05
+entity flags4
+  like flags
+  parent course 7 40.45
+entity gate4
+  like between
+  parent course 7 41.05
+entity left4
+  like outside
+  parent course -5.1 41.05
+entity right4
+  like outside
+  parent course 19.1 41.05
+entity flags5
+  like flags
+  parent course 11.5 49.45
+entity gate5
+  like between
+  parent course 11.5 50.05
+entity left5
+  like outside
+  parent course -0.6 50.05
+entity right5
+  like outside
+  parent course 23.6 50.05
+entity flags6
+  like flags
+  parent course 8 58.45
+entity gate6
+  like between
+  parent course 8 59.05
+entity left6
+  like outside
+  parent course -4.1 59.05
+entity right6
+  like outside
+  parent course 20.1 59.05
+entity flags7
+  like flags
+  parent course 4 67.45
+entity gate7
+  like between
+  parent course 4 68.05
+entity left7
+  like outside
+  parent course -8.1 68.05
+entity right7
+  like outside
+  parent course 16.1 68.05
+entity flags8
+  like flags
+  parent course 6.5 76.45
+entity gate8
+  like between
+  parent course 6.5 77.05
+entity left8
+  like outside
+  parent course -5.6 77.05
+entity right8
+  like outside
+  parent course 18.6 77.05
+entity flags9
+  like flags
+  parent course 11 85.45
+entity gate9
+  like between
+  parent course 11 86.05
+entity left9
+  like outside
+  parent course -1.1 86.05
+entity right9
+  like outside
+  parent course 23.1 86.05
+entity flags10
+  like flags
+  parent course 9 94.45
+entity gate10
+  like between
+  parent course 9 95.05
+entity left10
+  like outside
+  parent course -3.1 95.05
+entity right10
+  like outside
+  parent course 21.1 95.05
+entity flags11
+  like flags
+  parent course 5 103.45
+entity gate11
+  like between
+  parent course 5 104.05
+entity left11
+  like outside
+  parent course -7.1 104.05
+entity right11
+  like outside
+  parent course 17.1 104.05
+entity flags12
+  like flags
+  parent course 8 112.45
+entity gate12
+  like between
+  parent course 8 113.05
+entity left12
+  like outside
+  parent course -4.1 113.05
+entity right12
+  like outside
+  parent course 20.1 113.05
+entity tree1
+  like tree
+  parent course 3.65 16.95
+entity tree2
+  like tree
+  parent course 12.15 18.95
+entity tree3
+  like tree
+  parent course 7.65 27.95
+entity tree4
+  like tree
+  parent course 1.85 30.95
+entity tree5
+  like tree
+  parent course 5.15 36.95
+entity tree6
+  like tree
+  parent course 13.45 38.95
+entity tree7
+  like tree
+  parent course 4.4 45.95
+entity tree8
+  like tree
+  parent course 3.65 47.95
+entity tree9
+  like tree
+  parent course 4.2 54.95
+entity tree10
+  like tree
+  parent course 14.25 56.95
+entity tree11
+  like tree
+  parent course 6.45 63.95
+entity tree12
+  like tree
+  parent course 12.65 64.95
+entity tree13
+  like tree
+  parent course 2.15 72.95
+entity tree14
+  like tree
+  parent course 10.15 73.95
+entity tree15
+  like tree
+  parent course 4.65 81.95
+entity tree16
+  like tree
+  parent course 9.65 83.45
+entity tree17
+  like tree
+  parent course 13.65 90.95
+entity tree18
+  like tree
+  parent course 7.15 92.95
+entity tree19
+  like tree
+  parent course 7.45 100.95
+entity tree20
+  like tree
+  parent course 13.15 101.95
+entity tree21
+  like tree
+  parent course 2.65 108.95
+entity tree22
+  like tree
+  parent course 10.65 110.95
+
+entity finish
+  parent course 8 122.4
+  box 24 0.8
+  sprite color=#212529
+  trigger tip goal load:win.kiln
+entity finishsign
+  parent course 8 123.3
+  box 4 0.1
+  sprite color=#edf6f9 alpha=0
+  label 도착 color=#212529
+  font 0.8
+
+entity bandtop
+  pin top
+  box 40 1.2
+  sprite color=#a8dadc
+entity passed
+  pin top-left 0.4 0.3
+  font 0.55
+  label 통과_%/12 color=#1d3557
+  tally pass
+  keep tally
+entity missed
+  pin top-right -0.4 0.3
+  font 0.55
+  label 놓침_%/3 color=#d00000
+  tally miss 0 1 3 then=lost
+entity band
+  pin bottom
+  box 40 1.1
+  sprite color=#a8dadc
+entity help
+  pin bottom 0 -0.35
+  label 좌우_화살표:_깃발_사이로_지나가고_나무는_피하세요 color=#1d3557
+entity bump
+  when crash load:crash.kiln
+entity toomany
+  when lost load:missed.kiln

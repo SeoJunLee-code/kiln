@@ -1,0 +1,33 @@
+# 3개를 가져가고(누른 채로), 컴퓨터 차례에 눌러 보고, 다음 차례에 2개를 가져간다.
+20 3 down
+90 3 up
+140 2 down
+142 2 up
+160 1 down
+165 1 up
+
+# check 2
+expect at 19 table.nim.left == 21
+expect at 22 table.nim.left == 18
+expect at 79 table.nim.left == 18
+expect count mytake == 1 at 139
+
+# check 3
+expect at 40 say.label.text == 컴퓨터가_생각하는_중...
+expect count cputake == 0 at 75
+expect count cputake == 1 at 85
+expect at 85 table.nim.left <= 17
+expect at 85 table.nim.left >= 15
+expect at 85 table.nim.turn == 0
+expect at 85 did.label.text == 컴퓨터가_1개_가져갔다
+expect at 85 say.label.text == 네_차례:_1,_2,_3_키로_가져가기
+
+# check 2
+expect at 139 table.nim.left == 17
+expect at 143 table.nim.left == 15
+
+# check 4: 141부터 컴퓨터 차례, 160에 누른 1은 듣지 않는다
+expect at 159 table.nim.left == 15
+expect at 170 table.nim.left == 15
+expect at 195 table.nim.left == 15
+expect count mytake == 2 at 195

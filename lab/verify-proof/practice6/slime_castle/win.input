@@ -1,0 +1,9 @@
+30 enter down
+34 enter up
+
+# check 7
+expect at 1 name.label.text == You_win!
+
+# check 8
+expect event again by 32
+expect event load by 32

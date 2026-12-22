@@ -1,0 +1,16 @@
+# 한 번 가져가고 컴퓨터도 둔 뒤 R로 새 판.
+20 2 down
+24 2 up
+100 r down
+104 r up
+140 1 down
+144 1 up
+
+# check 7
+expect at 99 table.nim.left < 19
+expect event again by 101
+expect at 106 table.nim.left == 21
+expect at 106 table.nim.turn == 0
+expect at 106 m21.pos.x > 0
+expect at 106 say.label.text == 네_차례:_1,_2,_3_키로_가져가기
+expect at 145 table.nim.left == 20

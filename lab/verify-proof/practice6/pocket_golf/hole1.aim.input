@@ -1,0 +1,29 @@
+# Right once and Left once, a long hold, then R.
+20 right down
+22 right up
+40 left down
+42 left up
+60 a down
+180 a up
+300 r down
+303 r up
+
+# check 1
+expect at 10 course.hole.aim == 0
+expect at 30 course.hole.aim == 1
+expect at 30 aim4.pos.y > 8.1
+expect at 50 course.hole.aim == 0
+expect at 50 aim4.pos.y < 8.1
+
+# check 2: full, and no further
+expect at 80 bar.box.w > 1
+expect at 80 bar.box.w < 3
+expect at 120 bar.box.w == 6
+expect at 175 bar.box.w == 6
+expect at 179 ball.pos.x == 2.75
+expect at 200 ball.pos.x > 6
+
+# check 8
+expect at 299 card.golf.strokes == 1
+expect event again by 302
+expect event load by 302

@@ -1,0 +1,106 @@
+# 음료 가게: 말풍선에 나온 음료를 1 2 3 키로 내준다. 규칙은 stand.ts.
+world hz=60 seed=5
+use ./stand.ts
+
+entity cam
+  pos 8 6
+  box 0 0
+  camera 16 12
+
+entity wall
+  pos -20 -10
+  box 56 22
+  sprite color=#fefae0
+entity shelf
+  pos -20 7.6
+  box 56 1
+  sprite color=#a47148
+entity front
+  pos -20 8.6
+  box 56 20
+  sprite color=#bc8a5f
+
+# 줄 선 손님: 맨 앞 손님이 말풍선을 띄운다
+prefab guest
+  box 2 3
+  sprite glyph=g image=guest.svg
+entity guest1
+  like guest
+  pos 6 4.7
+entity guest2
+  like guest
+  pos 10.4 4.7
+entity guest3
+  like guest
+  pos 13.2 4.7
+
+entity bubble
+  pos 1.2 3.6
+  box 4.4 1.7
+  sprite color=#ffffff
+entity order
+  pos 3.4 4.75
+  box 0 0
+  font 0.5
+  label _ color=#1d3557
+entity patienceback
+  pos 5.9 4.1
+  box 3.2 0.35
+  sprite color=#ced4da
+entity patience
+  pos 5.9 4.1
+  box 3.2 0.35
+  sprite color=#2a9d8f
+
+# 카운터 위의 세 음료
+prefab cupfill
+  box 0.9 1.1
+entity coffee
+  like cupfill
+  pos 2.6 9.2
+  sprite color=#6f4518
+entity juice
+  like cupfill
+  pos 7.55 9.2
+  sprite color=#ff9f1c
+entity milk
+  like cupfill
+  pos 12.5 9.2
+  sprite color=#ffffff
+entity name1
+  pos 3.05 11.2
+  box 0 0
+  font 0.5
+  label 1_커피 color=#3d2b1f
+entity name2
+  pos 8 11.2
+  box 0 0
+  font 0.5
+  label 2_주스 color=#3d2b1f
+entity name3
+  pos 12.95 11.2
+  box 0 0
+  font 0.5
+  label 3_우유 color=#3d2b1f
+
+entity shop
+  shop
+
+entity served
+  pin top-left 0.4 0.3
+  font 0.5
+  label 내준_손님_{shop.shop.served}/10 color=#1d3557
+entity missed
+  pin top-right -0.4 0.3
+  font 0.5
+  label 놓친_손님_{shop.shop.missed}/3 color=#9d0208
+entity say
+  pin top 0 1.4
+  font 0.6
+  label _ color=#1d3557
+entity again
+  pin bottom-right -0.2 -0.2
+  box 2.6 0.7
+  sprite color=#1d3557
+  label 다시_(R)
+  button again reset:all key=r

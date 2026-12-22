@@ -1,0 +1,19 @@
+world hz=60
+entity back
+  pin center
+  box 60 40
+  sprite color=#2a9d8f
+entity name
+  pin center 0 -1.6
+  font 1.2
+  label 이겼다!
+entity how
+  pin center 0 0
+  font 0.5
+  label 빨간_공_세_개를_모두_밀어냈어요
+entity again
+  pin center 0 2.2
+  box 5 1.2
+  sprite color=#e63946
+  label 다시_하기_(Enter)
+  button again load:ring.kiln key=enter
