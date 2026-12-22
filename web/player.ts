@@ -209,7 +209,7 @@ try {
   };
   // While a reload runs on to the tick the game was at, no tick is played and a key waits.
   // Until the new code is there nothing is drawn either: a slow 3D view would hold its loading back.
-  let catching = false, fetching = false;
+  let catching = false, fetching = false, goal = 0;
   const missed: (() => void)[] = [];/*/play*/
   const reset = (): void => {
     if (world) freeLink(world);
@@ -638,7 +638,8 @@ try {
 
   // A game file saved while the game plays (borrow 41). The input so far runs again on the new
   // scene and scripts up to the tick the game is at, and the game goes on from there, paused or
-  // not as it was. That run is drawn as it goes: after `SLICE` ms the picture so far, then on.
+  // not as it was. That run is drawn as it goes: after `SLICE` ms the picture so far, then on (the panel says to
+  // which tick). What is drawn is always the new code's own state from the start, never the old state carried on.
   // Once it is there, each tick is held against the same tick run again on the code before, a
   // little in each frame, and the first that differs is told (`at`: 0 when they differ before any
   // step; null when none does; no `at` when a file changed again before that was known). A scene or
@@ -683,7 +684,7 @@ try {
       if (!res.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
       const text = await res.text(), next = await scripts(text, base);
       await loadBackend(physicsOf(text), cfg.scene);
-      const t = (r.tick = world.tick);
+      const t = (r.tick = goal = world.tick);
       sceneText = text;
       mods = next;
       reread?.(text);
@@ -779,7 +780,7 @@ try {
       $('note').textContent = net && (!s || s.desync != null) ? net.status() : '';
       return;
     }
-    $('state').textContent = `scene ${cfg.scene}\nmode  ${replay === null ? 'live input' : 'replaying input script'}${paused ? ' (paused)' : ''}\ntick  ${world.tick}\nhash  ${hash(world)}${net ? `\nnet   ${net.status()}` : ''}`/*play*/ + `\nframe ${fixed(mean(0))} sim ${fixed(mean(1))} draw${(view3?.stats?.gpu ?? -1) < 0 ? '' : ` ${fixed(view3!.stats!.gpu)} gpu`} ms${comparing ? '\nreload shown, comparing with the code before' : reloads.length ? `\nreload ${said(reloads[reloads.length - 1])}` : ''}`/*/play*/;
+    $('state').textContent = `scene ${cfg.scene}\nmode  ${replay === null ? 'live input' : 'replaying input script'}${paused ? ' (paused)' : ''}\ntick  ${world.tick}\nhash  ${hash(world)}${net ? `\nnet   ${net.status()}` : ''}`/*play*/ + `\nframe ${fixed(mean(0))} sim ${fixed(mean(1))} draw${(view3?.stats?.gpu ?? -1) < 0 ? '' : ` ${fixed(view3!.stats!.gpu)} gpu`} ms${catching && !fetching ? `\nreload the new code, running on to tick ${goal}` : comparing ? '\nreload shown, comparing with the code before' : reloads.length ? `\nreload ${said(reloads[reloads.length - 1])}` : ''}`/*/play*/;
     const ex = $('expects');
     ex.replaceChildren(...expects.map((e) => {
       const d = document.createElement('div');

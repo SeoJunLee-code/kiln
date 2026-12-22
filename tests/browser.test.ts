@@ -1192,6 +1192,31 @@ test('browser: a saved change is shown before it is compared, and keys held or p
   } finally { await player.close(); }
 });
 
+test('browser: a long play is drawn on its way to its tick, says so, and comes to the state of a run from the start', { skip }, async () => {
+  const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'slow.kiln');
+  // A rule that takes its time, so that the run does not fit in one go; what it works out is in the state.
+  const script = (add: number): string => `export default (k) => { k.component('sum', 'worked out', [{ name: 'n', type: 'int', def: 0 }]); k.system((w) => { for (const id of w.query('sum')) { const s = w.get(id, 'sum'); let n = s.n; for (let i = 0; i < 300000; i++) n = (Math.imul(n, 31) + i + ${add}) | 0; s.n = n; } }); };\n`;
+  const text = 'world hz=60\nuse ./slow.ts\nentity dot\n  pos 1 1\n  vel 1\n  box 1 1\n  sum\n';
+  writeFileSync(scene, text); writeFileSync(join(game, 'slow.ts'), script(0));
+  const player = await openPlayer(scene, { browser, watch: true }), p = player.page;
+  try {
+    for (let i = 0; i < 100 && !(await p.eval<boolean>('kiln.watching()')); i++) await new Promise((r) => setTimeout(r, 20));
+    await p.eval(`kiln.runTo(600), window.seen = [], (() => { const f = () => { const t = document.getElementById('state').textContent; if (/running on to tick/.test(t)) seen.push([+/tick {2}(\\d+)/.exec(t)[1], +/on to tick (\\d+)/.exec(t)[1]]); requestAnimationFrame(f); }; requestAnimationFrame(f); })(), 0`);
+    writeFileSync(join(game, 'slow.ts'), script(1));
+    for (let i = 0; i < 500 && !(await p.eval<number>('kiln.reloads().length')); i++) await new Promise((r) => setTimeout(r, 20));
+    const seen = await p.eval<number[][]>('seen');
+    assert.ok(seen.length > 0, 'the panel says that it is on its way');
+    for (const [at, to] of seen) assert.ok(to === 600 && at < 600, `${at} of ${to}`);
+    const [r] = await p.eval<{ tick: number; at: number | null; reached: number }[]>('kiln.reloads()'), [n] = await p.eval<{ first: number; there: number }[]>('kiln.news()');
+    assert.deepEqual([r.tick, r.at, r.reached], [600, 1, 600]);
+    assert.ok(n.first < n.there, 'a picture on the way');
+    assert.doesNotMatch(await p.eval<string>('document.getElementById("state").textContent'), /running on/);
+    const { run } = await import('../src/run.ts'), { loadMods } = await import('../src/load.ts');
+    assert.equal(await p.eval<string>('kiln.hash()'), run(text, { ticks: 600, file: scene, mods: await loadMods(text, scene) }).hash);
+    assert.deepEqual(p.errors(), []);
+  } finally { await player.close(); }
+});
+
 test('browser: a picture saved again is drawn in the running game, and a save in steps ends in what was saved last', { skip }, async () => {
   const game = mkdtempSync(join(tmpdir(), 'kiln-reload-')), scene = join(game, 'pic.kiln');
   const sky = (color: string): string => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${color}"/></svg>`;
