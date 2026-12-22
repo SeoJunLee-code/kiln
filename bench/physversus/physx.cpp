@@ -10,8 +10,8 @@
 #include "PxPhysicsAPI.h"
 using namespace physx;
 
-struct B { int dyn, ball; float h[3], p[3], turn, density, e, v[3]; int ccd; };
-struct H { int a, b; float p[3], limit, speed, torque; };
+struct B { int dyn, ball; float h[3], p[3], turn, density, e, v[3]; int ccd, axis; float lo, hi, speed; };
+struct H { int a, b, ball; float p[3], limit, speed, torque; };
 static PxFilterFlags filter( PxFilterObjectAttributes a0, PxFilterData d0, PxFilterObjectAttributes a1, PxFilterData d1, PxPairFlags& flags, const void* c, PxU32 n )
 {
 	PxFilterFlags f = PxDefaultSimulationFilterShader( a0, d0, a1, d1, flags, c, n );
@@ -27,9 +27,9 @@ int main( int argc, char** argv )
 	if ( fscanf( in, "%d %d %f %d %d", &ticks, &every, &mu, &nb, &nh ) != 5 ) return 2;
 	std::vector<B> bs( nb ); std::vector<H> hs( nh );
 	for ( B& b : bs )
-		if ( fscanf( in, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %d", &b.dyn, &b.ball, b.h, b.h + 1, b.h + 2, b.p, b.p + 1, b.p + 2, &b.turn, &b.density, &b.e, b.v, b.v + 1, b.v + 2, &b.ccd ) != 15 ) return 2;
+		if ( fscanf( in, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %d %d %f %f %f", &b.dyn, &b.ball, b.h, b.h + 1, b.h + 2, b.p, b.p + 1, b.p + 2, &b.turn, &b.density, &b.e, b.v, b.v + 1, b.v + 2, &b.ccd, &b.axis, &b.lo, &b.hi, &b.speed ) != 19 ) return 2;
 	for ( H& h : hs )
-		if ( fscanf( in, "%d %d %f %f %f %f %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque ) != 8 ) return 2;
+		if ( fscanf( in, "%d %d %f %f %f %f %f %f %d", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque, &h.ball ) != 9 ) return 2;
 	const bool tgs = !strcmp( argv[2], "tgs" ), artic = atoi( argv[6] ) && nh;
 	const PxU32 pos = atoi( argv[3] ), vel = atoi( argv[4] );
 	const int sub = atoi( argv[5] ), threads = argc > 7 ? atoi( argv[7] ) : 0;
@@ -85,17 +85,23 @@ int main( int argc, char** argv )
 		PxRigidBodyExt::updateMassAndInertia( *r, b.density );
 		r->setAngularDamping( 0 ); // the scenes have none (PhysX's own default is 0.05)
 		r->setLinearDamping( 0 );
+		if ( b.dyn == 2 ) r->setRigidBodyFlag( PxRigidBodyFlag::eKINEMATIC, true );
 		if ( b.ccd ) r->setRigidBodyFlag( PxRigidBodyFlag::eENABLE_CCD, true );
 		if ( art ) continue;
 		PxRigidDynamic* y = as[i]->is<PxRigidDynamic>();
 		y->setSolverIterationCounts( pos, vel );
 		sc->addActor( *y );
-		y->setLinearVelocity( PxVec3( b.v[0], b.v[1], b.v[2] ) );
+		if ( b.dyn == 1 ) y->setLinearVelocity( PxVec3( b.v[0], b.v[1], b.v[2] ) );
 	}
 	if ( art ) sc->addArticulation( *art );
 	else for ( const H& h : hs )
 	{
 		const PxTransform at( PxVec3( h.p[0], h.p[1], h.p[2] ), PxQuat( -PxHalfPi, PxVec3( 0, 1, 0 ) ) );
+		if ( h.ball )
+		{
+			PxSphericalJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
+			continue;
+		}
 		PxRevoluteJoint* j = PxRevoluteJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
 		if ( h.limit ) { j->setLimit( PxJointAngularLimitPair( -h.limit, h.limit ) ); j->setRevoluteJointFlag( PxRevoluteJointFlag::eLIMIT_ENABLED, true ); }
 		if ( h.torque )
@@ -109,7 +115,21 @@ int main( int argc, char** argv )
 	for ( int t = 0; t < ticks; t++ )
 	{
 		const auto t0 = std::chrono::steady_clock::now();
-		for ( int k = 0; k < sub; k++ ) { sc->simulate( 1.0f / 60.0f / sub ); sc->fetchResults( true ); }
+		for ( int i = 0; i < nb; i++ ) if ( bs[i].dyn == 2 )
+		{
+			B& b = bs[i]; // turns at an end, as Kiln's `pace` does: looked at once a tick, before it moves
+			if ( b.p[b.axis] >= b.hi - 1e-5f ) b.v[b.axis] = -b.speed;
+			else if ( b.p[b.axis] <= b.lo + 1e-5f ) b.v[b.axis] = b.speed;
+		}
+		for ( int k = 0; k < sub; k++ )
+		{
+			for ( int i = 0; i < nb; i++ ) if ( bs[i].dyn == 2 )
+			{
+				B& b = bs[i];
+				b.p[b.axis] += b.v[b.axis] / 60.0f / sub;
+				as[i]->is<PxRigidDynamic>()->setKinematicTarget( PxTransform( PxVec3( b.p[0], b.p[1], b.p[2] ) ) );
+			}
+ sc->simulate( 1.0f / 60.0f / sub ); sc->fetchResults( true ); }
 		if ( threads )
 		{
 			for ( int i = 0; i < nb; i++ ) seen[i] = as[i]->getGlobalPose(); // a game reads them too, as Kiln's tick does
