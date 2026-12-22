@@ -4,7 +4,7 @@ The engine's core (`src/`, `web/`) has no dependency and contains no third-party
 
 | What | Where it is used | Licence |
 |---|---|---|
-| [Rapier](https://rapier.rs) 0.21.0, deterministic WASM build (`@dimforge/rapier3d-deterministic-compat`) | the optional physics backend, `backends/rapier/`, installed from the registry at a pinned version; not vendored | Apache-2.0 |
+| [Rapier](https://rapier.rs) 0.21.0, deterministic WASM build (`@dimforge/rapier3d-deterministic-compat`) | the optional physics backend, `backends/rapier/`, installed from the registry at a pinned version; not vendored; a built game ships it with its WebAssembly in a file of its own, and the module says it was changed so | Apache-2.0 |
 | [Box2D](https://github.com/erincatto/box2d) v3 (the [box2d3-wasm](https://github.com/Birch-san/box2d) fork at `e79427d`, plus `backends/box2d/kb/box2d.patch`) | the 2D physics backend, compiled into `backends/box2d/kbox2d.wasm` and `kbox2d-compat.wasm` by `backends/box2d/kb/build.sh`; notice in `backends/box2d/LICENSE`, shipped beside the wasm in a build | MIT (© 2022 Erin Catto) |
 | [Box3D](https://github.com/erincatto/box3d) at `804557e`, plus `backends/box3d/k3/box3d.patch` | the 3D physics backend `physics=box3d`, compiled into `backends/box3d/kbox3d.wasm` and `kbox3d-compat.wasm` by `backends/box3d/k3/build.sh`; notice in `backends/box3d/LICENSE` | MIT (© 2026 Erin Catto) |
 | [Verstable](https://github.com/JacksonAllan/Verstable) (© 2023-2025 Jackson L. Allan) and a quicksort (© 2013, 2017 Alexey Tourbin), in Box2D's and Box3D's own `src/`; [rapidhash](https://github.com/Nicoshev/rapidhash) (© 2025 Nicolas De Carli), in Box3D's | compiled into the same wasm files; notices in `backends/box2d/LICENSE` and `backends/box3d/LICENSE` | MIT |
