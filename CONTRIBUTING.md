@@ -35,7 +35,7 @@ Running as root in a container (Docker, a cloud machine)? Chrome refuses to star
 |---|---|---|
 | right after a change | `npm run test:affected` | only the test files the changed files reach (`scripts/repomap.ts`) |
 | one test file | `node --test tests/NAME.test.ts` | |
-| before pushing | `npm test` | everything, about a minute and a half on four cores |
+| before pushing | `npm test` | everything, about six minutes on four cores |
 | before pushing | `node scripts/hashes.ts --check` | every example run with its input, its final state hash against `examples/HASHES` |
 | if you changed what is drawn | `node scripts/images.ts` | every pictured example against `tests/images/`; enforced on Linux CI only (pixels differ across machines) |
 | if you changed `solve` | `node scripts/solveall.ts` | `solve` on every example, with states and time, for the pull request |
