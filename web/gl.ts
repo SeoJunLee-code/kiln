@@ -59,8 +59,8 @@ float paved() {
   highp ivec2 i = ivec2(floor(v_q) + v_seed.xy);
   highp uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u;
   h = (h ^ (h >> 13u)) * 1274126177u;
-  vec2 w = fwidth(v_q), l = 1.0 - smoothstep(vec2(0.02), 0.04 + w, 0.5 - abs(fract(v_q) - 0.5));
-  return 1.0 + v_seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((float(h >> 24u) / 255.0 - 0.5) * 0.16 - 0.2 * max(l.x, l.y));
+  vec2 w = fwidth(v_q) + 0.0001, l = (abs(fract(v_q) - 0.5) - 0.48) / w + 0.5;
+  return 1.0 + v_seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (float(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/void main() {
   vec3 n = normalize(v_normal);

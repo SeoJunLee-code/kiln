@@ -140,8 +140,8 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let i = vec2i(floor(f.q) + f.seed.xy);
   var h = u32(i.x) * 374761393u + u32(i.y) * 668265263u;
   h = (h ^ (h >> 13u)) * 1274126177u;
-  let w = fwidth(f.q); let l = 1.0 - smoothstep(vec2f(0.02), 0.04 + w, 0.5 - abs(fract(f.q) - 0.5));
-  return 1.0 + f.seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((f32(h >> 24u) / 255.0 - 0.5) * 0.16 - 0.2 * max(l.x, l.y));
+  let w = fwidth(f.q) + 0.0001; let l = (abs(fract(f.q) - 0.5) - 0.48) / w + 0.5;
+  return 1.0 + f.seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (f32(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
