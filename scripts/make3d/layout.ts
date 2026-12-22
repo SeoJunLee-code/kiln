@@ -30,7 +30,7 @@ export interface Layout {
 }
 
 const HARD = 1e4, FIRM = 100, TOUCH = 20;
-const MARGIN = 0.004, LEAST = 0.02;
+const MARGIN = 0.004, LEAST = 0.03;
 
 type Arr =
   | { k: 'one' }
@@ -212,6 +212,7 @@ export class Planner {
       const hosts = [this.host[i], this.ref[i]?.r].filter((q): q is number => q !== undefined && this.parts[q].count > 1 && n % this.parts[q].count === 0);
       for (const q of new Set(hosts)) {
         if (ring && !this.parts[q].place?.some((w) => w.word === 'ring' && w.about === ring.about)) continue;
+        if (ring && this.parts[q].count !== n) continue;
         if (row && !(this.parts[q].count === n && this.parts[q].place?.some((w) => w.word === 'row' && w.along === row.along))) continue;
         if (words.includes('corners') || (words.includes('sides') && !this.words(q).includes('sides'))) continue;
         // Its reference is all of the host's pieces: beside one of them is not always beside them all, so the cost decides.
@@ -286,7 +287,7 @@ export class Planner {
           if (arr.b !== 0) x[arr.b] = add(g[arr.b], d, j - (half - 1) / 2);
           c.push(x); z.push(s); const o = [0, 0, 0]; o[arr.b] = j; o[0] = sx; key.push(o);
         }
-        if (half > 1) { m.most(sub(s[arr.b], d), FIRM); const r = this.ref[i]; m.goal(sub(add(times(d, half - 1), s[arr.b]), num(0.9 * (r ? this.want(r.r)[arr.b] : T[arr.b]))), 1, 1); }
+        if (half > 1) { m.most(sub(s[arr.b], d), FIRM); const r = this.ref[i]; m.goal(sub(add(times(d, half - 1), s[arr.b]), num(0.9 * (r ? this.span(r.r, [i])[arr.b] : T[arr.b]))), 1, 1); }
       } else if (arr.k === 'host') {
         const q = arr.q, k = n / parts[q].count, o = [0, 1, 2].map(() => sub(m.value(), m.value())), d = m.value();
         for (let j = 0; j < n; j++) {
@@ -323,7 +324,7 @@ export class Planner {
           m.most(sub(times(s[u], 1.05), times(R, chord)), FIRM); m.most(sub(times(s[v], 1.05), times(R, chord)), FIRM);
         }
         // A ring reaches as far as what it is by.
-        const r = this.ref[i], W = r && r.word !== 'inside' ? this.want(r.r) : r ? this.want(r.r).map((x) => 0.9 * x) : T;
+        const r = this.ref[i], W = r && r.word !== 'inside' ? this.span(r.r, [i]) : r ? this.span(r.r, [i]).map((x) => 0.9 * x) : T;
         const h = this.host[i], H = h !== undefined && parts[h].move?.kind === 'spin' && this.axis(h) === a ? this.want(h) : undefined;
         const reach = H ? Math.min(H[u], H[v]) : p.move?.together && radial && r?.word !== 'inside' ? Math.min(T[u], T[v]) : Math.min(W[u], W[v]);
         m.goal(sub(add(times(R, 2), radial ? (blade[i]!.len[0]) : s[u]), num(reach)), 1, 1);
@@ -353,7 +354,7 @@ export class Planner {
         if (pick.thin === a || pick.long === a) continue;
         m.goal(sub(s[a], num(w[a])), 0.6, 1);
       }
-      if (radial) { m.most(sub(num(LEAST), blade[i]!.wide), FIRM); m.most(sub(num(LEAST * 3), blade[i]!.len[0]), FIRM); }
+      if (radial) { m.most(sub(num(LEAST), blade[i]!.wide), FIRM); m.most(sub(num(LEAST * 2), blade[i]!.len[0]), FIRM); }
       if (this.thick[i] !== undefined) {
         const t = this.thick[i]!;
         if (radial) {

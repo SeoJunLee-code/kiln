@@ -153,8 +153,8 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
     if (mid && g.piece < 0 && parts[g.part].count > 1) {
       const arr = pieces.filter((p) => p.part === g.part), a = AXES.indexOf(parts[g.part].place!.find((w) => w.word === 'ring')!.about!), first = arr[0];
       const reach = Math.min(...arr.map((p) => Math.hypot(...[0, 1, 2].filter((k) => k !== a).map((k) => p.c[k] - mid[k])) - (p.shape.k === 'blade' ? p.shape.len / 2 : Math.min(...[0, 1, 2].filter((k) => k !== a).map((k) => p.s[k])) / 2)));
-      const wide = first.shape.k === 'blade' ? first.shape.wide : 0.05, r = Math.min(Math.max(reach + 0.35 * wide, 0.03), 0.12), s: V3 = [2 * r, 2 * r, 2 * r], c = [...mid] as V3;
-      const lo = Math.max(first.c[a] - first.s[a] * 0.62, 5e-4), hi = Math.min(first.c[a] + first.s[a] * 0.62, l.size[a] - 5e-4);
+      const wide = first.shape.k === 'blade' ? first.shape.wide : 0.05, room = Math.min(...[0, 1, 2].filter((k) => k !== a).map((k) => Math.min(mid[k], l.size[k] - mid[k]))), r = Math.min(Math.max(reach + 0.35 * wide, 0.03), 0.12, room) - 2e-5 * (1 + gi % 40), s: V3 = [2 * r, 2 * r, 2 * r], c = [...mid] as V3;
+      const lo = Math.max(first.c[a] - first.s[a] * 0.62, 5e-4 + 2e-5 * (gi % 40)), hi = Math.min(first.c[a] + first.s[a] * 0.62, l.size[a] - 5e-4 - 2e-5 * (gi % 40));
       s[a] = Math.max(hi - lo, 0.01); c[a] = (lo + hi) / 2;
       put('hub', moved(round(a, s), c), gi);
       const hub = bits.length - 1;
@@ -227,7 +227,7 @@ export function build(spec: Spec, plan: Planner, l: Layout): Built {
   return { files, notes };
 }
 
-const f = (v: number): string => { const s = v.toFixed(4).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
+const f = (v: number): string => { const s = v.toFixed(6).replace(/\.?0+$/, ''); return s === '-0' ? '0' : s; };
 
 function sceneText(spec: Spec, l: Layout, U: number, off: V3, all: { lo: V3; hi: V3 }, groups: Group[], inGroup: (g: number) => Bit[], box3: (b: Bit[]) => { lo: V3; hi: V3 }): { text: string; models: [string, number][] } {
   // In the scene y grows down: the ground is y = 0, the object above it.
