@@ -29,6 +29,7 @@ export const NOUNS: Noun[] = [
     🐿 | 다람쥐, squirrel
     🦔 | 고슴도치, hedgehog
     🐜 | 개미, ant
+    🦭 | 물개, 바다표범, seal
     🐙 | 문어, octopus
     🐬 | 돌고래, dolphin
     🐳 | 고래, whale
@@ -102,6 +103,9 @@ export const NOUNS: Noun[] = [
     🐟 | 생선, 물고기, fish
     🍎 | 사과, apple, apples
     🍌 | 바나나, banana
+    🍇 | 과일, 열매, fruit, fruits
+    🍂 | 나뭇잎, 잎, 낙엽, leaf, leaves
+    🎃 | 호박, pumpkin
     🍓 | 딸기, strawberry, berry, berries, strawberries
     🍇 | 포도, grape
     🍉 | 수박, watermelon, melon
@@ -120,7 +124,7 @@ export const NOUNS: Noun[] = [
     🍦 | 아이스크림, ice cream
     🍯 | 꿀, honey
     🍖 | 고기, 뼈다귀, meat, bone, 뼈
-    🌰 | 도토리, 밤, acorn, nut, nuts, 견과
+    🌰 | 도토리, 밤송이, acorn, nut, nuts, 견과
     🥚 | 달걀, 알, 계란, egg
     🌻 | 꽃, 해바라기, flower
     🍀 | 네잎클로버, 풀, clover, grass
@@ -174,9 +178,9 @@ export const NOUNS: Noun[] = [
     - | 도로, 찻길, 차도, 길, 고속도로, road, street, highway, freeway | lanes
     - | 차선, 차로, lane, lanes | lanes
     - | 땅속, 지하, 광산, 탄광, underground, cave mine | under
-    - | 우주, 하늘, 바다, 바닷속, 숲, 숲속, 들판, 사막, 창고, 방, 마당, 동굴, 부엌, 얼음판, space, sky, sea, ocean, forest, woods, desert, warehouse, room, yard, cave, kitchen, screen, 화면, world, 세계, night, 밤하늘, 농장, farm, park, 공원, 눈밭, 바닥, ground, floor, underwater | open`),
+    - | 우주, 하늘, 바다, 바닷속, 숲, 숲속, 들판, 사막, 창고, 방, 마당, 동굴, 부엌, 얼음판, space, sky, sea, ocean, forest, woods, desert, warehouse, room, yard, cave, kitchen, screen, 화면, world, 세계, night, 밤하늘, 밤, 농장, farm, park, 공원, 눈밭, 바닥, ground, floor, underwater | open`),
   ...N('time', `
-    🌅 | 해 뜰 때, 아침, 새벽, 해돋이, 일출, 동틀 때, 날이 밝을 때, 해가 뜰 때, sunrise, dawn, morning, daybreak, sunup, daylight
+    🌅 | 해 뜰 때, 아침, 새벽, 해돋이, 일출, 동틀 때, 밤새, 밤새도록, 날이 밝을 때, 해가 뜰 때, sunrise, dawn, morning, daybreak, sunup, daylight
     🌇 | 저녁, 해 질 때, 해가 질 때, sunset, dusk, nightfall, midnight, 자정
     ⏱ | 시간, 제한 시간, 제한시간, 타이머, time, timer, clock, the end`),
   ...N('air', `
@@ -195,7 +199,7 @@ export const NOUNS: Noun[] = [
   ...N('floor', `
     - | 흙, dirt, soil, earth`),
   ...N('game', `
-    - | 게임, 놀이, 퍼즐, 슈팅, 러너, 플랫포머, 대결, 시합, 경주, 레이스, game, puzzle, shooter, runner, platformer, race, match, arcade, duel`),
+    - | 게임, 놀이, 퍼즐, 슈팅, 러너, 플랫포머, 대결, 시합, 경주, 레이스, game, puzzle, shooter, runner, platformer, race, match, arcade, duel, 키보드, keyboard`),
 ];
 
 const BY = new Map<string, Noun>();

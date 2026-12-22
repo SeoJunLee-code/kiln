@@ -1,0 +1,44 @@
+펭귄이 얼음 위에서 미끄러지는 물고기를 잡고 물개를 피하는 게임
+폭탄을 피하면서 별 열 개를 모으면 이기는 게임
+로봇이 배터리 5개를 모아 출구로 나가는 미로, 30초 안에
+우주선을 몰고 소행성 사이를 지나 달에 도착하는 게임
+토끼가 당근을 모두 먹으면 이기고 늑대에게 잡히면 지는 게임
+양쪽에서 몰려오는 좀비를 쏘며 60초 동안 살아남기
+공을 튕겨 벽돌을 모두 깨는 게임, 목숨은 세 개
+닭이 도로를 건너 집에 가는 게임, 차에 치이면 처음부터
+하늘에서 떨어지는 폭탄을 피하고 동전을 받는 돼지
+기사가 용을 피해 보물을 찾아 성에서 탈출하는 게임
+별은 10점, 폭탄은 5점 감점, 100점을 내면 승리하는 받기 게임
+꿀벌이 꽃을 돌아다니며 꿀을 모으고 거미를 피하는 게임
+잠수부가 산소가 떨어지기 전에 진주를 다섯 개 줍고 올라오는 게임
+점점 빨라지는 자동차를 피해 길을 건너는 고슴도치
+모닥불을 밤새 지키는 게임: 늑대가 사방에서 다가오면 밀어낸다
+상자 세 개를 밀어 스위치에 올려놓는 퍼즐
+두 사람이 공을 주고받아 먼저 7점을 내면 이긴다
+지렁이가 나뭇잎을 먹으면 길어지고 벽에 부딪히면 끝난다
+마녀가 호박을 던져 박쥐 열 마리를 맞히면 이기는 게임
+도둑이 경비원 셋을 피해 다이아몬드를 훔쳐 나오는 게임
+Dodge falling rocks and collect 10 coins to win.
+A penguin slides to catch fish; miss three and you lose.
+Shoot the aliens before they reach the ground.
+Push all the crates onto the switches to win.
+Find the key, open the door and escape the maze before time runs out.
+Two players bounce a puck; first to 7 points wins.
+A snake eats fruit and grows; hitting the wall or its own tail ends the game.
+Drive a car down the highway, avoid the trucks and survive for 60 seconds.
+Protect the castle from dragons that come from the left by shooting arrows.
+A bee collects honey from flowers while avoiding spiders.
+Catch falling stars with a basket, but do not catch the bombs.
+Help the duck cross the river without touching the crocodiles.
+Survive the night: ghosts chase you and get faster and faster.
+A diver grabs pearls and must return to the boat before the oxygen runs out.
+Pop 20 balloons in 30 seconds.
+A knight must collect three gems and reach the castle; dragons cost a life; three lives.
+Guide the mouse to the cheese without being caught by the cat.
+Break all the ice blocks with a bouncing ball; you have two lives.
+Keep the balloon in the air as long as possible.
+Eat the small fish and avoid the sharks.
+blue seven quickly table of
+가나다라 마바사 아자차카
+The weather is nice today.
+오늘 저녁에 뭐 먹지

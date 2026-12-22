@@ -4,13 +4,13 @@
 export type Verb =
   | 'catch' | 'miss' | 'fall' | 'rise' | 'shoot' | 'destroy' | 'avoid' | 'survive' | 'push' | 'cover' | 'open' | 'find' | 'escape' | 'reach' | 'cross'
   | 'bounce' | 'grow' | 'chase' | 'guard' | 'dig' | 'climb' | 'jump' | 'fly' | 'steer' | 'win' | 'lose' | 'touch' | 'score' | 'cost' | 'faster' | 'slower' | 'more'
-  | 'runout' | 'roam' | 'come' | 'light' | 'throw' | 'pull' | 'carry' | 'be' | 'play';
+  | 'runout' | 'roam' | 'come' | 'light' | 'throw' | 'pull' | 'carry' | 'be' | 'play' | 'restart';
 
 /** The verbs that take an object: with none before it, the noun it describes may be the one done to. */
 export const TAKES = new Set<Verb>(['catch', 'miss', 'shoot', 'destroy', 'avoid', 'push', 'cover', 'open', 'find', 'cross', 'guard', 'dig', 'steer', 'score', 'throw', 'carry', 'pull', 'light']);
 
 export const KO: [Verb, string][] = [
-  ['catch', '받아먹 받아 받는 받으 받고 받기 받은 받을 받지 잡 모으 모아 모은 모을 줍 주워 주우 주운 주울 먹 수집 채집 담 챙기 챙겨 따먹 따는 따서 따고 건지 건져 얻 획득 집어 구하 구해 낚 수확 거두'],
+  ['catch', '받아먹 받아 받는 받으 받고 받기 받은 받을 받지 잡 모으 모아 모은 모을 줍 주워 주우 주운 주울 먹 수집 채집 담 챙기 챙겨 따먹 따는 따서 따고 건지 건져 얻 획득 집어 구하 구해 낚 수확 거두 훔치 훔쳐 훔친 빼앗'],
   ['miss', '놓치 놓쳐 놓친 놓칠 떨어뜨리 떨어뜨려 떨어뜨린 흘리 흘려'],
   ['fall', '떨어지 떨어져 떨어진 떨어질 내려오 내려와 내려온 내려올 쏟아지 쏟아져 쏟아진 내리 내려 추락 낙하'],
   ['rise', '떠오르 떠올라 솟아오 솟아나 튀어나오 튀어나와'],
@@ -27,7 +27,7 @@ export const KO: [Verb, string][] = [
   ['escape', '나가 나간 나갈 탈출 빠져나 벗어나'],
   ['reach', '도착 도달 다다르 다다라 들어가 들어간 데려가 돌아오 돌아와 돌아가 돌아갈 통과 가야 가면 가기 가는'],
   ['cross', '건너 건넌 건널 가로지르 가로질러'],
-  ['bounce', '튕기 튕겨 튕긴 튀기 튀겨 튀는 받아치 받아쳐 쳐내 치며 치고 치는'],
+  ['bounce', '튕기 튕겨 튕긴 튀기 튀겨 튀는 받아치 받아쳐 쳐내 치며 치고 치는 주고받'],
   ['grow', '길어지 길어져 길어진 커지 커져 커진 자라 불어나'],
   ['chase', '쫓아오 쫓아와 쫓 따라오 따라와 다가오 다가와 몰려오 몰려와 몰려드 달려들 달려드 달려오 달려와 쳐들어오 쳐들어와 공격 덮치 덮쳐 노리 습격 추격'],
   ['guard', '지키 지켜 지킨 지킬 막 보호 방어'],
@@ -38,15 +38,15 @@ export const KO: [Verb, string][] = [
   ['steer', '몰 모는 운전 조종 움직이 움직여 이끌 젓'],
   ['win', '이기 이겨 이긴 이길 승리 우승 성공 클리어'],
   ['lose', '지면 지는 진다 져 집니다 질 끝나 끝난 끝 실패 죽 게임오버 망하 패배 탈락 아웃'],
-  ['touch', '닿 부딪히 부딪쳐 부딪혀 부딪치 부딪힌 충돌 맞으 맞는 맞아 맞고 맞은 맞 밟 걸리 걸려 걸린 만나 만지 스치 잡히 잡혀 먹히 먹혀 들키 들켜 물리 물려 빠지 빠져 빠진 빠질'],
+  ['touch', '닿 부딪히 부딪쳐 부딪혀 부딪치 부딪힌 충돌 맞으 맞는 맞아 맞고 맞은 맞 밟 걸리 걸려 걸린 만나 만지 스치 치이 치여 잡히 잡혀 먹히 먹혀 들키 들켜 물리 물려 빠지 빠져 빠진 빠질'],
   ['score', '내면 내 낸 득점 벌 달성 넘'],
   ['cost', '깎 감점 잃 줄어들 줄어 줄 뺏기 뺏겨 까먹 마이너스'],
   ['faster', '빨라지 빨라져 빨라진 빨라 가속'],
   ['slower', '느려지 느려져 느려'],
   ['more', '많아지 많아져 많아 늘어나 늘어'],
   ['runout', '다되 바닥나 바닥난 닳 다하 없어지 없어져 사라지 사라져 동나 소진'],
-  ['roam', '돌아다니 돌아다녀 떠다니 떠다녀 헤매 어슬렁 배회 헤엄치 헤엄쳐 움직이는 떠도'],
-  ['come', '오는 오면 온다 와 나오 나와 나온 나타나 나타난 등장 흘러오 지나가 지나다니 지나는 달리 굴러오 굴러 날아오 날아와 날아드'],
+  ['roam', '돌아다니 돌아다녀 떠다니 떠다녀 헤매 어슬렁 배회 헤엄치 헤엄쳐 움직이는 떠도 미끄러지 미끄러져'],
+  ['come', '오는 오면 온다 와 나오 나와 나온 나타나 나타난 등장 흘러오 지나가 지나다니 지나는 달리 굴러오 굴러 날아오 날아와 날아드 지나'],
   ['light', '켜 밝히 밝혀 켠'],
   ['throw', '던지 던져 던진'],
   ['be', '있 이다 입니다 하 되 됩 된 될'],
@@ -61,7 +61,7 @@ export const EN: [Verb, string][] = [
   ['destroy', 'destroy break broke smash kill defeat pop crush clear blow slay squash burst explode extinguish hit wreck demolish eliminate shatter whack'],
   ['avoid', 'avoid dodge evade duck weave sidestep flee'],
   ['survive', 'survive last endure live stay'],
-  ['push', 'push shove slide repel knock'],
+  ['push', 'push shove repel knock'],
   ['pull', 'pull drag'],
   ['carry', 'carry deliver bring haul transport'],
   ['cover', 'cover fill'],
@@ -87,7 +87,7 @@ export const EN: [Verb, string][] = [
   ['faster', 'accelerate quicken'],
   ['slower', 'slow'],
   ['more', 'multiply increase'],
-  ['roam', 'roam wander drift patrol swim prowl'],
+  ['roam', 'roam wander drift patrol swim prowl slide'],
   ['come', 'come came appear spawn pour pass roll run ran rush'],
   ['light', 'light'],
   ['throw', 'throw toss'],
