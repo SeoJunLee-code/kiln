@@ -1,0 +1,38 @@
+# For the hub to put at .github/workflows/agenteval.yml of a branch for this run only (a workflow can be started
+# by hand only when a file of its name is on the default branch; that branch's own text is then what runs).
+# It spends money: at most $4 in all, held by lab/verify-proof/m2.ts before every call.
+name: agenteval
+on:
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "--pilot, or --problems N --models A --spent X"
+        default: '--pilot'
+      seal_to:
+        description: The public line of m2seal.ts keys (its private half stays with whoever starts this)
+        required: true
+permissions:
+  contents: read
+jobs:
+  m2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --prefix scripts/batch --no-audit --no-fund
+      - name: No prover, no run
+        run: test -f lab/verify-proof/prove.ts
+      - env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          ARGS: ${{ inputs.args }}
+          SEAL_TO: ${{ inputs.seal_to }}
+        run: |
+          read -ra list <<< "$ARGS"
+          node lab/verify-proof/m2.ts "${list[@]}" --seal-to "$SEAL_TO" --out out
+          cat out/totals.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: m2, path: out }
