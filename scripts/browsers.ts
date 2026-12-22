@@ -2,7 +2,7 @@
 //   node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N]
 //
 // A built game is opened on a plain host and on a cross-origin isolated one, and steps bench/bodies.ts's piles on Box2D and Box3D.
-// Each must reach the hash headless Kiln does (exit 1 if not); how long a tick took is printed, not judged.
+// Each must reach the hash headless Kiln does, the isolated one with its workers up (exit 1 if not); how long a tick took is printed, not judged.
 // (tests/browser.test.ts does the same in Chrome on every push.) Safari needs `sudo safaridriver --enable` once.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -37,16 +37,26 @@ for (let i = 0; ; i++) {
   await new Promise((r) => setTimeout(r, 200));
 }
 
-/** What a page does: the scene stepped a tick at a time, a turn of the event loop between two (workers come up in it). */
-const PAGE = `const [ticks, backend, done] = arguments; (async () => {
-  for (let i = 0; i < 500 && !window.kiln; i++) await new Promise((r) => setTimeout(r, 20));
-  if (!window.kiln) return { error: 'the player did not start: ' + (document.getElementById('error')?.textContent ?? '') };
-  const b = await import(new URL('./engine/backends/' + backend + '/index.js', location.href).href), ms = [];
-  let hash = '';
-  for (let i = 1; i <= ticks; i++) { const t = performance.now(); hash = kiln.runTo(i); ms.push(performance.now() - t); await new Promise((r) => setTimeout(r)); }
+/**
+ * What a page does: the scene stepped a tick at a time, a turn of the event loop between two. The first tick asks for the
+ * workers; they get up to 5 s to come up before the rest is timed.
+ */
+const PAGE = `const [ticks, backend, file, done] = arguments; (async () => {
+  const from = (f) => import(new URL('./engine/' + f, location.href).href), said = [], warn = console.warn;
+  console.warn = (...a) => { said.push(a.join(' ')); warn.apply(console, a); };
+  const [{ parseScene }, { hash, step }, { loadBackend }] = await Promise.all([from('src/scene.js'), from('src/sim.js'), from('src/physics.js')]);
+  const text = await (await fetch('./game/' + file)).text();
+  await loadBackend(backend, file, text);
+  const b = await from('backends/' + backend + '/index.js'), w = parseScene(text).world, ms = [];
+  const tick = () => { const t = performance.now(); step(w); ms.push(performance.now() - t); };
+  tick();
+  const asked = performance.now();
+  while (b.READY < b.THREADS - 1 && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
+  const up = Math.round(performance.now() - asked);
+  for (let i = 2; i <= ticks; i++) { tick(); await new Promise((r) => setTimeout(r)); }
   const s = ms.slice(1).sort((a, b) => a - b), at = (q) => +s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(1);
   let shares = true; try { new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }); } catch { shares = false; }
-  return { hash, threads: b.THREADS, ready: b.READY, build: b.BUILD, isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length };
+  return { hash: hash(w), threads: b.THREADS, ready: b.READY, up, build: b.BUILD.slice(0, 40), isolated: crossOriginIsolated, shares, cores: navigator.hardwareConcurrency, first: +ms[0].toFixed(1), p50: at(0.5), p95: at(0.95), slowest: at(1), slow: s.filter((x) => x > 1000 / 60).length, said };
 })().then(done, (e) => done({ error: String(e && e.stack || e) }));`;
 
 let bad = 0, session = '';
@@ -66,8 +76,8 @@ try {
       const site = await host(out, isolated);
       try {
         await ask('POST', `${session}/url`, { url: `${site.url}?paused&offscreen&scene=${s.file}` });
-        const got = await ask('POST', `${session}/execute/async`, { script: PAGE, args: [TICKS, s.backend] });
-        const ok = got.hash === want && got.isolated === isolated;
+        const got = await ask('POST', `${session}/execute/async`, { script: PAGE, args: [TICKS, s.backend, s.file] });
+        const ok = got.hash === want && got.isolated === isolated && got.ready === got.threads - 1;
         if (!ok) bad++;
         console.log(`${ok ? 'ok ' : 'BAD'} ${s.backend} ${isolated ? 'isolated' : 'plain   '} ${ok ? '' : `want ${want} `}${JSON.stringify(got)}`);
       } finally { site.close(); }

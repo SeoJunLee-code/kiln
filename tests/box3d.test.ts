@@ -63,7 +63,7 @@ test('box3d: a pile with movers runs with the cache check on, and the check chan
 test('box3d: one thread, two and four, the same build alone on a memory of its own, and the build without threads, give the same hash', { skip }, () => {
   const file = join(mkdtempSync(join(tmpdir(), 'kiln-box3d-')), 'pile.kiln');
   writeFileSync(file, PILE);
-  const runs = [{}, { KILN_PHYS_THREADS: '4', KILN_BOX3D_PAR_MIN: '1' }, { KILN_PHYS_THREADS: '2', KILN_BOX3D_PAR_MIN: '1' }, { KILN_BOX3D_BUILD: 'alone' }, { KILN_BOX3D_BUILD: 'compat' }].map((extra) => {
+  const runs = [{}, { KILN_PHYS_THREADS: '4', KILN_BOX3D_PAR_MIN: '1' }, { KILN_PHYS_THREADS: '2', KILN_BOX3D_PAR_MIN: '1' }, { KILN_PHYS_THREADS: '4', KILN_BOX3D_BUSY: '0' }, { KILN_BOX3D_BUILD: 'alone' }, { KILN_BOX3D_BUILD: 'compat' }].map((extra) => {
     const r = spawnSync(process.execPath, [root('tests/fixtures/box3d-hash.ts'), file, '240'], { encoding: 'utf8', env: { ...process.env, ...extra } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();

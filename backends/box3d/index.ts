@@ -130,6 +130,13 @@ if (PROFILE) {
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
 /**
+ * A smaller world is stepped on two threads once its steps take long, whatever makes them long (joints, a slow phone): the mean
+ * of LOOK steps over BUSY ms. With more than two the odd step waits for a thread the machine has given to something else.
+ * What a clock decides here is only how many threads run, which no hash sees. Not when KILN_BOX3D_PAR_MIN says who gets
+ * threads (KILN_BOX3D_BUSY, for tests).
+ */
+const BUSY = Number(env?.KILN_BOX3D_BUSY ?? 1), LOOK = 16;
+/**
  * Box3D's B3_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
  * whatever is nearer than 1.25 of it at the start for touched (b3ShapeCast: target and tolerance).
  */
@@ -196,10 +203,16 @@ function shapesOf(h: number, b: BodyDesc): void {
   else M._k3_shape_box(h, hx, hy, hz, b.density, b.friction, b.bounce);
 }
 
+/** From now on the world's steps run on n threads, which are started if they are not there yet. */
+function hand(world: number, n: number): number {
+  if (n > 1) { M._k3_threads?.(n); M._k3_world_workers(world, n); }
+  return n;
+}
+
 const JOINT_KIND: Record<string, number> = { fixed: 0, ball: 1, hinge: 2, slider: 3, rope: 4, spring: 5 };
 interface Joint { j: number; kind: number; a: number; b: number }
 interface State {
-  world: number; dt: number; threaded?: boolean; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>;
+  world: number; dt: number; threads: number; took?: number; steps?: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>;
   joints: Map<number, Joint>;
   /** A static body for joints that hold a body to a point in the world. */
   ground?: number;
@@ -321,8 +334,13 @@ function wrap(st: State): BackendWorld {
     },
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
-      if (THREADS > 1 && !st.threaded && slots.size >= PAR_MIN) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); st.threaded = true; }
+      if (st.threads < THREADS && slots.size >= PAR_MIN) st.threads = hand(world, THREADS);
+      const timed = THREADS > 1 && st.threads === 1 && !env?.KILN_BOX3D_PAR_MIN, began = timed ? performance.now() : 0;
       M._k3_world_step(world, st.dt, SUBSTEPS);
+      if (timed) {
+        st.took = (st.took ?? 0) + performance.now() - began;
+        if ((st.steps = (st.steps ?? 0) + 1) === LOOK) { if (st.took > BUSY * LOOK) st.threads = hand(world, 2); st.took = st.steps = 0; }
+      }
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
     loadLifts: true,
@@ -391,7 +409,7 @@ function wrap(st: State): BackendWorld {
 const backend: Backend = {
   name: 'box3d',
   create(gravity: number[], dt: number): BackendWorld {
-    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
+    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, threads: 1, handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
     const st = state as { image: Uint8Array; dt: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>; joints: Map<number, Joint>; ground?: number };
@@ -406,9 +424,8 @@ const backend: Backend = {
     const joints = new Map([...st.joints].map(([k, jt]) => [k, { ...jt, j: move(jt.j) }]));
     let dynamic = 0;
     for (const kind of st.kinds.values()) if (kind === 'dynamic') dynamic++;
-    const threaded = THREADS > 1 && dynamic >= PAR_MIN;
-    if (threaded) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); }
-    return wrap({ world, dt: st.dt, threaded, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground) });
+    const threads = dynamic >= PAR_MIN ? hand(world, THREADS) : 1;
+    return wrap({ world, dt: st.dt, threads, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground) });
   },
 };
 export default backend;
