@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scene, scene2 } from '../bench/bodies.ts';
+import { isolator } from '../src/build.ts';
 import { loadBackend } from '../src/physics.ts';
 import { parseScene } from '../src/scene.ts';
 import { hash, step } from '../src/sim.ts';
@@ -140,16 +141,11 @@ for (const s of SCENES) {
   for (let i = 0; i < TICKS; i++) step(w);
   s.want = hash(w);
 }
-/** Answers every request of the page from the network with the headers that make it cross-origin isolated. Keeps nothing. */
-const SW = `addEventListener('install',()=>skipWaiting());addEventListener('activate',e=>e.waitUntil(clients.claim()));
-addEventListener('fetch',e=>{const q=e.request;if(new URL(q.url).origin!==location.origin)return;
-e.respondWith(fetch(q).then(r=>{if(!r.status||r.type==='opaque')return r;const h=new Headers(r.headers);h.set('Cross-Origin-Opener-Policy','same-origin');h.set('Cross-Origin-Embedder-Policy','require-corp');h.set('Cross-Origin-Resource-Policy','same-origin');return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h})}))});
-`;
 const games = mkdtempSync(join(tmpdir(), 'kiln-phone-'));
 mkdirSync(out, { recursive: true });
 for (const s of SCENES) writeFileSync(join(games, `${s.id}.kiln`), s.text);
 execFileSync(process.execPath, [join(root, 'src/cli.ts'), 'build', join(games, 'pile3d.kiln'), '--out', out], { stdio: ['ignore', 'ignore', 'inherit'] });
 rmSync(games, { recursive: true });
 writeFileSync(join(out, 'index.html'), page(N.toLocaleString('en-US')));
-writeFileSync(join(out, 'sw.js'), SW);
+writeFileSync(join(out, 'sw.js'), isolator('require-corp'));
 console.log(`wrote ${out}: ${SCENES.map((s) => `${s.id} ends in ${s.want}`).join(', ')}`);
