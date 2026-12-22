@@ -32,7 +32,7 @@
 
 ## 열차: 여러 PR을 한 번의 CI로 (12-22 허브 20, 허브만 쓴다)
 
-1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
+1. 검토가 끝난 PR들로 깨끗한 worktree에서 `node scripts/train.ts build 12 15 18 --push`. main 위에 하나씩 squash한 가지 `claude/train-…`에서 세 OS CI가 돈다. 충돌한 PR은 빠지고 이름이 나온다. PR마다 빠른 시험(`QUICK`)도 돌아, 진 PR은 까닭과 함께 빠진다. 앞 열차 위에 겹치려면 `--on origin/claude/train-…`.
 2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. 세 OS의 `test`·`package`가 실제로 통과하지 않았으면(빠졌거나 건너뛰었으면) 거절한다.
 3. 떨어지면 `node scripts/train.ts halves 가지`가 반으로 가른 다음 명령을 준다. PR이 새로 push되거나 main이 움직이면 다시 만든다. 병합한 뒤 가지를 지운다.
 

@@ -102,6 +102,31 @@ test('screen: the display list is the picture: buttons a grid lays out, wrapped 
   assert.ok(p.world.events.some((e) => e.name === 'step'));
 });
 
+test('screen: the display list is the picture: a title made large by `art`, over a grid of buttons', { skip }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-screen-title-'));
+  const scene = PANEL.replace('entity help\n', 'entity look\n  art cave\nentity name\n  pin top 0 1.6\n  label Paint_Box\nentity go\n  pin center 0 -1\n  label Press_Enter\nentity help\n');
+  writeFileSync(join(dir, 'panel.kiln'), scene);
+  const p = Player.open(await Game.open(dir)), size = (s: string): number => { const i = p.screen().texts().find((x) => x.text === s)!; assert.ok(i, s); return i.h; };
+  assert.ok(size('Paint Box') > 1.5 * size('Press Enter'), 'the title is larger than the other words');
+  assert.deepEqual(p.screen().buttons().map((b) => b.label).sort(), ['Lit', 'Play', 'Step']);
+  const a = await agree(dir, (q) => q.wait(0.1), browser);
+  // `art` shades what it draws, so a shape's colour is not held to the list here: where the words are is.
+  assert.ok(a.texts.of >= 6 && a.texts.ok === a.texts.of, JSON.stringify(a));
+  const player = await openPlayer(join(dir, 'panel.kiln'), { browser, width: 960, height: 540 });
+  try {
+    const [w, h] = await player.page.eval<number[]>('(() => { const v = document.getElementById("view"); return [v.clientWidth, v.clientHeight]; })()'), q = Player.open(await Game.open(dir), { width: w, height: h });
+    q.wait(0.1);
+    const b = q.screen().buttons().find((x) => x.label === 'Play')!, x = b.x + b.w / 4, y = b.y + b.h / 2;
+    assert.equal(q.move(x, y).screen().buttons().find((i) => i.label === 'Play')!.edge, 'light');
+    const [was, over] = await player.page.eval<number[]>(`(() => {
+      const v = document.getElementById('view'), r = v.getBoundingClientRect(), k = v.width / v.clientWidth;
+      const at = (x, y, t) => { v.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + x, clientY: r.top + y })); kiln.runTo(t); const d = v.getContext('2d').getImageData(Math.round(${b.x + 1} * k), Math.round(${y} * k), 1, 1).data; return d[0] + d[1] + d[2]; };
+      return [at(1, ${h - 2}, 6), at(${x}, ${y}, 7)];
+    })()`);
+    assert.ok(over > was + 60, `the edge was ${was} and is ${over} with the pointer over it`);
+  } finally { await player.close(); }
+});
+
 test('screen: a control under the pointer, and one held down, look as the page draws them', { skip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-screen-hover-')), file = join(dir, 'panel.kiln');
   writeFileSync(file, PANEL);

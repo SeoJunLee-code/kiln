@@ -323,3 +323,21 @@ test('the S1 checks: a game drawn in a part of the page, that keeps what was pic
   assert.deepEqual(await fails('{ g.coins++; park(w, id); }', '{ if (!o.dir) { g.coins++; o.dir = 1; } }', [5]), [5]);
   assert.deepEqual(await fails('g.dist = 0; g.coins = 0;', 'g.dist = g.best ? k.fx(40) : 0; g.coins = 0;', [7]), [7]);
 });
+
+test('the S1 checks: a game whose end is another scene (the runner starter) is read as one that ends where it was played', async () => {
+  const at = (x: string): string => fileURLToPath(new URL(`../${x}`, import.meta.url)), made = at('templates/runner');
+  const [bar, again, same, pause] = (await prove(made, at('proof/prove/checks/S1.ts'), { only: [6, 7, 8, 9] })).rows.map((r) => `${r.n} ${r.v} ${r.why}`);
+  assert.match(bar, /^6 pass touching nothing, the run ended on a bar .*Run over \| 17 m/);
+  assert.match(again, /^7 pass .*new run from 0 m, 0 coins/);
+  assert.match(same, /^8 pass both runs ended at 17 m against the same obstacle/);
+  assert.match(pause, /^9 pass P at 12 m: "Paused/);
+  // A panel with another distance than the run's: that is the reason given, not what follows from it.
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-prove-runner-')), script = readFileSync(join(made, 'runner.ts'), 'utf8'), was = 'g.last = g.dist;';
+  assert.ok(script.includes(was));
+  cpSync(made, dir, { recursive: true });
+  writeFileSync(join(dir, 'runner.ts'), script.replace(was, 'g.last = 0;'));
+  for (const r of (await prove(dir, at('proof/prove/checks/S1.ts'), { only: [6, 7] })).rows) {
+    assert.equal(r.v, 'fail');
+    assert.match(r.why, /the panel says 0 m, and the run had shown \d\d m when it ended/);
+  }
+});

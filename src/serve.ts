@@ -191,13 +191,18 @@ export function sceneSite(sceneFile: string, inputFile: string | undefined, befo
 
   // Pages told of changed game files. The folder is watched while one of them is open; a burst
   // of writes (an editor saves in steps) goes out as one event once it has been quiet 8 ms, or 60 ms
-  // while a file is empty (cut before it is written). A write that comes later is an event of its own.
-  const pages = new Set<import('node:http').ServerResponse>(), changed = new Set<string>();
+  // while a file is empty (cut before it is written). A write that comes later is an event of its own, unless the file's
+  // bytes are those last told of: a system may give notice of one save twice, and the page would hold the new code against
+  // itself and say that nothing changed.
+  const pages = new Set<import('node:http').ServerResponse>(), changed = new Set<string>(), told = new Map<string, string>();
   let watcher: FSWatcher | undefined, quiet: ReturnType<typeof setTimeout> | undefined;
   const tell = (): void => {
-    const names = JSON.stringify([...changed].sort());
+    const names = [...changed].sort().filter((f) => {
+      const b = here(f), now = b ? createHash('sha256').update(b).digest('hex') : 'gone';
+      return told.get(f) !== now && !!told.set(f, now);
+    });
     changed.clear();
-    for (const p of pages) p.write(`data: ${names}\n\n`);
+    if (names.length) for (const p of pages) p.write(`data: ${JSON.stringify(names)}\n\n`);
   };
   const changes = (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse): void => {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' });
@@ -212,7 +217,7 @@ export function sceneSite(sceneFile: string, inputFile: string | undefined, befo
     }).on('error', () => unwatch());
     req.on('close', () => { pages.delete(res); if (!pages.size) unwatch(); });
   };
-  const unwatch = (): void => { watcher?.close(); watcher = undefined; clearTimeout(quiet); };
+  const unwatch = (): void => { watcher?.close(); watcher = undefined; clearTimeout(quiet); told.clear(); };
 
   const handle = (req: IncomingMessage, res: ServerResponse, url: string): void => {
     if (opts.onRequest) {

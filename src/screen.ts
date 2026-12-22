@@ -12,7 +12,7 @@
 //
 // Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has
 // the colour it was given, not the shade it is lit to), animation frames of a sheet.
-import { artOf } from './art.ts';
+import { artOf, titleOf } from './art.ts';
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
 import { labelText, tileRows } from './sim.ts';
@@ -225,12 +225,13 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
       items.push({ id, kind: 'text', text: s, color: BG, ...textBox(s, size, x + w / 2, y + h / 2, 'center', 'middle'), order: items.length, ...(it.pinned ? { pinned: true } : {}) });
     }
   }
+  const title = art && titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));
   for (const id of world.query('label').filter(placed)) {
     const l = world.get(id, 'label')!, [x, y, w, h, un] = rect(id);
     const cell = cells.has(id), where = cell || world.has(id, 'box') ? '' : (world.get(id, 'pin')?.where as string) ?? '';
     // One the part `ui` draws (in a cell, wrapped, with a font) is in the middle of its box; others are above it, but on a button.
     const own = cell || world.has(id, 'wrap') || world.has(id, 'font'), mid = where || world.has(id, 'button') || (own && (cell || world.has(id, 'box')));
-    const size = Math.max(11, un * 0.42 * (((world.get(id, 'font')?.size as number) ?? 27525) / 27525)), rows = own ? linesOf(world, id) : [];
+    const size = id === title?.id ? title.size * un : Math.max(11, un * 0.42 * (((world.get(id, 'font')?.size as number) ?? 27525) / 27525)), rows = own ? linesOf(world, id) : [];
     const align = where.includes('left') ? 'left' : where.includes('right') ? 'right' : 'center';
     const base = !mid ? 'bottom' : where.includes('top') ? 'top' : where.includes('bottom') ? 'bottom' : 'middle';
     const text = labelText(world, id);
