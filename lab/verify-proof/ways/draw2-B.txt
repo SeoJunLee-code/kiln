@@ -1,0 +1,61 @@
+#B1 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game title2.kiln:10 `button start load:race.kiln key=enter` to title2.kiln => `button start load:title2.kiln key=enter`
+  before 1: title2.kiln opens nothing but itself: there is no way back from it
+  after 1: title2.kiln opens nothing but itself: there is no way back from it
+#B2 ome/user/kiln/lab/verify-proof/practice/new/gems lost.kiln:12 `button retry load:gems.kiln key=enter` to won.kiln => `button retry load:won.kiln key=enter`
+  before 1: (done fails: open=expects)
+  after 1: (done fails: open=expects)
+#B3 /home/user/kiln/lab/verify-proof/practice/gold gold.kiln:24 `trigger hero win load:won.kiln` to gold.kiln => `trigger hero win load:gold.kiln`
+  before 2: seen, not judged: won.kiln:3 the first screen: 100% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (1 more after this one) ;; (done fails: open=expects)
+  after 2: seen, not judged: won.kiln:3 the first screen: 100% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (1 more after this one) ;; (done fails: open=expects)
+#B4 roof/compare/runs-2026-12-03/H3-norecipes-3/game level3.kiln:91 `when dead load:gameover.kiln` to level2.kiln => `when dead load:level2.kiln`
+  before 0: 
+  after 0: 
+#B5 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-1/run/game finished.kiln:37 `button back load:title.kiln key=enter` to race.kiln => `button back load:race.kiln key=enter`
+  before 1: race.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played
+  after 2: race.kiln shows race.race.time: 0 after the one play that leads there, as if nothing had been played ;; finished back or title start > race reads "Lap 1/3 0.0 s 1st 0 km/h" "3"
+#B6 /home/user/kiln/lab/verify-proof/practice/jump lost.kiln:12 `button again load:jump.kiln key=enter` to won.kiln => `button again load:won.kiln key=enter`
+  before 0: 
+  after 0: 
+#B7 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game title2.kiln:10 `button start load:race.kiln key=enter` to title2.kiln => `button start load:title2.kiln key=enter`
+  before 1: title2.kiln opens nothing but itself: there is no way back from it
+  after 2: title2.kiln opens nothing but itself: there is no way back from it ;;  (time for 4 of 6 such lines and conditions)
+#B8 ome/user/kiln/lab/verify-proof/practice/new/quiz quiz.kiln:18 `button brick load:wrong.kiln key=2` to right.kiln => `button brick load:right.kiln key=2`
+  before 1: (done fails: open=expects)
+  after 1: (done fails: open=expects)
+#B9 /home/user/kiln/lab/verify-proof/practice/catch catch.kiln:25 `when lose load:lost.kiln` to won.kiln => `when lose load:won.kiln`
+  before 1: seen, not judged: lost.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one)
+  after 1: seen, not judged: lost.kiln:3 the first screen: 76% of it is one colour, nothing moves in 5 seconds. To change it: an entity with `art hills` (or forest city cave sea space dusk room: guide art) (3 more after this one)
+#B10 /home/user/kiln/lab/verify-proof/practice/jump lost.kiln:12 `button again load:jump.kiln key=enter` taken out => ``
+  before 0: 
+  after 0: 
+#B11 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game title2.kiln:10 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 0: 
+  after 0: 
+#B12 /home/user/kiln/lab/verify-proof/practice/key won.kiln:12 `button again load:key.kiln key=enter` to won.kiln => `button again load:won.kiln key=enter`
+  before 1: won.kiln opens nothing but itself: there is no way back from it
+  after 1: won.kiln opens nothing but itself: there is no way back from it
+#B13 x/proof/compare/runs-2026-12-03/H3-noroll-3/game level1.kiln:65 `keep tally` taken out => ``
+  before 1: level2.kiln shows score.tally.n: 0 after the one play that leads there, as if nothing had been played
+  after 3: level2.kiln shows score.tally.n: 0 after the one play that leads there, as if nothing had been played ;; level1 won > level2 reads "Score: 0" "Lives: 3" "Time: 60" ;; level2 won > level3 reads "Score: 4" "Lives: 3" "Time: 60"
+#B14 ome/user/kiln/lab/verify-proof/practice/new/quiz wrong.kiln:12 `button next load:quiz.kiln key=enter` to right.kiln => `button next load:right.kiln key=enter`
+  before 1: (done fails: open=expects)
+  after 1: (done fails: open=expects)
+#B15 /home/user/kiln/lab/verify-proof/practice/dodge won.kiln:12 `button again load:dodge.kiln key=enter` to won.kiln => `button again load:won.kiln key=enter`
+  before 1: won.kiln opens nothing but itself: there is no way back from it
+  after 1: won.kiln opens nothing but itself: there is no way back from it
+#B16 827494183/scratchpad/effort/x/S1-kiln-5/run/game title.kiln:32 `button start load:run.kiln key=enter` to thrust.kiln => `button start load:thrust.kiln key=enter`
+  before 0: 
+  after 2: title start > thrust reads "THRUST RUNNER" "Best: 0 m" ;; over again > run reads "0 m Coins: 0" "Space/Up: fly P: pause"
+#B17 f/ttvg/v13-s2-2026-12-17-void/S2-kiln-1/run/game title.kiln:10 `button start load:race.kiln key=enter` to title.kiln => `button start load:title.kiln key=enter`
+  before 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input that moves on) ;; why=play-through ;; next: 
+  after 5: not done, and the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks) ;; FAIL play-through: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time with the same input and kept state (hint: the input of one of these scenes ends in the same load again; give it an input that moves on) ;; why=play-through ;; next: from title.kiln: E K132 the game goes round for ever: title.kiln > title.kiln, each time 
+#B18 827494183/scratchpad/effort/x/S1-kiln-3/run/game over.kiln:11 `keep run` taken out => ``
+  before 0: 
+  after 0: 
+#B19 /proof/ttvg/v13-s2-2026-12-17/S2-kiln-3/run/game title2.kiln:10 `button start load:race.kiln key=enter` to finished.kiln => `button start load:finished.kiln key=enter`
+  before 0: 
+  after 0: 
+#B20 /home/user/kiln/lab/verify-proof/practice/coins won.kiln:12 `button again load:coins.kiln key=enter` to won.kiln => `button again load:won.kiln key=enter`
+  before 1: (done fails: open=expects)
+  after 1: (done fails: open=expects)
+done B 20
