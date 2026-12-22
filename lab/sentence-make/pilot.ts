@@ -76,13 +76,16 @@ export function pilot(game: Game, script: Scripts, aim: 'win' | 'lose' | `r${num
   function choose(me: number): Set<string> {
     const t = G('thing', me), my = tagOf(me), out = new Set<string>(), pre = t.who === 2 ? '2:' : '';
     const good = aim === 'lose' ? 'lose' : 'win', bad = aim === 'lose' ? 'win' : 'lose', side = t.who === 2 ? 2 : players.length > 1 ? 1 : 0;
-    const wants = one ? lead(one, my) : ends(good, side).concat(aim === 'lose' && players.length > 1 ? ends('win', 2) : []).flatMap((r) => lead(r, my));
+    // Of two at one keyboard a rule may be about one of them: that one plays for it and the other stands still.
+    const whose = !one ? (players.length > 1 ? (aim === 'win' ? 1 : 2) : 0) : players.length > 1 ? +(one.do.find((d) => d[0] === 'win')?.[1] ?? /_([12])$/.exec([...one.when, ...one.do.flat()].find((v) => /_[12]$/.test(v)) ?? '')?.[1] ?? 0) : 0;
+    if (whose && t.who !== whose) return out;
+    const wants = whose ? ends('win', whose).flatMap((r) => lead(r, my)) : one ? lead(one, my) : ends(good, side).concat(aim === 'lose' && players.length > 1 ? ends('win', 2) : []).flatMap((r) => lead(r, my));
     const fears = ends(bad, 0).filter((r) => !(players.length > 1 && r.do.some((d) => d[0] === 'win'))).flatMap((r) => lead({ ...r, if: null }, my));
     if (aim !== 'lose') for (const r of rules) for (const d of r.do) if (d[0] === 'add' && ((+d[2] < 0 && !fears.length) || +d[2] < 0) && ends('win', 0).some((q) => q.when[1] === d[1] || q.if?.[1] === d[1])) fears.push(...lead({ ...r, if: null }, my));
     // Whom to go to, and whom to keep from: what is feared to leave is gone to, what is wanted to leave is let go.
     const other = (x: Want): string | null => (x.a === my ? x.b : x.b === my ? x.a : null);
     const go: number[] = [], shun: number[] = [], shoot: number[] = [];
-    for (const x of wants) { if (x.kind === 'touch' && other(x)) go.push(...on(other(x)!)); else if (x.kind === 'shoot') shoot.push(...on(x.b)); else if (x.kind === 'leave' && x.a !== my) shun.push(...on(x.a)); }
+    for (const x of wants) { if (x.kind === 'touch' && other(x)) go.push(...on(other(x)!)); else if (x.kind === 'shoot') shoot.push(...on(x.b)); else if (x.kind === 'leave' && x.a !== my) { const mine = players.length > 1 && x.b === (mid(me)[0] < F.w / 2 ? 'left' : 'right'); (players.length > 1 && !mine ? go : shun).push(...on(x.a)); } } // (past the other one: send it back)
     const spares = (tag: string): boolean => rules.some((r) => r.when[0] === 'touch' && r.when.includes(tag) && r.when.includes(my) && r.do.some((d) => d[0] === 'push' || d[0] === 'gone')) || on(tag).some((id) => G('thing', id).move === 'bounce');
     const save: number[] = [];
     for (const x of fears) {
@@ -162,6 +165,7 @@ export function pilot(game: Game, script: Scripts, aim: 'win' | 'lose' | `r${num
   }
 
   function walk(me: number, t: Any, go: number[], bads: number[], out: Set<string>, pre: string): Set<string> {
+    if (!go.length && !bads.length && t.move !== 'keys-turn') return out;
     const map = w.ids.get('map'), rows: string[] | undefined = map === undefined ? undefined : (G('tiles', map).rows as string).split('\n'), dig = rules.some((r) => r.when[2] === 'soil');
     const from: [number, number] = t.gx >= 0 ? [t.gx, t.gy] : cell(me), body = on(`${tagOf(me)}-body`).map((id) => `${cell(id)}`), goals = new Set(go.map((id) => `${cell(id)}`));
     // Walls that are things stand in the way unless they are what is gone to.

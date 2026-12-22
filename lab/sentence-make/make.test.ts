@@ -10,7 +10,7 @@ import type { Table } from './table.ts';
 
 const shape = (t: Table): string[] => t.rules.map((r) => `${r.when.join(' ')}${r.if ? ` if ${r.if.join(' ')}` : ''} > ${r.do.map((d) => d.join(' ')).sort().join(', ')}`).sort();
 test('the practice sentences come to a game that is won and lost, and replays to the same hash', () => {
-  for (const p of PRACTICE) { const m = make(p.text); assert.ok(m.game, p.text); const { proof } = prove(m.table); assert.ok(proof.win && proof.lose && proof.replayed, p.text); }
+  for (const p of PRACTICE) { const m = make(p.text); assert.ok(m.game, p.text); const { proof } = prove(m.table); assert.ok(proof.win && proof.lose && proof.replayed && Object.values(proof.rules).every(Boolean), p.text); }
 });
 test('the same sentence gives the same game, byte for byte', () => {
   for (const p of PRACTICE) assert.equal(make(p.text).game!.scene, make(p.text).game!.scene);

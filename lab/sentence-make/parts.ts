@@ -215,7 +215,7 @@ export default (k: Any): void => {
       const u = w.get(o, 'thing');
       u.gx = x + dx; u.gy = y + dy; u.cell = 1; u.speed = w.get(id, 'thing').speed;
     }
-    if (c === '=') { dig(w, x, y); w.emit('dig', w.names[id], ''); }
+    if (c === '=') { dig(w, x, y); for (const r of w.query('rule')) if (/^touch:[^:]+:soil$/.test(w.get(r, 'rule').when)) w.emit(w.names[r], w.names[id], ''); }
     return true;
   }
   /** The body of what grows: each piece goes where the one before it was. */
