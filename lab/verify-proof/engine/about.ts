@@ -4,6 +4,8 @@
 // on copies that have nothing to do with the row shows nothing of the row.
 import type { Copy } from './copies.ts';
 
+/** A number the row says and nothing has. `at`: a rule about the same thing with another number. */
+export interface Lack { v: number; at?: Copy }
 /** `any`: of all the copies one. `about`: of those that touch what the row names. `number`: of those that make a number it says one more, or one less. */
 export interface Demand { n: number; kind: 'any' | 'about' | 'number'; copies: Copy[]; says: string }
 
@@ -54,23 +56,23 @@ function asked(all: string[], copies: Copy[], avoid: boolean): Set<string> {
 }
 
 /** `row`: its cells but for the number and the kind. `asks`: its expects. `plain`: it is of what is there to begin with (a thing, nothing done), not of a rule. `came`: when the events it asks of came, in seconds. */
-export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false, came: number[] = [], keys: Set<string> = new Set()): { list: Demand[]; names: Set<string>; lacks: number[] } {
+export function demands(n: number, row: string, asks: string[], copies: Copy[], plain = false, came: number[] = [], keys: Set<string> = new Set()): { list: Demand[]; names: Set<string>; lacks: Lack[] } {
   const said = new Set(words(row.replace(/`[^`]*`/g, ' ')).filter((w) => !SMALL.has(w))), must = copies.filter((k) => k.kind !== 'script' && k.kind !== 'thing');
   const about = must.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), names = new Set(about.flatMap((k) => [...touches(k)].filter((w) => said.has(w))));
   const list: Demand[] = [{ n, kind: 'any', copies, says: '' }];
   if (plain) return { list, names, lacks: [] };
   const by = asked(asks, copies, /avoid|dodge|stay clear|keep clear|without|피하|닿지 않|안 닿/i.test(row));
   if (about.length && ![...names].some((w) => by.has(w))) list.push({ n, kind: 'about', copies: about, says: [...names].map((x) => `'${x}'`).join(', ') });
-  const lacks: number[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
+  const lacks: Lack[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
   const timed = /\bseconds?\b|\bsec\b|초/i.test(row);
   for (const v of numbersIn(row, keys)) {
     const numbers = must.filter((k) => k.kind === 'number'), has = numbers.filter((k) => k.value === v), akin = numbers.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), near = has.filter((k) => [...touches(k)].some((w) => said.has(w))), use = near.length ? near : names.size ? [] : has.filter((k) => k.file.endsWith('.kiln'));
     if (use.length) for (const by of [1, -1] as const) { const one = use.filter((k) => k.by === by); if (one.length) list.push({ n, kind: 'number', copies: one, says: String(v) }); }
     // The number is nowhere: neither a rule of the game nor what an expect asks for (a time is shown by when its event came).
-    else if ((!has.length || akin.length) && !values.includes(v) && !(timed && came.some((t) => Math.abs(t - v) <= 0.1))) lacks.push(v);
+    else if ((!has.length || akin.length) && !values.includes(v) && !(timed && came.some((t) => Math.abs(t - v) <= 0.1))) lacks.push({ v, at: akin.find((k) => k.value !== v) });
   }
   // "The count is 0 again", "from 3 to 0": a value that is told is one that is asked for.
-  for (const m of row.replace(/`[^`]*`/g, ' ').matchAll(/\b(?:is|are|to|reads|shows) (\d+)\b(?![.:]\d)|(\d+)(?:이 된다|으로|로 돌아)/g)) { const v = +(m[1] ?? m[2]); if (v < 2 && asks.length && !values.includes(v)) lacks.push(v); }
+  for (const m of row.replace(/`[^`]*`/g, ' ').matchAll(/\b(?:is|are|to|reads|shows) (\d+)\b(?![.:]\d)|(\d+)(?:이 된다|으로|로 돌아)/g)) { const v = +(m[1] ?? m[2]); if (v < 2 && asks.length && !values.includes(v)) lacks.push({ v }); }
   return { list, names, lacks };
 }
 

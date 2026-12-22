@@ -1,11 +1,12 @@
 // node --test lab/verify-proof/engine/verify.test.ts
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { prove } from '../prove.ts';
 import { demands, numbersIn, unlike } from './about.ts';
 import { copiesOf } from './copies.ts';
 import { verify } from './verify.ts';
@@ -87,4 +88,12 @@ test('things of one kind that do not do the same', () => {
 test('a row asks for a copy of its number both ways', () => {
   const files = new Map([['a.kiln', 'world hz=60\n\nentity lives\n  tally fell 3 -1 then=dead\n']]), d = demands(1, 'Lose three lives | it is over', ['expect event dead by 9'], copiesOf(files));
   assert.deepEqual(d.list.filter((x) => x.kind === 'number').map((x) => x.copies[0].by).sort(), [-1, 1]);
+});
+
+test('the answer says which side is to be changed: an end nobody sees is the game, a line too loose the promise', async () => {
+  const of = (edits: [string, string, string][]): Promise<Awaited<ReturnType<typeof prove>>> => changed('jump', edits, (d) => prove({ dir: d, files: Object.fromEntries(readdirSync(d).filter((f) => /\.(kiln|input|md)$/.test(f)).map((f) => [f, readFileSync(join(d, f), 'utf8')])), checks: [1, 2, 3, 4, 5, 6, 7], still: [6, 7], before: [] }, 4000));
+  const unseen = (await of([['jump.kiln', '  when dead load:lost.kiln\n', ''], ['jump.fall.input', 'expect event load by 307\n', '']])).unwatched.filter((u) => !u.looks);
+  assert.ok(unseen.length && unseen.every((u) => u.mend === 'game' && u.do), JSON.stringify(unseen));
+  const loose = (await of([['jump.win.input', 'expect count win == 0 at 182\nexpect event win by 184\nexpect event load by 184\n', 'expect at 100 hero.pos.x > 5\n']])).unwatched.filter((u) => !u.looks);
+  assert.ok(loose.length && loose.every((u) => u.mend !== 'game'), JSON.stringify(loose));
 });
