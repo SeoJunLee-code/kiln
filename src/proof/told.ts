@@ -52,6 +52,10 @@ export async function told(where: string, ms: number): Promise<string[]> {
     if (first && [...g.files.keys()].some((f) => f.endsWith('.kiln') && keeps(f))) go([], first);
     const into = [...g.files.keys()].filter((f) => f.endsWith('.kiln') && keeps(f)).map((f) => ({ f, by: cases.filter((c) => c.scene !== f && right.get(c.id)!.opened === f).slice(0, 6).map((c) => c.id) })).filter((x) => x.by.length);
     const WON = /^(win|won|victory|cleared?)$/i, LOST = /^(lose|lost|dead|died|gameover|failed)$/i;
+    // How far each scene is from the first: what is further on goes on with the game, what is nearer starts it anew.
+    const depth = new Map<string, number>(first ? [[first, 0]] : []);
+    for (const [at, d] of depth) for (const c of cases) { const to = right.get(c.id)!.opened; if (c.scene === at && to !== undefined && g.files.has(to) && !depth.has(to)) depth.set(to, d + 1); }
+    const further = [...new Map(cases.flatMap((c) => { const to = right.get(c.id)!.opened; return to !== undefined && (depth.get(to) ?? 0) > (depth.get(c.scene) ?? Infinity) ? [[`${c.scene} ${to}`, { c, to }] as const] : []; })).values()].slice(0, 12);
     // Each key once in a scene, by the play that taps it first; the walls once a scene.
     const holds = new Map<number, string[]>(), taken = new Set<string>(), walled = [...g.files].filter(([f, t]) => f.endsWith('.kiln') && /^ {2}tiles\b/m.test(t) && /^ {2}ctrl\b/m.test(t)).flatMap(([f]) => cases.find((c) => c.scene === f)?.id ?? []);
     for (const c of cases) if (c.input) for (const k of tapped(g.files.get(c.input)!)) if (!taken.has(`${c.scene} ${k}`)) { taken.add(`${c.scene} ${k}`); (holds.get(c.id) ?? holds.set(c.id, []).get(c.id)!).push(k); }
@@ -60,7 +64,7 @@ export async function told(where: string, ms: number): Promise<string[]> {
       const to = [...t.matchAll(/\bload:([^+\s]+)/g)].map((m) => m[1]);
       if (f.endsWith('.kiln') && to.length && to.every((x) => x === f) && !/^use |^ {2}(ctrl|drive|car)\b/m.test(t) && [...g.files].some(([o, x]) => o !== f && x.includes(`load:${f}`))) left.push({ key: `${f} itself`, was: '', at: '', scene: f, text: `${f} opens nothing but itself: there is no way back from it` });
     }
-    const jobs = [...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
+    const jobs = [...[...holds].map(([id, hold]) => () => hands.do({ what: 'again', cases: [id], hold, until }, 5000)), ...walled.map((id) => () => hands.do({ what: 'again', cases: [id], gaps: true, until }, 5000)), ...into.map((x) => () => hands.do({ what: 'again', cases: x.by, to: x.f, until }, 5000)), ...further.map(({ c, to }) => () => hands.do({ what: 'again', cases: [c.id, ...cases.filter((o) => o !== c && o.scene === c.scene).slice(0, 5).map((o) => o.id)], to, on: true, until }, 5000)), ...ways.map((w) => () => hands.do({ what: 'again', cases: w, until }, 5000)), ...cases.filter((c) => c.input).map((c) => () => {
       const p = right.get(c.id)!, own = p.events.find(([, n]) => WON.test(n) || LOST.test(n)), others = own && [...new Set([...g.files.values()].flatMap((t) => [...t.matchAll(/\b(\w+)\b/g)].map((m) => m[1])))].filter((n) => (WON.test(own[1]) ? LOST : WON).test(n));
       return hands.do({ what: 'again', cases: [c.id], until, ...(own && others!.length && !p.opened ? { ends: { over: own[0], others: others! } } : {}) }, 5000);
     })];
@@ -77,6 +81,8 @@ export async function told(where: string, ms: number): Promise<string[]> {
     });
     await Promise.all([...jobs.map(async (j) => { if (now() < until) take((await j())?.left); }), ...idle.map(async (f) => { if (now() < until) await f(); })]);
     if (whose.length) out.push(`does not say whose: ${some(whose, '; ')}`);
+    // Said once: that it shows 0 after every play is why it was looked at.
+    for (const x of [...left]) if (x.lost && left.some((y) => y.text?.startsWith(`${x.scene} shows `) && y.text.includes(x.lost!))) left.splice(left.indexOf(x), 1);
     if (left.length) out.push(`played again or on: ${some(left.map((x) => x.text ?? `${x.key} was ${x.was} at the first start and is another one after ${x.at}`), '; ')}`);
 
     // Lines that could go, or be turned round, and nothing would fail.

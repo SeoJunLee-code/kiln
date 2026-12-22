@@ -12,6 +12,7 @@
 //
 // Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has
 // the colour it was given, not the shade it is lit to), animation frames of a sheet.
+import { artOf } from './art.ts';
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
 import { labelText, tileRows } from './sim.ts';
@@ -128,6 +129,9 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     else if (listed.has(n)) heard.push({ tone: -1 - listed.get(n)! });
   }
   const scr: Screen = { width: cw, height: ch, tick: world.tick, mode: use3 ? '3d' : '2d', background: BG, items, heard };
+  // Drawn in a style (src/art.ts): its sky is behind, and what has no colour of its own has the ground's. A thing's own colour is its body's still.
+  const art = artOf(world);
+  if (art && !use3) scr.background = css(art.sky);
   if (use3) three(world, eyeId, view, scr);
   if (use3 && !hud) return scr;
 
@@ -161,7 +165,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
           if (row[c] === '.' && !how) continue;
           const x = u(p.x) * scale + ox + c * size, y = u(p.y) * scale + oy + r * size;
           const pic = how?.[1] ? look?.(how[1]) : undefined;
-          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e')), order: items.length, ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
+          items.push({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x, y, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(how?.[0] || ((t.solid as string).includes(row[c]) ? art?.land ?? '#3a404b' : '#59616e')), order: items.length, ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
         }
       });
       m++;
@@ -196,7 +200,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     if (alpha <= 0) continue;
     const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button');
     const state = stateOf(id, [x, y, w, h]), themed = state ? (world.get(id, 'theme')?.[state > 1 ? 'press' : 'hover'] as string) || '' : '';
-    const fill = themed || ((world.has(id, 'solid') || button || world.has(id, 'slider') || world.has(id, 'field')) && color === 'white' ? '#3a404b' : color === 'white' ? '#d7dbe2' : color);
+    const plain = world.has(id, 'slider') || world.has(id, 'field') ? '#3a404b' : world.has(id, 'solid') || button ? art?.land ?? '#3a404b' : '#d7dbe2', fill = themed || (color === 'white' ? plain : color);
     const turn = r && r.axis === 'z' ? u(r.angle) : 0;
     const pts = String(world.get(id, 'poly')?.pts).split(',').map(Number), n = pts.length;
     const kind: Kind = sp?.image ? 'image' : world.has(id, 'round') ? 'round' : n > 5 && !(n % 2) && !pts.some(isNaN) ? 'poly' : 'box';
