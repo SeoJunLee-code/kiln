@@ -2,6 +2,7 @@
 // game, what the way's own check finds, how much of the request the game keeps, and how it looks beside the others with the names covered.
 // The rules, written before any run: docs/VERSUS-3WAY-2026-12-22.ko.md. `run` and `pairs` cost money unless --fake; the rest costs nothing.
 //   node bench/versus3/run.ts setup                                         once per machine: Godot, the tool servers, Kiln's npm package
+//   --first with plan, run or all adds the fourth arm: Kiln with the request written down as checks before there is a game
 //   node bench/versus3/run.ts plan [--set small|large]                      the runs in their order, the requests' hashes, the most it can cost
 //   node bench/versus3/run.ts all --out DIR --fake [--only GAME,GAME] [--way W,W]   every step with a made-up model: what the test does
 //   node bench/versus3/run.ts selftest [--part 1/4]                          the right games pass every check, the broken ones do not
@@ -14,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { encodePng, type Picture } from '../../src/png.ts';
+import { expectsOf } from '../../src/new.ts';
 import { sheetOf } from '../../src/sheet.ts';
 import { jsonObjects } from '../../scripts/answers.ts';
 import { BUILD, claudeArgs, claudeCode, JUDGE, ledgerEntry, rng, runClaude } from '../../scripts/ttvg.ts';
@@ -31,17 +33,18 @@ export const SETS = {
 export type SetName = keyof typeof SETS;
 const SECONDS = 2400;
 
-export interface Go { game: string; way: Way; rep: number }
+export interface Go { game: string; way: Way; rep: number; /** The fourth arm: Kiln, with the request written down as checks first (kit.ts FIRST). */ first?: true }
 /** The ways of one game and repetition side by side, in an order by lot, so that no way has the good hour to itself. */
-export function plan(set: SetName): Go[] {
-  const { games, reps } = SETS[set], next = rng(`${SEED} order ${set}`), out: Go[] = [];
-  for (let rep = 1; rep <= reps; rep++) for (const { game } of draw().slice(0, games)) { const left: Way[] = [...WAYS]; while (left.length) out.push({ game, way: left.splice(Math.floor(next() * left.length), 1)[0], rep }); }
+export function plan(set: SetName, first = false): Go[] {
+  // The fourth arm has a lot of its own: with it or without, the order of the three stays the same.
+  const { games, reps } = SETS[set], next = rng(`${SEED} order ${set}`), place = rng(`${SEED} first ${set}`), out: Go[] = [];
+  for (let rep = 1; rep <= reps; rep++) for (const { game } of draw().slice(0, games)) { const left: Way[] = [...WAYS]; while (left.length) out.push({ game, way: left.splice(Math.floor(next() * left.length), 1)[0], rep }); if (first) out.splice(out.length - Math.floor(place() * 4), 0, { game, way: 'kiln', rep, first: true }); }
   return out;
 }
-export const nameOf = (g: Go): string => `${g.game}-${g.way}-${g.rep}`;
+export const nameOf = (g: Go): string => `${g.game}-${g.way}${g.first ? '-first' : ''}-${g.rep}`;
 
 export interface RunRecord extends Go { usd: number; /** Until the agent said it was done. */ seconds: number; /** Until its process was gone. */ wall: number; turns: number; output: number; cacheRead: number; cut: boolean; /** Why it ended by a cap, if it did. */ capped?: string; peeked: boolean; claudeCode?: string; model: string }
-export interface GameScore extends Score { /** Seconds until the folder first held a game that starts. */ playable: number | null; verify: 'ok' | 'wrong' | 'none'; planted?: Caught }
+export interface GameScore extends Score { /** Checks kept by the first game that starts. */ firstKept: number | null; /** Kiln: `expect` lines in the first folder that had a scene or an input, and at the end. */ expects?: { first: number; end: number }; /** Seconds until the folder first held a game that starts. */ playable: number | null; verify: 'ok' | 'wrong' | 'none'; planted?: Caught }
 
 const read = <T>(f: string): T => JSON.parse(readFileSync(f, 'utf8')) as T, write = (f: string, v: unknown): void => writeFileSync(f, `${JSON.stringify(v, null, 1)}\n`);
 
@@ -67,7 +70,11 @@ function watchFolder(dir: string, snaps: string): () => void {
   return () => { clearInterval(timer); seen = stamp(); look(); };
 }
 
-interface Options { out: string; set: SetName; fake: boolean; dry: boolean; only?: string[]; ways: Way[]; model: string; effort: string }
+/** Dollars for these ways: a third of the set's each, and as much again for the fourth arm. */
+export const capOf = (set: SetName, ways: Way[], first: boolean): number => SETS[set].cap * (ways.length + (first && ways.includes('kiln') ? 1 : 0)) / WAYS.length;
+const looksCap = (set: SetName, first: boolean): number => SETS[set].pairCap * (first ? 4 : 3) / 3;
+
+interface Options { out: string; set: SetName; fake: boolean; dry: boolean; only?: string[]; ways: Way[]; first: boolean; model: string; effort: string }
 const FAKE = fileURLToPath(new URL('fake.ts', import.meta.url));
 const claude = (fake: boolean): string => (fake ? FAKE : process.env.KILN_CLAUDE ?? 'claude');
 
@@ -76,31 +83,37 @@ async function runAll(o: Options): Promise<number> {
   if (!o.fake && !o.dry && !process.env.ANTHROPIC_API_KEY) { console.log('no ANTHROPIC_API_KEY: a counted run is the workflow versus3.yml, on the repository\'s key; --fake and --dry cost nothing'); return 2; }
   const spent = (): number => (existsSync(money) ? readFileSync(money, 'utf8').split('\n').filter(Boolean).reduce((n, l) => n + (JSON.parse(l) as { usd: number }).usd, 0) : 0);
   // Each way may run on a machine of its own: then it has a third of the money.
-  const cap = s.cap * o.ways.length / WAYS.length;
+  const cap = capOf(o.set, o.ways, o.first);
   let stopped = 0;
-  for (const g of plan(o.set)) {
+  for (const g of plan(o.set, o.first)) {
     if ((o.only && !o.only.includes(g.game)) || !o.ways.includes(g.way)) continue;
     const dir = join(o.out, nameOf(g)), run = join(dir, 'run');
     if (existsSync(join(dir, 'run.json'))) continue;
     if (spent() + s.each > cap + 1e-9) { console.log(`VERSUS stopped before ${nameOf(g)}: $${spent().toFixed(2)} spent, $${s.each} for one, $${cap.toFixed(2)} at most`); stopped++; continue; }
-    if (o.dry) { const kit = prepare(g.way, g.game, run); console.log(`# ${nameOf(g)}\n# ${JSON.stringify(kit.mcp)}\ntimeout ${SECONDS} ${claude(o.fake)} ${claudeArgs(PROMPT(g.way), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(' ')}`); rmSync(dir, { recursive: true, force: true }); continue; }
+    if (o.dry) { const kit = prepare(g.way, g.game, run); console.log(`# ${nameOf(g)}\n# ${JSON.stringify(kit.mcp)}\ntimeout ${SECONDS} ${claude(o.fake)} ${claudeArgs(PROMPT(g.way, g.first), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(' ')}`); rmSync(dir, { recursive: true, force: true }); continue; }
     rmSync(dir, { recursive: true, force: true });
     const kit = prepare(g.way, g.game, run); write(join(dir, 'mcp.json'), kit.mcp);
     const stop = watchFolder(join(run, 'game'), join(dir, 'snaps'));
-    const r = await runClaude(claude(o.fake), claudeArgs(PROMPT(g.way), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each), run, join(dir, 'log.jsonl'), SECONDS, { ...kit.env, ...(o.fake ? { VERSUS3_FAKE: `${g.game} ${g.way}` } : {}) });
+    const r = await runClaude(claude(o.fake), claudeArgs(PROMPT(g.way, g.first), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each), run, join(dir, 'log.jsonl'), SECONDS, { ...kit.env, ...(o.fake ? { VERSUS3_FAKE: `${g.game} ${g.way}` } : {}) });
     stop();
     // The checkers and right games are on the same disk. A run that named their folder has seen what it may not: void.
     const log = readFileSync(join(dir, 'log.jsonl'), 'utf8'), capped = r.cut ? 'time' : /"subtype":"error_max_budget/.test(log) ? 'dollars' : undefined, { cost } = await import('../../scripts/agentcost.ts'), c = cost(log);
     const rec: RunRecord = { ...g, usd: r.usd, seconds: answered(log) ?? r.seconds, wall: r.seconds, turns: r.turns, output: c.output, cacheRead: c.cacheRead, cut: !!capped, ...(capped ? { capped } : {}), peeked: /bench\/versus3\/(checks|refs|broken|plant|stage)/.test(log), claudeCode: claudeCode(log), model: o.model };
     write(join(dir, 'run.json'), rec);
     appendFileSync(money, `${JSON.stringify({ name: nameOf(g), usd: r.usd })}\n`);
-    console.log(`VERSUS-LEDGER ${ledgerEntry({ spec: g.game, setup: `versus3-${g.way}`, engine: g.way, model: o.model, effort: o.effort, usd: r.usd, turns: r.turns, seconds: rec.seconds, failures: r.failures, note: `versus3 ${nameOf(g)}`, source: o.fake ? 'fake' : 'versus3', cut: r.cut, priced: r.priced })}`);
+    console.log(`VERSUS-LEDGER ${ledgerEntry({ spec: g.game, setup: `versus3-${g.way}${g.first ? '-first' : ''}`, engine: g.way, model: o.model, effort: o.effort, usd: r.usd, turns: r.turns, seconds: rec.seconds, failures: r.failures, note: `versus3 ${nameOf(g)}`, source: o.fake ? 'fake' : 'versus3', cut: r.cut, priced: r.priced })}`);
   }
   console.log(`${o.dry ? 'nothing was sent; at most' : 'spent'} $${(o.dry ? cap : spent()).toFixed(2)}`);
   return stopped ? 1 : 0;
 }
 
 const runsOf = (out: string): { dir: string; run: RunRecord }[] => readdirSync(out).sort().filter((d) => existsSync(join(out, d, 'run.json'))).map((d) => ({ dir: join(out, d), run: read<RunRecord>(join(out, d, 'run.json')) }));
+
+/** The `expect` lines of a folder; undefined when it has no scene or input yet. */
+function expects(dir: string): number | undefined {
+  const f = readdirSync(dir).filter((x) => /\.(kiln|input)$/.test(x));
+  return f.length ? f.reduce((n, x) => n + expectsOf(readFileSync(join(dir, x), 'utf8')).length, 0) : undefined;
+}
 
 async function scoreAll(out: string, want: number): Promise<void> {
   for (const { dir, run } of runsOf(out)) {
@@ -111,9 +124,9 @@ async function scoreAll(out: string, want: number): Promise<void> {
     const sheet = [...pictures.keys()].sort((a, b) => a - b).slice(0, 9).map((c) => { const l = pictures.get(c)!; return l[l.length >> 1]; });
     if (sheet.length) writeFileSync(join(dir, 'sheet.png'), encodePng(sheetOf(sheet)));
     const snaps = existsSync(join(dir, 'snaps')) ? readdirSync(join(dir, 'snaps')).sort() : [];
-    let playable: number | null = null;
-    for (const t of snaps) { const r = await score(run.game, run.way, join(dir, 'snaps', t), { tools, only: [1] }); if (r.kept) { playable = Number(t); break; } }
-    const said = verify(game, bin), rec: GameScore = { ...s, playable, verify: said ? (said.code === 0 ? 'ok' : 'wrong') : 'none' };
+    let playable: number | null = null, firstKept: number | null = null;
+    for (const t of snaps) { const r = await score(run.game, run.way, join(dir, 'snaps', t), { tools, only: [1] }); if (r.kept) { playable = Number(t); firstKept = (await score(run.game, run.way, join(dir, 'snaps', t), { tools })).kept; break; } }
+    const said = verify(game, bin), rec: GameScore = { ...s, playable, firstKept, ...(run.way === 'kiln' ? { expects: { first: snaps.map((t) => expects(join(dir, 'snaps', t))).find((n) => n !== undefined) ?? 0, end: expects(game) ?? 0 } } : {}), verify: said ? (said.code === 0 ? 'ok' : 'wrong') : 'none' };
     if (want) {
       const kept = s.checks.filter((c) => c.v === 'pass').map((c) => c.n);
       // A check that says "wrong" of the game as it is, or is not there, finds nothing: every planted defect passes it by.
@@ -128,7 +141,10 @@ async function scoreAll(out: string, want: number): Promise<void> {
 
 export const QUESTIONS = { looks: 'which one looks better made', clear: 'in which one a new player sees sooner what is what and what to do', stuck: 'which one shows fewer things that would stop or puzzle a player (empty screens, things on top of each other, text cut off)', better: 'which one you would rather give to a player' } as const;
 type Answer = 'A' | 'B' | 'same';
-export interface Look { game: string; rep: number; a: Way; b: Way; usd: number; answer?: Record<keyof typeof QUESTIONS, Answer>; guess?: { A?: string; B?: string }; why?: string }
+/** `kiln-first` is the fourth arm: it is looked at beside Kiln alone. */
+export type Arm = Way | 'kiln-first';
+export const armOf = (g: Go): Arm => (g.first ? 'kiln-first' : g.way);
+export interface Look { game: string; rep: number; a: Arm; b: Arm; usd: number; answer?: Record<keyof typeof QUESTIONS, Answer>; guess?: { A?: string; B?: string }; why?: string }
 export const pairPrompt = (request: string): string => `Two games were made from the same request by two makers. A.png and B.png show them: up to nine moments of each, played by the same script. You are not told who made which, and it does not matter. Look at both pictures, then compare. What the request fixes (colours, sizes, places) is the same in both and earns nothing. Whether the rules are kept is measured elsewhere.\n\nThe request:\n\n${request.split('## What done means')[0].trim()}\n\nAnswer with one JSON object and nothing else: {${Object.entries(QUESTIONS).map(([k, q]) => `"${k}": "A", "B" or "same" (${q})`).join(', ')}, "why": one sentence, "guess": {"A": "web", "godot" or "kiln", "B": the same (which of a plain web page, Godot or Kiln you think it was made with)}}`;
 export function parseLook(reply: string): Pick<Look, 'answer' | 'guess' | 'why'> {
   for (const o of [...jsonObjects(reply)].reverse()) if (Object.keys(QUESTIONS).every((k) => ['A', 'B', 'same'].includes(String(o[k])))) return { answer: Object.fromEntries(Object.keys(QUESTIONS).map((k) => [k, o[k]])) as Look['answer'], guess: o.guess as Look['guess'], why: String(o.why ?? '') };
@@ -137,7 +153,7 @@ export function parseLook(reply: string): Pick<Look, 'answer' | 'guess' | 'why'>
 /** Every two ways of the same game and repetition, each both ways round, in an order by lot. */
 export function pairsOf(runs: RunRecord[]): Omit<Look, 'usd'>[] {
   const out: Omit<Look, 'usd'>[] = [], next = rng(`${SEED} pairs`);
-  for (const r of runs) for (const q of runs) if (r.game === q.game && r.rep === q.rep && r.way !== q.way) out.push({ game: r.game, rep: r.rep, a: r.way, b: q.way });
+  for (const r of runs) for (const q of runs) if (r.game === q.game && r.rep === q.rep && armOf(r) !== armOf(q) && (!(r.first || q.first) || r.way === q.way)) out.push({ game: r.game, rep: r.rep, a: armOf(r), b: armOf(q) });
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
@@ -149,8 +165,8 @@ async function pairs(out: string, o: Options): Promise<number> {
   const runs = runsOf(out).filter(({ dir }) => existsSync(join(dir, 'sheet.png')) && read<GameScore>(join(dir, 'score.json')).starts);
   for (const [i, p] of pairsOf(runs.map((r) => r.run)).entries()) {
     if (had.some((h) => h.game === p.game && h.rep === p.rep && h.a === p.a && h.b === p.b)) continue;
-    if (spent + s.pair > s.pairCap + 1e-9) { console.log(`VERSUS stopped before pair ${i + 1}: $${spent.toFixed(2)} spent`); return 1; }
-    const dir = join(out, 'looks', String(i + 1)), sheet = (w: Way): string => join(out, nameOf({ ...p, way: w }), 'sheet.png');
+    if (spent + s.pair > looksCap(o.set, runs.some((r) => r.run.first)) + 1e-9) { console.log(`VERSUS stopped before pair ${i + 1}: $${spent.toFixed(2)} spent`); return 1; }
+    const dir = join(out, 'looks', String(i + 1)), sheet = (w: Arm): string => join(out, nameOf({ game: p.game, rep: p.rep, way: w === 'kiln-first' ? 'kiln' : w, ...(w === 'kiln-first' ? { first: true as const } : {}) }), 'sheet.png');
     rmSync(dir, { recursive: true, force: true }); mkdirSync(join(dir, 'see'), { recursive: true });
     cpSync(sheet(p.a), join(dir, 'see', 'A.png')); cpSync(sheet(p.b), join(dir, 'see', 'B.png')); write(join(dir, 'mcp.json'), { mcpServers: {} });
     const r = await runClaude(claude(o.fake), claudeArgs(pairPrompt(readFileSync(requestFile(p.game), 'utf8')), JUDGE.model, JUDGE.effort, join(dir, 'mcp.json'), 'Read', 'Read', s.pair), join(dir, 'see'), join(dir, 'log.jsonl'), 300, { ...wayEnv(dir), ...(o.fake ? { VERSUS3_FAKE: `pair ${p.a} ${p.b}` } : {}) });
@@ -166,9 +182,9 @@ async function pairs(out: string, o: Options): Promise<number> {
 const median = (a: number[]): number | undefined => { const s = [...a].sort((x, y) => x - y); return s.length ? s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 : undefined; };
 export interface Row { run: RunRecord; score: GameScore }
 /** The four values, each as numbers of which more or less is better, and what the rules of the document say of Kiln against each other way. */
-export function verdict(rows: Row[], looks: Look[]): { value: string; against: Way; kiln: string; other: string; says: 'wins' | 'loses' | 'cannot tell' }[] {
-  const out: ReturnType<typeof verdict> = [], of = (w: Way, g: string, rep: number): Row | undefined => rows.find((r) => r.run.way === w && r.run.game === g && r.run.rep === rep), kiln = rows.filter((r) => r.run.way === 'kiln');
-  for (const w of ['web', 'godot'] as const) {
+export function verdict(rows: Row[], looks: Look[]): { value: string; against: Arm; kiln: string; other: string; says: 'wins' | 'loses' | 'cannot tell' }[] {
+  const out: ReturnType<typeof verdict> = [], of = (w: Arm, g: string, rep: number): Row | undefined => rows.find((r) => armOf(r.run) === w && r.run.game === g && r.run.rep === rep), kiln = rows.filter((r) => armOf(r.run) === 'kiln');
+  for (const w of ['web', 'godot', ...(rows.some((r) => r.run.first) ? ['kiln-first'] : [])] as Arm[]) {
     const both = kiln.map((k) => [k, of(w, k.run.game, k.run.rep)] as const).filter((p): p is [Row, Row] => !!p[1]);
     // Pair by pair, the better one: at least 10% apart for money and time, any difference for counts. Then a sign test, both sides, 5%.
     const tally = (value: string, one: (r: Row) => number | null | undefined, less: boolean, apart: number): void => {
@@ -181,6 +197,7 @@ export function verdict(rows: Row[], looks: Look[]): { value: string; against: W
     tally('seconds until a game starts', (r) => r.score.playable, true, 0.1);
     tally('seconds until it was done', (r) => r.run.seconds, true, 0.1);
     tally('share of the request kept', (r) => r.score.kept / r.score.of, false, 0);
+    tally('share kept by the first game that starts', (r) => (r.score.firstKept ?? 0) / r.score.of, false, 0);
     tally('planted defects found, of 1', (r) => (r.score.planted?.planted ? r.score.planted.caught / r.score.planted.planted : 0), false, 0);
     let k = 0, o = 0;
     for (const [a] of both) { const l = looks.filter((x) => x.game === a.run.game && x.rep === a.run.rep && [x.a, x.b].includes('kiln') && [x.a, x.b].includes(w) && x.answer), won = l.map((x) => (x.answer!.better === 'same' ? '' : x.answer!.better === 'A' ? x.a : x.b)); if (won.length === 2 && won[0] === won[1] && won[0]) { if (won[0] === 'kiln') k++; else o++; } }
@@ -196,10 +213,11 @@ export function sign(k: number, o: number): 'wins' | 'loses' | 'cannot tell' {
 }
 export function report(rows: Row[], looks: Look[]): string {
   const l: string[] = ['| game | way | $ | s to a game | s to done | kept | verify | planted found | why not kept |', '|---|---|---|---|---|---|---|---|---|'];
-  for (const { run: r, score: s } of rows) l.push(`| ${r.game} ${r.rep} | ${r.way} | ${r.usd.toFixed(3)} | ${s.playable ?? 'never'} | ${r.seconds}${r.capped ? ` (cut: ${r.capped})` : ''}${r.peeked ? ' (VOID: it looked at the checkers)' : ''} | ${s.kept}/${s.of} | ${s.verify} | ${s.planted ? `${s.planted.caught}/${s.planted.planted}` : '-'} | ${s.checks.filter((c) => c.v !== 'pass').map((c) => `${c.n} ${c.why}`).join('; ').replaceAll('|', '/')} |`);
+  for (const { run: r, score: s } of rows) l.push(`| ${r.game} ${r.rep} | ${armOf(r)}${s.expects ? ` (expects ${s.expects.first} at first, ${s.expects.end})` : ''} | ${r.usd.toFixed(3)} | ${s.playable ?? 'never'} | ${r.seconds}${r.capped ? ` (cut: ${r.capped})` : ''}${r.peeked ? ' (VOID: it looked at the checkers)' : ''} | ${s.kept}/${s.of} | ${s.verify} | ${s.planted ? `${s.planted.caught}/${s.planted.planted}` : '-'} | ${s.checks.filter((c) => c.v !== 'pass').map((c) => `${c.n} ${c.why}`).join('; ').replaceAll('|', '/')} |`);
   l.push('', '| way | $ in all | requests kept whole | said to be done and is not | own faults its verify saw | planted found |', '|---|---|---|---|---|---|');
-  for (const w of WAYS) {
-    const m = rows.filter((r) => r.run.way === w), done = m.filter((r) => !r.run.capped), bad = m.filter((r) => r.score.kept < r.score.of), p = m.map((r) => r.score.planted).filter((x) => !!x);
+  for (const w of [...WAYS, 'kiln-first'] as Arm[]) {
+    const m = rows.filter((r) => armOf(r.run) === w), done = m.filter((r) => !r.run.capped), bad = m.filter((r) => r.score.kept < r.score.of), p = m.map((r) => r.score.planted).filter((x) => !!x);
+    if (!m.length) continue;
     l.push(`| ${w} | ${m.reduce((n, r) => n + r.run.usd, 0).toFixed(2)} | ${m.filter((r) => r.score.kept === r.score.of).length}/${m.length} | ${done.filter((r) => r.score.kept < r.score.of).length}/${done.length} | ${bad.filter((r) => r.score.verify === 'wrong').length}/${bad.length} | ${p.reduce((n, x) => n + x!.caught, 0)}/${p.reduce((n, x) => n + x!.planted, 0)} |`);
   }
   l.push('', '| value | against | Kiln | the other | Kiln |', '|---|---|---|---|---|', ...verdict(rows, looks).map((v) => `| ${v.value} | ${v.against} | ${v.kiln} | ${v.other} | ${v.says} |`));
@@ -228,17 +246,17 @@ async function selftest(part: number, parts: number): Promise<number> {
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...a] = argv, flag = (k: string): boolean => { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); return i >= 0; }, of = (k: string): string | undefined => { const i = a.indexOf(k); return i < 0 ? undefined : a.splice(i, 2)[1]; };
-  const o: Options = { fake: flag('--fake'), dry: flag('--dry'), set: (of('--set') ?? 'small') as SetName, only: of('--only')?.split(','), ways: (of('--way')?.split(',') ?? [...WAYS]) as Way[], model: of('--model') ?? BUILD.model, effort: of('--effort') ?? BUILD.effort, out: '' }, want = Number(of('--plant') ?? 5);
+  const o: Options = { fake: flag('--fake'), dry: flag('--dry'), first: flag('--first'), set: (of('--set') ?? 'small') as SetName, only: of('--only')?.split(','), ways: (of('--way')?.split(',') ?? [...WAYS]) as Way[], model: of('--model') ?? BUILD.model, effort: of('--effort') ?? BUILD.effort, out: '' }, want = Number(of('--plant') ?? 5);
   o.out = resolve(of('--out') ?? a[0] ?? '');
   if (!SETS[o.set] || o.ways.some((w) => !WAYS.includes(w))) { console.log(`--set ${Object.keys(SETS).join('|')}, --way ${WAYS.join(',')}`); return 2; }
   const part = of('--part')?.split('/').map(Number);
   if (cmd === 'setup') { await setupDeps(); return 0; }
   if (cmd === 'selftest') return selftest(part?.[0] ?? 1, part?.[1] ?? 1);
   if (cmd === 'plan') {
-    const s = SETS[o.set], runs = plan(o.set), games = [...new Set(runs.map((r) => r.game))];
+    const s = SETS[o.set], runs = plan(o.set, o.first), looks = runs.length * 2, cap = capOf(o.set, [...WAYS], o.first), pair = looksCap(o.set, o.first), games = [...new Set(runs.map((r) => r.game))];
     for (const g of games) console.log(`${g.padEnd(18)} ${sha(readFileSync(requestFile(g), 'utf8'))}`);
     for (const r of runs) console.log(nameOf(r));
-    console.log(`${runs.length} runs, at most $${s.each} each and $${s.cap} together; ${runs.length * 2} covered looks, at most $${s.pairCap} together: $${(s.cap + s.pairCap).toFixed(2)} at most`);
+    console.log(`${runs.length} runs, at most $${s.each} each and $${cap.toFixed(2)} together; ${looks} covered looks, at most $${pair.toFixed(2)} together: $${(cap + pair).toFixed(2)} at most`);
     return 0;
   }
   const at = !!o.out && o.out !== resolve('');

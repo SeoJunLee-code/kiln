@@ -8,12 +8,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { BROKEN, breakIt, refDir } from '../bench/versus3/broken.ts';
-import { PROMPT } from '../bench/versus3/kit.ts';
+import { FIRST, PROMPT } from '../bench/versus3/kit.ts';
 import { patches } from '../bench/versus3/look.ts';
 import { defects } from '../bench/versus3/plant.ts';
 import { WAYS } from '../bench/versus3/player.ts';
 import { draw, requestFile, sha } from '../bench/versus3/pool.ts';
-import { answered, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, verdict, type Look, type Row } from '../bench/versus3/run.ts';
+import { answered, capOf, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, verdict, type Look, type Row } from '../bench/versus3/run.ts';
 import { checksOf, score } from '../bench/versus3/score.ts';
 import { findChrome } from '../src/chrome.ts';
 
@@ -34,6 +34,10 @@ test('versus3: every way is asked the same, side by side, and the most it can co
     assert.equal(p.length, 3 * s.games * s.reps);
     for (let i = 0; i < p.length; i += 3) assert.deepEqual([...p.slice(i, i + 3).map((g) => g.way)].sort(), [...WAYS].sort());
   }
+  // The fourth arm changes nothing of the three: their order, their prompt, their money.
+  assert.deepEqual(plan('large', true).filter((g) => !g.first), plan('large')); assert.equal(plan('large', true).filter((g) => g.first).length, 18);
+  assert.equal(PROMPT('kiln', true).replace(` ${FIRST}`, ''), PROMPT('kiln'));
+  assert.deepEqual([capOf('small', [...WAYS], false), capOf('small', ['kiln'], false), capOf('small', ['kiln'], true), capOf('small', ['web'], true), capOf('small', [...WAYS], true)], [12, 4, 8, 4, 16]);
   // The prompt differs in the way's own sentences alone, and no request names a way.
   assert.equal(new Set(WAYS.map((w) => PROMPT(w).replace(/ in \.\/game\. .* Nobody/s, ' in ./game. Nobody'))).size, 1);
   for (const d of draw()) assert.doesNotMatch(readFileSync(requestFile(d.game), 'utf8'), /kiln|godot|three\.js|browser|web page/i);
@@ -66,6 +70,8 @@ test('versus3: with few pairs apart nothing is said to win', () => {
 test('versus3: a covered look names no maker, is asked both ways round, and its answer is read', () => {
   const runs = ['web', 'godot', 'kiln'].map((way) => ({ game: 'snake', way, rep: 1 })) as Parameters<typeof pairsOf>[0], p = pairsOf(runs);
   assert.equal(p.length, 6); for (const x of p) assert.ok(p.some((y) => y.a === x.b && y.b === x.a));
+  const four = pairsOf([...runs, { ...runs[2], first: true }]);
+  assert.equal(four.length, 8, 'the fourth arm is looked at beside Kiln alone'); assert.ok(four.filter((x) => `${x.a} ${x.b}`.includes('first')).every((x) => [x.a, x.b].sort().join() === 'kiln,kiln-first'));
   assert.doesNotMatch(pairPrompt(readFileSync(requestFile('snake'), 'utf8')), /verify|What done means/);
   const said = parseLook('Well. {"looks":"A","clear":"same","stuck":"B","better":"A","why":"x","guess":{"A":"kiln","B":"web"}}');
   assert.equal(said.answer?.better, 'A'); assert.equal(parseLook('{"better":"C"}').answer, undefined);
@@ -97,10 +103,11 @@ test('versus3: the right Snake keeps every part of the request, as a page and in
 test('versus3: a made-up agent goes through every step, for nothing', { skip }, () => {
   const out = mkdtempSync(join(tmpdir(), 'versus3-test-')), godot = existsSync(root('bench/versus3/.deps/godot-docs'));
   try {
-    const r = spawnSync(process.execPath, ['--no-warnings', root('bench/versus3/run.ts'), 'all', '--out', out, '--fake', '--only', 'snake', '--way', godot ? 'web,godot,kiln' : 'web,kiln', '--plant', '0'], { encoding: 'utf8', timeout: 400000 });
+    const r = spawnSync(process.execPath, ['--no-warnings', root('bench/versus3/run.ts'), 'all', '--out', out, '--fake', '--only', 'snake', '--first', '--way', godot ? 'web,godot,kiln' : 'web,kiln', '--plant', '0'], { encoding: 'utf8', timeout: 400000 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /\| snake 1 \| web \| 0\.010 \| \d+ \| \d+ \| 8\/8 \| ok \|/); assert.match(r.stdout, /\| snake 1 \| kiln \| 0\.010 \| \d+ \| \d+ \| 8\/8 \|/);
+    assert.match(r.stdout, /\| snake 1 \| web \| 0\.010 \| \d+ \| \d+ \| 8\/8 \| ok \|/); assert.match(r.stdout, /\| snake 1 \| kiln \(expects 1 at first, 1\) \| 0\.010 \| \d+ \| \d+ \| 8\/8 \|/);
     if (godot) assert.match(r.stdout, /\| snake 1 \| godot \| 0\.010 \| \d+ \| \d+ \| 7\/8 \| wrong \|.*5 0 blue squares/);
+    assert.match(r.stdout, /\| snake 1 \| kiln-first .*\| 8\/8 \|/); assert.match(r.stdout, /\| share of the request kept \| kiln-first \|/);
     assert.match(r.stdout, /The judge against itself.*better \d\/\d/);
   } finally { rmSync(out, { recursive: true, force: true, maxRetries: 3 }); }
 });

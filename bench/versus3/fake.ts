@@ -13,7 +13,7 @@ let result = 'Done.';
 if (first === 'pair') {
   if (!existsSync('A.png') || !existsSync('B.png')) throw new Error('no pictures to look at');
   // Likes Godot best and the page least, and cannot be moved by the order.
-  const rank = ['web', 'kiln', 'godot'], better = rank.indexOf(second) > rank.indexOf(third) ? 'A' : 'B';
+  const rank = ['web', 'kiln', 'godot', 'kiln-first'], better = rank.indexOf(second) > rank.indexOf(third) ? 'A' : 'B';
   result = JSON.stringify({ looks: better, clear: 'same', stuck: 'same', better, why: 'made up', guess: { A: second, B: 'web' } });
 } else {
   writeFileSync('game/notes.txt', 'not a game yet\n'); await wait(3500); rmSync('game/notes.txt');

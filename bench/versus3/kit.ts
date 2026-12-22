@@ -39,7 +39,9 @@ export const LINE: Record<Way, string> = {
   godot: 'Make it with the Godot engine, version 4.8: `game` is the project folder, started with `godot --path game`. `godot` is on the PATH, the `godot` tools run the project, press keys, click and take pictures, and `godot-docs` holds the class reference. Node 24 is on the PATH too.',
   kiln: 'Make it with the Kiln engine: `game` holds the scenes, and `game/kiln.json` names the first one when there are several. `kiln` is on the PATH and is also a tool; AGENTS.md is what Kiln writes for an agent. Node 24 is on the PATH too.',
 };
-export const PROMPT = (way: Way): string => `Read REQUEST.md and make the game it asks for. Put every file of the game in ./game. ${LINE[way]} Nobody will answer questions; go on until everything under "What done means" holds.`;
+/** The fourth arm, Kiln alone: the request is written down as checks before there is a game. This paragraph is all that is different. */
+export const FIRST = 'Before you make any of the game, go through REQUEST.md sentence by sentence and write it down as what there is, what the rules are and what happens between things, each as an `expect` line with the input that shows it, in the scene and `.input` files where it belongs; a sentence that no `expect` can say gets a `#` line that says so. Then make the game until they hold. Change an `expect` only when it says something the request does not.';
+export const PROMPT = (way: Way, first = false): string => `Read REQUEST.md and make the game it asks for. Put every file of the game in ./game. ${LINE[way]}${first ? ` ${FIRST}` : ''} Nobody will answer questions; go on until everything under "What done means" holds.`;
 
 export interface Kit { mcp: object; tools: string; allowed: string; env: NodeJS.ProcessEnv }
 /** Fill an empty run folder and say how the agent is started in it. */
