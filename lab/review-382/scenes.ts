@@ -71,7 +71,9 @@ const cell = (name: string, runs: number, go: (r: R, k: number, name: string) =>
   for (let k = 0; k < (RUNS || runs); k++) go(rng(`${name}|${SEED}|${k}`), k, name);
   process.stderr.write(`${name} ${((performance.now() - t) / 1000).toFixed(0)}s\n`);
 };
-const G = 30, UP: V = [0, 1, 0];
+const G = 30;
+/** --solid (added after the first results): every lift is a solid one, which moves by code #382 does not touch, so it keeps its way in both. */
+const SOLID = process.argv.includes('--solid') ? '  solid\n' : '';
 
 // ==== 1. thrown bodies ==== `off`: not where the momentum says. `want`, `got` along the blow.
 const SHAPES: Shape[] = ['box', 'ball', 'capsule', 'cylinder', 'hull'];
@@ -182,7 +184,7 @@ const LOADS: Record<string, LoadOf> = {
 interface More { F?: Frame; g?: V; lift?: string; extra?: (r: R) => string; ticks?: number; roof?: string; others?: Body[]; scale?: number; half?: V }
 function ride(name: string, r: R, load: Load, path: string, o: More = {}): void {
   const F = o.F ?? STD, g = o.g ?? [0, u(r, 12, 40), 0], [draw, go] = PATHS[path]!, p = draw(r), T = o.ticks ?? 600, half = o.half ?? [1.5, 0.5, 1.5], sc = o.scale ?? 1;
-  const v = (t: number): V => go(t, p).map((x) => x * sc), text = head(F, g) + (o.extra?.(r) ?? '') + ent(F, 'lift', [0, 0, 0], half, `${vel(F, v(0))}${o.lift ?? ''}`) + load.text;
+  const v = (t: number): V => go(t, p).map((x) => x * sc), text = head(F, g) + (o.extra?.(r) ?? '') + ent(F, 'lift', [0, 0, 0], half, `${vel(F, v(0))}${o.lift ?? SOLID}`) + load.text;
   let fell = 0, worst = 0, firstDeep = 0, off = 0, bad = false; const want = [0, 0, 0];
   play(text, T, (w, t) => {
     const l = centre(w, F, 'lift'), s = v(t - 1); for (let i = 0; i < 3; i++) { want[i]! += s[i]! / HZ; off = Math.max(off, Math.abs(l[i]! - want[i]!)); }
@@ -236,5 +238,8 @@ for (const [n, T] of [['100 ticks', 100], ['600 ticks', 600]] as const) cell(`wo
 });
 /** ③ One crate, a lift between two turns 5 apart past a crate on a ledge. */
 cell('worse3/past a crate on a ledge', 3000, (r, k, name) => { const h = [0.5, 0.5, 0.5], sp = u(r, 1, 4); PATHS['ledge'] = [() => [], (t) => [0, -sp * sq(t, 300 / sp), 0]]; ride(name, r, made(STD, [[{ n: 'b0', shape: 'box', h }, [u(r, -0.7, 0.7), TOP - 0.505, u(r, -0.7, 0.7)], 1]]), 'ledge', { g: [0, 30, 0], others: [], extra: (q) => ent(STD, 'ledge', [1.53 + 1.5, 0, 1], [1.5, 0.5, 2.5], '  solid\n') + ent(STD, 'c', [1.502 + u(q, 0, 0.02) + 0.5, -1, 1], h, rigid('box', h, 1)) }); });
+
+// ==== added after the first results (not part of the fixed criteria): how the squeeze under a roof goes with the lift's speed
+for (const sp of [1, 2, 3, 5]) cell(`posthoc/roof over all at speed ${sp}`, 200, (r, k, name) => { PATHS['at'] = [(q) => [u(q, 60, 130)], (t, p) => [0, -sp * sq(t, p[0]!), 0]]; ride(name, r, LOADS['side by side']!(r, STD), 'at', { ticks: 300, roof: 'roof', extra: (q) => ent(STD, 'roof', [0, TOP - 1.2 - u(q, 0.1, 1.2) - 0.5, 0], [4, 0.5, 4], '  solid\n') }); });
 
 writeFileSync(arg('--out', '/dev/stdout'), JSON.stringify(out));
