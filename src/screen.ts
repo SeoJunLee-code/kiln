@@ -24,7 +24,8 @@ import type { Bounds, View2 } from './view2.ts';
 import { over as widgetsOver, rich } from './widgets.ts';
 import type { World } from './world.ts';
 
-export interface View { width: number; height: number }
+/** `me`: in a network game, whose page it is (src/view2.ts `hides`); without it, as on a page opened without ?net, everyone's things are there. */
+export interface View { width: number; height: number; me?: number }
 export { boundsOf };
 export type { Bounds };
 
@@ -132,6 +133,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
 
   const place = (id: number): number[] => placeOf(world, id), area = cw * ch;
   const v2: View2 = hud ? { cw, ch, scale: 1, ox: 0, oy: 0, px: 0, py: 0, place, hud } : fit(world, bounds, cw, ch, place), { scale, ox, oy } = v2;
+  v2.me = view.me;
   if (world.query('grid').length) v2.cells = layout(world);
   const rect = (id: number): number[] => rectOf(world, id, v2), cells = v2.cells;
   if (!hud) scr.layout = { scale, ox, oy };

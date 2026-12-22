@@ -195,7 +195,7 @@ test('net server: kiln relay --scene runs a game for several players and refuses
     const m = /^ok relay ws:\/\/127\.0\.0\.1:(\d+)\/relay \(server of .*three\.kiln, 3 players\)$/.exec(line);
     assert.ok(m, line);
     // The server's game says how many play: a page that asks for two gets a seat of three.
-    const s = new Real(`ws://127.0.0.1:${m[1]}/relay?room=x&players=2`), got: string[] = [];
+    const s = new Real(`ws://127.0.0.1:${m[1]}/relay?room=x&players=2&v=2`), got: string[] = [];
     s.onmessage = (e) => got.push(e.data as string);
     for (let i = 0; i < 300 && !got.length; i++) await pause(10);
     assert.match(got[0], /"you":1/);
