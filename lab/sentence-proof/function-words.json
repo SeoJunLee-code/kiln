@@ -1,0 +1,15 @@
+{
+  "about": [
+    "Words that carry no meaning of their own in a sentence about a game: M1's reader and P1's reader use this one file, for the ratio of words not understood.",
+    "A word: what stands between spaces and the marks , . ; : ! ? ( ) \" ' and the long dash. English is compared in lower case. A Korean word first loses one or more endings of `particles`, the longest first, as long as two letters are left or what is left is a word by itself.",
+    "The ratio: words in `unread` / words that are not here. A word here may still be read (`it` as the ball); it is only not counted when it is not.",
+    "Never here, because each changes what happens: not no without never, 안 못 없이 아니다; only, 만; first before after until then, 먼저 뒤 전 까지 부터 마다; numbers (한 두 one two); more less than, 더 보다; from up down back both, 위 아래 양쪽. To add a word, ask the hub."
+  ],
+  "ko": {
+    "particles": ["이라는", "이라고", "으로", "에서", "에게", "한테", "라는", "라고", "처럼", "하고", "이나", "이", "가", "을", "를", "은", "는", "의", "에", "로", "와", "과", "도", "나"],
+    "words": ["게임", "놀이", "것", "거", "그", "이", "저", "그리고", "그런", "이런", "하는", "한다", "해서", "하며", "하면서", "되는", "된다", "있는", "있다", "좀", "막", "만들어줘", "만들어", "주세요", "줘"]
+  },
+  "en": {
+    "words": ["a", "an", "the", "of", "to", "in", "on", "at", "by", "for", "with", "and", "or", "but", "so", "is", "are", "be", "am", "was", "were", "it", "its", "he", "she", "his", "her", "him", "they", "them", "their", "you", "your", "i", "we", "our", "my", "this", "that", "these", "those", "there", "here", "who", "which", "what", "where", "as", "do", "does", "can", "must", "should", "will", "have", "has", "game", "make", "please", "some"]
+  }
+}
