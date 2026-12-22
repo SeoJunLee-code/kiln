@@ -320,8 +320,9 @@ function wrap(s: State): BackendWorld {
         h[S + 8] = j.length;
         if (j.kind === 'rope') h[S + 9] = 1;
         else {
-          // Kiln's stiffness and damping (per unit of length and of speed) as Box2D's frequency and damping ratio, by this body's mass.
-          const m = X.kb_body_mass(b.index1, b.wg) || 1;
+          // Kiln's stiffness and damping (per unit of length and of speed) as Box2D's frequency and damping ratio, by this body's mass
+          // (without stiff=, by the mass the default was made for).
+          const m = j.moves || X.kb_body_mass(b.index1, b.wg) || 1;
           h[S + 9] = 2;
           h[S + 10] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
           h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;

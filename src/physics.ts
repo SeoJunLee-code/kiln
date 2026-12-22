@@ -55,6 +55,8 @@ export interface JointDesc {
   length: number;
   stiff: number;
   damp: number;
+  /** A spring whose stiffness was left out: the mass `stiff` was made for, that of the two bodies against each other. */
+  moves?: number;
 }
 
 /**
