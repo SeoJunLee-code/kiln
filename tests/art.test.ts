@@ -233,11 +233,13 @@ test('looks: the first screen is told as a share and a stillness, and only from 
   assert.equal(await say('entity a\n  pos 0 0\n  box 9 9\n  sprite image=sky.svg\n'), undefined);
   assert.match((await say('entity a\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 6\n'))!, /one colour/);
   assert.equal(await say('entity a\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -4 6\nentity s\n  sky #87b5e8\n'), undefined);
-  assert.match(tellLooks([...await firstScreen('a.kiln', MENU), ...await looksOf('a.kiln', MENU)])!, /^seen, not judged: a\.kiln:1 the first screen: .* To change it: an entity with `art hills` .*\(1 more after this one\)$/);
-  assert.equal(tellLooks([]), null);
+  const said = tellLooks([...await firstScreen('a.kiln', MENU), ...await looksOf('a.kiln', MENU)]);
+  assert.match(said[0], /^seen, not judged: a\.kiln:1 the first screen: .* To change it: an entity with `art hills` /);
+  assert.equal(said.length, 2);
+  assert.deepEqual(tellLooks([]), []);
 });
 
-test('looks: done says one line, stops for none, and says none of a new game or of the templates', async () => {
+test('looks: done --seen says them, stops for none, and says none unasked, of a new game or of the templates', async () => {
   for (const f of ['platformer', 'runner', 'editor', 'race']) {
     const dir = root(`templates/${f}`), start = (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')) as { start: string }).start;
     assert.deepEqual(await firstScreen(join(dir, start), readFileSync(join(dir, start), 'utf8')), [], f);
@@ -245,10 +247,11 @@ test('looks: done says one line, stops for none, and says none of a new game or 
   }
   const dir = join(mkdtempSync(join(tmpdir(), 'kiln-new-')), 'g');
   assert.equal((await command('new', { file: dir })).code, 0);
-  assert.doesNotMatch((await command('done', { file: dir })).text, /seen, not judged/);
+  assert.doesNotMatch((await command('done', { file: dir, seen: true })).text, /seen, not judged/);
   const bare = mkdtempSync(join(tmpdir(), 'kiln-bare-'));
   writeFileSync(join(bare, 'a.kiln'), 'entity name\n  pin center 0 -2\n  label Lap_Race\nexpect at 1 name.pin.dx == 0\n');
-  const done = await command('done', { file: bare });
+  const done = await command('done', { file: bare, seen: true });
   assert.equal(done.code, 0, done.text);
-  assert.equal(done.text.match(/seen, not judged/g)?.length, 1, done.text);
+  assert.match(done.text, /^seen, not judged: a\.kiln/m);
+  assert.doesNotMatch((await command('done', { file: bare })).text, /seen, not judged/);
 });
