@@ -814,7 +814,7 @@
       "title": "Sentence review: 20 sealed sentences and the clock, by someone who makes neither the game nor the checks ($0)",
       "kind": "verify",
       "lane": "sentence",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnPnnhFGqNMfqFDi8pH"
     },
     {
@@ -833,7 +833,7 @@
       "title": "Scoreboard: the six rows that only work get a check in CI that fails when they break ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnPvdj3ukNMoAG9xJKv"
     },
     {
@@ -914,7 +914,7 @@
       "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
       "kind": "verify",
       "lane": "physics",
-      "state": "active",
+      "state": "paused",
       "id": "session_013tULnPko9KqVTdgXNFK9H6"
     },
     {
