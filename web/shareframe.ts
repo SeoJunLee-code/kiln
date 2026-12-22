@@ -4,7 +4,7 @@
 // the game's files as it would in a built folder, and hears of a changed one as it does under `kiln play`.
 // `kiln share --player` puts this file into frame.html as one classic script.
 /** What a part of the engine is fetched as, before the player asks (src/share.ts makes the table). */
-interface Need { modules: string[]; start?: string }
+interface Need { modules: string[]; start?: string; glue?: string; wasm?: string }
 
 const here = document.currentScript as HTMLScriptElement;
 /** To the page around this frame, which takes it as a stranger's word: the game could say it too. */
@@ -49,9 +49,8 @@ const run = (): void => {
   // world of its own first, while this thread readies the picture. src/share.ts has Rapier's index ask for `kilnRapier`
   // and its package for `kilnWasm`. Without the worker everything is the same, only later.
   let glue: Promise<string> | undefined, wasm: Promise<WebAssembly.Module> | undefined;
-  const RAPIER = 'engine/backends/rapier/rapier';
-  (window as any).kilnRapier = (): Promise<string> => (glue ??= window.fetch(`${RAPIER}.mjs`).then((r) => r.text()).then((t) => URL.createObjectURL(new Blob([t], { type: 'text/javascript' }))));
-  (window as any).kilnWasm = (): Promise<WebAssembly.Module> => (wasm ??= WebAssembly.compileStreaming(window.fetch(`${RAPIER}.wasm`)));
+  (window as any).kilnRapier = (): Promise<string> => (glue ??= window.fetch(needs.rapier.glue!).then((r) => r.text()).then((t) => URL.createObjectURL(new Blob([t], { type: 'text/javascript' }))));
+  (window as any).kilnWasm = (): Promise<WebAssembly.Module> => (wasm ??= WebAssembly.compileStreaming(window.fetch(needs.rapier.wasm!)));
   const rapier = async (): Promise<void> => {
     const module = (window as any).kilnWasm() as Promise<WebAssembly.Module>, code = `onmessage = async (e) => {
         globalThis.kilnWasm = () => e.data;

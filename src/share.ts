@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { FLAGS, LONGEST, MOST_BYTES, fragment, layout, nameOk, unpack } from '../web/link.ts';
 import type { Packed } from '../web/link.ts';
-import { ASSETS, MANIFEST, build, sidecars } from './build.ts';
+import { ASSETS, LATER, MANIFEST, build, sidecars } from './build.ts';
 import { squeeze } from './squeeze.ts';
 
 /** The page of the Kiln site that opens a link. */
@@ -76,20 +76,20 @@ export function shareLink(sceneFile: string, site = SITE): Link {
 /** Where a link of this length can be pasted whole (the limits: docs/SHARE.md). */
 export const fits = (n: number): string => n <= 2000 ? 'fits any chat (Discord 2000, Telegram 4096)' : n <= 4096 ? 'fits Telegram (4096), not a Discord message (2000)' : 'too long for Discord and Telegram messages: use Slack, e-mail or a link on a page';
 
+/** Rapier's module and its WebAssembly as `build` writes them, before their extensions. */
+const DIST = 'backends/rapier/node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier';
 /**
  * What a game asks of the engine beyond what every game does, by the names web/share.ts `needs` gives: the modules the
  * player would come to one after another (each a trip to the server). `start`: a physics backend, whose module is run
  * early, so that its WebAssembly (`wasm`, which the page fetches for the frame) is ready when the game asks.
  */
-const NEEDS: Record<string, { modules: string[]; wasm?: string; start?: string }> = {
+const NEEDS: Record<string, { modules: string[]; wasm?: string; glue?: string; start?: string }> = {
   '3d': { modules: ['web/view3', 'web/gpu', 'web/gl', 'web/arm'] }, gltf: { modules: ['web/gltf', 'web/meshopt'] }, sound: { modules: ['web/audio'] }, shapes: { modules: ['src/shapes'] },
   post: { modules: ['web/post'] }, env: { modules: ['web/sky'] }, cascade: { modules: ['web/cascade'] }, cluster: { modules: ['web/cluster'] }, cull: { modules: ['web/cull'] }, shade: { modules: ['web/shade'] },
   box2d: { modules: ['src/rigid', 'src/flat', 'backends/box2d/index'], wasm: 'backends/box2d/kbox2d-compat.wasm', start: 'backends/box2d/index' },
   box3d: { modules: ['src/rigid', 'src/flat', 'backends/box3d/index', 'backends/box3d/kbox3d-compat.mjs'], wasm: 'backends/box3d/kbox3d-compat.wasm', start: 'backends/box3d/index' },
-  rapier: { modules: ['src/rigid', 'src/flat', 'backends/rapier/index'], wasm: 'backends/rapier/rapier.wasm', start: 'backends/rapier/index' },
+  rapier: { modules: ['src/rigid', 'src/flat', 'backends/rapier/index'], wasm: `${DIST}.wasm`, glue: `${DIST}.mjs`, start: 'backends/rapier/index' },
 };
-/** What the player imports only when some games ask (NEEDS, or never here): the rest of what it imports every shared game runs on. */
-const LATER = /^engine\/(web\/(view3|audio|netplay|inspect)|src\/shapes)\.js$/;
 
 /** `text` with the one place `what` matches changed; an engine that no longer has it is an error here, not in somebody's browser. */
 const once = (text: string, what: RegExp, to: (...m: string[]) => string, name: string): string => {
@@ -103,19 +103,16 @@ export function sharePlayer(out: string): { files: number; bytes: number } {
   try {
     writeFileSync(join(temp, 'none.kiln'), 'world hz=60\n');
     // Every part: which ones a link's game needs is known only when it is opened.
-    const b = build(join(temp, 'none.kiln'), join(temp, 'out'), { edition: 'standard', live: true });
+    // It opens a game of a link, not this one: which files that needs early the page finds out (`ahead: false`).
+    const b = build(join(temp, 'none.kiln'), join(temp, 'out'), { edition: 'standard', ahead: false, live: true });
     const js = (f: string): string => stripTypeScriptTypes(readFileSync(join(WEB, f), 'utf8'));
     const made = new Map<string, string | Buffer>(b.written.filter((w) => w.startsWith('engine/')).map((w) => [w, readFileSync(join(temp, 'out', w))]));
     // The player asks the frame where a game script is (web/shareframe.ts `kilnAt`).
     made.set('engine/web/player.js', once(String(made.get('engine/web/player.js')), /await import\(url\)/, () => 'await import(kilnAt(url))', 'web/player.ts'));
-    // Rapier's package holds its WebAssembly as base64 text inside its script. Here the same bytes are a file of their
-    // own, a third less to send, and both are taken from the frame (web/shareframe.ts `rapier`).
-    const R = 'engine/backends/rapier/', pack = [...made.keys()].find((f) => f.endsWith('/rapier.mjs'))!;
-    let wasm = '';
-    made.set(`${R}rapier.mjs`, once(String(made.get(pack)), /\w+\.toByteArray\("(AGFzb[\w+/=]+)"\)\.buffer/, (_, code) => { wasm = code; return 'kilnWasm()'; }, pack));
-    made.set(`${R}rapier.wasm`, Buffer.from(wasm, 'base64'));
-    made.set(`${R}index.js`, once(String(made.get(`${R}index.js`)), /import RAPIER from\s*'@dimforge\/rapier3d-deterministic-compat';/, () => 'const RAPIER=(await import(await kilnRapier())).default;', 'backends/rapier/index.ts'));
-    made.delete(pack);
+    // Rapier's module and its WebAssembly (a file of its own since `build` takes it out of the module) are asked of the frame (web/shareframe.ts `rapier`).
+    const module = [...made.keys()].find((f) => f.endsWith('/rapier.mjs'))!, R = 'engine/backends/rapier/index.js';
+    made.set(module, once(String(made.get(module)), /new URL\("\.\/rapier\.wasm",import\.meta\.url\)/, () => 'kilnWasm()', 'src/build.ts outlined'));
+    made.set(R, once(String(made.get(R)), /import RAPIER from\s*'@dimforge\/rapier3d-deterministic-compat';/, () => 'const RAPIER=(await import(await kilnRapier())).default;', 'backends/rapier/index.ts'));
 
     // What each part brings, with what its modules import: fetched all at once.
     const whole = (from: string[], without = new Set<string>()): string[] => {
@@ -130,8 +127,8 @@ export function sharePlayer(out: string): { files: number; bytes: number } {
       return [...seen].sort();
     };
     const file = (f: string): string => `engine/${f}${/\.\w+$/.test(f) ? '' : '.js'}`, PLAYER = 'engine/web/player.js';
-    const always = whole([PLAYER, ...[...String(made.get(PLAYER)).matchAll(/import\('(\.\.?\/[^']+)'\)/g)].map((m) => posix.join('engine/web', m[1])).filter((f) => !LATER.test(f))]);
-    const needs = Object.fromEntries(Object.entries(NEEDS).map(([name, n]) => [name, { modules: whole(n.modules.map(file), new Set(always)), ...(n.start ? { start: file(n.start) } : {}) }]));
+    const always = whole([PLAYER, ...[...String(made.get(PLAYER)).matchAll(/import\('(\.\.?\/[^']+)'\)/g)].map((m) => posix.join('engine/web', m[1])).filter((f) => f !== 'engine/src/shapes.js' && !LATER.has(f.replace(/^engine\/(.*)\.js$/, '$1.ts')))]);
+    const needs = Object.fromEntries(Object.entries(NEEDS).map(([name, n]) => [name, { modules: whole(n.modules.map(file), new Set(always)), ...(n.start ? { start: file(n.start) } : {}), ...(n.glue ? { glue: file(n.glue), wasm: file(n.wasm!) } : {}) }]));
 
     // The page and the frame each hold their script: another file would be another trip.
     const wasms = Object.fromEntries(Object.entries(NEEDS).filter(([, n]) => n.wasm).map(([name, n]) => [name, file(n.wasm!)]));

@@ -156,6 +156,8 @@ try {
   const sceneRes = await fetch(new URL(cfg.scene, GAME));
   if (!sceneRes.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
   let sceneText = await sceneRes.text();
+  // The 3D view gets ready (its modules, the GPU) while the parts and the physics arrive.
+  /*3d*/if (/^\s+eye(\s|$)/m.test(sceneText)) wantView3();/*/3d*/
   const replay: string | null = /*play*/segOf(/*/play*/cfg.input ? await (await fetch('input')).text() : null/*play*/)/*/play*/;
   // A reload (`play`) imports them again from another base.
   let mouse = false;
@@ -218,13 +220,11 @@ try {
   /*/pad*/
   // The scripts' components come after every part's, as headless (src/run.ts imports the parts before a
   // script loads): a state is written out, and hashed, in the order components were defined.
-  // A 3D view readies itself while the scripts and the backend are on their way.
-  if (/^\s+eye\b/m.test(sceneText)) wantView3();
   let mods = await scripts(sceneText, GAME);
   // The backend once the scripts are in, so the scene parses and says which (as the reload below asks). A built scene
   // with rigid bodies names it on its world line, as `build` chose it (src/build.ts `stamp`), so a built page never
   // chooses on its own: before, it could choose otherwise than the build had, and stopped with K130.
-  await loadBackend(physicsOf(sceneText), cfg.scene);
+  await loadBackend(physicsOf(sceneText), cfg.scene, sceneText);
 
   /*arm*/let aimed = '';/*/arm*/
   /*play*/// Another code's world at its start, beside the one that plays (a reload holds two together).
