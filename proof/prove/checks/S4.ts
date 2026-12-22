@@ -123,7 +123,7 @@ function lookOf(s: Seen, b: Item, x?: Ctx): string {
   const onBoard = (i: Item): boolean => !!x && inBox({ x: x.b.x0, y: x.b.y0, w: x.b.cols * x.b.dx, h: x.b.rows * x.b.dy }, i.x + i.w / 2, i.y + i.h / 2) && i.w < x.b.dx * 2;
   return s.items.filter((i) => i.x < r.x + r.w && r.x < i.x + i.w && i.y < r.y + r.h && r.y < i.y + i.h && !onBoard(i)
     && !(i.kind === 'text' && /\b(gen|generation|alive|live|cell|speed|stable)\b/i.test(i.text!)))
-    .map((i) => `${i.kind}|${i.color}|${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.w)},${Math.round(i.h)}|${i.text ?? ''}`).sort().join(';');
+    .map((i) => `${i.kind}|${i.color}${i.edge ?? ""}|${Math.round(i.x)},${Math.round(i.y)},${Math.round(i.w)},${Math.round(i.h)}|${i.text ?? ''}`).sort().join(';');
 }
 
 /** The program as it opens, after a moment: the board (any size of at least 4x4) and the dead colour. */
