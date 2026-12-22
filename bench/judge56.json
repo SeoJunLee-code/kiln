@@ -1,11 +1,11 @@
 {
-  "about": "Opus 5.6 and Sonnet 5.6 as TTVG judges, Opus 5.5 as the link to the older numbers: docs/MODELS-56-2026-12-21.ko.md section 4, whose passing conditions were fixed before the run. 23 judges in this order, the models of a game in turns; the first one is the pilot.",
+  "about": "Opus 5.6 and Sonnet 5.6 as TTVG judges, Opus 5.5 as the link to the older numbers: docs/MODELS-56-2026-12-21.ko.md section 4 with the counts, the conditions and the limits fixed before the run in proof/ttvg/s4x/COMPARE.ko.md. 25 judges in this order, the models of a game in turns; the first one is the pilot.",
   "pilot": { "usd": 0.8 },
-  "expect": { "S4": 0.39, "S4x": 0.39, "S1": 1.09, "S2": 1.46 },
+  "expect": { "S4": 0.39, "S4x": 0.5, "S1": 1.09, "S2": 1.46 },
   "games": [
     { "spec": "S4", "cap": 3, "models": "claude-opus-5-6@v1.4:2:1.2,claude-sonnet-5-6@v1.4:2:1.2,claude-opus-5-5@v1.4:1:1.2" },
-    { "spec": "S4x", "cap": 3.5, "models": "claude-opus-5-6@v1.4:3:1.2,claude-sonnet-5-6@v1.4:3:1.2,claude-opus-5-5@v1.4:1:1.2" },
+    { "spec": "S4x", "cap": 5, "models": "claude-opus-5-6@v1.4:3:1.2,claude-sonnet-5-6@v1.4:3:1.2,claude-opus-5-5@v1.4:3:1.2" },
     { "spec": "S1", "cap": 4, "models": "claude-opus-5-6@v1.4:1:2,claude-sonnet-5-6@v1.4:1:1.2,claude-opus-5-5@v1.4:1:2" },
-    { "spec": "S2", "cap": 12, "models": "claude-opus-5-6@v1.4:3:2,claude-sonnet-5-6@v1.4:3:1.2,claude-opus-5-5@v1.4:2:2" }
+    { "spec": "S2", "cap": 10.5, "models": "claude-opus-5-6@v1.4:3:2,claude-sonnet-5-6@v1.4:3:1.2,claude-opus-5-5@v1.4:2:2" }
   ]
 }

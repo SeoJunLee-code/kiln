@@ -3,7 +3,7 @@
 // SHA-256 of what is in it, so anyone can check later that the game judged is the one sealed.
 //
 //   KILN_SEAL_KEY=HEX node bench/sealgame.ts open SEALED OUT_DIR    the game's files into OUT_DIR, checked against SEALED.sha256
-//   node bench/sealgame.ts seal GAME_DIR SEALED                     a new key (printed once, kept nowhere), SEALED and SEALED.sha256
+//   node bench/sealgame.ts seal GAME_DIR SEALED                     SEALED and SEALED.sha256; with KILN_SEAL_KEY by that key, else by a new one (printed once, kept nowhere)
 //   node bench/sealgame.ts keys PRIVATE.pem PUBLIC.pem              a key pair for results: PUBLIC is committed, PRIVATE is not
 //   node bench/sealgame.ts unlock PRIVATE.pem FILE OUT_DIR           a locked result (the artifact, or a job log that holds it) opened
 //
@@ -71,9 +71,10 @@ function main(argv: string[]): number {
     return 0
   }
   if (cmd === 'seal' && from && to) {
-    const s = seal(Object.fromEntries(readdirSync(from).sort().map((f) => [f, readFileSync(join(from, f), 'utf8')])))
+    const files = Object.fromEntries(readdirSync(from).sort().map((f) => [f, readFileSync(join(from, f), 'utf8')])), old = process.env.KILN_SEAL_KEY
+    const s = old ? seal(files, Buffer.from(old, 'hex')) : seal(files)
     writeFileSync(to, s.sealed); writeFileSync(`${to}.sha256`, `${s.sha256}  the plain text of ${basename(to)}\n`)
-    console.log(`key ${s.key.toString('hex')}`)
+    if (!old) console.log(`key ${s.key.toString('hex')}`)
     return 0
   }
   if (cmd === 'keys' && from && to) {

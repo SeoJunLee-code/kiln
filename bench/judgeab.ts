@@ -228,7 +228,10 @@ const pctOf = (x: { agree: number, pairs: number }): string => x.pairs ? `${(100
 /** The planted checks (S4x:N,M) by arm: fail is caught, pass is missed, unsure is neither; a fail on any other check is false. Numbers alone, so the line can be shown where the checks may not. */
 export function counts(rows: (Row & { armName: string })[], planted: string): string {
   const [game, list] = planted.split(':'), bad = (list ?? '').split(',').filter(Boolean), mine = rows.filter((r) => r.valid && r.spec === game)
-  if (!bad.length || mine.some((r) => bad.some((id) => !(id in r.verdict)))) return `--planted GAME:N,M with checks the game has`
+  if (!bad.length) throw new Error('E K002 --planted GAME:N,M: the game and the checks its defects break')
+  if (!mine.length) throw new Error(`E K004 no judge of ${game} with a verdict here (hint: the folder that holds ${game}-ARM-N/run.json and verdict.json)`)
+  const odd = mine.find((r) => bad.some((id) => !(id in r.verdict)))
+  if (odd) throw new Error(`E K002 ${odd.name} has no answer for one of the checks given (no verdict.json, or a check the game does not have)`)
   const out = ['| game | arm | judges | both caught in | defects caught / missed / unsure | false fails | unsure on sound checks |', '|---|---|---:|---:|---|---:|---:|']
   for (const arm of [...new Set(mine.map((r) => r.armName))].sort()) {
     const xs = mine.filter((r) => r.armName === arm), of = (v: string, planted: boolean): number => xs.reduce((s, r) => s + Object.entries(r.verdict).filter(([id, x]) => bad.includes(id) === planted && x === v).length, 0)
@@ -323,4 +326,4 @@ function main(argv: string[]): number {
   return 2
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2))
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) try { process.exitCode = main(process.argv.slice(2)) } catch (e) { console.log((e as Error).message); process.exitCode = 1 }

@@ -1,9 +1,9 @@
-// The game with two defects put in (proof/ttvg/s4x) and the plan that judges it (bench/judge56.json).
+// The game with defects put in (proof/ttvg/s4x) and the plan that judges it (bench/judge56.json).
 // Check numbers only: nothing here prints a sealed spec. No model is called.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { test } from 'node:test'
@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url'
 import { fromLines, open, seal, SIZE, unlock } from '../bench/sealgame.ts'
 import { armOf, publish, table } from '../bench/judgeab.ts'
 import { GAMES, specOf } from '../bench/judgebatch.ts'
+import { compare, decodePng } from '../src/png.ts'
+import { trial } from '../src/trial.ts'
+import type { Plan } from '../src/trial.ts'
 
 const file = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url))
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'kiln-s4x-'))
@@ -32,19 +35,29 @@ test('S4x: S4 folder names, the S4 spec', () => {
   assert.deepEqual([specOf('S4x'), specOf('S4'), armOf('S4x-opus56v14-2'), armOf('unfinished-S4x-opus56v14-2-1')], ['S4', 'S4', 'opus56v14', undefined])
 })
 
-test('S4x: the S4 game but for life.ts, and exactly two checks break', { skip: sealed }, () => {
-  for (const f of ['life.kiln', 'life.input']) assert.deepEqual(readFileSync(file(`${GAMES.S4x}/${f}`)), readFileSync(file(`${GAMES.S4}/${f}`)), f)
-  const failing = (game: string): string[] => {
-    const dir = tmp()
-    cpSync(file('proof/spec-checks/S4'), dir, { recursive: true })
-    for (const f of ['life.kiln', 'life.ts']) copyFileSync(file(`${game}/${f}`), join(dir, f))
-    const out = spawnSync(process.execPath, [file('src/cli.ts'), 'test', dir, '--spec', file('proof/compare/sealed/S4.md')], { encoding: 'utf8' }).stdout
-    assert.match(out, /^checks S4\.md: \d+ of 14 /m)
-    return [...out.matchAll(/^check (\d+) FAIL/gm)].map((m) => m[1])
+const key = process.env.KILN_SEAL_KEY ? Buffer.from(process.env.KILN_SEAL_KEY, 'hex') : undefined
+const opened = (name: string): Record<string, string> => { const f = file(`proof/ttvg/s4x/${name}`); return open(readFileSync(f), key!, readFileSync(`${f}.sha256`, 'utf8').split(/\s/)[0]) }
+
+// Each defect is a way the game shows a check's result wrong. The proof says, for each, a plan a
+// judge could play, the text on the screen of the right game and of this one. Compared as drawn by
+// the player, since what the script leaves out the player may draw itself (2026-12-22: it did).
+// Which checks is said nowhere, not in a failure's message either.
+test('S4x opened by its key: only the checks its proof names break, and each defect is seen in what the player draws', { skip: !key && 'the game is sealed: KILN_SEAL_KEY opens it (proof/ttvg/s4x/README.ko.md)' }, async () => {
+  const game = opened('game.sealed'), { defects } = JSON.parse(opened('proof.sealed')['proof.json']) as { defects: { checks: string[], right: string, wrong: string, plan: Plan }[] }
+  const dir = tmp(), bad = join(dir, 'game'), cases = join(dir, 'cases')
+  mkdirSync(bad); cpSync(file('proof/spec-checks/S4'), cases, { recursive: true })
+  for (const [f, text] of Object.entries(game)) { writeFileSync(join(bad, f), text); if (/^life\.(kiln|ts)$/.test(f)) writeFileSync(join(cases, f), text) }
+  const out = spawnSync(process.execPath, [file('src/cli.ts'), 'test', cases, '--spec', file('proof/compare/sealed/S4.md')], { encoding: 'utf8' }).stdout
+  const broken = [...out.matchAll(/^check (\d+) FAIL/gm)].map((m) => m[1]).sort(), named = defects.flatMap((d) => d.checks).sort()
+  assert.ok(defects.length >= 2 && /^checks S4\.md: \d+ of 14 /m.test(out))
+  assert.ok(JSON.stringify(broken) === JSON.stringify(named), 'the cases fail other checks than the proof names')
+  for (const [i, d] of defects.entries()) {
+    const seen = await Promise.all([file(GAMES.S4), bad].map((g, k) => trial(g, d.plan, join(dir, `${i}-${k}`)))), last = seen.map((t) => t.shots.at(-1)!)
+    assert.ok(last[0].line.includes(`"${d.right}"`) && !last[0].line.includes(`"${d.wrong}"`), `defect ${i + 1}: the right game does not show what it should`)
+    assert.ok(last[1].line.includes(`"${d.wrong}"`) && !last[1].line.includes(`"${d.right}"`), `defect ${i + 1}: not seen in the text on the screen`)
+    const [a, b] = last.map((x, k) => decodePng(readFileSync(join(dir, `${i}-${k}`, x.file!))))
+    assert.ok(compare(a, b).changed * a.width * a.height > 20, `defect ${i + 1}: the player draws the same picture`)
   }
-  assert.deepEqual(failing(GAMES.S4), [])
-  // Which two is not said here, nor in a failure's message.
-  assert.ok(failing(GAMES.S4x).length === 2)
 })
 
 const judgeab = (args: string[], env: Record<string, string> = {}): { status: number | null, out: string } => {
@@ -52,24 +65,24 @@ const judgeab = (args: string[], env: Record<string, string> = {}): { status: nu
   return { status: r.status, out: r.stdout }
 }
 
-test('judge56 --dry: 23 judges in order, the money, one command per arm, and none of the spec', () => {
+test('judge56 --dry: 25 judges in order, the money, one command per arm, and none of the spec', () => {
   const out = join(tmp(), 'out'), r = judgeab(['run', '--plan', file('bench/judge56.json'), '--out', out, '--dry'])
   assert.equal(r.status, 0)
   const rows = [...r.out.matchAll(/^\| \d+ \| (\S+?)-(\S+?)-(\d)/gm)].map((m) => `${m[1]} ${m[2]}`), count: Record<string, number> = {}
   for (const x of rows) count[x] = (count[x] ?? 0) + 1
-  assert.deepEqual(count, { 'S4 opus56v14': 2, 'S4 sonnet56v14': 2, 'S4 opusv14': 1, 'S4x opus56v14': 3, 'S4x sonnet56v14': 3, 'S4x opusv14': 1, 'S1 opus56v14': 1, 'S1 sonnet56v14': 1, 'S1 opusv14': 1, 'S2 opus56v14': 3, 'S2 sonnet56v14': 3, 'S2 opusv14': 2 })
+  assert.deepEqual(count, { 'S4 opus56v14': 2, 'S4 sonnet56v14': 2, 'S4 opusv14': 1, 'S4x opus56v14': 3, 'S4x sonnet56v14': 3, 'S4x opusv14': 3, 'S1 opus56v14': 1, 'S1 sonnet56v14': 1, 'S1 opusv14': 1, 'S2 opus56v14': 3, 'S2 sonnet56v14': 3, 'S2 opusv14': 2 })
   assert.match(r.out, /^\| 1 \| S4-opus56v14-1 \(pilot, stops over \$0\.8\)/m)
-  assert.match(r.out, /^\| all \| 23 \| \$15\.92 \| \$22\.5 \|$/m)
+  assert.match(r.out, /^\| all \| 25 \| \$17\.52 \| \$22\.5 \|$/m)
   assert.equal(r.out.match(/^timeout 1200 /gm)?.length, 12)
   assert.ok(r.out.split('\n').length < 65 && !/independent tester|Screen pass checks/.test(r.out))
   assert.equal(existsSync(out), false)
   const one = judgeab(['run', '--plan', file('bench/judge56.json'), '--only', 'S4x', '--out', out, '--dry'])
-  assert.match(one.out, /^\| all \| 7 \| \$2\.15 \| \$3\.5 \|$/m)
+  assert.match(one.out, /^\| all \| 9 \| \$3\.75 \| \$5 \|$/m)
   assert.equal(judgeab(['run', '--plan', file('bench/judge56.json'), '--only', 'S9', '--out', out, '--dry']).status, 2)
   if (sealed) { const r = judgeab(['run', '--plan', file('bench/judge56.json'), '--out', out], { KILN_CLAUDE: '/nowhere' }); assert.deepEqual([r.status, /it is sealed/.test(r.out), existsSync(out)], [2, true, false], 'nothing is judged while a game is sealed') }
 })
 
-test('judge56 with a stand-in: all 23 run (16 while S4x is sealed), S4x is told apart in the ledger and in the table; the pilot can stop it', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {
+test('judge56 with a stand-in: all 25 run (16 while S4x is sealed), S4x is told apart in the ledger and in the table; the pilot can stop it', { skip: process.platform === 'win32' && 'the stand-in for claude is a #! script' }, () => {
   const go = (usd: number, spoil = ''): { status: number | null, out: string, dir: string, ledger: any[] } => {
     const dir = tmp(), fake = join(dir, 'claude'), log = join(dir, 'ledger.jsonl')
     // Opus says 3 and 7 fail everywhere, Sonnet that all pass.
@@ -82,8 +95,8 @@ test('judge56 with a stand-in: all 23 run (16 while S4x is sealed), S4x is told 
   }
   const all = go(0.1)
   assert.equal(all.status, 0)
-  assert.equal(readdirSync(all.dir).length, sealed ? 16 : 23)
-  assert.equal(all.ledger.filter((l) => l.spec === 'S4x').length, sealed ? 0 : 7)
+  assert.equal(readdirSync(all.dir).length, sealed ? 16 : 25)
+  assert.equal(all.ledger.filter((l) => l.spec === 'S4x').length, sealed ? 0 : 9)
   // The stand-in's numbers, not the game's.
   const sick = sealed ? 'S2' : 'S4x', t = table([all.dir], undefined, `${sick}:3,7`)
   assert.match(t, new RegExp(`^\\| ${sick} \\| opus56v14 \\| 3 \\| 3 \\| 6 / 0 / 0 \\| 0 \\| 0 \\|$`, 'm'))
@@ -132,5 +145,10 @@ test('locked results: from the artifact or from a job log, the private key alone
   assert.deepEqual(Object.keys(unlock(readFileSync(join(dir, 'up', 'results.locked')), k.privateKey)).length, 3)
   assert.throws(() => unlock(fromLines(log), generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } }).privateKey))
   assert.match(judgeab(['counts', out, '--planted', 'S4x:1,2']).out, /^\| S4x \| opusv14 \| 1 \| 0 \| 1 \/ 0 \/ 1 \| 1 \| 0 \|$/m)
-  assert.match(judgeab(['counts', out, '--planted', 'S4x:1,99']).out, /^--planted GAME:N,M/)
+  // What the log alone gives back (no judge.jsonl) counts the same; a folder that gives no rows is an error, not an empty table.
+  const back = join(dir, 'back')
+  for (const [f, b] of Object.entries(unlock(fromLines(log), k.privateKey))) { mkdirSync(join(back, f, '..'), { recursive: true }); writeFileSync(join(back, f), b) }
+  assert.equal(existsSync(join(back, 'S4x-opusv14-1', 'judge.jsonl')), false)
+  assert.equal(judgeab(['counts', back, '--planted', 'S4x:1,2']).out, judgeab(['counts', out, '--planted', 'S4x:1,2']).out)
+  for (const [where, planted, why] of [[out, 'S4x:1,99', /no answer for one of the checks/], [dir, 'S4x:1,2', /no judge of S4x/], [out, 'S4x', /--planted GAME:N,M/]] as const) { const r = judgeab(['counts', where, '--planted', planted]); assert.equal(r.status, 1); assert.match(r.out, why) }
 })
