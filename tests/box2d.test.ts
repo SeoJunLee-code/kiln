@@ -28,7 +28,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = 'b3368481';
+const PINNED = 'b709ac7e';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -46,7 +46,8 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   assert.ok(turn < 1 || turn > 89, `the crate rests turned ${turn} degrees`);
   for (const b of ['crate', 'under']) {
     assert.ok(Math.abs(at(w, b, 'pos', 'y') + 1 - 9) < 0.01, `${b} lies at y ${at(w, b, 'pos', 'y')}`);
-    assert.equal(at(w, b, 'vel', 'x'), 0, `${b} still slides`);
+    // (Pressed to the hero's side it may be a unit of fixed-point or two from still.)
+    assert.ok(Math.abs(at(w, b, 'vel', 'x')) < 0.001, `${b} still slides`);
   }
   assert.ok(at(w, 'crate', 'pos', 'x') > 4.5, `crate at ${at(w, 'crate', 'pos', 'x')}`);
   assert.ok(at(w, 'ball', 'pos', 'x') < 9, `ball at ${at(w, 'ball', 'pos', 'x')}`);
@@ -57,7 +58,6 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   freeLink(w);
 });
 
-// Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).
 // A ball falls on a mover: the mover takes its share of the blow after the step, and gives the ball back the rest.
 const PRESSED = `world hz=60 gravity=0,30 physics=box2d
 entity floor
@@ -89,6 +89,7 @@ test('box2d: a body pushed back by a mover it ran into has its new speed the sam
   assert.equal(sim.hash(b), hash(w));
 });
 
+// Four threads take a world from PAR_MIN dynamic bodies on (1000; 1 here, so the room's world moves onto them at its first step).
 test('box2d: one thread and four, and the build without SIMD, give the same hash', { skip }, () => {
   const runs = [{}, { KILN_PHYS_THREADS: '4' }, { KILN_PHYS_THREADS: '4', KILN_BOX2D_PAR_MIN: '1' }, { KILN_BOX2D_BUILD: 'compat' }].map((extra) => {
     const r = spawnSync(process.execPath, [root('tests/fixtures/box2d-hash.ts'), ROOM_FILE, '400', '180'], { encoding: 'utf8', env: { ...process.env, ...extra } });

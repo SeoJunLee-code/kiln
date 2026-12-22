@@ -265,7 +265,7 @@ function wrap(st: State): BackendWorld {
         if (s[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
         const other = keyOf.get(s[aMine ? r + 1 : r])!, k = s[r + 7];
         if (!k) continue;
-        // As the box2d backend: the normal points from A to B.
+        // As the box2d backend: the normal points from A to B, so what B gives A goes against it, and what A gives B along it.
         const sign = aMine ? -1 : 1;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
         t.key = other; t.j[0] = s[r + 4] * k * sign; t.j[1] = s[r + 5] * k * sign; t.j[2] = s[r + 6] * k * sign;
