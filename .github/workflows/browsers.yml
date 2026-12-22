@@ -33,4 +33,4 @@ jobs:
           node-version: 24
       - if: matrix.browser == 'safari'
         run: sudo safaridriver --enable
-      - run: node scripts/browsers.ts ${{ matrix.browser }}
+      - run: node scripts/browsers.ts ${{ matrix.browser }} --cores 0,0,3,0,3
