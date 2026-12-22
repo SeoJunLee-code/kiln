@@ -189,3 +189,30 @@ test('chrome: when the browser goes, what waits on it fails then, not at the tim
   // All of it inside the limit of one call: before, each waited its own.
   assert.ok(performance.now() - began < 20000, `${Math.round(performance.now() - began)} ms`);
 });
+
+test('chrome: a browser that a signal ends as it starts is started once more, and says which; one that exits by itself is not', { skip: skip || (process.platform === 'win32' ? 'the stand-in is a shell script' : false) }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-died-')), stand = join(dir, 'browser'), starts = join(dir, 'starts');
+  // Does `how` in its first `times` starts, and is the browser after that.
+  const go = async (how: string, times: number): Promise<{ out: string; said: string; starts: number }> => {
+    writeFileSync(starts, '');
+    writeFileSync(stand, `#!/bin/sh\necho x >> '${starts}'\n[ $(wc -l < '${starts}') -le ${times} ] && { ${how}; }\nexec '${findChrome()}' "$@" --no-sandbox\n`, { mode: 0o755 });
+    const script = `const { launch } = await import(${JSON.stringify(new URL('../src/chrome.ts', import.meta.url).href)}); try { const b = await launch({ start: 60000 }); const p = await b.open('data:text/html,up'); console.log(await p.eval('document.body.textContent')); await b.close(); } catch (e) { console.log(e.message); }`;
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, KILN_CHROME: stand } });
+    let out = '', said = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { said += d; });
+    await new Promise((ok) => child.once('close', ok));
+    return { out: out.trim(), said, starts: readFileSync(starts, 'utf8').length / 2 };
+  };
+  const once = await go('kill -KILL $$', 1);
+  assert.deepEqual([once.out, once.starts], ['up', 2]);
+  assert.match(once.said, /^kiln: browser ended by SIGKILL \d+ ms after it was started: it printed nothing; started once more$/m);
+  const twice = await go('echo why >&2; kill -ABRT $$', 2);
+  assert.match(twice.out, /^browser ended by SIGABRT \d+ ms after it was started: why$/);
+  assert.equal(twice.starts, 2);
+  for (const [how, says] of [['exit 3', /^browser exited with 3 \d+ ms after/], ['kill -TERM $$', /^browser ended by SIGTERM \d+ ms after/]] as const) {
+    const r = await go(how, 1);
+    assert.match(r.out, says);
+    assert.equal(r.starts, 1, how);
+  }
+});
