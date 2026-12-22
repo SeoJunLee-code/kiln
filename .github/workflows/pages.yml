@@ -48,12 +48,15 @@ jobs:
           node scripts/community.ts --out community.json
           node scripts/progress.ts --community community.json --out site/progress/index.html
       # The Kiln site (what it is, support by bank transfer, sponsors) from website/, at /about/.
-      # Static, no script. Fails if the pages or READMEs are out of date with website/sponsors.json.
+      # Static, no server. Fails if the pages or READMEs are out of date with website/sponsors.json.
       - name: About page
         run: |
           node scripts/sponsors.ts --check
           mkdir -p site/about
           cp -r website/. site/about/
+      # The fire on the sponsor page is drawn by the engine, built here from the page's own scenes.
+      # Without it the page keeps its still picture.
+      - run: node src/cli.ts build website/ko/support/fire/kiln-wide.kiln --out site/about/ko/support/fire
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

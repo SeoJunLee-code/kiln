@@ -1,5 +1,8 @@
 {
   "account": { "bank": "", "holder": "", "number": "" },
-  "uses": { "en": "", "ko": "" },
+  "uses": {
+    "en": "Donations that arrive after 16 January 2027 are spent only on running the agents that build Kiln. What earlier donations are spent on will be written here once it is decided.",
+    "ko": "2027년 1월 16일 뒤에 들어온 후원금은 Kiln을 만드는 에이전트를 돌리는 데만 씁니다. 그 전에 들어온 후원금을 어디에 쓸지는 정해지는 대로 여기에 적겠습니다."
+  },
   "sponsors": []
 }
