@@ -265,8 +265,9 @@ function place(w: Want, cs: Box[], ref: Box | null, whole: Box, pad: number): st
     case 'ring': {
       const a = AX[w.axis!], [i, j] = [0, 1, 2].filter(k => k !== a), n = c.length;
       const mean = [i, j].map(k => c.reduce((s, p) => s + p[k], 0) / n), all = mid(whole);
-      const about: [string, number, number][] = [['조각 평균', mean[0], mean[1]], ['물건 가운데', all[i], all[j]]];
-      if (ref) { const r = mid(ref); about.push(['기준 가운데', r[i], r[j]]); }
+      // 가리킨 부품이 있으면 고리는 그 부품을 두르는 것이다(비행기 코의 프로펠러는 비행기 상자의 가운데를 두르지 않는다). 없을 때만 물건 가운데로도 읽는다.
+      const about: [string, number, number][] = [['조각 평균', mean[0], mean[1]]];
+      if (!ref) about.push(['물건 가운데', all[i], all[j]]); else { const r = mid(ref); about.push(['기준 가운데', r[i], r[j]]); }
       for (const [name, ox, oy] of about) {
         const d = c.map(p => Math.hypot(p[i] - ox, p[j] - oy)), r = d.reduce((s, v) => s + v, 0) / n;
         if (!(r > 0.01 * L)) { bad.push(`[축=${name}] 반지름이 없다`); continue; }
@@ -376,7 +377,7 @@ export async function runAll(b: Bundle, o: { only?: string; still?: boolean; kee
     return { id: `${e.id} ${kind}`, ok: !r.fails.length, text: [...r.fails, ...r.notes.map(n => '참고: ' + n)] };
   });
   for (const e of (b.bad ?? []).filter(w => hit(w.id))) jobs.push(async () => {
-    const m = await make(o.still ? still(e.spec) : e.spec, path.join(base, e.id)), first = m.out.split('\n').find(l => l.startsWith('E ')) ?? '', field = first.split(' ')[1] ?? '';
+    const m = await make(e.spec, path.join(base, e.id)), first = m.out.split('\n').find(l => l.startsWith('E ')) ?? '', field = first.split(' ')[1] ?? '';
     const t: string[] = [];
     if (!m.code) t.push('종료 코드 0'); if (m.glb) t.push('object.glb를 만들었다');
     if (!e.fields.includes(field)) t.push(`첫 줄 "${first}" 바란 칸 ${e.fields.join(' | ')}`);

@@ -287,12 +287,12 @@ function patterns(p: Part, turn: number): Pattern[] {
 /** Exact full sizes on x, y, z where the spec fixes them, and the least and most the others may be. */
 interface Sides { full: (number | undefined)[]; least: number; most: number }
 
-function sidesOf(p: Part, ref: V3, post: boolean): Sides[] {
+function sidesOf(p: Part, ref: V3, post: boolean, bar = false, lie = -1): Sides[] {
   const s = p.size ?? {}, full = DIM.map((d) => s[d]), { thick, long } = s, row = axisOf(p, 'row')[0], ring = axisOf(p, 'ring')[0];
   const by = (v: number[]): number[] => [...A3].sort((a, b) => v[a] - v[b] || a - b);
-  const flat = row !== undefined ? row : post ? 0 : ring !== undefined && ring !== 1 ? ring
+  const flat = row !== undefined ? row : post ? 0 : bar ? 1 : ring !== undefined && ring !== 1 ? ring
     : word(p, 'sides') || word(p, 'left') || word(p, 'right') ? 0 : word(p, 'front') || word(p, 'back') ? 2 : word(p, 'above') || word(p, 'below') ? 1 : by(ref)[0];
-  const tall = post || word(p, 'sides') ? 1 : row === 1 || word(p, 'above') || word(p, 'below') || word(p, 'inside') ? 0 : by(ref)[2];
+  const tall = lie >= 0 ? lie : post || word(p, 'sides') ? 1 : row === 1 || word(p, 'above') || word(p, 'below') || word(p, 'inside') ? 0 : by(ref)[2];
   const thins = thick === undefined ? [-1] : [...new Set([flat, 0, 2, 1])], longs = long === undefined ? [-1] : [...new Set([tall, 1, 0, 2])];
   const out: Sides[] = [];
   for (const l of longs) for (const t of thins) {
@@ -431,6 +431,8 @@ function body(m: Mesh, color: string, part: number | undefined, matter?: Body['m
 /** How far two pieces that touch go into each other, and a shell's wall, in shares of the longest side. */
 const BITE = 0.003, WALL = 0.022;
 const SHIFT = 8;
+/** The least surface of a piece, of the whole: the contract counts from 0.0005. A round bar has less than its box. */
+const SEEN = 0.0009;
 
 const SPARE = ['gray', 'black', 'white', 'brown', 'blue', 'green', 'red', 'orange', 'yellow', 'purple', 'pink'];
 
@@ -471,8 +473,20 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   const below = (q: number): number[] => all.filter((p) => refOf(p, 'below').includes(q) || refOf(q, 'above').includes(p));
   const above = (q: number): number[] => all.filter((p) => refOf(p, 'above').includes(q) || refOf(q, 'below').includes(p));
   const holds = (q: number): number[] => all.filter((p) => refOf(p, 'inside').includes(q));
-  const isPost = (i: number): boolean => { const p = P[i]; return p.count > 1 && !holds(i).length && (axisOf(p, 'ring').includes(1) || word(p, 'corners') || word(p, 'below') || (!refOf(i).length && above(i).length > 0)); };
+  /** Is a part inside several pieces one in each of them, not one that spans them? */
+  const each = (i: number, q: number): boolean => P[q].count > 1 && P[i].count === P[q].count && (axisOf(P[i], 'row').join() === axisOf(P[q], 'row').join() || (word(P[q], 'sides') && axisOf(P[i], 'row').includes(0)));
+  const hollow = (q: number): boolean => holds(q).some((i) => P[q].count === 1 || each(i, q));
+  const isPost = (i: number): boolean => { const p = P[i]; return p.count > 1 && !holds(i).length && ((axisOf(p, 'ring').includes(1) && (above(i).length > 0 || word(p, 'below'))) || word(p, 'corners') || word(p, 'below') || (!refOf(i).length && above(i).length > 0)); };
   const posts = all.map(isPost);
+  // One piece whose only size is `thick` is a rod along the axis its neighbours are strung on, else a sheet (-1).
+  const rods = P.map((p, i): number => {
+    if (p.count > 1 || p.size?.thick === undefined || Object.keys(p.size).length > 1 || holds(i).length || word(p, 'inside')) return -1;
+    if (all.some((q) => refOf(q, 'sides', 'left', 'right').includes(i))) return 0;
+    const up = above(i), down = below(i);
+    if ([...up, ...down].some((q) => P[q].count > 1) || !up.length) return -1;
+    // Something on it and something under it; or it carries the last thing of a whole that is all height.
+    return down.length || (fixed[1] && N[1] >= 1.6 * (fixed[0] ? N[0] : 0) && !up.some((q) => above(q).length)) ? 1 : -1;
+  });
 
   const lp = new Program(), S = A3.map((a) => (fixed[a] ? new Lin(N[a]) : Lin.v(lp.variable())));
   const scaled = P.map((p) => ({ ...p, size: Object.fromEntries(Object.entries(p.size ?? {}).map(([k, v]) => [k, v / L])) }));
@@ -561,9 +575,14 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
     return rows;
   };
 
+  // A circle about a level axis that no word ties to anything is a wheel, and what else no word ties is strung on its axis.
+  const untied = (i: number): boolean => !refOf(i).length && !all.some((q) => refOf(q).includes(i));
+  const hub = all.find((i) => untied(i) && P[i].count > 1 && axisOf(P[i], 'ring').some((a) => a !== 1)), wheel = hub === undefined ? undefined : { of: hub, about: axisOf(P[hub], 'ring')[0] };
+  const strung = (i: number): boolean => wheel !== undefined && untied(i);
+
   // Every way to set out each part, the natural one first; another attempt starts further down the list.
   const ways = all.map((i) => {
-    const pats = patterns(P[i], attempt), sides = sidesOf(scaled[i], N, posts[i] || (P[i].count === 1 && above(i).length > 0 && below(i).length > 0)), list: [Pattern, Sides][] = [];
+    const pats = patterns(P[i], attempt), sides = sidesOf(scaled[i], N, posts[i] || rods[i] === 1 || (P[i].count === 1 && P[i].size?.thick === undefined && above(i).length > 0 && below(i).length > 0), rods[i] === 0, strung(i) && i !== hub ? wheel!.about : -1), list: [Pattern, Sides][] = [];
     for (let sum = 0; sum < pats.length + sides.length - 1; sum++) for (let s = 0; s <= sum && s < sides.length; s++) if (sum - s < pats.length) list.push([pats[sum - s], sides[s]]);
     const skip = attempt < 4 ? 0 : (Math.floor(attempt / 4) * (i + 1)) % Math.max(1, list.length);
     return [...list.slice(skip), ...list.slice(0, skip)].slice(0, 160);
@@ -578,9 +597,11 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
     const near = (a: Lin, b: Lin | number, k: number): void => { rows.push(soft(a, b, k, k)); };
     const least = (a: Lin, b: Lin | number, k: number): void => { rows.push(soft(a, b, 0, k)); };
     const most = (a: Lin, b: Lin | number, k: number): void => { rows.push(soft(a, b, k, 0)); };
-    const size = (i: number, a: number): Lin => C[i].hi[a].sub(C[i].lo[a]), mid = (i: number, a: number): Lin => C[i].hi[a].add(C[i].lo[a]).mul(0.5);
+    const size = (i: number, a: number): Lin => C[i].hi[a].sub(C[i].lo[a]), middle = (i: number, a: number): Lin => Lin.v(M[i][a]).add(-SHIFT);
+    // The middle of a circle of three is not the middle of its box.
+    const mid = (i: number, a: number): Lin => (C[i].pat.tie?.includes(a) ? middle(i, a) : C[i].hi[a].add(C[i].lo[a]).mul(0.5));
     const single = (i: number): boolean => P[i].count === 1, moves = (i: number, a: number): boolean => new Set(C[i].pat.k[a]).size > 1;
-    const pole = (i: number): boolean => single(i) && !holds(i).length && N[1] >= 1.6 * N[0] && all.some((q) => refOf(q, 'front', 'back', 'sides', 'left', 'right').includes(i));
+    const pole = (i: number): boolean => single(i) && !holds(i).length && !refOf(i).length && N[1] >= 1.6 * N[0] && all.some((q) => refOf(q, 'front', 'back', 'sides', 'left', 'right').includes(i));
 
     const beside = (i: number, q: number, a: number, s: number, pick?: (j: number) => boolean): void => {
       const c = C[i], d = C[q], [l, u] = ends(c.pat.k[a], pick);
@@ -601,10 +622,11 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         if (single(i) && !single(q) && a === 1) { most(c.lo[b], d.lo[b], 6); least(c.hi[b], d.hi[b], 6); }
         else if (single(i) !== single(q)) { least(c.lo[b], d.lo[b].add(0.004), 6); most(c.hi[b], d.hi[b].add(-0.004), 6); }
         else if (!single(i)) { near(c.lo[b], d.lo[b], 1.5); near(c.hi[b], d.hi[b], 1.5); }
-        else if (a === 1 && !brothers) near(size(i, b), above(i).length && N[1] >= N[0] ? size(q, b).mul(0.3) : size(q, b), 1);
+        else if (a === 1 && !brothers) near(size(i, b), size(q, b).mul(above(i).length && N[1] >= N[0] ? 0.3 : below(q).length ? 0.5 : 1), 1);
         else { near(size(i, b), size(q, b).mul(a === 1 ? 0.45 : 0.4), 1); least(c.lo[b], d.lo[b], 4); most(c.hi[b], d.hi[b], 4); }
       }
     };
+    if (wheel && wheel.of !== main && untied(main)) for (const b of A3) if (b !== wheel.about) near(mid(main, b), b === 1 ? S[1].mul(0.5) : new Lin(0), 9);
     for (const i of all) {
       const c = C[i], p = P[i], n = p.count, held = holds(i).length > 0, legs = below(i).some((q) => !single(q)), words = (p.place ?? []).filter((q) => q.of !== undefined);
       for (const pl of words) {
@@ -630,7 +652,7 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         if (pl.word === 'inside') {
           const low = (b: number): Lin => d.lo[b].add(WALL - BITE), high = (b: number): Lin => d.hi[b].add(BITE - WALL);
           for (const b of A3) { least(c.lo[b], low(b), 12); if (b === 2) most(c.hi[b], d.hi[b].add(-0.02), 12); else most(c.hi[b], high(b), 12); }
-          if (!single(q)) continue;
+          if (!single(q)) { if (!each(i, q)) for (const b of A3) if (!moves(i, b)) near(size(i, b), size(q, b), b === 1 ? 1 : 6); continue; }
           if (moves(i, 1)) { if (!moves(i, 0)) { near(c.lo[0], low(0), 12); near(c.hi[0], high(0), 12); } if (!moves(i, 2)) near(c.lo[2], low(2), 12); }
           else { near(c.lo[1], low(1), 12); near(size(i, 1), size(q, 1).mul(0.7), 0.5); if (!moves(i, 2)) near(c.lo[2], low(2), 3); }
           for (const b of A3) if (moves(i, b)) { near(size(i, b), size(q, b).mul(0.8), 1); near(mid(i, b), mid(q, b), 1); } else if (b !== 1) near(size(i, b), size(q, b).mul(0.8), 0.5);
@@ -638,11 +660,30 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
       }
       // A part no word ties to another still has to touch: on top of the main one, legs under it, a row in front.
       if (i !== main && !words.length && !all.some((q) => refOf(q).includes(i))) {
-        const a = word(p, 'row') ? 2 : 1, s = word(p, 'ring') && axisOf(p, 'ring').includes(1) ? -1 : 1;
-        beside(i, main, a, attempt % 2 ? -s : s); across(i, main, a);
+        // What stands in a circle round the upright axis stands on the ground, round everything.
+        if (axisOf(p, 'ring').includes(1) && !posts[i]) { near(c.lo[1], 0, 30); near(size(i, 0), N[0], 3); near(size(i, 2), N[2], 3); }
+        // What is strung on the axis of a circle: the circle, its axle, its rims.
+        else if (wheel !== undefined && (i === wheel.of || !axisOf(p, 'ring').length || axisOf(p, 'ring').includes(wheel.about))) {
+          for (const b of A3) if (b !== wheel.about) near(mid(i, b), b === 1 ? S[1].mul(0.5) : new Lin(0), 9);
+        } else { const a = word(p, 'row') ? 2 : 1, s = attempt % 2 ? -1 : 1; beside(i, main, a, s); across(i, main, a); }
       }
+      // A circle goes round the middle of what it is on, or of the whole.
+      const about = axisOf(p, 'ring')[0];
+      if (about !== undefined && n > 1) for (const a of A3) if (a !== about) {
+        const on = words.map((q) => index.get(q.of!)!).find((q) => q !== undefined && q !== i);
+        near(middle(i, a), on !== undefined ? mid(on, a) : a === 1 ? S[1].mul(0.5) : new Lin(0), 9);
+        // As wide as what it stands on; a second circle on the same thing goes inside the first.
+        if (on !== undefined && single(on) && !posts[i] && !c.pat.spoke && !holds(on).includes(i)) near(size(i, a), size(on, a).mul(all.some((q) => q < i && axisOf(P[q], 'ring').includes(about) && refOf(q).includes(on)) ? 0.45 : 0.85), 2);
+      }
+      if (wheel && i !== wheel.of && untied(i)) for (const a of A3) {
+        // The axle is thin, the rims nearly as wide as the circle.
+        if (c.sides.full[a] !== undefined && !four[i]) continue;
+        if (a !== wheel.about) near(size(i, a), size(wheel.of, a).mul(n > 1 ? 0.75 : 0.12), 3); else if (n > 1) near(c.half(a, 0).mul(2), 0.05, 2); else near(size(i, a), S[a], 1);
+      }
+      if (wheel && i !== wheel.of && untied(i)) continue;
       if (c.pat.spoke) { near(c.spread[c.pat.tie![0]], 0.45 * Math.min(...c.pat.tie!.map((a) => N[a])), 1); near(size(i, c.pat.spoke.about), 0.05, 1); continue; }
       // Sizes. What takes up the rest of a fixed whole is what costs least here: bodies, posts, the middle of a chain.
+      const deck = words.filter((q) => q.word === 'above' || q.word === 'below').map((q) => index.get(q.of!)!).find((q) => q !== undefined && q !== i && single(q));
       const flat = words.length && !held, stack = above(i).length > 0 || below(i).length > 0;
       for (const a of A3) {
         if (c.sides.full[a] !== undefined && !four[i]) continue;
@@ -650,23 +691,25 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
         least(one, Math.min(0.03, c.sides.most), 3);
         if (c.sides.most < 0.05) least(one, c.sides.most, 1);
         if (n > 1) {
+          if (deck !== undefined && a !== 1 && !moves(i, a) && axisOf(p, 'row').includes(2 - a) && p.size?.long === undefined && p.size?.thick === undefined) { near(one, size(deck, a).mul(0.85), 1); continue; }
           const step = c.pat.apart[a] ? c.spread[a].mul(c.pat.apart[a] * 0.55) : undefined;
           if (posts[i]) {
             const other = [0, 2].find((b) => c.sides.full[b] !== undefined);
             if (a === 1) near(one, word(p, 'corners') && !word(p, 'below') ? 0.12 : N[1] * 0.8, 0.2);
             else { near(one, other !== undefined ? c.sides.full[other]! : 0.08, 1); near(size(i, a), N[a] * 0.9, 0.4); }
-          } else if (row && step) { near(one, step, 0.8); near(size(i, a), N[a] * 0.8, 0.3); }
+          } else if (row && step) { near(one, step, 0.8); if (a !== 1 && p.size?.height !== undefined && !words.some((q) => q.word === 'inside')) most(one, (p.size.height / L) * 0.4, 3); near(size(i, a), N[a] * 0.8, 0.3); }
           else if (!word(p, 'inside')) near(one, word(p, 'sides') || word(p, 'left') || word(p, 'right') ? (a === 0 ? 0.1 : N[a] * 0.7) : word(p, 'front') || word(p, 'back') ? (a === 2 ? 0.05 : a === 0 ? N[0] * 0.95 : N[1] * 0.3) : a === 1 ? 0.12 : Math.min(0.2, N[a] * 0.5), 0.5);
           continue;
         }
-        if (pole(i) && a !== 1) near(one, 0.12 * Math.min(1, 2 * N[0]), 1.5);
+        if (rods[i] >= 0) { if (a !== rods[i]) near(one, p.size!.thick! / L, 3); else near(one, N[a] * 0.7, 0.4); }
+        else if (pole(i) && a !== 1) near(one, 0.12 * Math.min(1, 2 * N[0]), 1.5);
         else if (a === 1 && !held && above(i).some((q) => posts[q] || above(q).length)) near(one, 0.12 * N[1], 0.7);
         else if (a === 1 && legs && !held) near(one, 0.07, 0.7);
-        else if (flat && a === 1 && stack) near(one, above(i).length && below(i).length ? N[1] * 0.6 : 0.2 * N[1], above(i).length ? 0.2 : 0.6);
+        else if (flat && a === 1 && stack) near(one, above(i).length && below(i).length && !below(i).includes(main) ? N[1] * 0.6 : 0.2 * N[1], above(i).length ? 0.2 : 0.6);
         else if (flat && (word(p, 'front') || word(p, 'back')) && a === 2) near(one, 0.05, 0.8);
         else if (flat && (word(p, 'left') || word(p, 'right')) && a === 0) near(one, N[0] * 0.25, 0.8);
         else if (lean && !flat && !held) near(one, a === (N[1] > N[0] ? 1 : 0) ? N[a] : N[a] * 0.12, 1.5);
-        else if (!flat) near(one, N[a] * (i === main || held ? 0.95 : 0.4), a !== 1 ? 1.5 : held ? 0.4 : 0.3);
+        else if (!flat) near(one, N[a] * (i === main || held || (above(i).length && !below(i).length) ? 0.95 : 0.4), a !== 1 ? 1.5 : held ? 0.4 : 0.3);
         }
     }
     return rows;
@@ -748,13 +791,34 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
   })));
   for (let i = 0; i < P.length; i++) for (let q = 0; q < i; q++) {
     if (refOf(i, 'inside').includes(q) || refOf(q, 'inside').includes(i)) continue;
-    if (!meet(i, q)) continue;
+    if ((strung(i) && strung(q)) || !meet(i, q)) continue;
     let best: { rows: Row[]; x: Float64Array; cost: number } | undefined;
-    for (const a of [2, 0, 1]) for (const [u, v] of [[i, q], [q, i]]) {
-      const next = [...rows, le(C[u].hi[a], C[v].lo[a].add(BITE))], y = lp.solve(next);
+    const parting: Row[][] = [];
+    for (const a of [2, 0, 1]) for (const [u, v] of [[i, q], [q, i]]) parting.push([le(C[u].hi[a], C[v].lo[a].add(BITE))]);
+    // A single one may stand in the gap in the middle of a row: a door between two windows.
+    for (const [u, v] of [[i, q], [q, i]]) if (P[u].count === 1 && P[v].count % 2 === 0) for (const a of [0, 2, 1]) if (axisOf(P[v], 'row').includes(a)) {
+      const k = C[v].pat.k[a], [, l] = ends(k, (j) => k[j] < 0), [h] = ends(k, (j) => k[j] > 0);
+      parting.push([le(C[v].at(a, l).add(C[v].half(a, l)), C[u].lo[a].add(BITE)), le(C[u].hi[a].add(-BITE), C[v].at(a, h).sub(C[v].half(a, h)))]);
+    }
+    for (const more of parting) {
+      const next = [...rows, ...more], y = lp.solve(next);
       if (y) { const k = lp.cost(rows, y); if (k < cost + 1.2 && (!best || k < best.cost - 1e-9)) best = { rows: next, x: y, cost: k }; }
     }
     if (best) ({ rows, x, cost } = best);
+  }
+
+  // A piece under 0.05% of the whole surface is not counted. Surface is not a straight line in the sizes, but near a
+  // layout it is almost one: ask for enough of it there, solve, and look again.
+  const face = (i: number): Lin[] => { const h = A3.map((a) => C[i].half(a, 0)), v = h.map((e) => e.at(x)); return [0, 1, 2].map((a) => { const b = (a + 1) % 3; return h[a].mul(v[b]).add(h[b].mul(v[a])).add(-v[a] * v[b]).mul(8); }); };
+  const surface = (i: number): Lin => face(i).reduce((s, e) => s.add(e)), body2 = (i: number): number => P[i].count * (hollow(i) ? 1.9 : 1);
+  for (let turn = 0; turn < 12; turn++) {
+    const each = all.map(surface), total = each.reduce((s, e, i) => s.add(e, body2(i)), new Lin()), small = all.filter((i) => each[i].at(x) < SEEN * total.at(x));
+    if (!small.length) break;
+    // No size moves by more than a half at a time: the straight line holds only near where it was drawn.
+    const held = all.flatMap((i) => A3.map((a) => { const e = C[i].half(a, 0); return [le(e, e.at(x) * 1.6 + 0.01), le(new Lin(e.at(x) * 0.5), e)]; })).flat();
+    const y = lp.solve([...rows, ...held, ...all.map((i) => soft(total, each[i].mul(0.95 / SEEN), 40, 0))]);
+    if (!y) break;
+    x = y;
   }
 
   // Shapes. Boxes give way to round bars and open cabinets only where the numbers stay the same.
@@ -809,15 +873,16 @@ function place(spec: Spec, attempt: number, cares: number[]): Solid[] | null {
     if (loose(plain.flat()) < loose(made.flat())) made = plain;
   }
   // What holds others is open on a side nothing is fixed to, so what is in it can be seen.
-  for (const i of all) if (holds(i).length) {
+  for (const i of all) if (hollow(i)) {
     const taken = (a: number, s: number): number => all.filter((q) => refOf(q, a === 1 ? (s > 0 ? 'above' : 'below') : a === 0 ? (s > 0 ? 'right' : 'left') : s > 0 ? 'front' : 'back').includes(i)
       || refOf(i, a === 1 ? (s > 0 ? 'below' : 'above') : a === 0 ? (s > 0 ? 'left' : 'right') : s > 0 ? 'back' : 'front').includes(q)).length;
-    const faces = ([[2, 1], [1, 1], [0, 1], [0, -1], [2, -1], [1, -1]] as [number, number][]).map((f, k) => ({ f, k: k + 4 * taken(...f) })).sort((p, q) => p.k - q.k);
+    const faces = ([[2, 1], [1, 1], [0, 1], [0, -1], [2, -1], [1, -1]] as [number, number][]).map((f, k) => ({ f, k: k + 4 * taken(...f), see: f[0] !== 1 && holds(i).some((q) => axisOf(P[q], 'ring').includes(f[0])) })).sort((p, q) => Number(q.see) - Number(p.see) || p.k - q.k);
     let best: { list: Body[][]; n: number; f: [number, number] } | undefined;
-    for (const { f } of faces.slice(0, 4)) {
+    for (const { f, see } of faces.slice(0, 4)) {
       open[i] = f;
       const list = [...made.slice(0, i), make(i, false), ...made.slice(i + 1)], n = loose(list.flat());
       if (!best || n < best.n) best = { list, n, f };
+      if (see) break;
     }
     open[i] = best!.f; made = best!.list;
   }

@@ -197,5 +197,28 @@ export function parseSpec(json: unknown): { spec?: Spec; errors: SpecError[] } {
       }
     }
   });
+  // Pieces set beyond one another add up. A middle is beyond the other's far face, so half a piece at least is on top of
+  // it. Each word is given the 5% the contract measures it with: what is refused here cannot be made at all.
+  const longest = Math.max(0, ...DIMS.map(([k]) => whole[k] ?? 0), ...sizes.flatMap((s) => Object.values(s))), give = longest * 0.05;
+  const PAST = [['right', 'left'], ['above', 'below'], ['front', 'back']];
+  DIMS.forEach(([k], a) => {
+    if (whole[k] === undefined) return;
+    const side = sizes.map((s) => s[k] ?? s.thick ?? 0), lo = sizes.map(() => 0), hi = [...side], from = sizes.map(() => -1);
+    for (let turn = 0; turn < list.length; turn++) list.forEach((p, i) => {
+      if (!isObj(p) || !Array.isArray(p.place)) return;
+      for (const q of p.place as unknown[]) {
+        const o = isObj(q) ? roles.indexOf(q.of as string) : -1;
+        if (o < 0 || o === i) continue;
+        const w = (q as Obj).word, both = a === 0 && w === 'sides';
+        if ((w === PAST[a][1] || both) && lo[i] + side[i] / 2 - give > lo[o]) { lo[o] = lo[i] + side[i] / 2 - give; from[o] = i; }
+        hi[o] = Math.max(hi[o], lo[o] + side[o]);
+        if ((w === PAST[a][0] || both) && hi[o] - give + side[i] / 2 > hi[i]) { hi[i] = hi[o] - give + side[i] / 2; if (!both) lo[i] = Math.max(lo[i], hi[o] - give - side[i] / 2); from[i] = o; }
+      }
+    });
+    const worst = hi.indexOf(Math.max(...hi));
+    if (from[worst] < 0 || !over(hi[worst], whole[k])) return;
+    const at = [worst, from[worst]].find((i) => sizes[i][k] !== undefined || sizes[i].thick !== undefined);
+    if (at !== undefined) bad(SUM, `parts[${at}].size.${sizes[at][k] !== undefined ? k : 'thick'}`, `parts[${worst}]과 parts[${from[worst]}]을 자리대로 놓으면 물건 전체(${k} ${whole[k]})를 넘는다`);
+  });
   return done();
 }
