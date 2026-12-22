@@ -15,6 +15,9 @@ import type { Mods } from '../src/run.ts';
 import type { World } from '../src/world.ts';
 import { open } from './feel.ts';
 
+/** It counts only where it took hold: a plant that ended so many of the twenty plays, a game made safe in which no more than a fifth of the losses are left. */
+const HIT = 4, LEFT = 0.2;
+
 const with_ = (s: Scene, post: (w: World) => void): Mods => ({ pre: s.mods.pre, post: [...s.mods.post, post] });
 const middle = (w: World, name: string): number[] | undefined => { const id = w.ids.get(name), p = id === undefined ? undefined : w.get(id, 'pos'), b = id === undefined ? undefined : w.get(id, 'box'); return p && [(p.x as number) + ((b?.w as number) ?? 0) / 2, (p.y as number) + ((b?.h as number) ?? 0) / 2, (p.z as number) + ((b?.d as number) ?? 0) / 2]; };
 
@@ -50,11 +53,15 @@ function there(s: Scene, f: Feel, part: number): boolean {
   return lost.length > 0 && lost.sort((a, b) => a - b)[lost.length >> 1] < 1;
 }
 
-export interface Planted { scene: string; what: string; was: number; now: number; ok: boolean; /** plays, of the ordinary and the clumsy hand, that what was planted ended */ hit?: number }
+export interface Planted { scene: string; what: string; was: number; now: number; ok: boolean; /** plays, of the ordinary and the clumsy hand, that what was planted ended */ hit?: number; /** it took hold, so that `ok` says something */ counts: boolean }
+function took(f: ReturnType<typeof feel>): { hit: number; counts: boolean } {
+  const hit = f.all.filter((p) => p.hand !== 'exact' && p.lost.some((l) => l.what.some((x) => x.startsWith('planted')))).length;
+  return { hit, counts: hit >= HIT };
+}
 async function planted(file: string, plays: number): Promise<Planted[]> {
   const o = await open(file), s = o.scene;
   if (!s?.way) return [];
-  const base = feel(s, plays, 1), out: Planted[] = [], say = (what: string, was: number, now: number, ok: boolean, f?: ReturnType<typeof feel>): void => { out.push({ scene: file, what, was, now, ok, ...(f ? { hit: f.all.filter((p) => p.hand !== 'exact' && p.lost.some((l) => l.what.some((x) => x.startsWith('planted')))).length } : {}) }); };
+  const base = feel(s, plays, 1), out: Planted[] = [], say = (what: string, was: number, now: number, ok: boolean, f?: ReturnType<typeof feel>): void => { out.push({ scene: file, what, was, now, ok, counts: true, ...(f ? took(f) : {}) }); };
   // A tick in which nothing just happened.
   const from = Math.floor(s.way.ticks / 2), e = empties(still(s, from, 300)), hit = e.spans.find((x) => x.from - s.start <= from + 60 && x.to - s.start >= from + 240 - 180);
   say('still', base.empty.share, e.share, !!hit && e.share > base.empty.share);
@@ -62,7 +69,11 @@ async function planted(file: string, plays: number): Promise<Planted[]> {
   const names = new Set(base.all.flatMap((p) => p.lost).flatMap((l) => l.what).flatMap((x) => x.split(' ').slice(1)).filter((n) => n && n !== s.hero));
   const safe: Scene = names.size ? { ...s, mods: { pre: [(w) => { for (const n of names) { const id = w.ids.get(n); if (id !== undefined && w.has(id, 'trigger')) w.drop(id, 'trigger'); } }, ...s.mods.pre], post: s.mods.post } } : s;
   const calm = names.size ? feel(safe, plays, 1) : base;
-  if (base.gap > 0.1 && names.size) say('safe gap', base.gap, calm.gap, calm.gap < base.gap);
+  if (base.gap > 0.1 && names.size) {
+    const losses = (f: typeof base): number => f.all.reduce((n, p) => n + p.lost.length, 0);
+    say('safe gap', base.gap, calm.gap, calm.gap < base.gap);
+    out[out.length - 1].counts = losses(calm) <= losses(base) * LEFT;
+  }
   // Into the game without its own dangers, so that what is put in is the one there is.
   const early = feel(bridge(safe, 2), plays, 1), late = feel(bridge(safe, 9), plays, 1);
   say('early spot', calm.spotAt, early.spotAt, there(s, early, 2), early);
@@ -72,15 +83,15 @@ async function planted(file: string, plays: number): Promise<Planted[]> {
   return out;
 }
 
-if (!isMainThread) parentPort!.on('message', async (j: { file: string; plays: number }) => { try { parentPort!.postMessage(await planted(j.file, j.plays)); } catch (e) { parentPort!.postMessage([{ scene: j.file, what: `error ${(e as Error).message.split('\n')[0]}`, was: 0, now: 0, ok: false }]); } });
+if (!isMainThread) parentPort!.on('message', async (j: { file: string; plays: number }) => { try { parentPort!.postMessage(await planted(j.file, j.plays)); } catch (e) { parentPort!.postMessage([{ scene: j.file, what: `error ${(e as Error).message.split('\n')[0]}`, was: 0, now: 0, ok: false, counts: true }]); } });
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), i = args.indexOf('--plays'), plays = i < 0 ? 20 : +args.splice(i, 2)[1], all: Planted[] = [];
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(4, args.length) }, () => new Promise<void>((ok, no) => {
     const w = new Worker(fileURLToPath(import.meta.url)), give = (): void => { if (next < args.length) w.postMessage({ file: args[next++], plays }); else { ok(); void w.terminate(); } };
-    w.on('message', (r: Planted[]) => { all.push(...r); for (const x of r) console.log(`${x.ok ? 'ok  ' : 'MISS'} ${x.what.padEnd(11)} ${x.was.toFixed(2)} -> ${x.now.toFixed(2)} ${x.scene}${x.hit === undefined ? '' : ` hit=${x.hit}`}`); give(); });
+    w.on('message', (r: Planted[]) => { all.push(...r); for (const x of r) console.log(`${x.ok ? 'ok  ' : 'MISS'} ${x.what.padEnd(11)} ${x.was.toFixed(2)} -> ${x.now.toFixed(2)} ${x.scene}${x.hit === undefined ? '' : ` hit=${x.hit}`}${x.counts ? '' : ' (took no hold)'}`); give(); });
     w.on('error', no);
     give();
   })));
-  for (const k of [...new Set(all.map((x) => x.what))].sort()) { const of = all.filter((x) => x.what === k); const hit = of.filter((x) => x.hit); console.log(`${k}: ${of.filter((x) => x.ok).length}/${of.length}${hit.length ? `, of those it took hold in ${hit.filter((x) => x.ok).length}/${hit.length}` : ''}`); }
+  for (const k of [...new Set(all.map((x) => x.what))].sort()) { const of = all.filter((x) => x.what === k); const on = of.filter((x) => x.counts); console.log(`${k}: ${of.filter((x) => x.ok).length}/${of.length}, of those that took hold ${on.filter((x) => x.ok).length}/${on.length}`); }
 }
