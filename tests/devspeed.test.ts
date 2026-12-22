@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { commands, gone, testNames } from '../lab/devspeed/checks.ts';
 import { type Job, type Pr, type Run, activeHours, chain, cutIdle, gaps, stagesOf } from '../lab/devspeed/stages.ts';
 
 const at = (m: number): string => new Date(Date.UTC(2026, 11, 21) + m * 60000).toISOString();
@@ -44,4 +45,15 @@ test('ci.yml: made faster without a check less: every check on three OSes, and o
   assert.ok(jobs.get('same-build')!.includes('scripts/evidence.ts --same'));
   assert.match(y, /group: ci-\$\{\{ github\.event\.pull_request\.number \|\| github\.sha \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   assert.ok(!y.includes('continue-on-error'));
+});
+
+test('checks.ts sees a command dropped on one OS, and not that jobs were joined', () => {
+  const job = (name: string, oses: string, steps: string): string => `  ${name}:\n    strategy:\n      matrix:\n        os: [${oses}]\n    runs-on: \${{ matrix.os }}\n    steps:\n${steps}`;
+  const a = '      - run: node a.ts\n', b = "      - name: b\n        run: |\n          x=1\n          node b.ts\n        env:\n          K: '1'\n", w = "      - if: runner.os == 'Windows'\n        run: node w.ts\n";
+  const three = 'ubuntu-latest, macos-latest, windows-latest', head = 'on: push\n\njobs:\n';
+  const apart = commands(head + job('one', three, a) + job('two', three, b + w)), joined = commands(head + job('all', three, a + b + w));
+  assert.equal(apart.size, 7);
+  assert.deepEqual(gone(apart, joined), []);
+  assert.deepEqual(gone(apart, commands(head + job('one', three, a) + job('two', 'ubuntu-latest, windows-latest', b + w))), ["macos | x=1 ; node b.ts [K: '1']"]);
+  assert.deepEqual([...testNames("2026-12-22T00:00:00.1Z ✔ one: a (b) (12.5ms)\n✖ two (3ms)\n﹣ three (0.1ms) # SKIP\nℹ pass 1\n")], ['one: a (b)', 'two', 'three']);
 });
