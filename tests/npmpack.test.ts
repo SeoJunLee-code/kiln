@@ -46,6 +46,15 @@ test('npm package: every engine file has its .js, each character where it was, a
   }
 });
 
+test('npm package: npm publish stops in a checkout and goes on in the package', () => {
+  const scripts = (dir: string): Record<string, string> => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts, stop = scripts(ROOT).prepublishOnly.split(' ');
+  const r = spawnSync(process.execPath, stop.slice(1), { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(stop[0], 'node');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^E npm publish: .*node scripts\/npmpack\.ts/);
+  assert.equal(scripts(kiln).prepublishOnly, undefined);
+});
+
 test('npm package: commands say what they say in the checkout, a game script in TypeScript included', () => {
   writeFileSync(join(top, 'mine.ts'), "import type { Kiln } from 'kiln';\ninterface Speed { x: number }\nexport default (k: Kiln): void => {\n  k.system((w) => { const v = w.get(w.ids.get('a')!, 'vel') as Speed; v.x = k.fx(w.tick % 7); if (w.tick === 50) throw new Error('mine'); });\n};\n");
   writeFileSync(join(top, 'mine.kiln'), 'world hz=60\nuse ./mine.ts\nentity a\n  pos 1 1\n  vel\n  box 1 1\n');

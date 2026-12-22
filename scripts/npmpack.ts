@@ -29,6 +29,10 @@ export function stage(dir: string): string[] {
   if (both.length) throw new Error(`a .js is in the way of the one made here: ${both.join(' ')}`);
   for (const f of files) { mkdirSync(dirname(join(dir, f)), { recursive: true }); copyFileSync(join(ROOT, f), join(dir, f)); }
   for (const f of twice(files)) writeFileSync(join(dir, f.replace(/\.ts$/, '.js')), prepared(readFileSync(join(ROOT, f), 'utf8')));
+  // npm runs `prepublishOnly` before it publishes a folder: it stops one that is a checkout (below), and is not in the package.
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  delete pkg.scripts.prepublishOnly;
+  writeFileSync(join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
   appendFileSync(join(dir, 'README.md'), '\nIn this package an error inside Kiln names a file such as `src/sim.js:1680`: `src/sim.ts` beside it, with its types, has the same line.\n');
   return [...files, ...js].sort();
 }
@@ -47,7 +51,10 @@ export function pack(out: string): { file: string; info: { size: number; unpacke
   } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--not-from-here')) {
+  console.log('E npm publish: a checkout makes the slower package, without the stripped engine (hint: node scripts/npmpack.ts, then npm publish the .tgz it names)');
+  process.exitCode = 1;
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf('--out'), { file, info } = pack(resolve(at < 0 ? '.' : process.argv[at + 1]));
   console.log(`ok package ${file} bytes=${info.size} unpacked=${info.unpackedSize} files=${info.entryCount} (nothing is published)`);
 }
