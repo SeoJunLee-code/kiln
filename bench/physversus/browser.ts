@@ -29,9 +29,9 @@ const [{ parseScene }, { step }, { loadBackend }] = await Promise.all(['scene', 
 const text = ${JSON.stringify(text)}, names = ${JSON.stringify(names)}, ms = [], awake = [], alone = location.search === '?alone';
 await loadBackend('${backend}', '${id}.kiln', text);
 const w = parseScene(text).world, ids = names.map((n) => w.ids.get(n)), rest = () => new Promise((r) => requestAnimationFrame(r));
+let own = 0;
 for (let t = 0; t < ${s.ticks}; t++) {
   if (t % ${STEPS} === 0) await rest(); // as many ticks to a frame as Godot takes
-  let own = 0;
   if (alone && t === 1) { const b = w.link.world, go = b.step.bind(b); b.step = () => { const s0 = performance.now(); go(); own = performance.now() - s0; }; }
   const t0 = performance.now(); step(w); const all = performance.now() - t0; ms.push(alone && t ? own : all);
   awake.push(ids.reduce((a, id) => a + (w.link.world.asleep(id) ? 0 : 1), 0));
@@ -94,6 +94,7 @@ for (const [id, dim] of opt('scenes', 'flat1000,flat5000,heap1000,heap4800').spl
   for (let r = 0; r < runs; r++) for (let k = 0; k < sides.length; k++) {
     const i = (k + r) % sides.length, o = await run(sides[i][1], 13);
     if (o.ms.length !== s.ticks || o.awake.length !== s.ticks || o.end.length !== 2 * count || o.end.some((x) => !Number.isFinite(x))) throw new Error(`${id} on ${sides[i][0]}: not a whole run`);
+    if (o.ms.filter((x) => x === 0).length > s.ticks / 2) throw new Error(`${id} on ${sides[i][0]}: most ticks took no time`);
     got[i].push(o);
   }
   const until = Math.min(...got.flat().map((o) => { const t = o.awake.findIndex((n) => n < count); return t < 0 ? s.ticks : t; }));
