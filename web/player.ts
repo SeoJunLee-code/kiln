@@ -154,6 +154,8 @@ try {
   const replay: string | null = /*play*/segOf(/*/play*/cfg.input ? await (await fetch('input')).text() : null/*play*/)/*/play*/;
   // A reload (`play`) imports them again from another base.
   let mouse = false;
+  // What the scripts say, for the 3D view to know what they move.
+  /*paved*/let scriptText = '';/*/paved*/
   const found = async (text: string, base: URL/*play*/, played = true/*/play*/): Promise<[string, Parameters<typeof useScript>[0]][]> => {
     const out: [string, Parameters<typeof useScript>[0]][] = [];
     /*play*/if (played)/*/play*/ mouse = false;
@@ -162,6 +164,7 @@ try {
       const url = new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href;
       // The pointer and the mouse button are input only for a game whose scripts read them.
       /*play*/if (played)/*/play*/ mouse ||= /\bpointer\b|['"`]mouse['"`]/.test(await (await fetch(url)).text());
+      /*paved*/scriptText += `${await (await fetch(url)).text()}\n`;/*/paved*/
       out.push([m[1], await import(url)]);
     }
     return out;
@@ -486,6 +489,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
+    /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
     /*ui*/L = ui.layout(world);/*/ui*/
