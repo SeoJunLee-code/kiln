@@ -37,7 +37,7 @@ test('hours with nothing happening are not active, and cut out of the clock', ()
 test('ci.yml: made faster without a check less: every check on three OSes, and only a replaced pull request head is stopped', () => {
   const y = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const jobs = new Map(y.slice(y.indexOf('\njobs:\n')).split(/^ {2}(?=[\w-]+:\n)/m).slice(1).map((j) => [j.split(':')[0], j]));
-  const all = { test: ['scripts/testparts.ts --part', 'node --test '], package: ['scripts/hashes.ts --check', 'scripts/evidence.ts --out', 'tests/desktop.test.ts', 'tests/package.test.ts', "KILN_ELECTRON_TEST: '1'", 'scripts/npxcheck.ts', '--engine --out', '--check'] };
+  const all = { test: ['scripts/testparts.ts --part', 'node --test '], package: ['scripts/hashes.ts --check', 'scripts/evidence.ts --out', 'tests/desktop.test.ts', 'tests/package.test.ts', "KILN_ELECTRON_TEST: '1'", 'scripts/npxcheck.ts', '--engine --out', './.github/actions/bundlecheck'] };
   for (const [name, checks] of Object.entries(all)) {
     const j = jobs.get(name)!;
     for (const os of ['ubuntu', 'macos', 'windows']) assert.match(j, new RegExp(`os: .*${os}-latest`), `${name} ${os}`);
