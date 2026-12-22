@@ -1185,7 +1185,13 @@ test('browser: a saved change runs the input again on the new code at the same t
     assert.match(await p.eval<string>('document.getElementById("state").textContent'), new RegExp(`reload differs first at tick ${headless.at}`));
 
     // A change to the scene itself: the guard starts elsewhere, so they differ before any step.
-    assert.equal((await save('patrol.kiln', text.replace('  pos 2 1\n', '  pos 3 1\n'))).at, 0);
+    const moved = text.replace('  pos 2 1\n', '  pos 3 1\n');
+    assert.equal((await save('patrol.kiln', moved)).at, 0);
+    // The same bytes again, as when a system gives notice of one save twice (macos-latest, run 51052206977: `at` was
+    // missing): no reload, which would hold the new code against itself, and what the save changed stays told.
+    for (const [f, t] of [['patrol.kiln', moved], ['patrol.ts', faster]]) { writeFileSync(join(game, f), t); await new Promise((r) => setTimeout(r, 150)); }
+    assert.equal((await p.eval<unknown[]>('kiln.reloads()')).length, seen);
+    assert.match(await p.eval<string>('document.getElementById("state").textContent'), /reload differs first at tick 0/);
 
     // A script that does not load leaves the game where it was, on the code it had.
     const before = await p.eval<string>('kiln.hash()');
