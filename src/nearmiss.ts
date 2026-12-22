@@ -14,7 +14,7 @@
 //   opening  one between two solids, on the way to the goal, up to a quarter of a unit too small.
 // Not compared: != by amount, text fields, and an event no trigger's box is behind (its tick is).
 
-import { evalTick, gap } from './expect.ts';
+import { evalTick, gap, heard } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { ONE, fmtFx } from './fx.ts';
 import { freeLink } from './physics.ts';
@@ -65,14 +65,15 @@ function pairs(w: World, e: Expect): [who: number, what: number][] {
       else if (does.includes('despawn-other')) cross(w.match(c.target as string).filter((id) => lost.includes(id)), [t]);
     }
   }
-  return out;
+  // Whose event it must be (`of WHO`): only what that one touches, or gives.
+  return e.kind === 'event' && e.b ? out.filter((p) => p.some((id) => w.names[id] === e.b)) : out;
 }
 
 const HOLDS: Record<string, (d: number) => boolean> = { '<': (d) => d < 0, '<=': (d) => d <= 0, '>': (d) => d > 0, '>=': (d) => d >= 0, '==': (d) => d === 0, '!=': (d) => d !== 0 };
 
 /** What an at or count line reads now; undefined: nothing, or text. */
 function value(w: World, e: Expect): number | undefined {
-  if (e.kind === 'count') return w.events.filter((x) => x.name === e.a).length;
+  if (e.kind === 'count') return w.events.filter((x) => heard(e, x)).length;
   const id = w.match(e.path[0])[0], v = id === undefined ? undefined : w.get(id, e.path[1])?.[e.path[2]];
   return typeof v === 'number' ? v : undefined;
 }

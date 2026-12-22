@@ -51,7 +51,7 @@ export function seek(scene: string, file: string, mods: Mods, prefix: string, ex
   const ex0 = parseExpects(expectLines.map((text, i) => ({ line: i + 1, text })), w0, file);
   const goals = ex0.filter((e) => GOAL.has(e.kind));
   if (!goals.length) return { ok: false, input: prefix, tick: 0, note: 'the check has no reach, gone or event line to seek', sims: 0 };
-  const deaths = new Set(['over', ...ex0.filter((e) => e.kind === 'count' && e.op === '==' && e.val === 0).map((e) => e.a)]);
+  const deaths = new Set(['over', ...ex0.filter((e) => e.kind === 'count' && !e.b && e.op === '==' && e.val === 0).map((e) => e.a)]);
   const end = Math.min(o.maxTicks ?? Infinity, Math.max(lastTick(goals), lastTick(ex0)) || 3600);
   // the check's own input lines first, as `test` plays them
   const script: InputScript = parseInput(prefix, 'check');
