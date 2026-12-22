@@ -36,8 +36,8 @@ function gap(s: Scene, row: number[]): number {
   }));
 }
 export function measure(s: Scene, run: Run): Errors {
-  if (run.length !== s.ticks || run.some((r) => r.length !== N * dynamics(s).length || r.some((x) => !Number.isFinite(x)))) throw new Error(`${s.id}: the run is not ${s.ticks} whole states`);
-  const at = (t: number, i: number, k: number): number => get(run[t - 1], i, k), last = s.ticks;
+  if (run.length !== s.ticks / (s.every ?? 1) || run.some((r) => r.length !== N * dynamics(s).length || r.some((x) => !Number.isFinite(x)))) throw new Error(`${s.id}: the run is not ${s.ticks / (s.every ?? 1)} whole states`);
+  const at = (t: number, i: number, k: number): number => get(run[t - 1], i, k), last = run.length;
   if (s.id === 'slope') {
     const angles: number[] = s.data.angles, moved = (i: number, a: number, b: number): number => far([at(a, i, 0), at(a, i, 1), 0], [at(b, i, 0), at(b, i, 1), 0]);
     // Let go: moved 5 cm in 4 s. At half a degree past the angle a right crate goes 0.78 m.
@@ -63,6 +63,22 @@ export function measure(s: Scene, run: Run): Errors {
     const energy = run.map((r) => (r[7] ** 2 + r[8] ** 2 + I * r[12] ** 2) / 2 + G * r[1]);
     return { 'angle after 2 s, degrees': max(off.slice(0, 120)), 'angle after 10 s, degrees': max(off), 'energy lost at 10 s, %': (100 * -Math.min(0, energy[last - 1])) / (G * L), 'energy gained, %': (100 * Math.max(0, max(energy))) / (G * L), 'pin open, mm': 1000 * max(run.map((r) => gap(s, r))) };
   }
+  if (s.id === 'limit') {
+    const a = run.map((r) => (-2 * Math.atan2(r[5], r[6])) / RAD), stop: number = s.data.stop;
+    return { 'past the stop at worst, degrees': Math.max(0, max(a) - stop), 'off the stop in the last second, degrees': max(a.slice(-60).map((x) => Math.abs(x - stop))) };
+  }
+  if (s.id === 'motor') {
+    const w = run.map((r) => r[12] / RAD), speed: number = s.data.speed;
+    return { 'speed at 0.5 s, %': (100 * Math.abs(w[29] - speed / 2)) / (speed / 2), 'speed kept in the last second, %': (100 * max(w.slice(-60).map((x) => Math.abs(x - speed)))) / speed };
+  }
+  if (s.id === 'pyramid' || s.id === 'rest') {
+    const list = dynamics(s), from = (r: number[], i: number): number => Math.hypot(get(r, i, 0) - list[i].at[0], get(r, i, 2) - list[i].at[2]), each = (f: (i: number) => number): number => max(list.map((_, i) => f(i)));
+    const end = run[last - 1], out: Errors = { 'top sunk, mm': 1000 * max(run.map((r) => Math.abs(get(r, list.length - 1, 1) - list[list.length - 1].at[1]))), 'moved aside at worst, mm': 1000 * each((i) => from(end, i)) };
+    // Left alone for 10 minutes: what still goes on once the first minute is over.
+    if (s.id === 'rest') out['crept from minute 1 to 10, mm'] = 1000 * each((i) => far(end.slice(N * i, N * i + 3), run[59].slice(N * i, N * i + 3)));
+    out['still moving at the end, mm/s'] = 1000 * each((i) => Math.hypot(get(end, i, 7), get(end, i, 8), get(end, i, 9)));
+    return out;
+  }
   if (s.id.startsWith('chain')) {
     const list = dynamics(s), m = list.map((b) => (b.density ?? 1) * (b.shape === 'ball' ? (4 / 3) * Math.PI * b.half[0] ** 3 : 8 * b.half[0] * b.half[1] * b.half[2]));
     const I = list.map((b, i) => m[i] * (b.shape === 'ball' ? 0.4 * b.half[0] ** 2 : (b.half[0] ** 2 + b.half[1] ** 2) / 3)), fall = m.reduce((a, x, i) => a + x * G * list[i].at[0], 0);
@@ -82,10 +98,10 @@ export function measure(s: Scene, run: Run): Errors {
 }
 
 /** The right answer of a scene, written as a run, where it can be written down; `wrong` bends one thing about it. */
-export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; gap?: number; sink?: number; pass?: boolean } = {}): Run {
+export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; gap?: number; sink?: number; pass?: boolean; creep?: number; past?: number; motor?: number } = {}): Run {
   const s = SCENES[id](), list = dynamics(s), g = wrong.g ?? G, run: Run = [];
   const angles = id === 'pendulum' ? barAngles({ ...s, ticks: Math.ceil(s.ticks * Math.sqrt(g / G)) + 1 }) : [];
-  for (let k = 1; k <= s.ticks; k++) {
+  for (let k = s.every ?? 1; k <= s.ticks; k += s.every ?? 1) {
     const t = k * DT;
     run.push(list.flatMap((b, i) => {
       let [x, y, z] = b.at, turn = (b.turn ?? 0) * RAD, vx = 0, vy = 0, w = 0;
@@ -99,6 +115,9 @@ export function truth(id: string, wrong: { mu?: number; e?: number; g?: number; 
         const f = t * Math.sqrt(g / G) / DT, n = Math.floor(f), p = n ? angles[n - 1] : 0, a = p + (f - n) * (angles[n] - p), L = 2 + (wrong.gap ?? 0), I = (4 + 0.01) / 3 + 4;
         w = -Math.sqrt(Math.max(0, (2 * g * 2 * Math.sin(a)) / I)); turn = -a; x = L * Math.cos(a); y = -L * Math.sin(a); vx = -2 * Math.sin(a) * -w; vy = -2 * Math.cos(a) * -w;
       } else if (id.startsWith('chain')) { if (i > 9) x += wrong.gap ?? 0; }
+      else if (id === 'pyramid' || id === 'rest') { x += (wrong.creep ?? 0) * t; vx = wrong.creep ?? 0; y -= wrong.sink ?? 0; }
+      else if (id === 'motor') { const top = s.data.speed * RAD * (wrong.motor ?? 1); w = Math.min(top, t * s.data.speed * RAD * (wrong.motor ?? 1)); turn = 0; }
+      else if (id === 'limit') turn = -((s.data.stop as number) + (wrong.past ?? 0)) * RAD * Math.min(1, t);
       else if (id.startsWith('tower')) y -= (wrong.sink ?? 0) * (i + 1);
       else { x += 200 * t; vx = 200; if (x > 9.85 && !wrong.pass) { x = 9.85; vx = 0; } }
       return [x, y, z, 0, 0, Math.sin(turn / 2), Math.cos(turn / 2), vx, vy, 0, 0, 0, w];

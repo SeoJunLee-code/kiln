@@ -22,7 +22,7 @@ export function textOf(s: Scene, backend: string): string {
     if (b.vel) out.push(`  vel ${n(b.vel[0])} ${n(-b.vel[1])}${flat ? '' : ` ${n(b.vel[2])}`}`);
     out.push(`  rigid ${b.shape} density=${n(b.density ?? 1)} bounce=${n(b.e ?? 0)} friction=${s.mu}${b.ccd ? ' ccd=1' : ''}`);
     const h = s.hinges.find((x) => x.a === b.name);
-    if (h) out.push(`  joint hinge ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])} axis=z`);
+    if (h) out.push(`  joint hinge ${h.b ? by.get(h.b)!.name : 'world'} ${n(h.at[0] - b.at[0])} ${n(b.at[1] - h.at[1])} axis=z${h.limit ? ` min=${-h.limit} max=${h.limit}` : ''}${h.motor ? ` motor=${n(-h.motor[0])} power=${n(h.motor[1])}` : ''}`);
   }
   // Off z = 0 on purpose and far away, so that a 3D backend takes the scene as 3D.
   if (!flat) out.push('entity deep', '  pos 0 500 50', '  box 1 1 1', '  solid');
@@ -36,7 +36,7 @@ if (import.meta.main) {
   for (let t = 0; t < s.ticks; t++) {
     const t0 = performance.now(); step(w); ms.push(performance.now() - t0);
     if (time) awake.push(ids.reduce((a: number, id: number) => a + (w.link.world.asleep(id) ? 0 : 1), 0));
-    if (!time || t === s.ticks - 1) rows.push(ids.flatMap((id: number, i: number) => {
+    if (time ? t === s.ticks - 1 : (t + 1) % (s.every ?? 1) === 0) rows.push(ids.flatMap((id: number, i: number) => {
       const p = w.get(id, 'pos'), q = w.get(id, 'quat'), v = w.get(id, 'vel'), h = list[i].half, f = (x: number): number => (x ?? 0) / ONE;
       return [f(p.x) + h[0], -(f(p.y) + h[1]), f(p.z) + (backend === 'box2d' ? 0 : h[2]), -f(q.x), f(q.y), -f(q.z), f(q.w), f(v.x), -f(v.y), f(v.z), -f(q.sx) * DEG, f(q.sy) * DEG, -f(q.sz) * DEG];
     }));

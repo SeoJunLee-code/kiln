@@ -53,6 +53,41 @@
 {"scene":"tower","side":"PhysX SDK default","errors":{"top sunk, mm":9000.070631999999,"pushed aside, mm":184136.75318307648,"still moving in the last second, mm/s":97018.37361264248}}
 {"scene":"tower","side":"PhysX TGS x1","errors":{"top sunk, mm":9000.003576,"pushed aside, mm":8264.969911109605,"still moving in the last second, mm/s":0}}
 {"scene":"tower","side":"(bad on purpose)","errors":{"top sunk, mm":9000.823348999998,"pushed aside, mm":71923.85219349313,"still moving in the last second, mm/s":87068.43658720823}}
+{"scene":"tower50","side":"Kiln 2D","errors":{"top sunk, mm":1110.2447509765625,"pushed aside, mm":12.115478515625,"still moving in the last second, mm/s":0}}
+{"scene":"tower50","side":"Kiln 3D","errors":{"top sunk, mm":853.4698486328125,"pushed aside, mm":14.581926666833038,"still moving in the last second, mm/s":0}}
+{"scene":"tower50","side":"PhysX default","errors":{"top sunk, mm":183156.799,"pushed aside, mm":72530.33485469443,"still moving in the last second, mm/s":88054.94278459177}}
+{"scene":"tower50","side":"PhysX recommended","errors":{"top sunk, mm":16.128500000000656,"pushed aside, mm":489.70776932592116,"still moving in the last second, mm/s":73.5008868620155}}
+{"scene":"tower50","side":"PhysX SDK default","errors":{"top sunk, mm":48000.319840000004,"pushed aside, mm":95430.0830183774,"still moving in the last second, mm/s":87857.27630192641}}
+{"scene":"tower50","side":"PhysX TGS x1","errors":{"top sunk, mm":43010.24437,"pushed aside, mm":64177.32244674357,"still moving in the last second, mm/s":41058.943312528754}}
+{"scene":"tower50","side":"(bad on purpose)","errors":{"top sunk, mm":230950.47,"pushed aside, mm":78323.32388842921,"still moving in the last second, mm/s":82155.87100629044}}
+{"scene":"pyramid","side":"Kiln 2D","errors":{"top sunk, mm":33.4320068359375,"moved aside at worst, mm":12.051391601562766,"still moving at the end, mm/s":0}}
+{"scene":"pyramid","side":"Kiln 3D","errors":{"top sunk, mm":31.2347412109375,"moved aside at worst, mm":12.58083817736102,"still moving at the end, mm/s":0}}
+{"scene":"pyramid","side":"PhysX default","errors":{"top sunk, mm":96.79600000000121,"moved aside at worst, mm":19.209496482177087,"still moving at the end, mm/s":0}}
+{"scene":"pyramid","side":"PhysX recommended","errors":{"top sunk, mm":1.1864000000016972,"moved aside at worst, mm":0.6927479171616577,"still moving at the end, mm/s":0}}
+{"scene":"pyramid","side":"PhysX SDK default","errors":{"top sunk, mm":151.03339999999932,"moved aside at worst, mm":50.767211182542155,"still moving at the end, mm/s":0}}
+{"scene":"pyramid","side":"PhysX TGS x1","errors":{"top sunk, mm":19.004800000001154,"moved aside at worst, mm":10.893915752765773,"still moving at the end, mm/s":0}}
+{"scene":"pyramid","side":"(bad on purpose)","errors":{"top sunk, mm":80494.2245,"moved aside at worst, mm":21841.671286058237,"still moving at the end, mm/s":39936.80206769813}}
+{"scene":"rest","side":"Kiln 2D","errors":{"top sunk, mm":1.9989013671875,"moved aside at worst, mm":0.4028320312499112,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"rest","side":"Kiln 3D","errors":{"top sunk, mm":1.8310546875,"moved aside at worst, mm":0.5261517227040609,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"rest","side":"PhysX default","errors":{"top sunk, mm":2.944470000000088,"moved aside at worst, mm":2.1758339186977165,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"rest","side":"PhysX recommended","errors":{"top sunk, mm":0.030520000000144876,"moved aside at worst, mm":0.03541278194837032,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"rest","side":"PhysX SDK default","errors":{"top sunk, mm":5.392549999999829,"moved aside at worst, mm":4.255199056098158,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"rest","side":"PhysX TGS x1","errors":{"top sunk, mm":0.4887599999996439,"moved aside at worst, mm":0.37328490234929057,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"rest","side":"(bad on purpose)","errors":{"top sunk, mm":28.2049200000003,"moved aside at worst, mm":11.55033673089471,"crept from minute 1 to 10, mm":0,"still moving at the end, mm/s":0}}
+{"scene":"motor","side":"Kiln 2D","errors":{"speed at 0.5 s, %":0.00029669867621527775,"speed kept in the last second, %":0.000004238552517361111}}
+{"scene":"motor","side":"Kiln 3D","errors":{"speed at 0.5 s, %":0.00029669867621527775,"speed kept in the last second, %":0.000004238552517361111}}
+{"scene":"motor","side":"PhysX default","errors":{"speed at 0.5 s, %":0.00008614771249742464,"speed kept in the last second, %":0.000012369197293082834}}
+{"scene":"motor","side":"PhysX recommended","errors":{"speed at 0.5 s, %":0.0035468127950682377,"speed kept in the last second, %":0.000012369197293082834}}
+{"scene":"motor","side":"PhysX SDK default","errors":{"speed at 0.5 s, %":0.00008614771249742464,"speed kept in the last second, %":0.000012369197293082834}}
+{"scene":"motor","side":"PhysX TGS x1","errors":{"speed at 0.5 s, %":0.0006629252262592268,"speed kept in the last second, %":0.000012369197293082834}}
+{"scene":"motor","side":"(bad on purpose)","errors":{"speed at 0.5 s, %":0.00008614771249742464,"speed kept in the last second, %":0.000012369197293082834}}
+{"scene":"limit","side":"Kiln 2D","errors":{"past the stop at worst, degrees":0.14463902141821094,"off the stop in the last second, degrees":0.005540133047112761}}
+{"scene":"limit","side":"Kiln 3D","errors":{"past the stop at worst, degrees":0.2226952036710479,"off the stop in the last second, degrees":0.0038511969613708175}}
+{"scene":"limit","side":"PhysX default","errors":{"past the stop at worst, degrees":0.000029936198817637205,"off the stop in the last second, degrees":0.000013219084117110924}}
+{"scene":"limit","side":"PhysX recommended","errors":{"past the stop at worst, degrees":0.05120702415499068,"off the stop in the last second, degrees":0.0006097751974252219}}
+{"scene":"limit","side":"PhysX SDK default","errors":{"past the stop at worst, degrees":0.000029936198817637205,"off the stop in the last second, degrees":0.00001012323700066986}}
+{"scene":"limit","side":"PhysX TGS x1","errors":{"past the stop at worst, degrees":0.3566608619425118,"off the stop in the last second, degrees":0.009776836927166244}}
+{"scene":"limit","side":"(bad on purpose)","errors":{"past the stop at worst, degrees":0.000029936198817637205,"off the stop in the last second, degrees":0.00001012323700066986}}
 {"scene":"bullet","side":"Kiln 2D","errors":{"balls through the wall":0}}
 {"scene":"bullet","side":"Kiln 3D","errors":{"balls through the wall":0}}
 {"scene":"bullet","side":"PhysX default","errors":{"balls through the wall":0}}

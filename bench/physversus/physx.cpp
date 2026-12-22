@@ -11,7 +11,7 @@
 using namespace physx;
 
 struct B { int dyn, ball; float h[3], p[3], turn, density, e, v[3]; int ccd; };
-struct H { int a, b; float p[3]; };
+struct H { int a, b; float p[3], limit, speed, torque; };
 static PxFilterFlags filter( PxFilterObjectAttributes a0, PxFilterData d0, PxFilterObjectAttributes a1, PxFilterData d1, PxPairFlags& flags, const void* c, PxU32 n )
 {
 	PxFilterFlags f = PxDefaultSimulationFilterShader( a0, d0, a1, d1, flags, c, n );
@@ -23,13 +23,13 @@ int main( int argc, char** argv )
 	if ( argc < 7 ) return 2;
 	FILE* in = fopen( argv[1], "r" );
 	if ( !in ) return 2;
-	int ticks, nb, nh; float mu;
-	if ( fscanf( in, "%d %f %d %d", &ticks, &mu, &nb, &nh ) != 4 ) return 2;
+	int ticks, every, nb, nh; float mu;
+	if ( fscanf( in, "%d %d %f %d %d", &ticks, &every, &mu, &nb, &nh ) != 5 ) return 2;
 	std::vector<B> bs( nb ); std::vector<H> hs( nh );
 	for ( B& b : bs )
 		if ( fscanf( in, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %d", &b.dyn, &b.ball, b.h, b.h + 1, b.h + 2, b.p, b.p + 1, b.p + 2, &b.turn, &b.density, &b.e, b.v, b.v + 1, b.v + 2, &b.ccd ) != 15 ) return 2;
 	for ( H& h : hs )
-		if ( fscanf( in, "%d %d %f %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2 ) != 5 ) return 2;
+		if ( fscanf( in, "%d %d %f %f %f %f %f %f", &h.a, &h.b, h.p, h.p + 1, h.p + 2, &h.limit, &h.speed, &h.torque ) != 8 ) return 2;
 	const bool tgs = !strcmp( argv[2], "tgs" ), artic = atoi( argv[6] ) && nh;
 	const PxU32 pos = atoi( argv[3] ), vel = atoi( argv[4] );
 	const int sub = atoi( argv[5] ), threads = argc > 7 ? atoi( argv[7] ) : 0;
@@ -96,7 +96,13 @@ int main( int argc, char** argv )
 	else for ( const H& h : hs )
 	{
 		const PxTransform at( PxVec3( h.p[0], h.p[1], h.p[2] ), PxQuat( -PxHalfPi, PxVec3( 0, 1, 0 ) ) );
-		PxRevoluteJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
+		PxRevoluteJoint* j = PxRevoluteJointCreate( *px, h.b < 0 ? nullptr : as[h.b], h.b < 0 ? at : pose[h.b].transformInv( at ), as[h.a], pose[h.a].transformInv( at ) );
+		if ( h.limit ) { j->setLimit( PxJointAngularLimitPair( -h.limit, h.limit ) ); j->setRevoluteJointFlag( PxRevoluteJointFlag::eLIMIT_ENABLED, true ); }
+		if ( h.torque )
+		{
+			j->setConstraintFlag( PxConstraintFlag::eDRIVE_LIMITS_ARE_FORCES, true ); // a torque, not an impulse a step
+			j->setDriveForceLimit( h.torque ); j->setDriveVelocity( h.speed ); j->setRevoluteJointFlag( PxRevoluteJointFlag::eDRIVE_ENABLED, true );
+		}
 	}
 	std::vector<PxTransform> seen( nb );
 	std::vector<int> awake;
@@ -116,6 +122,7 @@ int main( int argc, char** argv )
 			for ( int k : awake ) printf( "%d ", k );
 			printf( "\n" );
 		}
+		if ( !threads && ( t + 1 ) % every ) continue;
 		for ( int i = 0; i < nb; i++ ) if ( bs[i].dyn )
 		{
 			const PxTransform p = as[i]->getGlobalPose(); const PxRigidBody* r = as[i]->is<PxRigidBody>();
