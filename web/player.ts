@@ -12,7 +12,9 @@ import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
-/*play*/import { physicsHash } from '../src/physics.ts';
+/*letters*/import { listen, meant } from '../src/letters.ts';/*/letters*/
+/*play*/import { asked as asksFor } from '../src/letters.ts';
+import { physicsHash } from '../src/physics.ts';
 import { serialize } from '../src/scene.ts';
 import { registry } from '../src/world.ts';/*/play*/
 
@@ -62,6 +64,9 @@ let ahead = 0;
 let changes: ((w: World) => void) | undefined;/*/play*/
 // Keys held right now. Tracked here because world.pressed only changes on the next tick.
 const held = new Set<string>();
+// What each key that is down gave, by its place on the keyboard: it is let go as that, whatever Shift did meanwhile.
+const downs = new Map<string, string[]>();
+/*letters*/const askedFor = new Set<string>();/*/letters*/
 // What the gamepads held when last asked.
 let padWas: Record<string, boolean> = {};
 // Everything is fetched relative to the page, so the same files work from the dev server
@@ -245,6 +250,7 @@ try {
     if (world) freeLink(world);
     const s = parseScene(/*stay*/stay.back(/*/stay*/sceneText/*stay*/, cfg.scene, handed ?? '')/*/stay*/, cfg.scene);
     world = s.world;
+    /*letters*/listen(world, askedFor);/*/letters*/
     /*stay*/stay.arrive(world, handed ?? '');
     store = stay.stored(handed ?? '');/*/stay*/
     if (handed) take(world, handed);
@@ -878,18 +884,28 @@ try {
   }/*/net*/
   // Every key belongs to the game: restarting, pausing and muting are the page's buttons (the
   // developer page's), never keys a game might want (P to pause its own way, R to restart, M).
-  // With Shift a letter comes as a capital: the same key.
-  const keyOf = (e: KeyboardEvent): string => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
   addEventListener('keydown', (e) => {
     /*ui*/if (ui.type(world, e, press)) return wake();/*/ui*/
-    if (e.repeat) return;
+    // A repeat of a key this page has not seen go down is one held since the scene before: a press.
+    const id = e.code || e.key;
+    if (e.repeat && downs.has(id)) return;
     wake();
-    const a = KEYS[keyOf(e)], n = named(e.key);
-    if (a || n) e.preventDefault();
-    if (a) press(a, true);
-    if (n) press(n, true);
+    // With Shift a letter comes as a capital: the same key. One whose character says nothing here (Hangul, Shift and a
+    // digit) is the letter or digit of its place.
+    let k = e.key[1] ? e.key : e.key.toLowerCase();
+    if (!KEYS[k] && !named(k)) k = e.code.replace(/Key|Digit/, '').toLowerCase();
+    let gives = [KEYS[k], named(k)!].filter(Boolean);
+    if (gives[0]) e.preventDefault();
+    /*letters*/if (!net) gives = meant(k, gives, world, askedFor);/*/letters*/
+    downs.set(id, gives);
+    for (const a of gives) press(a, true);
   });
-  addEventListener('keyup', (e) => { const a = KEYS[keyOf(e)], n = named(e.key); if (a) press(a, false); if (n) press(n, false); });
+  addEventListener('keyup', (e) => {
+    const id = e.code || e.key, gives = downs.get(id) ?? [];
+    downs.delete(id);
+    // Another key that gives the same holds it still (D and the right arrow).
+    for (const a of gives) if (![...downs.values()].flat().includes(a)) press(a, false);
+  });
   // The pointer over the 2D view, in world units, and its button (`mouse`): input like a key,
   // recorded as `TICK pointer X Y` at most once a tick, and replayed.
   const point = (e: PointerEvent): void => {
@@ -978,7 +994,7 @@ try {
   draw();
   requestAnimationFrame(frame);
 
-  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, spot: (x, y) => [(x - ox) / scale, (y - oy) / scale], canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], ground: (x, y, at) => view3?.ground?.(x, y, at), scene: cfg.scene, text: sceneText, onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
+  /*play*/if (!cfg.built) panel = (await part(import('./inspect.ts')))?.inspect({ world: () => world, seek, rect, canvas, spot: (x, y) => [(x - ox) / scale, (y - oy) / scale], canvas3, pick: (x, y) => view3?.pick?.(x, y) ?? [], ground: (x, y, at) => view3?.ground?.(x, y, at), scene: cfg.scene, text: sceneText, wants: (k) => asksFor(named(k)!, world, askedFor), onStep: (f) => { changes = f; }, onReload: (f) => { reread = f; } });/*/play*/
 
   // For inspection and automated checks from the console.
   Object.assign(window, {

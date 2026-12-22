@@ -17,6 +17,7 @@ import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ONE } from './fx.ts';
 import { cloneWorld } from './solve.ts';
+import { listen, meant } from './letters.ts';
 import { startScene } from './gamemap.ts';
 import { loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
@@ -283,7 +284,7 @@ export const colorDistance = (a: string, b: string): number => { const x = rgbOf
 // ---------------------------------------------------------------- the player
 
 /** What a person did, at what time since the program started (ms). The evidence's first half. */
-export type Act = { t: number; e: 'down' | 'up'; key: string } | { t: number; e: 'click' | 'move' | 'press' | 'release'; x: number; y: number } | { t: number; e: 'restart' };
+export type Act = { t: number; e: 'down' | 'up'; key: string; code?: string } | { t: number; e: 'click' | 'move' | 'press' | 'release'; x: number; y: number } | { t: number; e: 'restart' };
 /** One scene's stretch of a play: its input as the engine reads it (`kiln run SCENE --input`), and where it ended. */
 export interface Segment { scene: string; keep?: string; input: string; ticks: number; hash: string }
 export interface Evidence { game: string; start: string; view: View; page?: Page; acts: Act[]; segments: Segment[]; end: { ms: number; tick: number; hash: string; texts: string[] } }
@@ -314,6 +315,9 @@ export class Player {
   private log: string[] = [];
   private held = new Set<string>();
   private down = new Set<string>();
+  /** What each key that is down gave (web/player.ts `downs`), and what the scripts ask for (src/letters.ts). */
+  private gave = new Map<string, string[]>();
+  private asks = new Set<string>();
   private paused = false;
   private muted = false;
   private awake = false;
@@ -347,6 +351,8 @@ export class Player {
     this.handed = handed;
     const parsed = parseScene(back(s.text, scene, handed), scene);
     this.world = parsed.world;
+    this.asks = new Set();
+    listen(this.here, this.asks);
     arrive(this.world, handed);
     this.store = stored(handed);
     if (handed) take(this.world, handed);
@@ -411,18 +417,19 @@ export class Player {
 
   // ---- what a person does
 
-  /** A key goes down (browser key name: 'Enter', ' ' or 'Space', 'ArrowUp', 'p', 'Escape', '-', ...). */
-  keyDown(key: string): this {
+  /** A key goes down (browser key name: 'Enter', ' ' or 'Space', 'ArrowUp', 'p', 'Escape', '-', ...); `code`: its place on the keyboard, when its character is not Latin or Shift changes it. */
+  keyDown(key: string, code = ''): this {
     const k = ALIAS[key] ?? key;
-    if (this.down.has(k)) return this;
-    this.down.add(k);
-    this.acts.push({ t: this.ms, e: 'down', key: k });
+    if (this.down.has(code || k)) return this;
+    this.down.add(code || k);
+    this.acts.push({ t: this.ms, e: 'down', key: k, ...(code && { code }) });
     this.seen = undefined;
     if (this.page === 'v2') {
       this.awake = true;
-      const a = KEYS_V2[k.length === 1 ? k.toLowerCase() : k], n = named(k);
-      if (a) this.press(a, true);
-      if (n) this.press(n, true);
+      const c = k[1] ? k : k.toLowerCase(), at = KEYS_V2[c] || named(c) ? c : code.replace(/Key|Digit/, '').toLowerCase();
+      const gives = meant(at, [KEYS_V2[at], named(at)!].filter(Boolean), this.world, this.asks);
+      this.gave.set(code || k, gives);
+      for (const a of gives) this.press(a, true);
       return this;
     }
     // The page's own keys come first: R starts the scene again, P pauses the page, M mutes it.
@@ -434,14 +441,14 @@ export class Player {
     if (a) this.press(a, true);
     return this;
   }
-  keyUp(key: string): this {
+  keyUp(key: string, code = ''): this {
     const k = ALIAS[key] ?? key;
-    if (!this.down.delete(k)) return this;
-    this.acts.push({ t: this.ms, e: 'up', key: k });
+    if (!this.down.delete(code || k)) return this;
+    this.acts.push({ t: this.ms, e: 'up', key: k, ...(code && { code }) });
     if (this.page === 'v2') {
-      const a = KEYS_V2[k.length === 1 ? k.toLowerCase() : k], n = named(k);
-      if (a) this.press(a, false);
-      if (n) this.press(n, false);
+      const id = code || k, gives = this.gave.get(id) ?? [];
+      this.gave.delete(id);
+      for (const a of gives) if (![...this.gave.values()].flat().includes(a)) this.press(a, false);
       return this;
     }
     const a = KEYS[k];
@@ -559,6 +566,7 @@ export class Player {
     this.acts.push({ t: this.ms, e: 'restart' });
     this.segments.push(this.close());
     this.down.clear();
+    this.gave.clear();
     this.paused = false;
     this.muted = false;
     this.awake = false;
@@ -614,6 +622,9 @@ export class Player {
     c.log = this.log.slice();
     c.held = new Set(this.held);
     c.down = new Set(this.down);
+    c.gave = new Map(this.gave);
+    c.asks = new Set(this.asks);
+    listen(c.here, c.asks);
     c.acts = this.acts.slice();
     c.segments = this.segments.slice();
     c.errors = this.errors.slice();
@@ -861,7 +872,7 @@ export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; 
   const game = await Game.open(dir, ev.start), p = Player.open(game, ev.view, ev.page ?? 'v2'), lines: string[] = [];
   for (const a of ev.acts) {
     while (p.ms < a.t - 1e-6) p.frame();
-    if (a.e === 'down') p.keyDown(a.key); else if (a.e === 'up') p.keyUp(a.key);
+    if (a.e === 'down') p.keyDown(a.key, a.code); else if (a.e === 'up') p.keyUp(a.key, a.code);
     else if (a.e === 'click') p.click(a.x, a.y); else if (a.e === 'move') p.move(a.x, a.y);
     else if (a.e === 'press') p.mouseDown(a.x, a.y); else if (a.e === 'release') p.mouseUp(a.x, a.y); else p.restart();
   }
