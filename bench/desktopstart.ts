@@ -14,9 +14,9 @@ stage(join(src, 'probe.kiln'), dir);
 const b = await launch(); let opened = 0, again = 0, lost = 0;
 const start = async () => { const c = spawn(process.execPath, [fileURLToPath(new URL('../src/launcher.cjs', import.meta.url)), dir, '--serve']); let out = ''; c.stdout.on('data', (d) => (out += d)); while (!/http:\S+/.test(out)) await new Promise((r) => setTimeout(r, 10)); return { c, url: /http:\S+/.exec(out)![0] }; };
 while (performance.now() < until) {
-  // A new launcher every 50 openings: a game is started, not opened a thousand times.
+  // A new launcher for every opening, as a player starts it: no connection is there to be used again.
   const { c, url } = await start();
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 1; i++) {
     const rq = new Requests(), p = await b.open(`${url}?paused`, { width: 320, height: 200 }, { network: rq.network }); opened++;
     const look = `(async () => { for (let i = 0; i < 500 && !window.kiln && !document.getElementById('error')?.textContent; i++) await new Promise((r) => setTimeout(r, 20)); return { runs: !!window.kiln, type: performance.getEntriesByType('navigation')[0].type, says: document.getElementById('error')?.textContent }; })()`;
     let g: any; for (let t = 0; ; t++) { try { g = await p.eval(look); break; } catch (e) { if (t > 20) throw e; await new Promise((r) => setTimeout(r, 50)); } }
