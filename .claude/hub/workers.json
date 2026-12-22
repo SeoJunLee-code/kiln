@@ -703,7 +703,7 @@
       "title": "c3d-plover-3",
       "kind": "core",
       "lane": "c3d",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTkshwZouNUVHHkeN8"
     },
     {
@@ -717,7 +717,8 @@
       "title": "c3d-plover-5",
       "kind": "core",
       "lane": "c3d",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnR8i3NSgoYzNpHQwyc"
     }
   ]
 }
