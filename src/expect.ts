@@ -1,5 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
-import { KilnFail, meant } from './scene.ts';
+import { KilnFail, expectWords, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
 import { meets } from './sim.ts';
 /*play*/import { changes } from './store.ts';
@@ -37,6 +37,39 @@ const OPS: Record<string, (a: number | string, b: number | string) => boolean> =
 };
 const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME by N | count NAME OP VALUE at N | at N A.comp.field OP VALUE`;
 
+/** What a word says: a quoted one with a space in it without its marks, any other as it is (`"GO"` is four characters). */
+const said = (word: string): string => (/\s/.test(word) ? word.slice(1, -1) : word);
+
+/*play*/
+/** A text as an expect line asks for it. */
+const asked = (v: string): string => (/\s/.test(v) ? `"${v}"` : v);
+const bare = (v: string): string => /^(["']).*\1$/.exec(v) ? v.slice(1, -1) : v;
+
+/** A text or event name with spaces and no quotes (or not the right ones) around it: the line that was meant, and the edit. */
+function spaced(t: string[]): { hint: string; fix: Diag['fix'] } | undefined {
+  const [a, b] = t[0] === 'at' ? [4, t.length] : t[0] === 'event' ? [1, t.length - 2] : t[0] === 'count' ? [1, t.length - 4] : [0, 0];
+  if (b - a < 2 || (t[0] === 'event' && t[b] !== 'by') || (t[0] === 'count' && t[b + 2] !== 'at')) return undefined;
+  if (t[0] === 'at' && (!OPS[t[3]] || registry.get(t[2].split('.')[1])?.fields.find((f) => f.name === t[2].split('.')[2])?.type !== 'str')) return undefined;
+  const from = t.slice(a, b).join(' '), text = from.replace(/^["']|["']$/g, ''), to = asked(text);
+  if (text.includes('"')) return undefined;
+  return { hint: `text with a space goes in quotes: expect ${[...t.slice(0, a), to, ...t.slice(b)].join(' ')}`, fix: { from, to } };
+}
+
+/**
+ * What to write when a text was compared with what only looks like it: the quotes of a word without a space are part
+ * of the word, a label keeps the `_` it is drawn without, and a scene line writes a space as %20. The verdict stays.
+ */
+function meantText(e: Expect, v: string): string {
+  const val = e.val as string;
+  if (v === val) return '';
+  const line = `write expect at ${e.by} ${e.path.join('.')} ${e.op} ${asked(v)}`;
+  const plain = (s: string): string => bare(s).replace(/%20|_/g, ' ');
+  if (v !== '' && !/[\n\r]|"/.test(v) && plain(v) === plain(val)) return `; ${line}`;
+  if (val === '""') return `; "" is two quote marks here, not empty text: ask for the text itself`;
+  return /^"[^"]*$/.test(val) ? `; the quote does not close on the line (a # before a space starts a comment)` : '';
+}
+/*/play*/
+
 /**
  * Expectation forms (A/B are entity names or #tags):
  *   reach A B by N      A overlaps B at some tick <= N
@@ -45,13 +78,14 @@ const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME by N
  *   event NAME by N     a trigger emitted NAME by tick N
  *   count NAME OP V at N   the number of NAME events emitted up to tick N compares true
  *   at N A.comp.field OP VALUE
+ * A text value or event name with a space in it goes in quotes: at 60 over.label.text == "Game Over".
  */
 export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect[] {
   const diags: Diag[] = [];
   const out: Expect[] = [];
   for (const r of raw) {
     const err = (code: string, msg: string, hint?: string, fix?: Diag['fix']) => diags.push(fix ? { code, file, line: r.line, msg, hint, fix } : { code, file, line: r.line, msg, hint });
-    const t = r.text.split(/\s+/);
+    const t = expectWords(r.text);
     const e: Expect = { line: r.line, text: r.text, kind: 'reach', a: '', b: '', by: Infinity, path: [], op: '', val: 0, note: '', best: Infinity/*play*/, nt: -1, nx: 0, ny: 0, nz: 0/*/play*/ };
     const int = (s: string | undefined): number => (/^\d+$/.test(s ?? '') ? +s! : NaN);
     const ref = (s: string): string => {
@@ -63,9 +97,9 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
     if (t[0] === 'reach' && t.length === 5 && t[3] === 'by') { e.a = ref(t[1]); e.b = ref(t[2]); e.by = int(t[4]); }
     else if (t[0] === 'never' && t.length === 3) { e.kind = 'never'; e.a = ref(t[1]); e.b = ref(t[2]); }
     else if (t[0] === 'gone' && t.length === 4 && t[2] === 'by') { e.kind = 'gone'; e.a = ref(t[1]); e.by = int(t[3]); }
-    else if (t[0] === 'event' && t.length === 4 && t[2] === 'by') { e.kind = 'event'; e.a = t[1]; e.by = int(t[3]); }
+    else if (t[0] === 'event' && t.length === 4 && t[2] === 'by') { e.kind = 'event'; e.a = said(t[1]); e.by = int(t[3]); }
     else if (t[0] === 'count' && t.length === 6 && t[4] === 'at') {
-      e.kind = 'count'; e.a = t[1]; e.op = t[2]; e.by = int(t[5]);
+      e.kind = 'count'; e.a = said(t[1]); e.op = t[2]; e.by = int(t[5]);
       e.val = int(t[3]);
       if (Number.isNaN(e.val)) err('K104', `'${t[3]}' is not a valid count`);
       if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
@@ -84,13 +118,16 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
           err('K111', `unknown field '${comp}.${field}'`, m.hint, fix);
         }
         else {
-          const v = fd.type === 'str' ? t[4] : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
+          const v = fd.type === 'str' ? said(t[4]) : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
           if (v === null || Number.isNaN(v)) err('K104', `'${t[4]}' is not a valid value for ${comp}.${field}`);
           else e.val = v;
         }
       }
       if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
-    } else { err('K111', `cannot parse 'expect ${r.text}'`, USAGE); continue; }
+    } else {
+      /*play*/const m = spaced(t); if (m) { err('K111', `cannot parse 'expect ${r.text}'`, m.hint, m.fix); continue; }/*/play*/
+      err('K111', `cannot parse 'expect ${r.text}'`, USAGE); continue;
+    }
     if (Number.isNaN(e.by)) err('K104', `tick must be a non-negative integer`);
     out.push(e);
   }
@@ -211,6 +248,7 @@ export function evalTick(w: World, es: Expect[]): void {
       const v = c[field];
       e.ok = OPS[e.op](v, e.val);
       e.note = `actual ${typeof v === 'number' && registry.get(comp)!.fields.find((x) => x.name === field)!.type === 'fx' ? fmtFx(v) : v}`;
+      /*play*/ if (typeof v === 'string' && typeof e.val === 'string') e.note += meantText(e, v); /*/play*/
     }
   }
 }
