@@ -1,0 +1,31 @@
+--- src/rigid.ts
++++ src/rigid.ts
+@@ -544,14 +544,14 @@
+       if (!(marks & 5)) a0 += rim;
+       if (!(marks & 10)) a1 -= rim;
+       // A box cannot fall away under the other ground: the two end at the edge, and a crate that goes over it is often caught.
+-      /*surface*/if (marks & 64) a0 = first;
+-      if (marks & 128) a1 = first + n;/*/surface*/
++      
++      
+     }
+     // Half its size, and its middle from the map's corner: along x and along the rows' way, in units; `z`, half its depth.
+     const u = ((down ? b1 - b0 : a1 - a0) / 2) * s, v = ((down ? a1 - a0 : b1 - b0) / 2) * s, x = ((down ? b0 + b1 : a0 + a1) / 2 - 1) * s, y = ((down ? a0 + a1 : b0 + b1) / 2 - 1) * s;
+     const z = depth / 2 - (deep && kind < 6 && !(marks & 32) ? under : 0);
+     pts.length = 0;
+-    if (kind < 4 && !world.boxes && (!(marks & 5 && marks & 10)/*surface*/ || marks & 192/*/surface*/)) {
++    if (kind < 4 && (!world.boxes || marks & 192) && (!(marks & 5 && marks & 10)/*surface*/ || marks & 192/*/surface*/)) {
+       // The far side is shorter by what is drawn in at a corner of the outline.
+       const e = UNDER * s, f = kind & 1 ? -1 : 1, to = down ? v : u, o = f * (down ? u : v), l = marks & 5 ? to : to - e, g = marks & 10 ? to : to - e;
+       for (let d = -z; d <= z; d += 2 * z) {
+--- src/flat.ts
++++ src/flat.ts
+@@ -35,7 +35,7 @@
+   if (d.hull || d.shape === 'box') {
+     d.density *= d.half[2] / DEEP;
+     d.half[2] = DEEP;
+-    for (const at of d.hull ?? []) for (let i = 2; i < at.length; i += 3) at[i] = at[i] < 0 ? -DEEP : DEEP;
++    const Z = key < 0 ? 8 : DEEP; for (const at of d.hull ?? []) for (let i = 2; i < at.length; i += 3) at[i] = at[i] < 0 ? -Z : Z;
+   }
+   if (d.kind !== 'dynamic') return;
+   d.flat = true;
