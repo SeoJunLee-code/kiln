@@ -1,0 +1,22 @@
+name: expsitestart
+# An experiment, not to be merged: how often a built page does not start on Windows, and why (bench/sitestart.ts).
+on:
+  push:
+    branches: [claude/exp-sitestart]
+permissions:
+  contents: read
+jobs:
+  pages:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node bench/chromestart.ts --warm
+      - run: node bench/sitestart.ts --minutes 12 --tcp --scene bounce.kiln
