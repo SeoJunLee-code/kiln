@@ -46,14 +46,16 @@ const times = (a: Quat, b: Quat): Quat => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
   a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
 ]
-/** How an entity is turned: its quat, or its rot, on top of its parent's. */
-function quatOf(w: World, id: number, depth = 0): Quat {
-  const c = w.get(id, 'quat') as any, r = w.get(id, 'rot') as any, up = w.get(id, 'parent') as any
+/**
+ * How an entity is turned in the world: its quat, or its rot. Its parent's turn is not put on top: when a
+ * parent is turned, the engine writes the two together into the child's quat (src/kin.ts, carry).
+ */
+function quatOf(w: World, id: number): Quat {
+  const c = w.get(id, 'quat') as any, r = w.get(id, 'rot') as any
   let q: Quat = [0, 0, 0, 1]
   if (c) { const v = [c.x, c.y, c.z, c.w].map((n: number) => n / ONE), l = Math.hypot(...v) || 1; q = v.map((n) => n / l) }
   else if (r) { const [s, k] = sinCos(Math.trunc(r.angle / 2)), a = 'xyz'.indexOf(r.axis); q = [0, 0, 0, k / ONE]; q[a] = s / ONE }
-  const by = up && depth < 16 ? w.ids.get(up.to) : undefined
-  return by === undefined ? q : times(quatOf(w, by, depth + 1), q)
+  return q
 }
 
 const [dir, mode, input] = process.argv.slice(2)

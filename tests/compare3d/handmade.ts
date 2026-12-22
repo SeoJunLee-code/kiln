@@ -38,9 +38,9 @@ export const BAD: Bad = { id: 'h-bad', spec: { ...SETS[0][1].spec, parts: SETS[0
 /** Each fault, and the item it must fail. */
 export const FAULTS = {
   exit: 'glb', bounds: 'validator', hole: 'check', loose: 'check', warned: 'check', count: 'words', size: 'words', color: 'words', stored: 'words', place: 'words',
-  ghost: 'scene', walled: 'scene', squashed: 'scene', still: 'scene', short: 'scene', easy: 'scene', axis: 'scene', bystander: 'scene',
+  ghost: 'scene', walled: 'scene', squashed: 'scene', still: 'scene', short: 'scene', 'hinged-half': 'scene', 'hinged-axis': 'scene', 'hinged-pair': 'scene', easy: 'scene', axis: 'scene', bystander: 'scene',
 } as const
-export type Fault = keyof typeof FAULTS | 'none' | 'nothing' | 'agrees'
+export type Fault = keyof typeof FAULTS | 'none' | 'hinged' | 'nothing' | 'agrees'
 
 const linear = (hex: string): number[] => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
 const FACES = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]]
@@ -99,15 +99,18 @@ export function tool(argv: string[], fault: Fault): number {
     const lo = [0, 1, 2].map((k) => Math.min(...of.map((b) => k === 1 ? b.at[1] : b.at[k] - b.size[k] / 2))), hi = [0, 1, 2].map((k) => Math.max(...of.map((b) => k === 1 ? b.at[1] + b.size[1] : b.at[k] + b.size[k] / 2)))
     return `entity ${name}\n  pos ${f(6 + lo[0])} ${f(-lo[1] - (hi[1] - lo[1]) * squash)} ${f(5 + lo[2])}\n  box ${f(hi[0] - lo[0])} ${f((hi[1] - lo[1]) * squash)} ${f(hi[2] - lo[2])}\n${fault === 'ghost' ? '' : '  solid\n'}  sprite mesh=${mesh}\n`
   }
-  const move = design.move, amount = move ? move.amount * (fault === 'short' ? 0.8 : 1) : 0, easy = fault === 'easy'
+  const move = design.move, amount = move ? move.amount * (fault === 'short' ? 0.8 : fault === 'hinged-half' ? 0.5 : 1) : 0, easy = fault === 'easy'
   // 'bystander': what stands still is called the moving part, and the other way round.
   const names = fault === 'bystander' ? ['object_moving', 'object'] : ['object', 'object_moving'], pair = [[names[0], still, 'fixed.glb'], [names[1], part, 'part.glb']]
+  // 'hinged': the part hangs on a pivot at its end, which turns; as right as turning in place. '-half', '-axis', '-pair' are not.
+  const hinged = fault.startsWith('hinged') && move?.how === 'turn', arm = part[0]?.size ?? [], mid = part[0]?.at ?? [], turns = fault === 'hinged-axis' ? 'x' : 'y'
+  const hung = (name: string, by: number): string => `entity ${name}\n  parent pivot ${f(arm[0] / 2)} ${by} 0\n  box ${arm.map(f).join(' ')}\n  solid\n  sprite mesh=part.glb\n`
   const scene = [
     'world hz=60 gravity=0,30\n', ...(move ? ['use ./move.ts\n'] : []),
     `entity player\n  pos 1 -1 4.6\n  box 0.8 1 0.8\n  vel\n  body\n  ctrl 4 0 xz\n  eye 0 -6 8\n  sprite color=dodgerblue\n`,
     'entity floor\n  pos 0 0 0\n  box 12 1 10\n  solid\n  sprite color=dimgray\n',
     ...(fault === 'walled' ? ['entity wall\n  pos 8.5 -3 0\n  box 0.5 3 10\n  solid\n  sprite color=slategray\n'] : []),
-    ...(part.length ? pair.map(([name, of, mesh], i) => entity(name as string, of as Block[], mesh as string, fault === 'squashed' && !i ? 0.7 : 1).trimEnd() + (name === 'object_moving' ? `\n  rot 0 axis=${fault === 'axis' ? 'x' : 'y'}\n` : '\n')) : [entity('object', blocks, 'object.glb', fault === 'squashed' ? 0.7 : 1)]),
+    ...(hinged ? [entity('object', still, 'fixed.glb'), `entity pivot\n  pos ${f(6 + mid[0] - arm[0] / 2 - 0.05)} ${f(-mid[1] - arm[1] / 2 - 0.05)} ${f(5 + mid[2] - 0.05)}\n  box 0.1 0.1 0.1\n  rot 0 axis=${turns}\n`, hung('object_moving', 0), ...(fault === 'hinged-pair' ? [hung('object_moving2', 0.0)] : [])] : part.length ? pair.map(([name, of, mesh], i) => entity(name as string, of as Block[], mesh as string, fault === 'squashed' && !i ? 0.7 : 1).trimEnd() + (name === 'object_moving' ? `\n  rot 0 axis=${fault === 'axis' ? 'x' : 'y'}\n` : '\n')) : [entity('object', blocks, 'object.glb', fault === 'squashed' ? 0.7 : 1)]),
     ...(fault === 'warned' ? ['entity lamp\n  pos 3 -2 1\n  box 0.2 0.2 0.2\n  bounce\n  sprite color=white\n'] : []),
     `entity goal\n  pos ${easy ? 2 : 9} -1 4.4\n  box 1.2 1 1.2\n  sprite color=limegreen\n`,
     'expect reach player goal by 600\n',
@@ -116,7 +119,7 @@ export function tool(argv: string[], fault: Fault): number {
   if (move) writeFileSync(join(dir, 'move.ts'), `// From tick 30 on, a little every tick, until it has gone all the way.
 export default (k) => {
   k.system((w) => {
-    const id = w.ids.get('object_moving'), n = Math.min(Math.max(w.tick - 30, 0), 120);
+    const id = w.ids.get('${hinged ? 'pivot' : 'object_moving'}'), n = Math.min(Math.max(w.tick - 30, 0), 120);
     const now = ${fault === 'still' ? '0' : `Math.trunc(k.fx(${f(amount)}) * n / 120)`}, was = ${fault === 'still' ? '0' : `Math.trunc(k.fx(${f(amount)}) * Math.max(n - 1, 0) / 120)`};
     if (n > 0 && w.tick <= 150) ${move.how === 'turn' ? "w.get(id, 'rot').angle = now" : "w.get(id, 'pos').y -= now - was"};
   });

@@ -39,7 +39,12 @@ test('grader: right answers pass every item, also under another name and asked t
   }
 })
 
-const ON: Partial<Record<Fault, string>> = { exit: 'h-1', bounds: 'h-1', hole: 'h-2', loose: 'h-3', warned: 'h-1', count: 'h-3', size: 'h-2', color: 'h-1', stored: 'h-3', ghost: 'h-1', walled: 'h-1', squashed: 'h-3', still: 'h-2', short: 'h-3', easy: 'h-1', place: 'h-1', axis: 'h-2', bystander: 'h-2' }
+test('grader: a part that hangs on a turning pivot is as right as one that turns in place', { skip }, async () => {
+  const [r] = await graded('hinged', ['h-2'])
+  assert.deepEqual(not(r), [], JSON.stringify(r))
+})
+
+const ON: Partial<Record<Fault, string>> = { exit: 'h-1', bounds: 'h-1', hole: 'h-2', loose: 'h-3', warned: 'h-1', count: 'h-3', size: 'h-2', color: 'h-1', stored: 'h-3', ghost: 'h-1', walled: 'h-1', squashed: 'h-3', still: 'h-2', short: 'h-3', easy: 'h-1', place: 'h-1', axis: 'h-2', bystander: 'h-2', 'hinged-half': 'h-2', 'hinged-axis': 'h-2', 'hinged-pair': 'h-2' }
 for (const [fault, item] of Object.entries(FAULTS)) {
   test(`grader: '${fault}' fails ${item} and nothing else`, { skip }, async () => {
     const [r] = await graded(fault as Fault, [ON[fault as Fault]!])
@@ -99,6 +104,51 @@ expect reach player goal by 600
     assert.equal(got.ok, true)
     assert.ok(Math.abs(got.moved[0].turn - 90) < 1, `door ${got.moved[0].turn}`)
     assert.ok(Math.abs(got.moved[1].turn - 900) < 1, `wheel ${got.moved[1].turn}: whole rounds count`)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('grader: what hangs on a parent is measured by its turn in the world, once', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'compare3d-parent-'))
+  // Two and a half seconds: spin=30 goes 75 degrees. Each part stands on its own chain of parents.
+  const arm = (name: string, more: string): string => `entity ${name}\n  box 1 0.2 0.2\n${more}`
+  const scene = (first: string): string => `world hz=60 gravity=0,30
+entity player
+  pos 1 -1 4.6
+  box 0.8 1 0.8
+  vel
+  body
+  ctrl 4 0 xz
+  eye 0 -6 8
+entity floor
+  pos 0 0 0
+  box 12 1 10
+  solid
+entity pivot
+  pos 6 -1 5
+  box 0.1 0.1 0.1
+${first}entity quiet
+  pos 6 -3 5
+  box 0.1 0.1 0.1
+entity goal
+  pos 9 -1 4.4
+  box 1.2 1 1.2
+${arm('object_moving_bare', '  parent pivot 0.5 0 0\n')}${arm('object_moving_still', '  parent pivot 0.5 0 0\n  rot 0 axis=y\n')}${arm('object_moving_both', '  parent pivot 0.5 0 0\n  rot 0 spin=10 axis=y\n')}${arm('object_moving_back', '  parent pivot 0.5 0 0\n  rot 0 spin=-30 axis=y\n')}${arm('object_moving_grandchild', '  parent object_moving_both 0.5 0 0\n  rot 0 spin=4 axis=y\n')}${arm('object_moving_alone', '  parent quiet 0.5 0 0\n  rot 0 spin=20 axis=x\n')}expect reach player goal by 150
+`
+  const play = (mode: string[]): any => JSON.parse(/^RESULT (.*)$/m.exec(spawnSync(process.execPath, [here('../bench/compare3d/play.ts'), dir, ...mode], { encoding: 'utf8' }).stdout)![1])
+  try {
+    writeFileSync(join(dir, 'scene.kiln'), scene('  rot 0 spin=30 axis=y\n'))
+    writeFileSync(join(dir, 'keys.input'), '0 right down\n')
+    const moved = Object.fromEntries(play(['answer', join(dir, 'keys.input')]).moved.map((m: any) => [m.name.slice('object_moving_'.length), m]))
+    const turns = Object.fromEntries(Object.entries(moved).map(([n, m]: [string, any]) => [n, Math.round(m.turn)]))
+    assert.deepEqual(turns, { bare: 75, still: 75, both: 100, back: 0, grandchild: 110, alone: 50 })
+    assert.ok(Math.abs(moved.bare.about[1]) > 0.999 && Math.abs(moved.alone.about[0]) > 0.999, 'and about its own axis')
+    // An arm half a metre from the pivot goes along the arc: its place is the engine's, whatever the turn is taken for.
+    assert.ok(Math.abs(moved.bare.slide - Math.sin(75 / 2 * Math.PI / 180)) < 0.01, `slide ${moved.bare.slide}`)
+    // Turned at the start: by a parent too, and half round is turned.
+    for (const [first, turned] of [['', false], ['  rot 90 axis=y\n', true], ['  rot 180 axis=y\n', true]] as const) {
+      writeFileSync(join(dir, 'scene.kiln'), scene(first))
+      assert.equal(play(['hit']).items.find((i: any) => i.name === 'object_moving_bare').turned, turned, first)
+    }
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
