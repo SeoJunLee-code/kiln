@@ -36,7 +36,9 @@ export function touches(k: Copy): Set<string> {
  * What the expects of a row ask of: the things they name, the events, and the things whose lines give those events. That a
  * line gives an event about the same hero ties nothing: everything in a game is about the hero.
  */
-function asked(asks: string[], copies: Copy[]): Set<string> {
+function asked(all: string[], copies: Copy[], avoid: boolean): Set<string> {
+  // That a thing did not come says nothing of what makes it come, but for a row that is about keeping clear of it.
+  const asks = avoid ? all : all.filter((a) => !/^expect (?:count \S+ == 0|never) /.test(`${a} `));
   const out = new Set<string>(), events = new Set<string>(), put = (s: string): void => { for (const w of words(s.replace(/[-_.#]/g, ' '))) out.add(w); };
   for (const a of asks) {
     const at = /^expect at \d+ ([\w-]+)\.([\w-]+)\.\S+ \S+ (\S+)$/.exec(a), ev = /^expect (?:count|event) ([\w-]+)/.exec(a)?.[1], of = /^expect (?:gone|never|reach) (#?[\w-]+)(?: (#?[\w-]+))?/.exec(a);
@@ -57,7 +59,7 @@ export function demands(n: number, row: string, asks: string[], copies: Copy[], 
   const about = must.filter((k) => k.file.endsWith('.kiln') && [...touches(k)].some((w) => said.has(w))), names = new Set(about.flatMap((k) => [...touches(k)].filter((w) => said.has(w))));
   const list: Demand[] = [{ n, kind: 'any', copies, says: '' }];
   if (plain) return { list, names, lacks: [] };
-  const by = asked(asks, copies);
+  const by = asked(asks, copies, /avoid|dodge|stay clear|keep clear|without|피하|닿지 않|안 닿/i.test(row));
   if (about.length && ![...names].some((w) => by.has(w))) list.push({ n, kind: 'about', copies: about, says: [...names].map((x) => `'${x}'`).join(', ') });
   const lacks: number[] = [], values = asks.flatMap((a) => (/ (?:==|!=|<=?|>=?) (\S+)/.exec(a)?.[1] ?? '').match(/\d+(\.\d+)?/g) ?? []).map(Number);
   const timed = /\bseconds?\b|\bsec\b|초/i.test(row);
