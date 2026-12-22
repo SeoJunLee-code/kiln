@@ -84,7 +84,7 @@ const ON_SCREEN = /보이|보인|보여|화면|글자|글씨|문구|색|표시|�
 class Hands {
   /** What each thread's answer goes to: one listener for as long as it lives. */
   private busy = new Map<Worker, (r: Reply | 'hung') => void>();
-  private free: Worker[] = []; private wait: ((w: Worker) => void)[] = []; private n = 0; private all = new Set<Worker>(); private beats = new Map<Worker, Int32Array>();
+  private free: Worker[] = []; private wait: ((w: Worker) => void)[] = []; private n = 0; private all = new Set<Worker>(); private beats = new Map<Worker, Int32Array>(); private timers = new Set<ReturnType<typeof setInterval>>();
   private dir: string; private tmp: string;
   private row?: number;
   constructor(dir: string, tmp: string, threads: number, row?: number) { this.row = row; this.dir = dir; this.tmp = tmp; for (let i = 0; i < threads; i++) this.add(); }
@@ -99,14 +99,15 @@ class Hands {
   async do(j: Job, quiet = 1000): Promise<Reply | 'hung'> {
     const w = this.free.pop() ?? (await new Promise<Worker>((ok) => this.wait.push(ok))), beat = this.beats.get(w)!;
     return new Promise((ok) => {
-      const end = (r: Reply | 'hung'): void => { clearInterval(timer); this.busy.delete(w); if (r === 'hung') { this.all.delete(w); void w.terminate(); this.add(); } else this.give(w); ok(r); };
+      const end = (r: Reply | 'hung'): void => { clearInterval(timer); this.timers.delete(timer); this.busy.delete(w); if (r === 'hung') { this.all.delete(w); void w.terminate(); this.add(); } else this.give(w); ok(r); };
       let last = Atomics.load(beat, 0), since = now();
       const timer = setInterval(() => { const n = Atomics.load(beat, 0); if (n !== last || n === 0) { last = n; since = now(); } else if (now() - since > quiet) end('hung'); }, 50);
+      this.timers.add(timer);
       this.busy.set(w, end);
       w.postMessage(j);
     });
   }
-  async close(): Promise<void> { await Promise.all([...this.all].map((w) => w.terminate())); }
+  async close(): Promise<void> { for (const t of this.timers) clearInterval(t); await Promise.all([...this.all].map((w) => w.terminate())); }
 }
 
 /** `row`: only this row of the promise, by its own plays (loose.ts asks so). `sieve` false: is it wrong, and where; not whether the promise says anything (planted.ts).
@@ -353,7 +354,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         const by = lineFor.get(d), at = d.copies[0];
         if (d.kind === 'any') { why.push(`none of the ${must.length + more.length} broken copies breaks it`); loose.push({ why: 'unbroken', ...first, ...by }); }
         else if (!broke.get(n)!.size) continue; // said already
-        else if (d.kind === 'about') { const text = `its expects fail on no copy that touches what it speaks of (${d.says})`; why.push(text); loose.push({ why: 'off', ...first, ...by, text }); }
+        else if (d.kind === 'about') { const text = `its expects fail on no copy that touches what it speaks of (${d.says})${by ? '' : `; no line that would show it was found, its play ends at ${Math.max(...mine.map((c) => right.get(c.id)!.ticks))}`}`; why.push(text); loose.push({ why: 'off', ...first, ...by, text }); }
         else { const text = `it says ${d.says}, and with ${at.by === 1 ? 'one more' : 'one less'} in ${at.file}:${at.line} '${at.was.trim()}' it holds as well`; why.push(text); loose.push({ why: 'number', ...first, ...by, text }); }
       }
       for (const v of about.get(n)!.lacks) { const text = `it says ${v}, and neither a rule of the game nor an expect of it has that number`; why.push(text);

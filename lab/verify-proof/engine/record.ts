@@ -5,7 +5,7 @@ import { registry } from '../../../src/world.ts';
 import type { World } from '../../../src/world.ts';
 
 /** `events`: with the tick after which each was there. `at`: tick -> `NAME.comp.field` -> its value as an expect writes it. */
-export interface Record_ { end: number; events: [tick: number, name: string][]; at: Record<number, Record<string, string>> }
+export interface Record_ { end: number; /** things there at its start and not at its end */ gone?: string[]; events: [tick: number, name: string][]; at: Record<number, Record<string, string>> }
 /** What is not said of a game by its numbers: how it is made, and what the engine keeps for itself. */
 const NOT = new Set(['box', 'vel', 'solid', 'tag', 'trigger', 'when', 'button', 'push', 'ctrl', 'pin', 'camera', 'eye', 'sound', 'parent', 'body', 'keep', 'font', 'wrap', 'theme', 'menu', 'focus', 'friction', 'bounce', 'rot', 'quat', 'rigid', 'pace', 'nav', 'light', 'tiles', 'like', 'round', 'poly', 'anim', 'timer']);
 const MANY = 400;
@@ -49,6 +49,7 @@ export function tells(right: Record_, other: Record_, still?: Record_, screen = 
     if (e === 'load') { if (got) all.push({ line: `expect event load by ${t}`, rank: 0.5, act: !still || !n(still, e, t) }); continue; }
     if (/^[\w-]+$/.test(e)) all.push({ line: `expect count ${e} == ${got} at ${t}`, rank: got ? 0.6 : 4, act: !still || n(still, e, t) !== got });
   }
+  if (!screen) for (const x of right.gone ?? []) if (!(other.gone ?? []).includes(x) && (!of || of(x))) all.push({ line: `expect gone ${x} by ${right.end}`, rank: 0.8, act: !still || !(still.gone ?? []).includes(x) });
   for (const [t, was] of Object.entries(right.at)) {
     const now = other.at[+t];
     if (!now || +t > last) continue;

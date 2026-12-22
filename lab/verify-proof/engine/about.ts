@@ -13,7 +13,7 @@ const FORMAT = new Set('trigger tally when button push race ctrl drive car solid
 export const stem = (w: string): string => { const x = w.toLowerCase().replace(/\d+$/, ''); return x.length > 4 && /ies$/.test(x) ? `${x.slice(0, -3)}y` : x.length > 4 && /(ing|ed)$/.test(x) ? x.replace(/(ing|ed)$/, '') : x.length > 3 && /[^s]s$/.test(x) ? x.slice(0, -1) : x; };
 const words = (s: string): string[] => (s.match(/[A-Za-z]+|[가-힣]+/g) ?? []).map(stem).filter((w) => w.length > 1);
 
-const COUNT: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, twenty: 20, thirty: 30, twice: 2, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 서른: 30 };
+const COUNT: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, hundred: 100, twice: 2, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 스무: 20, 서른: 30 };
 /** The numbers a row says of the game, without those it quotes (a text on the screen), a list of them, and without one: "one more" is what counting is. `keys`: figures that are keys of the game. */
 export function numbersIn(row: string, keys: Set<string> = new Set()): number[] {
   const s = row.replace(/`[^`]*`|"[^"]*"|“[^”]*”/g, ' ').replace(/\d+(?:,\s*\d+)+/g, ' '), out = new Set<number>();
@@ -32,14 +32,22 @@ export function touches(k: Copy): Set<string> {
   return new Set(words(own.join(' ').replace(/[-_.#]/g, ' ')));
 }
 
-/** What the expects of a row ask of, and what gives it: the things and events they name, and what the lines that give those events are of. */
+/**
+ * What the expects of a row ask of: the things they name, the events, and the things whose lines give those events. That a
+ * line gives an event about the same hero ties nothing: everything in a game is about the hero.
+ */
 function asked(asks: string[], copies: Copy[]): Set<string> {
-  const names = new Set(asks.flatMap((a) => /^expect (?:at \d+ ([\w-]+)\.([\w-]+)|(?:count|event|gone|never|reach) #?([\w-]+))/.exec(a)?.slice(1).filter(Boolean) ?? []).flatMap((x) => words(x.replace(/[-_]/g, ' '))));
-  for (const a of asks) for (const w of words((/ (?:==|!=) (\S+)$/.exec(a)?.[1] ?? '').replace(/_/g, ' '))) names.add(w);
-  const out = new Set(names);
-  // Asked is that a scene opens: of every line that opens one.
-  if (asks.some((a) => /^expect (?:event|count) load\b/.test(a))) for (const k of copies) if (k.kind === 'rule' && k.was.includes('load:')) for (const w of touches(k)) out.add(w);
-  for (const k of copies) if (k.kind === 'rule' && /^ {2}(trigger|tally|when|timer|button)\b/.test(k.was) && [...touches(k)].some((w) => names.has(w))) for (const w of touches(k)) out.add(w);
+  const out = new Set<string>(), events = new Set<string>(), put = (s: string): void => { for (const w of words(s.replace(/[-_.#]/g, ' '))) out.add(w); };
+  for (const a of asks) {
+    const at = /^expect at \d+ ([\w-]+)\.([\w-]+)\.\S+ \S+ (\S+)$/.exec(a), ev = /^expect (?:count|event) ([\w-]+)/.exec(a)?.[1], of = /^expect (?:gone|never|reach) (#?[\w-]+)(?: (#?[\w-]+))?/.exec(a);
+    if (at) { put(at[1]); put(at[2]); if (!/^-?[\d.]+$/.test(at[3])) put(at[3]); }
+    if (ev) { put(ev); events.add(ev); }
+    if (of) { put(of[1]); if (of[2] && of[2] !== 'by') put(of[2]); }
+  }
+  for (const k of copies) if (k.kind === 'rule') {
+    const l = k.was, gives = [/^ {2}trigger \S+ ([\w-]+)/, /^ {2}button ([\w-]+)/, /^ {2}timer \S+ ([\w-]+)/, /then=([\w-]+)/, /emit:([\w-]+)/].map((r) => r.exec(l)?.[1]).filter((x): x is string => !!x);
+    if (gives.some((e) => events.has(e)) || (events.has('load') && l.includes('load:'))) { put(k.block ?? ''); for (const e of gives) put(e); const w = /^ {2}(?:tally|when) ([\w-]+)/.exec(l)?.[1]; if (w) put(w); }
+  }
   return out;
 }
 

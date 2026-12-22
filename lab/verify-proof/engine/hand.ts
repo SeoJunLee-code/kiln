@@ -144,8 +144,9 @@ async function play(files: Map<string, string>, c: Case, o: { keys: boolean; sto
     if (o.whole) out.whole = hash(world!);
     out.opened = world!.events.find((e) => e.name === 'load' && e.a)?.a as string | undefined;
     if (o.sight && tail) out.after = Object.fromEntries(Object.entries(ends).map(([e, t]) => [e, t !== texts(world!)]));
-    if (o.sight) out.left = start0.filter((n) => !world!.ids.has(n));
-    out.record = { end: out.ticks, events: met, at };
+    const gone = start0.filter((n) => !world!.ids.has(n));
+    if (o.sight) out.left = gone;
+    out.record = { gone, end: out.ticks, events: met, at };
     out.failed = expects.filter((e) => e.ok === false).map((e) => ({ line: e.line, tick: Math.min(e.kind === 'never' ? +(/tick (\d+)/.exec(e.note)?.[1] ?? out.ticks) : e.by, out.ticks), note: e.note, ...(self.has(e.line) ? { self: true } : {}) }));
     if (!out.failed.length) out.sig = seen(world!, start);
     else if (!o.stop) out.saw = world!.events.map((e) => ({ tick: e.tick, name: e.name }));
