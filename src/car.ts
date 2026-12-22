@@ -29,7 +29,7 @@ function middle(w: World, id: number): [number, number] {
 }
 
 /** Is the point x, z over one of `ids` (seen from above)? Over a map (`tiles plane=xz`): over a cell that is not '.'. */
-function over(w: World, ids: number[], x: number, z: number): boolean {
+/*play*/export /*/play*/function over(w: World, ids: number[], x: number, z: number): boolean {
   for (const id of ids) {
     const p: Vals = w.get(id, 'pos')!, t: Vals | undefined = w.get(id, 'tiles');
     if (t) {
@@ -150,7 +150,7 @@ function pilot(w: World, id: number, c: Vals): [number, number] {
 
 const POINTS = new Map<string, [number, number][]>();
 /** The points a path goes through: `x,z;x,z;...` as written, or the middles of the entities a tag names, by name. */
-function pathOf(w: World, path: string): [number, number][] {
+/*play*/export /*/play*/function pathOf(w: World, path: string): [number, number][] {
   if (!/^[-\d.,;]+$/.test(path)) return ordered(w, path).map((id) => middle(w, id));
   let pts = POINTS.get(path);
   if (!pts) POINTS.set(path, pts = path.split(';').filter(Boolean).map((p) => p.split(',').map((n) => Math.round(Number(n) * ONE) | 0) as [number, number]));
