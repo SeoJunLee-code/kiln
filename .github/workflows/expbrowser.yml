@@ -1,0 +1,19 @@
+name: expbrowser
+# An experiment, not to be merged: where tests/browser.test.ts waits and where it computes, on macOS.
+on:
+  push:
+    branches: [claude/exp-mac-browser]
+permissions:
+  contents: read
+jobs:
+  waits:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: node bench/chromestart.ts --warm
+      - run: node lab/x/waits.mjs tests/browser.test.ts
