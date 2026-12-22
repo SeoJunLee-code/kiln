@@ -11,9 +11,12 @@ permissions:
 
 # A new push to a pull request stops the run of the head it replaced: 45% of the macOS minutes
 # of 2026-12-18..21 went to such heads (lab/devspeed). The head that is merged always has its own
-# whole run, and a push to main is a group of its own, so it is never stopped.
+# whole run. Pushes to main share one group and stop nothing that runs: the one that runs ends, and
+# of those that wait only the newest is kept (GitHub keeps one waiting run a group), so the last
+# commit is always tested whole. A run started again by hand is a group of its own, so looking for
+# the merge that broke main does not push out the newest (docs/HUB.ko.md). Trains are apart too.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main') || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
