@@ -7,7 +7,7 @@ const EFFORT = {
   feature: 'medium',   // a feature with a clear spec and its tests, measurements
   research: 'medium',  // research, docs, promo, video
   mechanical: 'low',   // reruns, ledger, moving files, renames
-  hub: 'medium',       // a successor hub (2026-12-19 user: the hub is Opus too; Fable is the advisor only)
+  hub: 'medium',       // a successor hub (2026-12-19 user: the hub is Opus too)
 };
 const MODEL = 'opus';
 const MODEL_OF = {};

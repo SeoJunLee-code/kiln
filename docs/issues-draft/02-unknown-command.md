@@ -2,14 +2,14 @@
 
 ## Baseline
 
-main `f7b9e00`, Linux, Node 24. A command that does not exist prints the whole help, 143 lines and
-about 13 KB, and no hint:
+main `e6835af`, Linux, Node 24. A command that does not exist prints the whole help, 172 lines and
+about 16 KB, and no hint:
 
 ```
 $ kiln chek b
 kiln <command> [scene] [options]
   check SCENE|DIR        parse and validate only; says the edition (lite, standard) the game needs,
-... (141 more lines)
+... (170 more lines)
 (exit 2)
 ```
 

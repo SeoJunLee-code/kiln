@@ -98,6 +98,10 @@ const HELP = `kiln <command> [scene] [options]
                          (TICK ENTITY COMP values, ; between lines) or policy:NAME[:SEED]; says where each
                          first differs from the trunk (tick, fields) and how far apart they end (--ticks N,
                          --out DIR writes a policy branch's input)
+  try SCENE --at T --code JS   run a piece of code inside tick T of the game (its input: --input FILE, else
+                         NAME.input), with a script's own w and k, no file written: the value it gives, the
+                         fields it changes, and how the run to the last expect (or --ticks N more) and its
+                         expects come out against the run without it. k.system(fn) in it: a rule from T on
   playtest SCENE         players without a model: policies random, explorer, survivor, exploit
                          (--policies a,b; --runs N each, default 25; --seed S; --ticks N) watched for an
                          escape from the level, a score past what the level pays, a player removed with
@@ -144,7 +148,9 @@ const HELP = `kiln <command> [scene] [options]
                          game's: standard is the whole engine, lite refuses a Standard game), and
                          manifest.json: each file's SHA-256, and its origin from the folder's ASSETS.md
                          (a made file: its Generator, Version, Spec hash and Seed columns).
-                         --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form)
+                         --out FILE.zip: the same as one zip, index.html at its root (itch.io's HTML5 form).
+                         It runs the game's scripts (a scene with rigid bodies, scripts and no physics=:
+                         one process per scene, to pick its backend, then written in as physics=)
   share SCENE|DIR        a link that holds the whole game (its scenes, scripts and small assets, packed after the
                          #), opened by a page of the Kiln site: nothing is uploaded. A game too big for a
                          link (32000 characters) is built to a folder (--out DIR, default NAME-web) with how to put it on
@@ -246,6 +252,7 @@ if (cmd === 'mcp') {
     try {
       const z = html5(rest[0], out, { panel: rest.includes('--panel') });
       if (z.skipped.length) console.log(`W K301 not copied (not a game asset): ${z.skipped.join(' ')}`);
+      for (const w of z.warnings) console.log(w);
       if (z.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${z.remote.join(' ')}`);
       console.log(`ok built zip files=${z.files} bytes=${z.bytes} out=${out}`);
     } catch (e) {
@@ -257,6 +264,7 @@ if (cmd === 'mcp') {
     try {
       const b = build(rest[0], out, { panel: rest.includes('--panel'), edition });
       if (b.skipped.length) console.log(`W K301 not copied (not a game asset): ${b.skipped.join(' ')}`);
+      for (const w of b.warnings) console.log(w);
       if (b.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${b.remote.join(' ')}`);
       console.log(`ok built files=${b.written.length} engine_bytes=${b.engineBytes} engine_gzip=${b.engineGzip} parts=${b.parts.join(',') || 'none'} manifest=${b.manifest} out=${out}`);
     } catch (e) {
@@ -284,6 +292,7 @@ if (cmd === 'mcp') {
     try {
       const p = await electron(rest[0], out, { platform: flag('--platform'), panel: rest.includes('--panel') });
       if (p.skipped.length) console.log(`W K301 not copied (not a game asset): ${p.skipped.join(' ')}`);
+      for (const w of p.warnings) console.log(w);
       if (p.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${p.remote.join(' ')}`);
       console.log(`ok desktop engine=electron platform=${p.platform} files=${p.files} bytes=${p.bytes} program=${p.program} out=${p.out}`);
     } catch (e) {
@@ -295,6 +304,7 @@ if (cmd === 'mcp') {
     try {
       const d = desktop(rest[0], out, { node: flag('--node'), console: rest.includes('--console'), panel: rest.includes('--panel') });
       if (d.skipped.length) console.log(`W K301 not copied (not a game asset): ${d.skipped.join(' ')}`);
+      for (const w of d.warnings) console.log(w);
       if (d.remote.length) console.log(`W K312 not carried (on another site; the game loads it from there, so it needs the network): ${d.remote.join(' ')}`);
       console.log(`ok desktop files=${d.files} bytes=${d.bytes} out=${d.out}`);
     } catch (e) {
@@ -418,6 +428,7 @@ if (cmd === 'mcp') {
     else if (k === '--ticks') a.ticks = /^\d+$/.test(rest[++i] ?? '') ? +rest[i] : -1;
     else if (k === '--watch') a.watch = rest[++i];
     else if (k === '--at') a.at = rest[++i];
+    else if (k === '--code') a.code = rest[++i] ?? '';
     else if (k === '--against') a.against = rest[++i];
     else if (k === '--focus') a.focus = rest[++i];
     else if (cmd === 'schema' && k === '--fields') fields = rest[++i] ?? '';
