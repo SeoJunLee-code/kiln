@@ -200,8 +200,8 @@ test('looks: the first screen is told as a share and a stillness, and only from 
   assert.equal(tellLooks([]), null);
 });
 
-test('looks: done says one line, stops for none, and says none of a new game or of the templates with a picture behind them', async () => {
-  for (const f of ['platformer', 'runner', 'editor']) {
+test('looks: done says one line, stops for none, and says none of a new game or of the templates', async () => {
+  for (const f of ['platformer', 'runner', 'editor', 'race']) {
     const dir = root(`templates/${f}`), start = (JSON.parse(readFileSync(join(dir, 'kiln.json'), 'utf8')) as { start: string }).start;
     assert.deepEqual(await firstScreen(join(dir, start), readFileSync(join(dir, start), 'utf8')), [], f);
     for (const s of readdirSync(dir).filter((x) => x.endsWith('.kiln'))) assert.deepEqual(await looksOf(join(dir, s), readFileSync(join(dir, s), 'utf8')), [], `${f}/${s}`);
