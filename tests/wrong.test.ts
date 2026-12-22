@@ -47,7 +47,7 @@ async function folder<T>(files: Record<string, string>, f: (dir: string) => Prom
   const dir = mkdtempSync(join(tmpdir(), 'kiln-wrong-test-'));
   try { for (const [n, t] of Object.entries(files)) writeFileSync(join(dir, n), t); return await f(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-const why = (text: string): string[] => text.split('\n').filter((l) => /^why |^  (missing|try) /.test(l));
+const why = (text: string): string[] => text.split('\n').filter((l) => /^why |^  (missing|try|each) /.test(l));
 
 test('a game that holds is answered as without it, and one that does not says the line and a change that apply takes', async () => {
   await folder({ 'pit.kiln': PIT, 'pit.input': FALLS }, async (dir) => {
@@ -68,6 +68,16 @@ test('a game that holds is answered as without it, and one that does not says th
     // One scene with its own input, apply and done say it as well.
     assert.ok(why((await command('test', { file: join(dir, 'pit.kiln'), inputFile: join(dir, 'pit.input'), why: true })).text).length);
     assert.match((await command('done', { file: dir, why: true })).text, /^ {2}why pit\.input:7 .*: pit\.kiln:17$/m);
+  });
+});
+
+test('no edit is offered when changes that pass play differently: the line and what holds are said', async () => {
+  // One life, two or three: with each he is dead by 90, and the expects do not say how many there are.
+  await folder({ 'pit.kiln': PIT.replace('tally fell 3 -1', 'tally fell 6 -1'), 'pit.input': FALLS.replace('lives.tally.n == 3', 'lives.tally.n < 4') }, async (dir) => {
+    const said = why((await command('test', { file: dir, why: true })).text);
+    assert.match(said[0], /: pit\.kiln:17\b/);
+    assert.ok(!said.some((l) => l.startsWith('  try ')), said.join('\n'));
+    assert.match(said.at(-1)!, /^ {2}each of these makes every expect hold, and they play differently, so no edit is offered .*: pit\.kiln:17 '6' -> '3' or /);
   });
 });
 
