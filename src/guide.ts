@@ -621,7 +621,7 @@ diff   --against B.input|B.kiln|REV: first tick two runs part
 done   finished? check, expects, test, loads, play-through
 prove  DIR checks.ts: the spec's screen checks (guide prove)
 map    what uses what; --focus NAME
-fuzz   random keys (--runs N --seed S): throws, escapes, broken nevers
+fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 try    S --at 60 --code JS: script code in that tick (guide script)
