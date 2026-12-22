@@ -39,7 +39,7 @@ interface K3 {
   _k3_joint_create(w: number, kind: number, a: number, b: number, ground: number): number; _k3_joint_destroy(j: number): void;
   _k3_joint_drive(j: number, kind: number, lo: number, hi: number, speed: number, power: number): void;
   _k3_world_save(w: number): number; _k3_world_restore(image: number, size: number): number;
-  _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number, round: number): number;
+  _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number): number;
 }
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
@@ -237,16 +237,16 @@ function wrap(st: State): BackendWorld {
       M._k3_body_filter(hb);
       filterBy();
     },
-    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift = false): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets): { dist: number; key: number } | null {
       if (as) filterBy(as);
       // The box is cast `NEAR` smaller all round, so that what Box3D takes for touched is what touches the box: with the box as it is,
       // it met bodies that lay beside or under it a few thousandths off, and a hero on a row of crates stopped at the next one for good.
       // The face ahead then stops `NEAR - SLOP` too late (exact for a face met head on), which the way is made longer by and the answer less.
       const x = Math.min(NEAR, half[0] / 2), y = Math.min(NEAR, half[1] / 2), z = Math.min(NEAR, half[2] / 2);
       // It goes two slops on, as it finds what is round that much later than what is flat (glue.c castHit).
-      const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late + (lift ? 0 : 2 * SLOP);
+      const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late + 2 * SLOP;
       // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals. An overlap at the start is 0.
-      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2], +!lift), s = f64();
+      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2]), s = f64();
       if (as) filterBy();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
@@ -281,7 +281,6 @@ function wrap(st: State): BackendWorld {
       M._k3_world_step(world, st.dt, SUBSTEPS);
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
-    loadLifts: true,
     near: NEAR,
     braced(key: number): number[] {
       const me = h(key), n = M._k3_body_contacts(me), s = f64(), sum = BRACED;

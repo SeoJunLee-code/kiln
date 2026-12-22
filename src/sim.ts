@@ -1139,6 +1139,12 @@ export function reach(id: number, cur: number[], size: number[], on: number, to:
   return to;
 }
 
+/** How far a box goes along `a`, up to `want`, before something solid (never back): what lies on a lift, asked by src/rigid.ts. */
+function headroom(id: number, cur: number[], size: number[], a: number, want: number): number {
+  const got = reach(id, cur, size, a, (cur[a] + want) | 0, want, true) - cur[a];
+  return want > 0 ? Math.max(0, got) : Math.min(0, got);
+}
+
 /**
  * A ledge in the way of a walking body: up by no more than `step`, across at that height,
  * and down again onto it, each a swept move like any other. True, with `cur` moved on
@@ -1667,7 +1673,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
       if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a], id);
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a], id, headroom);
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.

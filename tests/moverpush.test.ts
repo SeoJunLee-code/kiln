@@ -10,20 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const skip = (backend: string): string | false => backend === 'rapier' && !existsSync(here('../backends/rapier/node_modules')) ? 'npm ci --prefix backends/rapier' : false;
-// Not right yet, and so held as they are (docs/MOVER-PUSH-2026-12-22.ko.md): a load stops a lift and presses it away (#382).
-const WRONG: Record<string, string[]> = {
-  rapier: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate', 'three crates, one on another'],
-  box2d: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate'],
-  box3d: ['plate pacing along y', 'lift with a crate', 'three crates, one on another'],
-};
-
 for (const backend of ['rapier', 'box2d', 'box3d']) {
   test(`${backend}: bodies move the hero as their weights say`, { skip: skip(backend) }, () => {
     const r = spawnSync(process.execPath, [here('../bench/physbench/pushgate.ts'), '--backends', backend], { encoding: 'utf8', timeout: 120_000 });
     const rows = r.stdout.split('\n').filter((l) => /\| (ok|\*\*off\*\*) \|$/.test(l));
     assert.equal(rows.length, 27, `${r.stdout}${r.stderr}`);
-    const right = (l: string): boolean => !WRONG[backend]!.some((k) => l.includes(k));
-    assert.deepEqual(rows.filter((l) => l.endsWith('| ok |') !== right(l)), [], 'came out otherwise than listed');
+    assert.deepEqual(rows.filter((l) => !l.endsWith('| ok |')), []);
   });
 }
 
@@ -36,6 +28,19 @@ for (const backend of ['rapier', 'box3d']) {
     assert.deepEqual(row, ['flush', 'jump', 'drop'].map((how) => `row, ${how}: stuck 0/20, deep 0/20`));
     assert.equal(plate.length, 6);
     for (const l of plate) assert.match(l, /: stopped 0\/3, deep 0\/3/);
+  });
+}
+
+// What lies on a lift goes with it. Until 2026-12-23 the load stopped the lift, or was crushed by it under a roof: a crate was lost in 182 of 480
+// rides in 3D, and 291 lifts did not get where they were sent.
+for (const [phys, gate] of [['box2d', 'movergate'], ['box3d', 'movergate3'], ['rapier', 'movergate3']] as const) {
+  test(`${phys}: a lift gets where it goes, and no crate falls off it or is pressed into it`, { skip: skip(phys) }, () => {
+    const lines = spawnSync(process.execPath, [here(`../bench/physbench/${gate}.ts`), '--physics', phys, '--only', phys === 'box2d' ? 'carry' : 'lift', '--runs', '12', '--seed', '1'], { encoding: 'utf8', timeout: 120_000 }).stdout.trim().split('\n').filter((l) => !/speed 5|puts that/.test(l));
+    assert.ok(lines.length >= 7, lines.join('\n'));
+    const each = (what: RegExp): number => lines.reduce((n, l) => n + Number(what.exec(l)?.[1] ?? 0), 0);
+    assert.equal(each(/ (?:fell=|fell )(\d+)/), 0, lines.join('\n'));
+    // (A crate that was thrown up as the lift turned is in it by 0.109 for the one tick it comes down in, in one of 60 rides past a ledge.)
+    assert.ok(each(/ (?:sunk>0\.1=|deep )(\d+)/) <= 1, lines.join('\n'));
   });
 }
 

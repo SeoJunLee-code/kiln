@@ -150,9 +150,8 @@ typedef struct KbCast
 	double* out;
 	int count, capacity;
 	double dx, dy, ox, oy, hx, hy;
-	// Twice Box2D's linear slop, as a part of the way: 0 for a mover without `body`, which is told what it always was (src/physics.ts `cast`).
+	// Twice Box2D's linear slop, as a part of the way.
 	double twice;
-	int walker;
 } KbCast;
 
 /// The bounds of a dynamic body's shape (a polygon, circle or capsule) as it stands, seen from `at`.
@@ -207,7 +206,7 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 	if ( fraction == 0.0f )
 	{
 		double into = -( (double)normal.x * c->dx + (double)normal.y * c->dy );
-		if ( c->walker && normal.x == 0.0f && normal.y == 0.0f )
+		if ( normal.x == 0.0f && normal.y == 0.0f )
 		{
 			// Box2D gives an overlap at the start no normal. The box is unturned: the axis on which it overlaps the body's
 			// bounds least is the one they meet across, and the box moves further in only if it goes along that axis
@@ -253,10 +252,9 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 
 /// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): the dynamic bodies' shapes it hits
 /// (each hit shortens the sweep to it), as rows of (body index1, generation, body type, fraction, normal x,
-/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. `walker`: a
-/// mover with `body` asks (see kbCastHit). Returns the count; the caller takes the nearest.
+/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. Returns the count; the caller takes the nearest.
 KB_EXPORT( kb_world_cast_box )
-int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy, int walker )
+int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy )
 {
 	b2ShapeProxy proxy = { 0 };
 	proxy.points[0] = ( b2Vec2 ){ -hx, -hy };
@@ -265,9 +263,9 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	proxy.points[3] = ( b2Vec2 ){ -hx, hy };
 	proxy.count = 4;
 	proxy.radius = 0.0f;
-	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy, ox, oy, hx, hy, 0.0, walker };
+	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy, ox, oy, hx, hy, 0.0 };
 	double way = b2Length( ( b2Vec2 ){ tx, ty } );
-	if ( walker && way > 0.0 )
+	if ( way > 0.0 )
 	{
 		c.twice = 2.0 * B2_LINEAR_SLOP / way;
 	}
