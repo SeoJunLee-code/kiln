@@ -182,3 +182,16 @@ test('what is past a load is said as it is, with a number handed on, and not whe
   // One that is left before anybody can read it.
   await folder({ ...game(true), 'two.kiln': 'world hz=60\n\nentity t\n  timer 0.02 late load:one.kiln\n\nexpect event late by 5\n', 'two.input': '' }, async (dir) => assert.match(await line(dir), /one out > two is left at once for one/));
 });
+
+test('past a load the game is played from its first scene on, a way out that no play takes is tapped, and one that cannot be is named', async () => {
+  // A coin in each of two rooms; the count goes on. By itself room 2 begins at 0: what its end shows then is no game's.
+  const room = (n: number, to: string, more = ''): string => `world hz=60 gravity=0,0\n\nentity hero\n  pos 1 5\n  box 1 1\n  vel\n  ctrl 6 0\nentity coin\n  pos 3 5\n  box 1 1\n  trigger hero coin despawn-self\nentity exit\n  pos 6 5\n  box 1 1\n  trigger hero out load:${to}\nentity n\n  pin top-left 0 0\n  label Coins:_%\n  tally coin 0\n  keep tally\n${more}\nexpect event out by 90\n`;
+  const files = { 'kiln.json': '{"start":"r1.kiln"}', 'r1.kiln': room(1, 'r2.kiln'), 'r2.kiln': room(2, 'end.kiln', 'entity rule\n  when dead load:lost.kiln\n'), 'r1.input': '2 right down\n', 'r2.input': '2 right down\n', 'end.kiln': 'world hz=60\n\nentity n\n  pin top\n  label Coins:_%\n  tally coin 0\n  keep tally\nentity again\n  pos 0 0\n  box 2 1\n  button again load:r1.kiln key=enter\n\nexpect at 1 n.tally.n == 0\n', 'lost.kiln': 'world hz=60\n\nentity t\n  pin top\n  label Lost\n\nexpect at 1 t.label.text == Lost\n' };
+  await folder(files, async (dir) => {
+    const said = await told(dir, 8000), line = said.find((l) => l.startsWith('past a load')) ?? '';
+    assert.match(line, /r2 out > end reads "Coins: 2"/);
+    assert.match(line, /end again > r1 reads "Coins: 2"/, 'no play presses it: the count of the last game goes on');
+    const at = files['r2.kiln'].split('\n').indexOf('  when dead load:lost.kiln') + 1;
+    assert.ok(said.includes(`a way out that no play takes: r2.kiln:${at} \`when dead load:lost.kiln\``), said.join('\n'));
+  });
+});
