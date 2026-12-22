@@ -6,7 +6,8 @@
 //                                                   the files in tests/, their counts put into RECORDS/evidence-OS/evidence.json
 //   node scripts/testparts.ts --times FILES...      tests/times.json again, from the lines of scripts/filetimes.mjs
 //
-// tests/times.json only balances the parts. A file it does not know is taken as an average one and
+// tests/times.json only balances the parts. Its times are macOS's, whose tests a train waits for: with Windows's, macOS's two
+// parts took 623 and 919 s of tests, and Windows and Ubuntu come out even enough with either (2026-12-22). A file it does not know is taken as an average one and
 // is still in a part; a file it knows that is gone is ignored: the list is always what is in tests/.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

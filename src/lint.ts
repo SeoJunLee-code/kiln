@@ -10,6 +10,7 @@ import './ui.ts';
 import { steps } from './widgets.ts';
 import { KINDS } from './art.ts';
 import { samplesOf } from '../web/audio.ts';
+import { SOUNDS, TRACKS } from '../web/synth.ts';
 import { padError } from './pad.ts';
 import type { Fault } from './assetcheck.ts';
 
@@ -319,7 +320,8 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       }
       for (const file of [...files, so.music as string]) {
         if (!file) continue;
-        if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
+        const kit = /^kit\/(.*)$/.exec(file)?.[1], all = { ...SOUNDS, ...TRACKS };
+        if (kit !== undefined) { if (!Object.hasOwn(all, kit)) warn('K325', `sound on '${name}' uses '${file}', which the kit does not have`, suggest(kit, Object.keys(all)) ?? `it has ${Object.keys(all).join(' ')}`); } else if (!/\.(wav|mp3|ogg)$/i.test(file)) warn('K325', `sound on '${name}' uses '${file}', which is not a .wav, .mp3 or .ogg file`);
         else uses(`sound on '${name}' uses '${file}'`, file);
       }
     }
