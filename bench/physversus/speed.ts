@@ -1,5 +1,5 @@
 // Speed, 3D: the whole tick of a heap falling, new processes taken in turn, with exactly the settings whose quality compare.ts measures.
-//   node bench/physversus/speed.ts [--dim 2] [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
+//   node bench/physversus/speed.ts [--dim 2] [--vs godot] [--only TEXT] [--runs 5] [--scenes a,b] [--threads 1,4] [--out FILE.jsonl]     nothing else may run (about 10 min)
 // Kiln is WASM in Node and its tick includes its own layer; PhysX is native code: two columns, never one figure. The first
 // tick (it makes the bodies) is left out. A body asleep costs nothing and the engines let bodies sleep at different times, so
 // the figure to compare is over the ticks before the first at which any side has a body asleep: the same ticks for all, with
@@ -19,12 +19,24 @@ const native = (exe: string, ...a: (string | number)[]) => (id: string, th: numb
   return { ms, awake, end };
 };
 const kiln = (b: string) => (id: string, th: number): Out => JSON.parse(execFileSync(process.execPath, [`${here}kiln.ts`, id, b, 'time'], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, KILN_PHYS_THREADS: String(th) } }));
-const SIDES: Side[] = flat ? [
+// Godot: from one physics step to the next, headless and as fast as it goes, so its nodes and an idle frame that draws nothing are in it, as Kiln's own layer is in Kiln's.
+const godot = (engine: string, rate: number) => (id: string, th: number): Out => {
+  const [ms, awake, end] = execFileSync(process.execPath, [`${here}godot.ts`, `${deps}/${id}.txt`, engine, String(rate), String(th)], { encoding: 'utf8', maxBuffer: 1 << 28 }).trim().split('\n').map((l) => l.trim().split(' ').map(Number));
+  return { ms, awake, end };
+};
+const SIDES: Side[] = opt('vs', '') === 'godot' ? flat ? [
+  ['Kiln 2D (WASM, box2d)', kiln('box2d')], ['Godot 2D default (native)', godot('flat', 60)], ['Godot 2D recommended (native)', godot('flat', 240)],
+] : [
+  ['Kiln 3D (WASM, box3d)', kiln('box3d')], ['Godot Jolt default (native)', godot('jolt', 60)], ['Godot Jolt recommended (native)', godot('jolt', 240)], ['Godot Physics default (native)', godot('godot3', 60)], ['Godot Physics recommended (native)', godot('godot3', 240)],
+] : flat ? [
   ['Kiln 2D (WASM, box2d)', kiln('box2d')], ['Box2D 2.4 default (native, 1 thread)', native('box2d2', 8, 3, 1, 0), 'alone'], ['Box2D 2.4 recommended (native, 1 thread)', native('box2d2', 10, 8, 4, 0), 'alone'], ['Box2D 3.2 (native)', native('box2d3-run', 4)],
 ] : [
   ['Kiln 3D (WASM, box3d)', kiln('box3d')],
   ['PhysX default (native)', native('physx', 'pgs', 6, 1, 1, 0)], ['PhysX recommended (native)', native('physx', 'tgs', 6, 1, 4, 0)],
 ];
+// --only TEXT: just the sides with this in their name (Kiln is in all of them).
+const only = opt('only', '');
+for (let i = SIDES.length - 1; only && i >= 0; i--) if (!SIDES[i][0].includes(only) && !SIDES[i][0].startsWith('Kiln')) SIDES.splice(i, 1);
 const mid = (xs: number[]): string => { const a = [...xs].sort((x, y) => x - y), f = (x: number): string => x.toPrecision(3); return `${f(a[a.length >> 1])} (${f(a[0])}-${f(a[a.length - 1])})`; };
 const sorted = (ms: number[], to: number): number[] => ms.slice(1, to).sort((x, y) => x - y), p95 = (a: number[]): number => a[Math.ceil(0.95 * a.length) - 1];
 /** How far the lowest corner of a crate is under the floor at the end, at worst (mm), and how many left the yard. */

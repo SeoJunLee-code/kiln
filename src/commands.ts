@@ -12,7 +12,7 @@ import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
 import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
-import { checkLines, checksFile, checksIn, shortNote, tagsOf } from './speccheck.ts';
+import { checkLines, checksFile, checksIn, ofList, shortNote, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
 import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
@@ -614,7 +614,11 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
     const spec = cmd === 'test' ? a.spec ?? checksFile(a.file) : undefined, tags = spec === undefined ? [] : tagsOf(a.file, all);
     if (spec !== undefined && (tags.length || a.spec !== undefined)) {
       const checks = checksIn(readFileSync(spec, 'utf8'));
-      if (checks.length) out.push(...checkLines(basename(spec), checks, tags, ran));
+      // Another list than the game's own CHECKS.md: a comment that numbers a row there says nothing of this list's row of that number.
+      const own = join(a.file, 'CHECKS.md'), other = a.spec !== undefined && existsSync(own) && resolve(own) !== resolve(spec);
+      const [here, there] = other ? ofList(tags, checks, checksIn(readFileSync(own, 'utf8'))) : [tags, []];
+      if (there.length && checks.length) out.push(`W ${there.length} '# check N' and '# judge N' comments number rows of CHECKS.md that ${basename(spec)} does not have; they are not counted (write the rows of ${basename(spec)} into CHECKS.md, then number the comments by it)`);
+      if (checks.length) out.push(...checkLines(basename(spec), checks, here, ran));
       else if (a.spec !== undefined) out.push(`W ${spec} has no numbered checks (a table headed | # | Do | See |, or a numbered list)`);
     }
     // Only of plain plays: one of --ticks, --at or into the next scene is not the play an expect is written for.

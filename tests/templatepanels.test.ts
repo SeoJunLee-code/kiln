@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { command } from '../src/commands.ts';
+import { loadMods } from '../src/load.ts';
 import { Game, Player } from '../src/prove.ts';
+import { run } from '../src/run.ts';
 
 const of = (name: string): string => fileURLToPath(new URL(`../templates/${name}`, import.meta.url));
 
@@ -45,4 +47,19 @@ test('done: what the game\'s # judge notes leave to a person is said, and stops 
   const r = await command('done', { file: of('runner') });
   assert.equal(r.code, 0, r.text);
   assert.match(r.text, /^not seen by any test, 1: check 11 \(title\.kiln:\d+\) how it looks, sounds and feels$/m);
+});
+
+test('the editor starter paints the same cells however quick the hand is', async () => {
+  const file = fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url)), text = readFileSync(file, 'utf8'), mods = await loadMods(text, file);
+  /** Pressed at (x, y) and drawn on by (dx, dy) in so many steps, over the same twelve ticks. */
+  const drawn = (x: number, y: number, dx: number, dy: number, steps: number): string => {
+    const moves = Array.from({ length: steps }, (_, i) => `${25 - steps + i} pointer ${x + (dx * (i + 1)) / steps} ${y + (dy * (i + 1)) / steps}`);
+    const { world } = run(text, { file, mods, ticks: 30, input: `2 clear tap\n8 pointer ${x} ${y}\n10 mouse down\n${moves.join('\n')}\n26 mouse up` });
+    return world.get(world.ids.get('board')!, 'tiles')!.rows as string;
+  };
+  for (const [x, y, dx, dy] of [[5.5, 5.5, 6, 0], [5.5, 5.5, 0, 6], [12.5, 9.5, -6, -6], [2.5, 8.5, -6, 0]] as const) {
+    const quick = drawn(x, y, dx, dy, 1);
+    assert.equal(quick, drawn(x, y, dx, dy, 12), `${dx} ${dy}`);
+    assert.ok(quick.split('#').length > 3, `${dx} ${dy}`);
+  }
 });
