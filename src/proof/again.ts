@@ -38,7 +38,7 @@ export function fields(w: World): Record<string, string> {
 
 /** `key`: `NAME.comp.field`. `was`: at the first start. `at`: where it was seen: the scenes that were played, or the key and its tick. */
 export interface Left { key: string; was: string; at: string; scene: string; /** said in its own words */ text?: string; /** the number that is not handed on */ lost?: string }
-export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string; /** for `drag`: what is drawn on the screen, x, y, w, h in units */ spots?: number[][] }
+export interface Leg { scene: string; text: string; input?: string; mods: Mods; file: string; /** how long the play is, by its expects */ lasts?: number; /** for `drag`: what is drawn on the screen, x, y, w, h in units */ spots?: number[][] }
 /** Where a thing stands, how it is drawn and what a text says follow from the rest, and a clock runs on. */
 const FOLLOWS = /\.(pos|sprite|label|meter|timer|shape|text)\./;
 
@@ -48,14 +48,34 @@ const met = (w: World, out: string[]): void => { if (w.tick % 20 === 0) out.push
 const put = (w: World, key: string, v: unknown): void => { const [name, comp, field] = key.split('.'), c = w.ids.has(name) ? w.get(w.ids.get(name)!, comp) : undefined; if (c) c[field] = (v ?? '') as never; };
 const raw = (w: World, key: string): unknown => { const [name, comp, field] = key.split('.'); return w.ids.has(name) ? w.get(w.ids.get(name)!, comp)?.[field] : undefined; };
 
+/** The fields that a play of these changes. */
+function changes(plays: Leg[], on: () => void): Set<string> {
+  const lives = new Set<string>();
+  for (const l of plays) {
+    let a: Record<string, string> | undefined;
+    run(l.text, { input: l.input, inputFile: l.scene.replace(/\.kiln$/, '.input'), file: l.file, mods: l.mods, ticks: Math.max(l.lasts ?? 0, ...[...(l.input ?? '').matchAll(/^\s*(\d+)\s/gm)].map((m) => +m[1] + 300)), each: (w) => { on(); a ??= fields(w); if (w.tick % 10 === 0) { const z = fields(w); for (const k of Object.keys(z)) if (a[k] !== undefined && z[k] !== a[k]) lives.add(k); } } });
+  }
+  return lives;
+}
+
 /** `legs`: the plays one after another from the first scene of the game on, the last of them a scene that is among them already. */
-export function across(legs: Leg[], on: () => void): Left[] {
+export function across(legs: Leg[], on: () => void, others: Leg[] = []): Left[] {
   let kept: string | undefined, end: ReturnType<typeof run> | undefined, before: string | undefined;
-  const t = legs.at(-1)!;
+  const t = legs.at(-1)!, ofT = new Set([...t.text.matchAll(/^entity (\S+)\n((?: {2}.*\n?)*)/gm)].flatMap((m) => (/^ {2}keep (\S+)/m.exec(m[2])?.[1] ?? '').split(',').filter(Boolean).map((c) => `${m[1]}.${c}`)));
+  // A number the play left as it was is made another one as the scene ends, if another play of the scene changes it: most plays go on unhurt.
+  const lives = others.length ? changes(others, on) : new Set<string>(), made: string[] = [];
+  let begun: Record<string, string> | undefined;
   for (const l of legs.slice(0, -1)) {
     on();
     if (l.scene === t.scene) before = kept;
-    end = run(l.text, { input: l.input, inputFile: l.input === undefined ? undefined : l.scene.replace(/\.kiln$/, '.input'), file: l.file, mods: l.mods, kept, each: on, ticks: 100_000 });
+    end = run(l.text, { input: l.input, inputFile: l.input === undefined ? undefined : l.scene.replace(/\.kiln$/, '.input'), file: l.file, mods: l.mods, kept, each: (w) => {
+      on();
+      if (l.scene !== t.scene || made.length) return;
+      begun ??= fields(w);
+      if (!w.events.some((x) => x.name === 'load')) return;
+      const f = fields(w);
+      for (const k of Object.keys(f)) if (lives.has(k) && ofT.has(k.split('.').slice(0, 2).join('.')) && !FOLLOWS.test(k) && /^-?\d+$/.test(f[k]) && f[k] === begun[k]) { made.push(k); put(w, k, (raw(w, k) as number) + (+f[k] > 1 ? -1 : 1)); }
+    }, ticks: 100_000 });
     if (end.load === undefined) return [];
     kept = end.kept;
   }
@@ -103,7 +123,7 @@ export function lost(from: Leg, others: Leg[], to: Leg, on: () => void): Left[] 
   const read = (key: string): boolean => labels.includes(`{${key}`) || (/\.tally\.n$/.test(key) && new RegExp(`^entity ${key.split('.')[0]}\\n(?: {2}.*\\n)*? {2}label \\S*%`, 'm').test(to.text));
   // A number the play did not change is made another one as the scene ends: most plays go on unhurt.
   let start: Record<string, string> | undefined, end: Record<string, string> = {}, made: string[] = [];
-  const whole = (v: string | undefined): boolean => /^-?\d+$/.test(v ?? ''), mine = (k: string): boolean => own.includes(k.split('.').slice(0, 2).join('.')) && !FOLLOWS.test(k) && read(k);
+  const whole = (v: string | undefined): boolean => /^-?\d+$/.test(v ?? ''), mine = (k: string): boolean => own.includes(k.split('.').slice(0, 2).join('.')) && !FOLLOWS.test(k);
   const e = run(from.text, { input: from.input, inputFile: from.scene.replace(/\.kiln$/, '.input'), file: from.file, mods: from.mods, ticks: 100_000, each: (w) => {
     on(); start ??= fields(w);
     if (made.length || !w.events.some((x) => x.name === 'load')) return;
@@ -115,17 +135,15 @@ export function lost(from: Leg, others: Leg[], to: Leg, on: () => void): Left[] 
   if (e.load !== to.scene || !start) return [];
   // What no play of the scene changes is not of the game there: a title that shows the last score.
   const lives = new Set(Object.keys(end).filter((k) => !made.includes(k) && end[k] !== start![k]));
-  if (made.length) for (const l of others) {
-    on();
-    let a: Record<string, string> | undefined, z: Record<string, string> = {};
-    run(l.text, { input: l.input, inputFile: l.scene.replace(/\.kiln$/, '.input'), file: l.file, mods: l.mods, ticks: Math.max(0, ...[...(l.input ?? '').matchAll(/^\s*(\d+)\s/gm)].map((m) => +m[1])) + 300, each: (w) => { on(); a ??= fields(w); if (w.tick % 10 === 0) { z = fields(w); for (const k of made) if (z[k] !== a[k]) lives.add(k); } } });
-    if (made.every((k) => lives.has(k))) break;
-  }
+  if (made.length) for (const k of changes(others, on)) if (made.includes(k)) lives.add(k);
   if (!lives.size) return [];
   let next: Record<string, string> = {};
   run(to.text, { file: to.file, mods: to.mods, kept: e.kept, ticks: 1, each: (w) => { on(); next = fields(w); } });
   const keys = Object.keys(end).filter((k) => lives.has(k) && mine(k) && whole(end[k]) && end[k] !== start![k] && next[k] !== undefined && next[k] !== end[k] && next[k] === start![k]);
-  return keys.map((k) => ({ key: `${to.scene} ${k} lost`, was: '', at: '', scene: to.scene, lost: k, text: `${k} is ${next[k]} in ${to.scene} whatever it was when ${from.scene} opened it` }));
+  // A person reads it in a text, or sees it drawn (hearts): with it as it was the next scene looks another one.
+  const looks = (k?: string): string => { const out: string[] = []; run(to.text, { file: to.file, mods: to.mods, kept: e.kept, ticks: 20, each: (w) => { on(); if (k && w.tick === 1) put(w, k, +end[k]); if (w.tick > 1) out.push(w.query('sprite').map((id) => { const s = w.get(id, 'sprite')!; return `${s.color}${s.image}${s.alpha}`; }).join('|')); } }); return out.join('\n'); };
+  const plain = keys.some((k) => !read(k)) ? looks() : '';
+  return keys.filter((k) => read(k) || looks(k) !== plain).map((k) => ({ key: `${to.scene} ${k} lost`, was: '', at: '', scene: to.scene, lost: k, text: `${k} is ${next[k]} in ${to.scene} whatever it was when ${from.scene} opened it` }));
 }
 
 /** From the tick at which a play was won (or lost) on, for ten seconds with nothing more pressed. `others`: the events that mean the opposite. */
