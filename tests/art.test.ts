@@ -15,6 +15,7 @@ import { command } from '../src/commands.ts';
 import { look } from '../src/look.ts';
 import { firstScreen, looksOf, tellLooks } from '../src/looks.ts';
 import { run } from '../src/run.ts';
+import { compare } from '../src/png.ts';
 import { parseScene } from '../src/scene.ts';
 import { labelText } from '../src/sim.ts';
 import { boundsOf, screenOf } from '../src/screen.ts';
@@ -157,6 +158,26 @@ test('art: the lines of a board are as alike as they were, with a sheet under it
       const was = await read(sheet + cells), now = await read(sheet + cells + ART);
       assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02, JSON.stringify({ sheet, was, now }));
     }
+  } finally { await browser.close(); }
+});
+
+test('art: in 3D what stands still has slabs, the same in both renderers; what moves or is met has none', { skip }, async () => {
+  const browser = await launch();
+  try {
+    // One box that fills the view, so that nothing else is in the picture.
+    const at = async (scene: string, renderer = 'webgl2') => {
+      const file = join(mkdtempSync(join(tmpdir(), 'kiln-slab-')), 'a.kiln');
+      writeFileSync(file, scene);
+      const r = await look(file, { tick: 5, browser, query: `renderer=${renderer}` });
+      assert.deepEqual(r.errors, []);
+      return r;
+    };
+    const eye = 'entity cam\n  pos 0 0 0\n  eye 0 -6 5\n', LOOK = 'entity look\n  art hills\n', box = (more = ''): string => `${eye}entity a\n  pos -20 1 -20\n  box 40 1 40\n  sprite color=#4a7043\n${more}`;
+    const plain = (await at(box('  solid\n'))).picture, laid = await at(box('  solid\n') + LOOK);
+    assert.ok(compare(plain, laid.picture, 4).changed > 0.05, 'the ground has no slabs');
+    for (const more of ['  vel\n', '  trigger look hit\n']) assert.equal(compare((await at(box(more))).picture, (await at(box(more) + LOOK)).picture).changed, 0, `slabs on a box with ${more}`);
+    const gpu = await at(box('  solid\n') + LOOK, 'webgpu');
+    if (gpu.renderer === 'webgpu') assert.ok(compare(laid.picture, gpu.picture, 8).changed <= 0.005, `WebGPU differs in ${compare(laid.picture, gpu.picture, 8).changed}`);
   } finally { await browser.close(); }
 });
 

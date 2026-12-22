@@ -26,7 +26,7 @@ out vec4 v_shadow;
 flat out vec3 v_color;
 /*paved*/in float a_paved;
 out vec2 v_q;
-flat out vec3 v_seed;
+flat out float v_seed;
 /*/paved*/void main() {
   mat3 m = mat3(a_m);
   v_world = (a_m * vec4(a_pos, 1.0)).xyz;
@@ -35,7 +35,7 @@ flat out vec3 v_seed;
   v_color = a_color;
   /*paved*/vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
   v_q = side.y > 0.5 ? p.xz : side.x > 0.5 ? p.zy : p.xy;
-  v_seed = vec3(floor(side.y > 0.5 ? a_m[3].xz : side.x > 0.5 ? a_m[3].zy : a_m[3].xy), a_paved);
+  v_seed = a_paved;
 /*/paved*/  gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
@@ -54,13 +54,13 @@ uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
 out vec4 o;
 /*paved*/in highp vec2 v_q;
-flat in highp vec3 v_seed;
+flat in highp float v_seed;
 float paved() {
-  highp ivec2 i = ivec2(floor(v_q) + v_seed.xy);
-  highp uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u;
+  highp ivec3 i = ivec3(vec3(floor(v_q), v_seed));
+  highp uint h = uint(i.x) * 374761393u + uint(i.y) * 668265263u + uint(i.z) * 1440662683u;
   h = (h ^ (h >> 13u)) * 1274126177u;
   vec2 w = fwidth(v_q) + 0.0001, l = (abs(fract(v_q) - 0.5) - 0.48) / w + 0.5;
-  return 1.0 + v_seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (float(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (float(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/void main() {
   vec3 n = normalize(v_normal);
@@ -160,7 +160,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const m = (b.mesh && meshes.get(b.mesh)) || box, last = runs[runs.length - 1];
       if (runs.length > from && last[0] === m) last[2]++; else runs.push([m, n, 1]);
       data.set(b.color, n * 20);
-      /*paved*/data[n * 20 + 3] = +!!b.paved;/*/paved*/
+      /*paved*/data[n * 20 + 3] = b.paved || 0;/*/paved*/
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };

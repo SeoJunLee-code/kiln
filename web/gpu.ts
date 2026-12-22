@@ -85,7 +85,7 @@ struct Varying {
   @builtin(position) clip: vec4f,
   @location(0) normal: vec3f, @location(1) world: vec3f, @location(2) shadow: vec4f, @location(3) color: vec3f,
   @location(4) uv: vec2f,
-  /*paved*/@location(5) q: vec2f, @location(6) @interpolate(flat) seed: vec3f,
+  /*paved*/@location(5) q: vec2f, @location(6) @interpolate(flat) seed: f32,
 /*/paved*/};
 const PI = 3.14159265;
 const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);
@@ -137,11 +137,11 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   return ((1.0 - fresnel) * diffuse / PI + specular) * nl;
 }
 /*paved*/fn paved(f: Varying) -> f32 {
-  let i = vec2i(floor(f.q) + f.seed.xy);
-  var h = u32(i.x) * 374761393u + u32(i.y) * 668265263u;
+  let i = vec3i(vec3f(floor(f.q), f.seed));
+  var h = u32(i.x) * 374761393u + u32(i.y) * 668265263u + u32(i.z) * 1440662683u;
   h = (h ^ (h >> 13u)) * 1274126177u;
   let w = fwidth(f.q) + 0.0001; let l = (abs(fract(f.q) - 0.5) - 0.48) / w + 0.5;
-  return 1.0 + f.seed.z * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (f32(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * (f32(h >> 24u) * 0.0003 - 0.04 - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
@@ -155,7 +155,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   o.uv = v.uv;
   /*paved*/let side = abs(v.normal); let p = v.pos * sqrt(stretch);
   o.q = select(select(p.xy, p.zy, side.x > 0.5), p.xz, side.y > 0.5);
-  o.seed = vec3f(floor(select(select(v.m3.xy, v.m3.zy, side.x > 0.5), v.m3.xz, side.y > 0.5)), v.color.a);
+  o.seed = v.color.a;
 /*/paved*/  return o;
 }
 @fragment fn fs(f: Varying, @builtin(front_facing) front: bool) -> @location(0) vec4f {
@@ -495,7 +495,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     else {
       boxMatrix(instances, at, b);
       instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
-      /*paved*/instances[at + 19] = +!!b.paved;/*/paved*/
+      /*paved*/instances[at + 19] = b.paved || 0;/*/paved*/
       if (b.fixed) b.m = instances.slice(at, at + INSTANCE_FLOATS);
     }
     post?.put(b, instances, at, at / INSTANCE_FLOATS);
