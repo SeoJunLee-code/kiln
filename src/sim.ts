@@ -1082,6 +1082,50 @@ function onto(id: number, cur: number[], size: number[], far: number, to: number
   return ride;
 }
 
+/*touch*/
+// What stopped each side of a mover with `touch` (the part `touch`). `feels`: whether the world has any, set as the movers begin.
+let feels = false;
+/** The side of a mover that meets what is in its way along each axis: going back along it, then forth. */
+const SIDES = [['left', 'right'], ['up', 'down'], ['back', 'front']];
+const TOUCH = ask('touch');
+/** Nothing has stopped any of them yet this tick. */
+function unfelt(w: World): void {
+  const ids = find(w, TOUCH);
+  feels = ids.length > 0;
+  for (let n = 0; n < ids.length; n++) {
+    const t: Vals = w.get(ids[n], 'touch')!, who = `'${w.names[ids[n]]}'`;
+    if (w.has(ids[n], 'rigid')) throw new KilnFail([{ code: 'K143', file: 'scene', line: 0, msg: `${who} is rigid: touch cannot say what a rigid body touches yet`, hint: 'put touch on the mover that meets it' }]);
+    for (const s of SIDES) for (const k of s) if (t[k]) t[k] = '';
+  }
+}
+/** Which map the tile's box `r`, in the way of `id`, is of (the lowest id, if two lie there). */
+function mapOf(w: World, id: number, r: Block): number {
+  for (const m of now.maps) {
+    /*pass*/if (lets(w, id, m)) continue;/*/pass*/
+    const p: Vals = w.get(m, 'pos')!, t: Vals = w.get(m, 'tiles')!, v = t.plane === 'xz' ? 2 : 1;
+    const c = (r[0] - p.x) / t.size, l = (r[v] - p[P[v]]) / t.size, row = tileRows(t)[l], u = 3 - v;
+    if (r[3] === t.size && r[u] === p[P[u]] && Number.isInteger(c) && row?.[c] !== undefined && (t.solid.includes(row[c])/*oneway*/ || (w.get(m, 'oneway')?.chars as string | undefined)?.includes(row[c])/*/oneway*/)) return m;
+  }
+  return -1;
+}
+/**
+ * The mover `id`, going `way` along `a` from `cur` towards `far`, was stopped at `to`: by the rigid body `under`, or by whichever
+ * of `hits` stops it there. Its name goes to that side: of several (a crate it pushes and a wall behind another) the lowest id's.
+ */
+function felt(w: World, id: number, cur: number[], size: number[], a: number, way: number, far: number, to: number, hits: Block[], under: number): void {
+  const t: Vals | undefined = w.get(id, 'touch');
+  if (!t) return;
+  let by = under;
+  if (by < 0) for (let n = 0; n < hits.length; n++) {
+    if (halt(id, far, way, cur, size, a, hits[n]) !== to) continue;
+    const o = hits[n][6] < 0 ? mapOf(w, id, hits[n]) : hits[n][6];
+    if (o >= 0 && (by < 0 || o < by)) by = o;
+  }
+  const side = SIDES[a][way > 0 ? 1 : 0], had = w.ids.get(t[side]);
+  if (by >= 0 && !(had !== undefined && had < by)) t[side] = w.names[by];
+}
+/*/touch*/
+
 // What this tick's sweeps go through: the world, its solids and its maps.
 export const now = {} as { w: World; index: SolidIndex; maps: number[] };
 
@@ -1473,6 +1517,7 @@ function widened(pt: Table | undefined, vt: Table | undefined, PX: Col, PY: Col,
  * no measurable time (bench/crowd.ts the same), but a profile could not say where the time went.
  */
 function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: number): void {
+  /*touch*/unfelt(w);/*/touch*/
   const bounces = w.comps.get('bounce');
   // Slower than gravity makes it in two ticks, a mover that is stopped has come to rest: that speed along each axis.
   const rest0 = (2 * Math.abs(w.gx)) / w.hz, rest1 = (2 * Math.abs(w.gy)) / w.hz, rest2 = (2 * Math.abs(w.gz)) / w.hz;
@@ -1596,6 +1641,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (d[a] > 0 ? r[a] < near[a] : r[a] > near[a]) near = r;
         // `to` is where the mover would end up without crates; anything past where it touches the nearest is the shove.
         const contact = halt(id, to, d[a], cur, size, a, near);
+        /*touch*/if (feels && contact !== to) felt(w, id, cur, size, a, d[a], free, contact, crates, -1);/*/touch*/
         if (contact !== to) to = contact + shove(w, near, a, to - contact);
         for (let n = 0, r = crates[0]; n < crates.length; r = crates[++n]) if (r !== near) to = halt(id, to, d[a], cur, size, a, r);
       }
@@ -1622,6 +1668,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
           ride = onto(id, cur, size, free, to, hits);
           if (under >= 0 && (ride < 0 || under < ride)) ride = under;
         }
+        /*touch*/if (feels) felt(w, id, cur, size, a, d[a], free, to, hits, under);/*/touch*/
         if (shaped) to = round.slide!(id, cur, size, a, to, free);
       }
       cur[a] = to;
@@ -1629,7 +1676,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
     // Walking off a ledge or down a slope no higher than its `step`, a body stays on the ground.
     if (body && BS[bo] && BG[bo] && !grounded && w.gy > 0 && d[1] >= 0) {
       const far = (cur[1] + BS[bo]) | 0, down = reach(id, cur, size, 1, far, 1);
-      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list); cur[1] = down; grounded = 1; VY[vr] = 0; }
+      if (down < far) { ride = onto(id, cur, size, far, down, SHOVE_HITS.list);/*touch*/ if (feels) felt(w, id, cur, size, 1, 1, far, down, SHOVE_HITS.list, -1);/*/touch*/ cur[1] = down; grounded = 1; VY[vr] = 0; }
     }
     // Friction takes so much of its speed a second: from a body under gravity only on the ground.
     const fr = rows[5][n];
