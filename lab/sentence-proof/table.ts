@@ -20,7 +20,7 @@ export interface KeyAct { ms: number; key: string; down: boolean }
  * the sentence each is said, never by name.
  */
 export interface Handed {
-  look: { id: string; image?: string; color?: string; kind?: 'box' | 'round' | 'poly' }[];
+  look: { id: string; word?: string; image?: string; color?: string; kind?: 'box' | 'round' | 'poly' }[];
   /** how each count reads on the screen, {n} where the number is; the words of each end: win, lose, `win 1`, `win 2` */
   says: { counts: Record<string, string>; ends: Record<string, string> };
   /** `does`: left right up down shoot push jump dig */
