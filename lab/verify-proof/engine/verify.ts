@@ -12,7 +12,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setFlagsFromString } from 'node:v8';
 import { Worker } from 'node:worker_threads';
-import { demands, pairs, saidWords, stem, unlike, wordOf } from './about.ts';
+import { demands, pairs, saidWords, stem, speaksOf, unlike, wordOf } from './about.ts';
 import type { Demand } from './about.ts';
 import type { Bases } from './ask.ts';
 import { copiesOf } from './copies.ts';
@@ -35,7 +35,7 @@ export interface Verdict {
   /** rules whose taking out changed a play and failed no promise; rules no play comes to */
   unpromised: Copy[]; untouched: Copy[];
   /** rules that CHECKS.md says nobody asked for */
-  extra?: Copy[];
+  extra?: Extra[];
   /** those whose taking out changed only how it looks: told, never held against the promise */
   looks?: Copy[];
   copies: { all: number; played: number; must: number; late: number; seen: number; changed: number; same: number; idle: number; hung: number };
@@ -68,6 +68,8 @@ export interface Verdict {
   self?: Verdict['failed'];
 }
 /** A line to put under a check of its own in `to`, for the rule at `file`:`at` that nobody promises. */
+/** `said`: words of the request, or of a row, that seem to speak of it */
+export interface Extra { file: string; line: number; was: string; said?: string }
 export interface Add { file: string; at: number; to: string; line: string; /** the rules it would promise, as they stand in the game */ of: string[] }
 /** A thing that check `n` names, and that is not to be seen on the screen whenever it does. */
 export interface Hidden { n: number; from: string; line: number; name: string; how: string; hint?: string }
@@ -414,7 +416,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     // For each rule nobody promises, the line that would: true of the game as it is, and not of the game without the rule.
     // Where no expect can tell the two apart (a label that the engine fills in as it draws), that is said and not held against it.
     // What CHECKS.md says nobody asked for is told and not held against it.
-    const adds: Add[] = [], unsaid: Copy[] = [], free = notAsked(game.list), let_ = (k: Copy): boolean => free.has(k.was.trim().replace(/\s+/g, ' ')), extra = [...missed, ...untouched].filter(let_);
+    const adds: Add[] = [], unsaid: Copy[] = [], free = notAsked(game.list), let_ = (k: Copy): boolean => free.has(k.was.trim().replace(/\s+/g, ' ')), request = /^>\s*request\s*:\s*(.*)$/im.exec(game.list)?.[1] ?? '', extra: Extra[] = [...new Map([...missed, ...untouched].filter(let_).map((k) => [`${k.file}:${k.line}`, k])).values()].map((k) => { const said = speaksOf(k, request, game.rows); return { file: k.file, line: k.line, was: k.was.trim(), ...(said ? { said } : {}) }; });
     for (const k of missed) if (!untouched.includes(k) && !let_(k)) {
       const by = [...(others.get(k.id) ?? [])].flatMap(([id, r]) => { const line = offer(game.cases[id], r); return line ? [{ c: game.cases[id], line }] : []; })[0];
       if (!by) unsaid.push(k); else { unpromised.push(k); const same = adds.find((a) => a.line === by.line && a.to === by.c.from); if (!same) adds.push({ file: k.file, at: k.line, to: by.c.from, line: by.line, of: [k.was.trim()] }); else if (!same.of.includes(k.was.trim())) same.of.push(k.was.trim()); }
@@ -469,7 +471,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of v.unpromised) console.log(`${k.kind === 'cond' ? 'condition' : 'rule'} nobody promises  ${k.file}:${k.line}  ${k.kind === 'cond' ? k.what : k.was.trim()}`);
     for (const a of v.adds ?? []) console.log(`  to promise ${a.file}:${a.at}, under a new check in ${a.to}:  ${a.line}`);
     for (const r of v.rows) for (const l of r.loose ?? []) if (l.add) console.log(`  to show check ${r.n}, under it in ${l.from}:  ${l.add}`);
-    for (const k of v.extra ?? []) console.log(`note  the game does this, and CHECKS.md says that nobody asked for it  ${k.file}:${k.line}  ${k.was.trim()}`);
+    for (const k of v.extra ?? []) console.log(`nobody asked for it, says CHECKS.md  ${k.file}:${k.line}  ${k.was}${k.said ? `  -- but see ${k.said}` : ''}`);
     for (const w of v.wide ?? []) console.log(`note  ${w}`);
     for (const k of v.untested ?? []) console.log(`note  no play tells this condition from its opposite  ${k.file}:${k.line}  ${k.what}`);
     for (const k of v.unsaid ?? []) console.log(`note  no expect can say what this does, a person has to look  ${k.file}:${k.line}  ${k.was.trim()}`);
@@ -495,6 +497,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(1);
     }
     const c = v.copies;
-    console.log(`copies ${c.must - c.late} of ${c.must} of rules, conditions and their numbers played, ${c.played - c.must + c.late} of ${c.all - c.must} of the rest of the scripts: ${c.seen} seen, ${c.changed} changed a play and no promise, ${c.same} changed nothing, ${c.idle} at lines no play comes to, ${c.hung} hung\nms ${Object.entries(v.ms).map(([k, x]) => `${k} ${x}`).join(', ')}\nnot claimed: that the promise is what was asked for\n${v.answer}`);
+    console.log(`copies ${c.must - c.late} of ${c.must} of rules, conditions and their numbers played, ${c.played - c.must + c.late} of ${c.all - c.must} of the rest of the scripts: ${c.seen} seen, ${c.changed} changed a play and no promise, ${c.same} changed nothing, ${c.idle} at lines no play comes to, ${c.hung} hung\nms ${Object.entries(v.ms).map(([k, x]) => `${k} ${x}`).join(', ')}\nnot claimed: that the promise is what was asked for\n${v.answer}${v.extra?.length ? `, and ${v.extra.length} thing${v.extra.length > 1 ? 's' : ''} nobody asked for` : ''}`);
   }
 }

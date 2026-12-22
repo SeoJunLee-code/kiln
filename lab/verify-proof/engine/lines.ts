@@ -12,8 +12,8 @@ import { open as read } from './plays.ts';
 import { verify } from './verify.ts';
 import type { Verdict } from './verify.ts';
 
-/** Puts the offered lines into the promise at `at`, round by round. Gives what was put, each answer on the way, and the last. */
-export async function complete(at: string): Promise<{ put: string[]; told: string[]; v: Verdict }> {
+/** Puts the offered lines into the promise at `at`, round by round. `deny`: says of every rule nobody promises that nobody asked for it. Gives what was put, each answer on the way, and the last. */
+export async function complete(at: string, deny = false): Promise<{ put: string[]; told: string[]; v: Verdict }> {
   const put: string[] = [], text = (f: string): string => readFileSync(join(at, f), 'utf8'), told: string[] = [];
   let v = await verify(at, { budget: 60 }), round = 0;
   told.push(v.answer);
@@ -26,7 +26,8 @@ export async function complete(at: string): Promise<{ put: string[]; told: strin
       put.push(`${x.from} check ${x.n}: ${x.add ?? ls[x.line - 1]}`);
       writeFileSync(join(at, x.from), ls.join('\n'));
     }
-    for (const a of v.adds ?? []) {
+    if (deny) { const free = [...new Set([...v.unpromised, ...v.untouched].map((k) => `> not asked: "${k.was.trim()}": nobody asked for it`))]; if (free.length) writeFileSync(list, `${text('CHECKS.md').trimEnd()}\n${free.join('\n')}\n`); put.push(...free); }
+    else for (const a of v.adds ?? []) {
       const rows = text('CHECKS.md').trimEnd().split('\n'), last = rows.findLastIndex((l) => /^\|\s*\d+\s*\|/.test(l)), n = Math.max(...rows.map((l) => +(/^\|\s*(\d+)\s*\|/.exec(l)?.[1] ?? 0))) + 1, wide = /\|\s*Is\s*\|/i.test(text('CHECKS.md'));
       rows.splice(last + 1, 0, wide ? `| ${n} | rule | none | ${a.file}:${a.at} does its part | (decided) |` : `| ${n} | none | ${a.file}:${a.at} does its part |`);
       writeFileSync(list, `${rows.join('\n')}\n`);

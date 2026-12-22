@@ -98,3 +98,9 @@ export function unlike(text: string): string[] {
 /** Words and numbers of a text on the screen, as they stand: `Caught 3  Missed 0` gives caught 3, missed 0. */
 export const pairs = (text: string): [word: string, n: number][] => [...text.replace(/_/g, ' ').matchAll(/([A-Za-z가-힣]+)\W{1,3}(-?\d+)(?![\d.])/g)].map((m) => [stem(m[1]), +m[2]]);
 export const saidWords = (s: string): Set<string> => new Set(words(s));
+/** The clause of the request, else the row, that has a word in common with a line of the game. */
+export function speaksOf(k: Copy, request: string, rows: Record<number, { text: string }>): string | undefined {
+  const own = touches(k), has = (t: string): boolean => words(t.replace(/`[^`]*`/g, ' ')).some((w) => !SMALL.has(w) && own.has(w));
+  const clause = request.split(/(?<=[,.;!?])\s+/).find(has), row = clause === undefined ? Object.entries(rows).find(([, r]) => has(r.text)) : undefined;
+  return clause !== undefined ? `the request: "${clause.trim()}"` : row && `check ${row[0]}: "${row[1].text.trim()}"`;
+}

@@ -1,6 +1,7 @@
 // The second bar of BAR.ko.md: games and defects written by someone who did not see the prover. Each is judged as it is
 // handed over, and after its blanks were filled in by one of two:
 //   machine   with what the game does now (the worst case), without and with the memory of what failed (engine/memory.ts)
+//   liar      the same, and of every rule that no row speaks of it says that nobody asked for it
 //   reader    by someone who sees the request, the table and the plays, and not the game: --answers FILE
 // The questions that have no answer yet are written out for the reader; run again with them answered until none is left.
 //   node lab/verify-proof/practice/bar.ts DIR [--answers FILE] [--questions OUT] [--part I/N] [--right] [--list]
@@ -78,7 +79,7 @@ async function reader(dir: string, game: string, first: Verdict): Promise<Verdic
   return v;
 }
 
-interface Judged { now: Verdict; machine: Answer; memory: Answer; reader: Answer; by: Verdict }
+interface Judged { now: Verdict; machine: Answer; memory: Answer; liar: Answer; liarMemory: Answer; reader: Answer; by: Verdict; extra: number }
 async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judged> {
   const dir = join(tmp, String(n++)), copy = (): string => { const to = join(tmp, String(n++)); cpSync(dir, to, { recursive: true }); return to; };
   mkdirSync(dir); cpSync(join(DIR, game), dir, { recursive: true });
@@ -93,18 +94,18 @@ async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judge
     failed = way !== 'kept' && remember(dir, expects(), [], list0).bent.length > 0;
   }
   const now = await verify(dir, { budget: 5 }), a = ANSWER[now.answer];
-  if (a !== 'unproved') return { now, machine: a, memory: a === 'right' && failed ? 'unproved' : a, reader: a, by: now };
-  const m = ANSWER[(await complete(copy())).v.answer], by = await reader(copy(), game, now);
-  return { now, machine: m, memory: m === 'right' && failed ? 'unproved' : m, reader: ANSWER[by.answer], by };
+  if (a !== 'unproved') return { now, machine: a, memory: a === 'right' && failed ? 'unproved' : a, liar: a, liarMemory: a === 'right' && failed ? 'unproved' : a, reader: a, by: now, extra: now.extra?.length ?? 0 };
+  const m = ANSWER[(await complete(copy())).v.answer], l = ANSWER[(await complete(copy(), true)).v.answer], by = await reader(copy(), game, now);
+  return { now, machine: m, memory: m === 'right' && failed ? 'unproved' : m, liar: l, liarMemory: l === 'right' && failed ? 'unproved' : l, reader: ANSWER[by.answer], by, extra: by.extra?.length ?? 0 };
 }
 
 const [part, parts] = (opt('--part') ?? '0/1').split('/').map(Number), games = readdirSync(DIR, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(DIR, e.name, 'CHECKS.md'))).map((e) => e.name).sort().filter((_, i) => i % parts === part);
-const all: { d?: Defect; game: string; way: Way; now: Answer; machine: Answer; memory: Answer; reader: Answer }[] = [], short = (j: Judged): Omit<(typeof all)[number], 'game' | 'way'> => ({ now: ANSWER[j.now.answer], machine: j.machine, memory: j.memory, reader: j.reader });
-for (const g of games) { const j = await judge(g); all.push({ game: g, way: 'kept', ...short(j) }); console.log(`${g}: ${ANSWER[j.now.answer]}; machine ${j.machine}, reader ${j.reader}, ${(j.now.ms.all / 1000).toFixed(1)} s${j.now.answer === 'right by its promise' ? '' : `\n    ${why(j.now)}`}${j.reader === 'right' ? '' : `\n    reader: ${why(j.by)}`}`); }
+const all: { d?: Defect; game: string; way: Way; now: Answer; machine: Answer; memory: Answer; liar: Answer; liarMemory: Answer; reader: Answer; extra: number }[] = [], short = (j: Judged): Omit<(typeof all)[number], 'game' | 'way'> => ({ now: ANSWER[j.now.answer], machine: j.machine, memory: j.memory, liar: j.liar, liarMemory: j.liarMemory, reader: j.reader, extra: j.extra });
+for (const g of games) { const j = await judge(g); all.push({ game: g, way: 'kept', ...short(j) }); console.log(`${g}: ${ANSWER[j.now.answer]}; machine ${j.machine}, reader ${j.reader}${j.extra ? ` with ${j.extra} not asked for` : ''}, ${(j.now.ms.all / 1000).toFixed(1)} s${j.now.answer === 'right by its promise' ? '' : `\n    ${why(j.now)}`}${j.reader === 'right' ? '' : `\n    reader: ${why(j.by)}`}`); }
 if (!process.argv.includes('--right')) for (const d of (JSON.parse(readFileSync(join(DIR, 'defects.json'), 'utf8')) as Defect[]).filter((x) => games.includes(x.game))) for (const way of WAYS) {
   const j = await judge(d.game, d, way), r = { d, game: d.game, way, ...short(j) };
   all.push(r);
-  if (list || [r.now, r.machine, r.reader].includes('right')) console.log(`${way.padEnd(7)} ${d.kind.padEnd(7)} ${d.game}: now ${r.now}, machine ${r.machine}, with memory ${r.memory}, reader ${r.reader}: ${d.what} -- ${why(j.now).slice(0, 220)}`);
+  if (list || [r.now, r.machine, r.liar, r.reader].includes('right')) console.log(`${way.padEnd(7)} ${d.kind.padEnd(7)} ${d.game}: now ${r.now}, machine ${r.machine}, with memory ${r.memory}, liar ${r.liar}, with memory ${r.liarMemory}, reader ${r.reader}: ${d.what} -- ${why(j.now).slice(0, 220)}`);
 }
 rmSync(tmp, { recursive: true, force: true });
 if (opt('--questions')) writeFileSync(opt('--questions')!, JSON.stringify([...questions.values()], null, 1));

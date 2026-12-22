@@ -53,6 +53,12 @@ export interface Proof {
   unwatched: (Spot & { looks: boolean; why?: string; paste?: Paste; mend?: 'game' | 'promise'; do?: string })[];
   /** What is wrong with the game whatever it promises: a file that is not there, a play that comes out otherwise each time. */
   errors?: string[];
+  /**
+   * What the game does and CHECKS.md says nobody asked for (`> not asked: "line of the game": why`). Held against nothing,
+   * but told in the first line of the answer with how many they are ("right, and 3 things nobody asked for"), at the same
+   * weight. `said`: words of the request, or a row, that seem to speak of it all the same.
+   */
+  extra?: (Spot & { said?: string })[];
   /** Said of the game, held against nothing. */
   notes?: string[];
   copies: { played: number; of: number };
