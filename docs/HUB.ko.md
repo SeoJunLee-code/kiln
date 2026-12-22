@@ -36,7 +36,7 @@
 2. 통과하면 `node scripts/train.ts land 가지`가 확인만 하고(macOS 대기·실행 분도 찍는다), `--merge`를 붙이면 차례로 병합한다. 병합마다 main의 트리 해시가 열차와 같은지 보고, 다르면 멈춘다. **처음 세 번은 `--merge` 없이** 견준다.
 3. 떨어지면 `node scripts/train.ts halves 가지`가 반으로 가른 다음 명령을 준다. PR이 새로 push되거나 main이 움직이면 다시 만든다. 병합한 뒤 가지를 지운다.
 
-PR의 CI(macOS 포함)와 main push의 CI는 그대로다.
+PR의 CI(macOS 포함)는 그대로다. main push의 CI는 하나씩 돌고, 기다리는 것은 가장 새 커밋만 남는다. main이 떨어지면: ① 그 실행의 실패만 다시(`rerun-failed-jobs`) ② 또 떨어지면 마지막 통과 뒤의 병합들 가운데 커밋의 취소된 실행을 다시(`actions/runs/ID/rerun`) 돌려 반씩 좁힌다. 다시 돌린 것은 가장 새 실행을 밀어내지 않는다.
 
 ## 5시간 한도 넘기기
 
