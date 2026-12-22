@@ -44,6 +44,13 @@ test('agentcost: requests are counted once each, the cache is read against what 
   assert.ok(k.usdWithoutCache > 0 && priceOf('claude-opus-5-5-20990101')?.input === 4);
 });
 
+test('agentcost: a model has its own price, dated or not; an ID that is not in the list has none', () => {
+  assert.deepEqual(priceOf('claude-opus-5-6'), { input: 4, output: 20, read: 0.2 });
+  assert.deepEqual(priceOf('claude-sonnet-5-6-20261201'), { input: 2, output: 10, read: 0.1 });
+  assert.deepEqual(priceOf('claude-opus-5'), { input: 5, output: 25, read: 0.5 });
+  for (const m of ['claude-opus-5-7', 'claude-opus-5-6-fast', 'claude-sonnet-5-60', '']) assert.equal(priceOf(m), undefined, m);
+});
+
 test('agentcost: answers are put to the tool that gave them, with what reading them again costs', () => {
   const a = attribute(LOG);
   const by = Object.fromEntries(a.byTool.map((s) => [s.key, s]));

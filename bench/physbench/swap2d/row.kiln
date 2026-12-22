@@ -1,0 +1,55 @@
+# A hero drops onto a row of touching crates and walks over it to the far wall (bench/physbench/swap2d.ts; #325's third review).
+world gravity=0,30
+entity map
+  pos 0 0
+  tiles
+    ####################
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    #..................#
+    ####################
+entity hero
+  pos 4 6
+  box 0.8 1
+  vel
+  body
+  ctrl 4 12
+entity c0
+  pos 3 8
+  box 1 1
+  rigid
+entity c1
+  pos 4 8
+  box 1 1
+  rigid
+entity c2
+  pos 5 8
+  box 1 1
+  rigid
+entity c3
+  pos 6 8
+  box 1 1
+  rigid
+entity c4
+  pos 7 8
+  box 1 1
+  rigid
+entity c5
+  pos 8 8
+  box 1 1
+  rigid
+entity c6
+  pos 9 8
+  box 1 1
+  rigid
+entity c7
+  pos 10 8
+  box 1 1
+  rigid
+expect at 60 hero.pos.y < 7.2
+expect at 400 hero.pos.x > 17
