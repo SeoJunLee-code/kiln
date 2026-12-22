@@ -1,0 +1,44 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "e45dc61c"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "",
+   "ticks": 3503,
+   "hash": "049122d1"
+  }
+ ],
+ "end": {
+  "ms": 59999.999999996995,
+  "tick": 3503,
+  "hash": "049122d1",
+  "texts": [
+   "Lap 1/3   55.4 s   2nd   speed 0",
+   "Arrows: drive and steer"
+  ]
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "game": "judged-game",
+ "start": "title.kiln",
+ "view": {
+  "width": 960,
+  "height": 540
+ },
+ "page": "v2",
+ "acts": [
+  {
+   "t": 999.9999999999991,
+   "e": "down",
+   "key": "Enter"
+  },
+  {
+   "t": 1099.9999999999993,
+   "e": "up",
+   "key": "Enter"
+  },
+  {
+   "t": 2999.999999999995,
+   "e": "down",
+   "key": "ArrowUp"
+  },
+  {
+   "t": 9000.000000000031,
+   "e": "up",
+   "key": "ArrowUp"
+  }
+ ],
+ "segments": [
+  {
+   "scene": "title.kiln",
+   "input": "60 enter down\n",
+   "ticks": 61,
+   "hash": "e45dc61c"
+  },
+  {
+   "scene": "race.kiln",
+   "input": "83 up down\n443 up up\n",
+   "ticks": 443,
+   "hash": "c6995013"
+  }
+ ],
+ "end": {
+  "ms": 9000.000000000031,
+  "tick": 443,
+  "hash": "c6995013",
+  "texts": [
+   "Lap 1/3   4.4 s   2nd   speed 6",
+   "Arrows: drive and steer"
+  ]
+ }
+}

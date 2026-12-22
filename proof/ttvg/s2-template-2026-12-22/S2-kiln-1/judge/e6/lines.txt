@@ -1,0 +1,5 @@
+seek "Lap 3/3" from t=15200: seen at 24933 ms (found after 3450 plays); later times count from 24933 ms
+seek "Finished" from t=15300 (25033): seen at 35117 ms (found after 3637 plays); later times count from 35117 ms
+shot t=15400 (35217) tick=6 hash=32a5862d "Finished" "1st place Total 29.8 s" "Laps: 10.4 9.9 9.5" "Press Enter" | most #16324f | 4 shapes  shot-015400.png
+errors and warnings: none
+ok trial game_ms=36817 machine_ms=21575 hash=9579cb9e pictures=1 -> e6/plan.json (the play box replays it), e6/evidence.json (kiln prove --replay)
