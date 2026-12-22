@@ -226,6 +226,29 @@ test('race: opened again from its finish screen, with `keep race` on both as gui
   assert.doesNotMatch((await told(dir, 600_000)).join('\n'), /race\.kiln shows/);
 });
 
+test('race: it stays over in its own scene when the car that finished is taken away', () => {
+  const scene = readFileSync(join(GAME, 'race.kiln'), 'utf8').replace(/^ .*load:.*\n/m, ''), input = readFileSync(join(GAME, 'race.input'), 'utf8');
+  let end = 0;
+  const w = run(scene, { input, ticks: 3300, each: (x) => { if (!end && x.events.some((e) => e.name === 'finish')) end = x.tick; if (end && x.tick === end + 5) x.despawn(x.ids.get('player')!); } }).world, race = w.get(w.ids.get('race')!, 'race')!;
+  assert.ok(end > 0 && w.tick > end + 200 && !w.ids.has('player'), `finished at ${end}, played to ${w.tick}`);
+  assert.equal(race.over, 1);
+  assert.equal(w.events.filter((e) => e.name === 'go').length, 1);
+  assert.ok(n(race.total) > 20);
+});
+
+test('race: a finish screen with a car in it, and no gate, shows what the race came to', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-race-panel-'));
+  cpSync(fileURLToPath(new URL('../templates/race', import.meta.url)), dir, { recursive: true });
+  const end = join(dir, 'finished.kiln'), keys = readFileSync(join(dir, 'race.input'), 'utf8').split('\n').filter((l) => /^\s*\d+ /.test(l)).join('\n');
+  // As an agent wrote it to show the car's place: the car is there, handed on or not.
+  for (const keep of ['', '  keep car\n']) {
+    writeFileSync(end, `${readFileSync(new URL('../templates/race/finished.kiln', import.meta.url), 'utf8')}\nentity shown\n  pos 0 0 0\n  box 1 1 1\n  vel\n  car\n${keep}`);
+    writeFileSync(join(dir, 'race.panel.input'), `scene race.kiln\n${keys}\nscene finished.kiln\nexpect at 5 race.race.total > 30\n`);
+    const r = await command('test', { file: dir });
+    assert.equal(r.code, 0, r.text);
+  }
+});
+
 test('car: two cars that meet are put apart, neither passes through', () => {
   const scene = FIELD + 'entity other\n  pos -0.5 -0.6 0\n  box 1 0.6 1\n  vel\n  body\n  car player=2\n';
   let worst = 0;
