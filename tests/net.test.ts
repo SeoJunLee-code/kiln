@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
-import { Authority, Session, someTaps } from '../src/net.ts';
+import { Authority, Session, goodTaps, someTaps } from '../src/net.ts';
 import type { Message } from '../src/net.ts';
 import { loadBackend } from '../src/physics.ts';
 import { relay } from '../src/relay.ts';
@@ -297,6 +297,161 @@ test('net: each player has a focus of their own; a tap for another player is an 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const skip = existsSync(join(root, 'backends/rapier/node_modules')) ? false : 'the rapier backend is not installed';
 
+test('net: only what is on the page can be pressed by a player of a network game, and a text from one is characters', () => {
+  const scene = `world players=2
+entity pages
+  pin top
+  box 8 1
+  tabs
+entity first
+  pin center
+  box 3 1
+  page pages One
+  button one
+entity second
+  pin center
+  box 3 1
+  page pages Two
+  button two
+entity menu
+  pin left
+  grid show=1
+entity top
+  in menu
+  box 3 1
+  button top
+entity low
+  in menu
+  box 3 1
+  button low
+entity esc
+  pin right
+  box 3 1
+  button resumed resume
+  menu
+entity rock
+  pos 0 0
+  box 1 1
+entity name
+  pin bottom
+  box 4 1
+  field max=20
+entity line
+  pin bottom-right
+  label [b]hi[/b]
+  rich
+`;
+  const heard = (names: string[]): string => run(scene, { input: names.map((n, i) => `${i + 3} 2:${n} tap\n`).join(''), ticks: 20 }).world.events.map((e) => e.name).join();
+  assert.equal(heard(['first', 'second', 'top', 'low', 'esc']), 'one,top');
+  assert.equal(heard(['pages=1', 'first', 'second', 'menu=1', 'top', 'low']), 'two,low');
+  // Names a peer makes up do nothing, live too, where no input file is checked.
+  const live = new Session(parseScene(scene).world, { player: 1, players: 2, delay: 0 });
+  live.receive({ p: 2, t: 0, k: 0, e: ['rock', 'nobody', 'rock=9', 'name=[b]Ada[/b]'] });
+  live.local(0);
+  live.advance();
+  assert.deepEqual([live.world.events, live.world.get(live.world.ids.get('name')!, 'field')!.text], [[], '(b]Ada(/b]']);
+  const bad = ['\u0007', '\u009b', '\u202e', '\u2066', '\ud83d', '\n', ' '].map((c) => goodTaps([`name=a${c}b`]));
+  assert.deepEqual(bad, bad.map(() => false));
+  assert.ok(goodTaps(['name=안녕_🙂_é_[url=x]_%']));
+});
+
+test('net: a page and a relay, or two pages, of different versions say so instead of parting without a word', async () => {
+  const server = await relay(0), at = `ws://127.0.0.1:${server.port}/relay?players=2`;
+  try {
+    const now = client(`${at}&room=a&v=2`);
+    assert.equal((await now.next(1))[0].v, 2);
+    const old = client(`${at}&room=a`), said = (await old.next(1))[0];
+    assert.equal(said.full, true);
+    assert.match(String(said.why), /this page speaks version 1 .* and the room version 2/);
+    // Pages of one version still meet, and a quick match does not put two versions together.
+    const quick = client(at), other = client(`${at}&v=2`);
+    assert.deepEqual([(await quick.next(1))[0].you, (await other.next(1))[0].room], [1, 'a']);
+    for (const c of [now, old, quick, other]) c.socket.close();
+  } finally { server.close(); }
+  const served = await relay(0, '127.0.0.1', { authority: { scene: SCENE } });
+  try { assert.match(String((await client(`ws://127.0.0.1:${served.port}/relay?players=3`).next(1))[0].why), /this server version 2/); } finally { served.close(); }
+  // A relay from before versions: the page stops there and says why.
+  const g = globalThis as Record<string, unknown>, kept = [g.WebSocket, g.sessionStorage, g.location];
+  let closed = false;
+  g.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  g.location = { protocol: 'http:', host: 'x' };
+  g.WebSocket = class { onmessage?: (e: { data: string }) => void; close() { closed = true; } constructor() { setTimeout(() => this.onmessage?.({ data: '{"you":1,"room":"r","token":"t"}' })); } };
+  try {
+    const { join: enter } = await import('../web/netplay.ts');
+    const net = enter('ws://x/relay', 'r', 2, () => parseScene(SCENE).world, new Set());
+    await until(() => closed, 'the page to leave');
+    assert.match(net.status(), /the relay speaks version 1 of the network game and this page version 2/);
+  } finally { [g.WebSocket, g.sessionStorage, g.location] = kept; }
+});
+
+test('net: a peer that comes back says nothing anew of the ticks it already said, though their history is late', () => {
+  const peers = [1, 2].map((player) => new Session(parseScene(TALK.replace('players=3', 'players=2').replace(/entity line3[^]*$/, '')).world, { player, players: 2 })), sent: Message[] = [];
+  for (let t = 0; t < 20; t++) {
+    const m = peers.map((s, i) => s.local(i ? 0 : 1, t === 4 ? [`line${i + 1}=hey`] : [])!);
+    m.forEach((x, i) => { peers[1 - i].receive(x); sent.push(x); });
+    peers.forEach((s) => s.advance());
+  }
+  const back = new Session(parseScene(TALK.replace('players=3', 'players=2').replace(/entity line3[^]*$/, '')).world, { player: 1, players: 2, said: 22 });
+  // It may run ahead on guesses while nothing has come, but it does not write its own past.
+  for (let t = 0; t < 5; t++) { assert.equal(back.local(8, ['bell']), null); back.advance(); }
+  for (const m of sent) back.receive({ p: m.p, t: m.t, ks: [m.k!], ...(m.e ? { es: [[0, m.e]] } : {}) });
+  while (back.world.tick < 20) { assert.equal(back.local(8), null); back.advance(); }
+  assert.deepEqual([hash(back.world), back.inputText()], [hash(peers[1].world), peers[1].inputText()]);
+  assert.equal(back.local(8, ['bell'])!.t, 22);
+});
+
+test('net: two processes on real connections, late both ways and one cut off in the middle, have the same hashes', async () => {
+  const server = await relay(0), END = 420, two = TALK.replace('players=3', 'players=2').replace(/entity line3[^]*$/, '');
+  // A page of its own: the page's code (web/netplay.ts) over a socket whose messages wait up to 90 ms each way, in order.
+  const page = `
+const { join } = await import(process.argv[1] + 'web/netplay.ts'), { parseScene } = await import(process.argv[1] + 'src/scene.ts');
+await import(process.argv[1] + 'src/ui.ts');
+const [, , at, scene, end, cut, name] = process.argv, store = new Map(), Real = WebSocket, hashes = {};
+globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+globalThis.location = { protocol: 'http:', host: 'x' };
+let real, n = +name * 7919;
+const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+const late = () => { let due = 0; const line = []; return (go) => { line.push(go); due = Math.max(due, performance.now() + random() * 90); setTimeout(() => line.shift()(), due - performance.now()); }; };
+globalThis.WebSocket = class {
+  constructor(url) {
+    const s = real = new Real(url), come = late(), go = late();
+    s.onopen = () => this.onopen?.();
+    s.onmessage = (e) => come(() => this.onmessage?.(e));
+    s.onclose = () => come(() => this.onclose?.());
+    this.send = (m) => { const { t, h } = JSON.parse(m); if (h) hashes[t] = h; go(() => s.readyState === 1 && s.send(m)); };
+  }
+};
+const held = new Set(), enter = () => join(at, 'r', 2, ((w) => () => w)(parseScene(scene).world), held);
+let net = enter(), gone = false, told = false;
+setInterval(() => {
+  const s = net.session();
+  if (random() < 0.04) net.tap(['bell', 'how=' + Math.floor(random() * 9), 'line' + net.me() + '=말' + Math.floor(random() * 99)][Math.floor(random() * 3)]);
+  net.step();
+  // The connection is cut; the page is loaded again a little later and comes back to its seat.
+  if (+cut && !gone && s?.world.tick > cut) { gone = true; real.close(); const w = net; net = { session: () => null, me: () => 0, tap() {}, step() {} }; setTimeout(() => { net = enter(); }, 200); }
+  if (told || !s || s.confirmed < +end + 30 || !hashes[end]) return;
+  told = true;
+  console.log(JSON.stringify({ hashes, desync: s.desync, back: gone, rollbacks: s.rollbacks, text: s.inputText().split('\\n').filter((l) => parseInt(l) < end).join('\\n') + '\\n' }));
+}, 5);`;
+  const { spawn } = await import('node:child_process'), { pathToFileURL } = await import('node:url');
+  const kids = [[0, 1], [150, 2]].map(([cut, name]) => spawn(process.execPath, ['--input-type=module', '-e', page, pathToFileURL(root).href + '/', `ws://127.0.0.1:${server.port}/relay`, two, String(END), String(cut), String(name)], { stdio: ['ignore', 'pipe', 'pipe'] }));
+  try {
+    type Said = { hashes: Record<string, string>; desync: number | null; back: boolean; rollbacks: number; text: string };
+    const [a, b] = await Promise.all(kids.map((k) => new Promise<Said>((ok, no) => {
+      let out = '', err = '';
+      k.stderr.on('data', (d) => { err += d; });
+      k.stdout.on('data', (d) => { out += d; if (out.includes('\n')) ok(JSON.parse(out)); });
+      k.on('exit', () => no(new Error(`a page ended: ${err}`)));
+      setTimeout(() => no(new Error(`a page said nothing: ${err}`)), 30_000).unref();
+    })));
+    assert.deepEqual([a.desync, b.desync, a.back, b.back], [null, null, false, true]);
+    assert.ok(a.rollbacks > 5, `only ${a.rollbacks} rollbacks: the network was not late`);
+    assert.ok((a.text.match(/ [12]:\S+ tap$/gm) ?? []).length > 10, a.text);
+    assert.equal(b.text, a.text);
+    for (const t of [30, 150, 300, END]) assert.deepEqual([a.hashes[t], b.hashes[t]], [run(two, { input: a.text, ticks: t }).hash, a.hashes[t]], `tick ${t}`);
+  } finally { for (const k of kids) { k.removeAllListeners('exit'); k.kill(); } server.close(); }
+});
+
 test('net: rolling back restores rigid bodies and joints exactly', { skip }, async () => {
   await loadBackend('rapier');
   let scene = `world players=3 gravity=0,30 physics=rapier\nentity floor\n  pos -20 5\n  box 40 1\n  solid\n`;
@@ -349,9 +504,9 @@ test('net: the relay numbers players, starts when full and passes messages on', 
   const url = `ws://127.0.0.1:${server.port}/relay?room=a&players=2`;
   try {
     const one = client(url);
-    assert.deepEqual({ ...(await one.next(1))[0], token: 'T' }, { you: 1, room: 'a', token: 'T' });
+    assert.deepEqual({ ...(await one.next(1))[0], token: 'T' }, { you: 1, room: 'a', token: 'T', v: 2 });
     const two = client(url);
-    assert.deepEqual((await two.next(2)).map((m) => Object.keys(m).join()), ['you,room,token', 'start']);
+    assert.deepEqual((await two.next(2)).map((m) => Object.keys(m).join()), ['you,room,token,v', 'start']);
     await one.next(2);
     const third = client(url);
     assert.deepEqual(await third.next(1), [{ full: true }]);

@@ -21,7 +21,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { Authority, goodTaps } from './net.ts';
+import { Authority, NET, goodTaps } from './net.ts';
 import type { Message } from './net.ts';
 import { loadBackend, physicsOf } from './physics.ts';
 import type { Mods } from './run.ts';
@@ -42,6 +42,8 @@ interface Room {
   /** A player left for good: nobody can come back, and the room goes when the last peer leaves. */
   over: boolean;
   /** Every input passed on, by player and tick: what a peer that comes back replays. */
+  /** What its first page speaks (net.ts `NET`): only its like may join. */
+  speaks: number;
   inputs: number[][];
   /** What each player tapped, by tick. */
   taps: Map<number, string[]>[];
@@ -191,7 +193,7 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     const url = new URL(req.url ?? '/', 'http://x'), key = req.headers['sec-websocket-key'];
     // A server's game says how many play.
-    const players = game ? game.players : Number(url.searchParams.get('players') ?? 2), asked = url.searchParams.get('room'), token = url.searchParams.get('token');
+    const speaks = Number(url.searchParams.get('v') ?? 1), players = game ? game.players : Number(url.searchParams.get('players') ?? 2), asked = url.searchParams.get('room'), token = url.searchParams.get('token');
     if (url.pathname !== '/relay' || !key || (token === null && (!Number.isInteger(players) || players < 2 || players > 64))) return void socket.destroy();
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${createHash('sha1').update(key + GUID).digest('base64')}\r\n\r\n`);
     sockets.add(socket);
@@ -201,13 +203,13 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
       seat = room && !room.over ? room.seats.find((s) => s.token === token) : undefined;
     } else {
       const quick = asked === null || asked === '*';
-      room = quick ? [...rooms.values()].find((r) => open(r) && r.players === players) : rooms.get(asked);
-      if (!room) {
+      room = quick ? [...rooms.values()].find((r) => open(r) && r.players === players && r.speaks === speaks) : rooms.get(asked);
+      if (!room && !(authority && speaks !== NET)) {
         let name = asked!;
         if (quick) do name = `quick-${++made}`; while (rooms.has(name));
-        rooms.set(name, room = { name, players, seats: [], started: false, over: false, inputs: Array.from({ length: players }, () => []), taps: Array.from({ length: players }, () => new Map()), next: new Array<number>(players).fill(0) });
+        rooms.set(name, room = { name, players, seats: [], started: false, over: false, speaks, inputs: Array.from({ length: players }, () => []), taps: Array.from({ length: players }, () => new Map()), next: new Array<number>(players).fill(0) });
       }
-      if (open(room) && room.players === players) {
+      if (room && open(room) && room.players === players && room.speaks === speaks) {
         let player = 1;
         while (room.seats.some((s) => s.player === player)) player++;
         room.seats.push(seat = { player, token: randomBytes(12).toString('base64url'), socket });
@@ -256,8 +258,12 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
       say(socket, { refused: 'no seat to come back to: wrong token, or the game is over' });
       return void socket.end();
     }
-    if (!room || !seat) return say(socket, { full: true });
-    say(socket, { you: seat.player, room: room.name, token: seat.token });
+    if (!room || !seat) {
+      // An older page knows only `full`; a newer one shows why.
+      const other = room ? room.speaks : NET;
+      return say(socket, { full: true, ...(other !== speaks ? { why: `this page speaks version ${speaks} of the network game and ${room ? 'the room' : 'this server'} version ${other}: build or load the older one again with the newer Kiln` } : {}) });
+    }
+    say(socket, { you: seat.player, room: room.name, token: seat.token, v: NET });
     if (token !== null) {
       if (!room.started) return;
       if (room.server) {
@@ -265,7 +271,7 @@ export function attachRelay(server: Server, options: RelayOptions = {}): () => v
         for (const m of room.server.state()) say(socket, m);
         return send(room, { back: seat.player }, seat);
       }
-      say(socket, { start: true });
+      say(socket, { start: true, said: room.next[seat.player - 1] });
       room.inputs.forEach((list, i) => {
         for (let t = 0; t < list.length;) {
           if (list[t] === undefined) { t++; continue; }

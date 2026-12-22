@@ -2,7 +2,7 @@
 
 목표는 "Godot으로 만들 수 있는 게임은 에이전트가 Kiln으로 혼자 만들 수 있다"이다(사용자, 2026-12-22). 이 표는 그 거리를 Godot 공식 데모로 잰다. 2026-12-22에 [godotengine/godot-demo-projects](https://github.com/godotengine/godot-demo-projects) `64e8cd6`(2026-12-11)의 프로젝트 140개를 모두 적었다.
 
-**가능 34, 막힘 104, 모름 0, 대상 아님 2.** 가능 가운데 4개는 다시 만들어 본 것이고, **30개는 스크립트를 읽고 내린 판단이다**(그 가운데 14개는 막힐 만한 곳을 작은 장면으로 돌려 봤다).
+**가능 34, 막힘 104, 모름 0, 대상 아님 2.** 가능 가운데 5개는 다시 만들어 본 것이고, **29개는 스크립트를 읽고 내린 판단이다**(그 가운데 13개는 막힐 만한 곳을 작은 장면으로 돌려 봤다).
 
 ## 칸의 뜻
 
@@ -233,7 +233,7 @@
 | `mono/multiplayer_pong` | 위와 같은 게임, C# | 가능 | GDScript판을 읽음 |
 | `networking/webrtc_minimal` | WebRTC 연결 | 막힘 | WebRTC |
 | `networking/webrtc_signaling` | WebRTC 신호 서버 | 막힘 | WebRTC |
-| `networking/multiplayer_bomber` | 여럿이 하는 폭탄 게임 | 가능 | 읽음, 작은 장면으로 돌려 봄: 이름 칸과 시작 단추는 `for N`, 폭탄은 `timer`와 `w.ray` (주소 대신 방으로 만나고 자리 수를 미리 정함) |
+| `networking/multiplayer_bomber` | 여럿이 하는 폭탄 게임 | 가능 | 지음 [`proof/demos/bomber`](../proof/demos/bomber/README.md), 두 사람 (주소 대신 방으로 만남) |
 | `networking/websocket_chat` | 채팅 | 가능 | 읽음, 작은 장면으로 돌려 봄: 사람마다 `field`와 `for N`, 두 브라우저로 확인 (주소 대신 방으로 만나고 자리 수를 미리 정함) |
 | `networking/websocket_minimal` | 웹소켓 연결 | 가능 | 읽음, 작은 장면으로 돌려 봄: 위와 같은 장면의 단추 |
 | `networking/websocket_multiplayer` | 웹소켓 여럿이 하기 | 가능 | 읽음, 작은 장면으로 돌려 봄: 차례가 아닌 사람의 단추는 스크립트가 거절 (주소 대신 방으로 만나고 자리 수를 미리 정함) |

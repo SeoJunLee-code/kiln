@@ -1226,7 +1226,7 @@ const missing = (what: string): Error => new Error(`${what} is used but its part
 export const driving: { pre?: (w: World) => void; post?: (w: World) => void } = {};
 
 /*ui*//** Filled in by ui.ts, in a game with a button, a grid, a focus, a slider or a field: what input sets and the focus. */
-export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined; tick?: (w: World, from: number) => void } = {};/*/ui*/
+export const ui: { step?: (w: World, fresh: string[]) => void; shown?: (w: World, id: number) => string | undefined; tick?: (w: World, from: number) => void/*net*/; takes?: (w: World, id: number) => boolean; gone?: (w: World, id: number) => boolean/*/net*/ } = {};/*/ui*/
 /** Filled in by kin.ts when a game that uses `parent` loads it; `pose` by pose.ts, for `clip fade=`. */
 export const kin: { carry?: (w: World) => void; orphans?: (w: World) => void; pose?: (w: World) => void } = {};
 
@@ -1745,8 +1745,10 @@ export function step(w: World, script?: InputScript): void {
     const by = /^tap:(\d+):(([\w-]+).*)$/s.exec(action);
     if (by) {
       const id = w.ids.get(by[3]), o = id === undefined ? 0 : whose(w, id);
-      if (!o || o === +by[1]) {
-        (fresh ??= []).push(`tap:${by[2]}`);
+      // Only what is there and could be pressed there: a peer may send any name.
+      if (id !== undefined && (!o || o === +by[1]) && (w.has(id, 'button')/*ui*/ || ui.takes?.(w, id)/*/ui*/)/*ui*/ && !ui.gone?.(w, id)/*/ui*//*pause*/ && (w.paused || !w.has(id, 'menu'))/*/pause*/) {
+        // A text from another is characters: where labels are BBCode, its brackets begin none.
+        (fresh ??= []).push(`tap:${w.comps.get('rich')?.size ? by[2].replace(/\[/g, '(') : by[2]}`);
         if (!(who ??= []).includes(`${by[1]}:${by[2]}`)) who.push(`${by[1]}:${by[2]}`);
       }
       continue;

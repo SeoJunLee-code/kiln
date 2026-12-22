@@ -36,6 +36,12 @@ export interface Message {
   d?: number[]; run?: number[][]; snap?: string | null; held?: number[]; at?: number;
 }
 
+/**
+ * What peers and a relay must agree on to play together: the page says it as it joins, the relay in its `you`.
+ * 1 (never said): the seven actions alone. 2: taps and texts too, which a peer of 1 would silently leave out.
+ */
+export const NET = 2;
+
 /** Ticks between hash comparisons. */
 const CHECK = 30;
 
@@ -75,8 +81,9 @@ const goodKeys = (k: unknown): k is number => Number.isInteger(k) && (k as numbe
 
 /** The most taps in one tick from one player, and the most characters in one: the text of a long field, set whole. */
 export const TAPS = 16, LONG = 1000;
-/** Whether these are taps a player may send: as an input line says them, so no blanks and no `#`. */
-export const goodTaps = (e: unknown): e is string[] => Array.isArray(e) && e.length > 0 && e.length <= TAPS && e.every((x) => typeof x === 'string' && x.length <= LONG && /^[\w-]+(?:[=@^][^\s#\0-\x1f]*)?$/.test(x));
+/** Whether these are taps a player may send: as an input line says them, so no blanks and no `#`, and
+ * nothing that is not a character to be drawn: control characters, halves of one, marks that turn the direction of what follows. */
+export const goodTaps = (e: unknown): e is string[] => Array.isArray(e) && e.length > 0 && e.length <= TAPS && e.every((x) => typeof x === 'string' && x.length <= LONG && /^[\w-]+(?:[=@^][^\s#\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]*)?$/u.test(x));
 /** Takes from the front of `queue` what one message may carry: a browser's frame to the relay is at most 4 KB. */
 export function someTaps(queue: string[]): string[] {
   let n = 0, bytes = 0;
@@ -125,6 +132,8 @@ export interface SessionOptions {
   server?: boolean;
   /** With a server: ticks to keep ahead of the last tick it decided, so this peer's inputs reach it in time. */
   lead?: number;
+  /** Coming back to a room: the ticks below this it already said, which the relay is about to send. It says none of them anew. */
+  said?: number;
 }
 
 export class Session {
@@ -135,6 +144,7 @@ export class Session {
   readonly window: number;
   readonly server: boolean;
   readonly lead: number;
+  readonly said: number;
   /** The tick at which this peer's state was found to differ from another's, or null. */
   desync: number | null = null;
   /** How many times the world was taken back, and how many ticks were run again. */
@@ -170,6 +180,7 @@ export class Session {
     this.window = options.window ?? 30;
     this.server = options.server ?? false;
     this.lead = options.lead ?? 8;
+    this.said = options.said ?? 0;
     // Nothing was pressed before the delay could pass: every peer knows that without a message.
     // A server says so itself.
     const before = this.server ? 0 : this.delay;
@@ -200,7 +211,7 @@ export class Session {
       if (e.e) this.hoped.set(t, taps);
       return { p: this.player, t, k: keys, ...e };
     }
-    if (this.inputs[this.player - 1][t] !== undefined) return null;
+    if (t < this.said || this.inputs[this.player - 1][t] !== undefined) return null;
     this.record(this.player, t, keys, e.e);
     return { p: this.player, t, k: keys, ...e };
   }

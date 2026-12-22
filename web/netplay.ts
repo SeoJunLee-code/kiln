@@ -5,7 +5,7 @@
 // to its seat when it is loaded again within the relay's grace time. A relay that runs the
 // game itself (`kiln relay --scene`) says so when the game starts: the Session then predicts
 // and takes that server's word, and its state when this tab joins late or goes wrong.
-import { Session, goodTaps, maskOf, someTaps } from '../src/net.ts';
+import { NET, Session, goodTaps, maskOf, someTaps } from '../src/net.ts';
 import type { World } from '../src/world.ts';
 
 export interface Net {
@@ -45,6 +45,7 @@ export function join(at: string, room: string, players: number, world: () => Wor
     else {
       if (room !== '*') url.searchParams.set('room', room);
       url.searchParams.set('players', String(players));
+      url.searchParams.set('v', String(NET));
     }
     const s = socket = new WebSocket(url);
     let opened = false;
@@ -52,10 +53,12 @@ export function join(at: string, room: string, players: number, world: () => Wor
     s.onmessage = (e) => {
       if (socket !== s) return;
       const m = JSON.parse(e.data as string);
-      if (m.you) { me = m.you; keep({ room: m.room, token: m.token }); told = `player ${me} of ${players} in room ${m.room}, waiting for the others`; }
+      // A relay that says no version leaves out what is tapped: the pages would part without a word.
+      if (m.you && m.v !== NET) { told = `the relay speaks version ${m.v ?? 1} of the network game and this page version ${NET}: start it again with the newer Kiln`; keep(null); socket = null; s.close(); }
+      else if (m.you) { me = m.you; keep({ room: m.room, token: m.token }); told = `player ${me} of ${players} in room ${m.room}, waiting for the others`; }
       else if (m.start) {
         taps = [];
-        session = new Session(world(), { player: me, players, server: m.server === true });
+        session = new Session(world(), { player: me, players, server: m.server === true, said: m.said });
         told = `player ${me} of ${players}${m.server ? ', server' : ''}`;
       }
       else if (m.away) told = `player ${me} of ${players}; player ${m.away} is away and holds nothing until back`;
@@ -63,7 +66,7 @@ export function join(at: string, room: string, players: number, world: () => Wor
       else if (m.left) { told = `player ${m.left} left; the game is over`; session = null; keep(null); }
       // The seat is gone (the game is over, or was another): join anew.
       else if (m.refused) { keep(null); connect(null); }
-      else if (m.full) told = 'the room is full';
+      else if (m.full) told = m.why ?? 'the room is full';
       else session?.receive(m);
     };
     s.onclose = () => {

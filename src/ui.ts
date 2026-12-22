@@ -249,6 +249,11 @@ ui.step = (w: World, fresh: string[]): void => {
   }
 };
 
+/*net*/
+// What a player of a network game may tap or set, and what is out of sight now (a page not shown, a row scrolled away), which nobody can press.
+ui.takes = (w: World, id: number): boolean => control(w, id) || ['grid', 'rich'].some((c) => w.has(id, c));
+ui.gone = (w: World, id: number): boolean => layout(w).get(id)?.length === 0/*widgets*/ || !!ext.hid?.(w, id)/*/widgets*/;
+/*/net*/
 /** What a slider's label shows at %: its n. */
 ui.shown = (w: World, id: number): string | undefined => (w.has(id, 'slider') ? fmtFx(w.get(id, 'slider')!.n as number) : /*widgets*/ext.shown?.(w, id) ?? /*/widgets*/undefined);
 
