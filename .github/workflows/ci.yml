@@ -61,7 +61,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
+        # Windows runs its files one at a time (below) and took 18 minutes, so five runners share them
+        # (scripts/testparts.ts); same-build fails unless the parts ran every file. macOS is one
+        # part: with few runners, more parts make several pull requests slower (lab/devspeed/queue.ts).
+        part: [1]
+        of: [1]
+        include:
+          - { os: windows-latest, part: 1, of: 5 }
+          - { os: windows-latest, part: 2, of: 5 }
+          - { os: windows-latest, part: 3, of: 5 }
+          - { os: windows-latest, part: 4, of: 5 }
+          - { os: windows-latest, part: 5, of: 5 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +95,11 @@ jobs:
       - run: node bench/chromestart.ts --warm
       # One test file at a time on Windows: its runners starve when headless Chrome and the
       # engine's own threads run beside each other, and time limits in the tests then expire.
-      - run: node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} tests/*.test.ts | tee tests.log
+      - name: Tests
+        run: |
+          mkdir -p part
+          node scripts/testparts.ts --part ${{ matrix.part }} --of ${{ matrix.of }} | tee part/files.txt
+          node --test ${{ runner.os == 'Windows' && '--test-concurrency=1' || '' }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/filetimes.mjs --test-reporter-destination=part/times.jsonl $(cat part/files.txt) | tee part/tests.log
         shell: bash
         # How long each browser start took (src/chrome.ts), for the next start that is slow.
         env:
@@ -96,48 +111,24 @@ jobs:
           [ -s launches.jsonl ] || exit 0
           echo "$(wc -l < launches.jsonl) starts; slowest:"
           node -e "const l=require('fs').readFileSync('launches.jsonl','utf8').trim().split('\n').map(JSON.parse).sort((a,b)=>b.connected-a.connected);for(const x of l.slice(0,5))console.log(JSON.stringify(x))"
-      # The same scene and input must give the same state hash on every OS.
-      - name: Check example hashes
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: node scripts/hashes.ts --check | tee hashes.log
       # Did the affected-test selection leave out a test that failed in this full run? (ROADMAP N3)
       - name: Tests the affected selection missed
         if: ${{ !cancelled() && github.event_name == 'pull_request' && runner.os == 'Linux' }}
         shell: bash
         run: |
-          out=$(node scripts/repomap.ts --missed tests.log $(git diff --name-only HEAD^1 HEAD))
+          out=$(node scripts/repomap.ts --missed part/tests.log $(git diff --name-only HEAD^1 HEAD))
           echo "$out"
           if grep -q '^W K902' <<<"$out"; then echo "::warning::$(grep '^W K902' <<<"$out")"; fi
-      # One evidence record for this run and OS (ROADMAP N1): compare two with `kiln evidence A B`.
-      - name: Evidence record
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          node bench/kilnbench.ts --quick > bench.json || true
-          # Frame times in a headless browser (bench/ciframes.ts): recorded, not compared across machines.
-          node bench/ciframes.ts > frames.json || true
-          # `kiln check` of every 3D part in examples/: what it says must be the same on every OS (same-build).
-          node scripts/assetreport.ts > assets.json || true
-          # Bugs planted in the examples and templates, and which checker catches each (proof/mutation):
-          # every verdict must be the same on every OS (same-build).
-          node proof/mutation/measure.ts --json mutation.json || true
-          args=(); for f in tests.log hashes.log; do [ -s "$f" ] && args+=(--${f%.log} "$f"); done
-          [ -s bench.json ] && args+=(--bench bench.json)
-          [ -s frames.json ] && args+=(--frames frames.json)
-          [ -s assets.json ] && args+=(--assets assets.json)
-          [ -s mutation.json ] && args+=(--mutation mutation.json)
-          node scripts/evidence.ts --out evidence.json "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: evidence-${{ matrix.os }}
-          path: evidence.json
+          name: tests-${{ matrix.os }}-${{ matrix.part }}
+          path: part
 
   # The three records of this commit must agree on what no OS may change: each build's manifest
   # hash (ROADMAP N4) and each example's state hash.
   same-build:
-    needs: [scope, test]
+    needs: [scope, test, package]
     if: ${{ !cancelled() && needs.scope.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -149,11 +140,22 @@ jobs:
         with:
           pattern: evidence-*
           path: records
-      - run: node scripts/evidence.ts --same records/*/evidence.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tests-*
+          path: parts
+      # Every file of tests/ ran once on each OS, whatever the parts; the counts go into the records.
+      - run: node scripts/testparts.ts --join records parts
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence
+          path: records
+      - if: ${{ !cancelled() }}
+        run: node scripts/evidence.ts --same records/*/evidence.json
 
-  # What a player or a newcomer gets, on each OS. One job, not three: an account runs five macOS
-  # jobs at a time, and three jobs of a minute each waited up to 39 minutes for a place
-  # (lab/devspeed). Each part runs even when one before it failed, so one run shows every failure.
+  # What a player or a newcomer gets, on each OS. One job, not three: macOS runners are
+  # few, and three jobs of a minute each waited up to 39 minutes for one (lab/devspeed). Each part runs even when one before it failed, so one run shows every failure.
   package:
     needs: scope
     if: needs.scope.outputs.docs_only != 'true'
@@ -184,6 +186,39 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           node-version: 24
+      - run: npm ci --prefix tools/gltf-validator --ignore-scripts --no-audit --no-fund
+        if: ${{ !cancelled() }}
+      - run: node bench/chromestart.ts --warm
+        if: ${{ !cancelled() }}
+      # The same scene and input must give the same state hash on every OS.
+      - name: Check example hashes
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: node scripts/hashes.ts --check | tee hashes.log
+      # One evidence record for this run and OS (ROADMAP N1), its test counts put in by same-build: compare two with `kiln evidence A B`.
+      - name: Evidence record
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          node bench/kilnbench.ts --quick > bench.json || true
+          # Frame times in a headless browser (bench/ciframes.ts): recorded, not compared across machines.
+          node bench/ciframes.ts > frames.json || true
+          # `kiln check` of every 3D part in examples/: what it says must be the same on every OS (same-build).
+          node scripts/assetreport.ts > assets.json || true
+          # Bugs planted in the examples and templates, and which checker catches each (proof/mutation):
+          # every verdict must be the same on every OS (same-build).
+          node proof/mutation/measure.ts --json mutation.json || true
+          args=(); for f in hashes.log; do [ -s "$f" ] && args+=(--${f%.log} "$f"); done
+          [ -s bench.json ] && args+=(--bench bench.json)
+          [ -s frames.json ] && args+=(--frames frames.json)
+          [ -s assets.json ] && args+=(--assets assets.json)
+          [ -s mutation.json ] && args+=(--mutation mutation.json)
+          node scripts/evidence.ts --out evidence.json "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-${{ matrix.os }}
+          path: evidence.json
       # The one-line start before the package is on npm: the tgz `npm pack` makes, run by
       # `npx --yes ./kiln-engine-*.tgz new mygame` in an empty folder with a fresh npm cache, then
       # solve, test, a starter template and the MCP server as the written .mcp.json starts it
