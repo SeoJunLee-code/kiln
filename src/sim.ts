@@ -15,12 +15,11 @@ export const ACTIONS = ['left', 'right', 'up', 'down', 'a', 'b', 'enter'];
  * holds a key's own name and its action together (D: `d` and `right`, Space: `space` and `a`).
  * Not sent over the network (net games use the actions).
  */
-/*typed*/export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];/*/typed*/
+export const KEY_NAMES = [...'cdefghijklmnopqrstuvwxyz0123456789', 'escape', 'space', 'tab', 'shift', 'backspace', 'delete', 'minus', 'plus', 'comma', 'period', 'slash'];
 /** An action, a key name, or the mouse button (`mouse`, held while it is down). */
-/*typed*/export const INPUTS = [...ACTIONS, ...KEY_NAMES, 'mouse'];/*/typed*/
+export const INPUTS = [...ACTIONS, ...KEY_NAMES, 'mouse'];
 export type InputScript = Map<number, [string, boolean][]>;
 
-/*typed*/
 /** Input script: one `TICK ACTION down|up` per line. */
 export function parseInput(text: string, file = 'input'): InputScript {
   const script: InputScript = new Map();
@@ -63,7 +62,6 @@ export function parseInput(text: string, file = 'input'): InputScript {
   if (diags.length) throw new KilnFail(diags);
   return script;
 }
-/*/typed*/
 
 // Axis tables: position field and the matching size field. 2D scenes simply never move on z.
 const P = ['x', 'y', 'z'], S = ['w', 'h', 'd'];

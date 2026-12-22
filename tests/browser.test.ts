@@ -1847,8 +1847,8 @@ test('browser: a built 2D game whose page cannot start workers steps a big world
   }
 });
 
-// A built page has no reader of input files (src/build.ts, the mark `typed`): it goes back by what it kept of the keys, the
-// pointer and the buttons pressed, to the states a run of the recorded input has.
+// A built page goes back by the input it recorded, to the states a run of that input has. (Until
+// 2026-12-22 nothing tested that in a build.)
 test('browser: a built page goes back to an earlier tick and on again, and takes other input from there', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { run } = await import('../src/run.ts');

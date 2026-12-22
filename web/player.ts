@@ -9,8 +9,7 @@ import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
 import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
-import { frameOf, hash, labelText, step, tileRows } from '../src/sim.ts';
-/*typed*/import { parseInput } from '../src/sim.ts';/*/typed*/
+import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*play*/import { physicsHash } from '../src/physics.ts';
@@ -252,7 +251,7 @@ try {
     world.pre = mods.pre;
     world.post = mods.post;
     expects = parseExpects(s.expects, world, cfg.scene);
-    script = /*play*/replay !== null ? parseInput(replay, 'input') : /*/play*/new Map();
+    script = replay === null ? new Map() : parseInput(replay, 'input');
     log = [];
     ahead = 0;
     held.clear();
@@ -652,12 +651,11 @@ try {
   // the start (`from0`) and may stop on the way, at a time (`until`).
   const forward = (t: number/*play*/, from0 = false, until = Infinity/*/play*/): void => {
     if (t < world.tick/*play*/ || from0/*/play*/) {
-      // (What was pressed is in `script` as it is in the log, line for line.)
-      const was = log, pressed = script, last = ahead;
+      const was = log, last = ahead;
       reset();
       log = was;
       ahead = last;
-      if (replay === null) script = pressed;
+      if (replay === null) script = parseInput(was.join('\n'), 'input');
     }
     const over = (): boolean => world.events.some((e) => e.name === 'load' && !!e.a);
     while (world.tick < t && !over()/*play*/ && performance.now() < until/*/play*/) { step(world, script); evalTick(world, expects); /*play*/changes?.(world);/*/play*/ dots?.update(world); }

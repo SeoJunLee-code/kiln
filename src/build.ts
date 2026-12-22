@@ -252,7 +252,6 @@ export const MARKS = [
   'synth',
   'tint',
   'turned',
-  'typed',
   'ui',
   'vram',
   'widgets',
@@ -612,8 +611,6 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('rigid') || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](rigid|joint|impulse|force|drive)['"`]/ : /^\s+(rigid|joint|impulse|force|drive)(\s|$)/m).test(codeOf(f, t)))) marks.add('body');
   // A backend that hands its bodies over in one block (box2d, box3d): src/rigid.ts then reads that, not body by body.
   if (parts.has('box2d') || parts.has('box3d')) marks.add('block');
-  // A view's walk and a pad's sticks are written down as lines of input and read back (`parseInput`); a build replays no file.
-  if (parts.has('arm') || parts.has('pad')) marks.add('typed');
 
   // Engine: what the player imports, found by following imports after types are stripped;
   // of the parts it fetches later, only the ones this game uses. Engine files go out
