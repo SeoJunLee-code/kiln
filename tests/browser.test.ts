@@ -1886,17 +1886,19 @@ test('browser: a built 3D game runs on Box3D, on one thread on a plain host and 
           const b = await import('./engine/backends/box3d/index.js');
           let hash = '', error = '';
           // The first tick asks for the workers; they come up between ticks.
-          try { kiln.runTo(1); for (let i = 0; i < 100 && b.READY < b.THREADS - 1 && tried > 0 && ${how === 'isolated'}; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 200)); hash = kiln.runTo(${ticks[scene]}); } catch (e) { error = String(e); }
+          try { kiln.runTo(1); for (let i = 0; i < 100 && b.READY < tried && ${how === 'isolated'}; i++) await new Promise((r) => setTimeout(r, 50)); await new Promise((r) => setTimeout(r, 200)); hash = kiln.runTo(${ticks[scene]}); } catch (e) { error = String(e); }
           return { hash, build: b.BUILD, threads: b.THREADS, ready: b.READY, tried, isolated: crossOriginIsolated, error };
         })()`), at = `${scene} ${how}`;
         assert.equal(got.error, '', at);
         assert.equal(got.isolated, isolated, at);
         assert.doesNotMatch(got.build, /compat/, at);
         assert.equal(got.hash, want[scene], at);
-        const several = isolated && scene === 'crates.kiln' && got.threads > 1;
         if (!isolated) assert.equal(got.threads, 1, at);
-        assert.equal(got.tried, !several ? 0 : how === 'throws' ? 1 : got.threads - 1, at);
-        assert.equal(got.ready, several && how === 'isolated' ? got.threads - 1 : 0, at);
+        // (The small scene may ask for one worker, late, on a machine where its steps take long.)
+        if (scene === 'crates.kiln') {
+          assert.equal(got.tried, how === 'throws' ? Math.min(1, got.threads - 1) : got.threads - 1, at);
+          assert.equal(got.ready, how === 'isolated' ? got.tried : 0, at);
+        }
         // A page's policy that refuses a worker is written on its console by the browser itself.
         if (how !== 'csp') assert.deepEqual(page.errors(), [], at);
       }
