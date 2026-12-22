@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { BUNDLE_PLATFORMS, KILN_FILES, NODE, engineProgram, kilnFiles, readme, tarFile, unixStart, windowsStart } from '../src/bundle.ts';
 import { readFileSync } from 'node:fs';
 import { bundled, fromPackage, kilnScript, nodeCommand } from '../src/bundled.ts';
-import { electronArgs, isElectron } from '../src/chrome.ts';
+import { AWAKE, electronArgs, isElectron, launchArgs } from '../src/chrome.ts';
 import { ELECTRON } from '../src/package.ts';
 
 /** A ustar archive of the given files, as `tar` writes one. */
@@ -89,5 +89,11 @@ test('Electron is told from Chrome, and started on engine.cjs without needing a 
   if (process.platform === 'linux') {
     assert.ok(args.includes('--ozone-platform=headless') && args.includes('--no-sandbox'));
     assert.ok(!electronArgs('/nowhere/electron', { window: { width: 9, height: 9 } }, '/tmp/p').includes('--ozone-platform=headless'));
+  }
+});
+
+test('a browser is told not to hold back a page left behind another, whichever it is and with a window or none', () => {
+  for (const o of [{}, { window: { width: 9, height: 9 } }]) for (const args of [launchArgs(o, '/tmp/p'), electronArgs('/nowhere/electron', o, '/tmp/p')]) {
+    for (const a of AWAKE) assert.ok(args.includes(a), a);
   }
 });
