@@ -1,3 +1,4 @@
+// Superseded: the change is on its own branch from main, claude/reload-first-picture. Kept with fast.patch as the first trial.
 // The engine as it is, copied to a folder of its own with `fast.patch` on it. `src/` and `web/` here are not
 // touched: the patch is what they would have to change for a saved file to show within 0.1 s.
 //   node lab/verify-proof/engine.ts   prints the folder (for a look by hand: node FOLDER/src/cli.ts play GAME)

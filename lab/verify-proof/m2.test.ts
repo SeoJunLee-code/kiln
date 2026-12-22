@@ -1,10 +1,11 @@
 // The M2 run with a model that is written here: what is sent, what it may cost, what each arm is told. Nothing is sent.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CALL_USD, filesIn, judge, request, run, system, table } from './m2.ts';
+import { keys, open, publish, usable } from './m2seal.ts';
 import type { Reply, Send } from './m2.ts';
 
 const M = 'claude-sonnet-5-6', dir = (): string => mkdtempSync(join(tmpdir(), 'kiln-m2-test-')), SYS = 'x'.repeat(30000);
@@ -43,6 +44,20 @@ test('both arms go on from one draft, and each hears only its own answer', async
   assert.equal(readdirSync(join(out, 'finished')).length, 4);
   for (const id of readdirSync(join(out, 'finished'))) assert.match(id, /^[0-9a-f]{8}$/);
   assert.equal(Object.keys(JSON.parse(readFileSync(join(out, 'arms.json'), 'utf8'))).length, 4);
+});
+
+test('what goes out does not tell the arm, and the key opens the rest', async () => {
+  const work = dir(), out = dir(), k = keys();
+  const got = await run({ problems, models: [M], effort: 'medium', max: 4, out: work, sys: SYS, log: quiet }, async () => reply(GAME), (arm) => ({ text: `answer of ${arm}\nwrong: x`, ok: false, ms: 1 }));
+  publish(work, out, k.pub, '14 calls');
+  const files = readdirSync(out, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
+  for (const f of files) { assert.equal(statSync(f).mtimeMs, 1000); assert.doesNotMatch(readFileSync(f, 'utf8'), /prove|"test"|answer of/, f); }
+  assert.deepEqual(readdirSync(out).sort(), ['finished', 'sealed.json', 'totals.md']);
+  const sealed = readFileSync(join(out, 'sealed.json'), 'utf8'), back = open(sealed, k.pem);
+  assert.deepEqual(Object.keys(JSON.parse(back['arms.json'])).sort(), got.rows.map((r) => r.id).sort());
+  assert.throws(() => open(sealed, keys().pem));
+  // Asked before anything is sent.
+  assert.throws(() => usable('')); assert.throws(() => usable('no key')); usable(k.pub);
 });
 
 test('it stops at an answer that is ok, at the calls of a pilot, and at the cap', async () => {

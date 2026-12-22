@@ -2,11 +2,12 @@
 // most three times. Two arms: `prove` gets the answer of this folder (cli.ts prove), `test` gets what an agent
 // gets today (kiln check, kiln test). Both go on from the same first draft, so what differs is the answer alone.
 //   node lab/verify-proof/m2.ts --dry [--pilot]                     what it would send and the most it can cost
-//   node lab/verify-proof/m2.ts --pilot [--out DIR]                 SPENDS MONEY: five calls, on requests that are not measured
-//   node lab/verify-proof/m2.ts --problems N [--models A] [--max-usd 4] [--spent X] [--out DIR]      SPENDS MONEY
+//   node lab/verify-proof/m2.ts --pilot --seal-to KEY [--out DIR]   SPENDS MONEY: five calls, on requests that are not measured
+//   node lab/verify-proof/m2.ts --problems N --seal-to KEY [--models A] [--max-usd 4] [--spent X] [--out DIR]      SPENDS MONEY
 // Before a call the worst it can cost is added to what is spent (--spent: what the pilot took): past the cap,
 // or past $0.15 for the one call, it is not made. Whether a finished game is the one asked for is counted by
-// somebody else from the answer key, on folders whose names do not tell the arm (out/finished, out/arms.json).
+// somebody else from the answer key, on folders whose names do not tell the arm (out/finished). Which arm is
+// which, the replies and the table are sealed to KEY (m2seal.ts), and the log gives only totals: both are open to all.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,6 +19,7 @@ import { context } from '../../scripts/agenteval.ts';
 import { clientOptions } from '../../scripts/batch/judgebatch.ts';
 import { PRICE, usd } from '../sentence-make/model/run.ts';
 import { HOW } from './hand.ts';
+import { publish, usable } from './m2seal.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), CLI = join(ROOT, 'src/cli.ts'), OURS = join(ROOT, 'lab/verify-proof/cli.ts');
 export const CALL_USD = 0.15, TOTAL_USD = 4, FIXES = 3, PILOT = 5, MOST_TOKENS = 16000, LEAST_TOKENS = 3000;
@@ -187,7 +189,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const m of models) { const { r, worst } = request(m, sys, { turns: [], tokens: 0 }, ask(problems[0].s), effort); console.log(`${m}: first call max_tokens ${r.max_tokens}, at the most $${worst.toFixed(4)}`); }
     console.log(`dry: ${problems.length} requests, ${models.length} models, at most ${pilot ? PILOT : problems.length * models.length * (1 + 2 * FIXES)} calls; stops before $${max}; nothing was sent`);
   } else {
-    const { rows, spent: all, calls, stopped } = await run({ problems, models, effort, max, spent, calls: pilot ? PILOT : undefined, fixes: pilot ? 1 : FIXES, out, sys }, await sdk()), text = `${table(rows)}\n\n${calls} calls, $${(all - spent).toFixed(4)} spent${spent ? ` ($${all.toFixed(4)} with the pilot)` : ''} of $${max}${stopped ? `; stopped: ${stopped}` : ''}`;
-    writeFileSync(join(out, 'summary.md'), `${text}\n`); console.log(`\n${text}`);
+    const pub = opt('--seal-to') ?? '';
+    try { usable(pub); } catch { console.log('fail --seal-to: the line that m2seal.ts keys DIR gives'); process.exit(2); }
+    const work = mkdtempSync(join(tmpdir(), 'kiln-m2-work-')), api = await sdk();
+    let made = 0, totals = 'stopped by an error before the end';
+    // Which request and arm a call is for stays out of the log.
+    const send: Send = async (r) => { console.log(`call ${++made}`); return api(r); };
+    try {
+      const { rows, spent: all, calls, stopped } = await run({ problems, models, effort, max, spent, calls: pilot ? PILOT : undefined, fixes: pilot ? 1 : FIXES, out: work, sys, log: () => {} }, send), text = `${table(rows)}\n\n${calls} calls, $${(all - spent).toFixed(4)} spent${spent ? ` ($${all.toFixed(4)} with the pilot)` : ''} of $${max}${stopped ? `; stopped: ${stopped}` : ''}`;
+      writeFileSync(join(work, 'summary.md'), `${text}\n`);
+      // What was spent goes on into --spent; replies cut off decide the caps of the next run.
+      totals = `${calls} calls, $${(all - spent).toFixed(4)} spent, $${all.toFixed(4)} in all of $${max}; ${rows.length} games, ${rows.filter((r) => r.ended === 'cut off').length} void by a reply cut off${stopped ? `; stopped: ${stopped}` : ''}`;
+    } finally { publish(work, out, pub, totals); console.log(totals); }
   }
 }
