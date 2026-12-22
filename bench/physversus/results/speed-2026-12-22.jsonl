@@ -1,0 +1,90 @@
+{"scene":"heap1000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":0,"p95":1.7127990000000182,"max":2.2859109999999987,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX default (native)","run":0,"p95":1.59495,"max":1.78556,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX recommended (native)","run":0,"p95":5.90713,"max":6.84225,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX default (native)","run":1,"p95":2.2397,"max":2.9383,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX recommended (native)","run":1,"p95":7.79578,"max":9.10962,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":1,"p95":1.7148290000000088,"max":2.8755429999999933,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX recommended (native)","run":2,"p95":7.20771,"max":10.313,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":2,"p95":1.4348699999999894,"max":2.298810000000003,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX default (native)","run":2,"p95":1.26293,"max":1.54209,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":3,"p95":1.38536000000002,"max":2.4079959999999687,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX default (native)","run":3,"p95":1.3809,"max":1.8823,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX recommended (native)","run":3,"p95":7.8785,"max":8.48333,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX default (native)","run":4,"p95":2.07266,"max":2.24332,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":1,"side":"PhysX recommended (native)","run":4,"p95":9.192,"max":12.65,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":4,"p95":2.2311090000000036,"max":3.811306000000002,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":0,"p95":3.232783999999981,"max":4.980891999999983,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX default (native)","run":0,"p95":2.97303,"max":9.1552,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX recommended (native)","run":0,"p95":8.2286,"max":9.54991,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX default (native)","run":1,"p95":1.92177,"max":5.82436,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX recommended (native)","run":1,"p95":6.98078,"max":10.921,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":1,"p95":1.5870110000000182,"max":2.502648000000022,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX recommended (native)","run":2,"p95":6.3028,"max":7.328,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":2,"p95":1.5157879999999864,"max":2.6610149999999635,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX default (native)","run":2,"p95":1.70155,"max":4.15876,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":3,"p95":1.4974970000000098,"max":2.2203189999999893,"deep":0.9002499282360077,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX default (native)","run":3,"p95":1.9793,"max":2.61342,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX recommended (native)","run":3,"p95":6.56414,"max":8.02813,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX default (native)","run":4,"p95":1.73623,"max":3.28814,"deep":0.8318680859976668,"out":0}
+{"scene":"heap1000","threads":4,"side":"PhysX recommended (native)","run":4,"p95":6.58746,"max":12.7554,"deep":0.023568683920172084,"out":0}
+{"scene":"heap1000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":4,"p95":1.3128789999999526,"max":4.789314999999988,"deep":0.9002499282360077,"out":0}
+{"scene":"heap4800","threads":1,"side":"Kiln 3D (WASM, box3d)","run":0,"p95":6.810408999999936,"max":8.648532000000046,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX default (native)","run":0,"p95":12.1325,"max":16.5474,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX recommended (native)","run":0,"p95":37.7995,"max":43.7011,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX default (native)","run":1,"p95":12.8702,"max":15.5171,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX recommended (native)","run":1,"p95":42.7865,"max":46.7105,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":1,"side":"Kiln 3D (WASM, box3d)","run":1,"p95":6.903372999999874,"max":8.616837999999916,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX recommended (native)","run":2,"p95":39.1645,"max":42.5683,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":1,"side":"Kiln 3D (WASM, box3d)","run":2,"p95":7.4014720000000125,"max":10.957033999999908,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX default (native)","run":2,"p95":11.5201,"max":14.268,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":1,"side":"Kiln 3D (WASM, box3d)","run":3,"p95":7.651162999999997,"max":10.684424999999976,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX default (native)","run":3,"p95":11.6802,"max":12.7605,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX recommended (native)","run":3,"p95":43.0785,"max":46.7453,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX default (native)","run":4,"p95":12.5382,"max":13.922,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":1,"side":"PhysX recommended (native)","run":4,"p95":44.1331,"max":44.6722,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":1,"side":"Kiln 3D (WASM, box3d)","run":4,"p95":8.426310999999941,"max":11.571183000000019,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":4,"side":"Kiln 3D (WASM, box3d)","run":0,"p95":3.811570999999958,"max":9.038575999999978,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX default (native)","run":0,"p95":7.0626,"max":9.41285,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX recommended (native)","run":0,"p95":19.9609,"max":25.6009,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX default (native)","run":1,"p95":6.62945,"max":9.24585,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX recommended (native)","run":1,"p95":19.6217,"max":21.3374,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":4,"side":"Kiln 3D (WASM, box3d)","run":1,"p95":5.030485999999996,"max":12.971615999999983,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX recommended (native)","run":2,"p95":19.3373,"max":23.6611,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":4,"side":"Kiln 3D (WASM, box3d)","run":2,"p95":5.0092220000000225,"max":11.598097999999993,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX default (native)","run":2,"p95":7.15402,"max":8.60355,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":4,"side":"Kiln 3D (WASM, box3d)","run":3,"p95":4.905381000000034,"max":11.494302999999945,"deep":1.1138496920466423,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX default (native)","run":3,"p95":6.81894,"max":8.85471,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX recommended (native)","run":3,"p95":19.6398,"max":21.4144,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX default (native)","run":4,"p95":6.81279,"max":8.0434,"deep":2.634088163125492,"out":0}
+{"scene":"heap4800","threads":4,"side":"PhysX recommended (native)","run":4,"p95":18.5664,"max":20.46,"deep":0.031529579979816535,"out":0}
+{"scene":"heap4800","threads":4,"side":"Kiln 3D (WASM, box3d)","run":4,"p95":5.116623000000004,"max":18.94788499999993,"deep":1.1138496920466423,"out":0}
+{"scene":"heap10000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":0,"p95":17.903091000000018,"max":26.304141000000072,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX default (native)","run":0,"p95":49.5377,"max":54.4909,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX recommended (native)","run":0,"p95":119.639,"max":126.006,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX default (native)","run":1,"p95":47.6621,"max":61.7096,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX recommended (native)","run":1,"p95":115.488,"max":125.445,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":1,"p95":20.83144900000002,"max":26.644407,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX recommended (native)","run":2,"p95":124.927,"max":143.637,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":2,"p95":18.91753800000015,"max":26.30330600000002,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX default (native)","run":2,"p95":40.1074,"max":44.6685,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":3,"p95":16.015586999999982,"max":18.070926999999756,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX default (native)","run":3,"p95":39.2488,"max":47.9609,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX recommended (native)","run":3,"p95":110.542,"max":167.836,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX default (native)","run":4,"p95":42.7572,"max":55.2667,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":1,"side":"PhysX recommended (native)","run":4,"p95":120.456,"max":132.171,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":1,"side":"Kiln 3D (WASM, box3d)","run":4,"p95":17.692107000000078,"max":22.44534099999987,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":0,"p95":7.402973999999972,"max":11.464623000000074,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX default (native)","run":0,"p95":17.8786,"max":21.765,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX recommended (native)","run":0,"p95":40.6737,"max":48.1001,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX default (native)","run":1,"p95":18.1658,"max":24.0514,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX recommended (native)","run":1,"p95":42.3277,"max":47.5144,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":1,"p95":8.453983999999991,"max":15.761105000000043,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX recommended (native)","run":2,"p95":39.5763,"max":43.7915,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":2,"p95":7.918663000000038,"max":11.754873999999973,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX default (native)","run":2,"p95":18.5656,"max":26.9058,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":3,"p95":7.348860999999943,"max":18.415692000000035,"deep":1.464757602661848,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX default (native)","run":3,"p95":17.2774,"max":24.4967,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX recommended (native)","run":3,"p95":37.1143,"max":48.7223,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX default (native)","run":4,"p95":18.5921,"max":21.1043,"deep":5.400869920158313,"out":0}
+{"scene":"heap10000","threads":4,"side":"PhysX recommended (native)","run":4,"p95":41.3234,"max":49.0915,"deep":0.046442463605633755,"out":0}
+{"scene":"heap10000","threads":4,"side":"Kiln 3D (WASM, box3d)","run":4,"p95":7.518008000000009,"max":13.485320000000002,"deep":1.464757602661848,"out":0}
