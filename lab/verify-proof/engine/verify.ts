@@ -89,7 +89,7 @@ const KEYS_SAID: [string, RegExp][] = [['left', /\bleft\b|왼쪽/i], ['right', /
 /** A `See` that says that something becomes otherwise. */
 const CHANGES = /\bgo(?:es)?\b|turns?\b|opens?\b|closes?\b|lights?\b|moves?\b|walks?\b|changes?\b|becomes?\b|comes? back|returns?\b|는다|준다|바뀌|꺼|켜|열|돌아|움직|간다|온다/i;
 /** Something on the screen that is not as the row says: what, which side to change, and how. */
-interface Seen { text: string; mend: 'game' | 'promise'; do: string }
+interface Seen { text: string; mend: 'game' | 'promise'; do: string; sure?: boolean }
 /** A `See` that speaks of a number to be read. */
 const COUNTS = /count|score|goes? (up|down)|one (more|less)|number|\bis \d|again|는다|준다|늘|줄|점수|개수|오른다/i;
 /** Words of a `See` that speak of the screen. */
@@ -301,6 +301,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const seen = await looking;
     lap('look');
     const late = must.filter((k) => !state.has(k.id)).length, count = (s: string): number => [...state.values()].filter((x) => x === s).length;
+    // What is read out of the words of a row is a guess. KILN_GUESS=0: it is told and holds nothing up, to measure what the guesses are worth.
+    const guesses: string[] = [], GUESS = process.env.KILN_GUESS !== '0';
     const wides: string[] = [], says = (n?: number) => (v: string): boolean => n !== undefined && /^\d+$/.test(v) && wordOf(game.rows[n]?.text ?? '', +v) !== undefined;
     const offer = (c: Case, r: Record_, n?: number, of?: (name: string) => boolean): string[] => tells(right.get(c.id)!.record!, r, still.get(c.id)?.record, false, of, says(n));
     // A line for a demand that is not met: true of the game, and false of a copy that breaks the very thing. None is offered when there is none.
@@ -322,7 +324,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     const openedBy = (is: string): Set<string> => new Set(game.cases.filter((c) => c.tags.some((x) => game.rows[x.n]?.is === is)).flatMap((c) => right.get(c.id)!.opened ?? []));
     /** What a person would see of the row on the screen, held against what it says. */
     const onScreen = (n: number, mine: Case[]): Seen[] => {
-      const row = game.rows[n], out: Seen[] = [], wrong = (text: string, todo: string): void => void out.push({ text, mend: 'game', do: todo }), short = (text: string, todo: string): void => void out.push({ text, mend: 'promise', do: todo });
+      const row = game.rows[n], out: Seen[] = [], wrong = (text: string, todo: string, sure = false): void => void out.push({ text, mend: 'game', do: todo, ...(sure ? { sure } : {}) }), short = (text: string, todo: string): void => void out.push({ text, mend: 'promise', do: todo });
       if (!row) return out;
       const words = saidWords(row.text), lines = asks(n), plays = mine.map((c) => right.get(c.id)!);
       // The scene it names is the one that opens.
@@ -340,7 +342,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         // An end that nobody sees is none: nothing opens, nothing waits for its event, and no text changes after it.
         const of = (re: RegExp): string[] => lines.flatMap((l) => re.exec(l)?.[1] ?? []).filter((e) => e !== 'load'), ends = of(/^expect event ([\w-]+)/).length ? of(/^expect event ([\w-]+)/) : of(/^expect count ([\w-]+) == [1-9]/);
         const waits = (e: string): boolean => [...game.files].some(([f, x]) => f.endsWith('.kiln') && new RegExp(`^ {2}when ${e}\\b|trigger \\S+ ${e} \\S*(?:load|emit|despawn):|(?:then=|timer \\S+ )${e} (?:load|emit)`, 'm').test(x));
-        if (ends.length && !opened.length && ends.every((e) => !waits(e) && !plays.some((p) => p.after?.[e]))) wrong(`'${ends.at(-1)}' comes, and nothing on the screen shows it: no scene opens, no text changes and no line waits for it`, `show that it is ${row.is === 'win' ? 'won' : 'lost'}: when ${ends.at(-1)} load: a scene that says so`);
+        if (ends.length && !opened.length && ends.every((e) => !waits(e) && !plays.some((p) => p.after?.[e]))) wrong(`'${ends.at(-1)}' comes, and nothing on the screen shows it: no scene opens, no text changes and no line waits for it`, `show that it is ${row.is === 'win' ? 'won' : 'lost'}: when ${ends.at(-1)} load: a scene that says so`, true);
       }
       // A count that goes up is one that can be read, and reads as it is.
       for (const c of mine) for (const x of c.tags.filter((y) => y.n === n)) {
@@ -391,7 +393,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
         else if (d.kind === 'about') { const text = `its expects fail on no copy that touches what it speaks of (${d.says})${by ? '' : `; no line that would show it was found, its play ends at ${Math.max(...mine.map((c) => right.get(c.id)!.ticks))}`}`; why.push(text); loose.push({ why: 'off', ...first, ...by, text }); }
         else { const text = `it says ${d.says}, and with ${at.by === 1 ? 'one more' : 'one less'} in ${at.file}:${at.line} '${at.was.trim()}' it holds as well`; why.push(text); loose.push({ why: 'number', ...first, ...by, text }); }
       }
-      for (const { v, at } of about.get(n)!.lacks) { const text = at ? `it says ${v}, and ${at.file}:${at.line} '${at.was.trim()}' has another number` : `it says ${v}, and neither a rule of the game nor an expect of it has that number`; why.push(text);
+      for (const { v, at } of about.get(n)!.lacks) { const text = at ? `it says ${v}, and ${at.file}:${at.line} '${at.was.trim()}' has another number` : `it says ${v}, and neither a rule of the game nor an expect of it has that number`; if (!at && !GUESS) { guesses.push(`check ${n}: ${text}`); continue; } why.push(text);
         // Where the game has that number at some tick of the row's own play, that is the line.
         const by = mine.flatMap((c) => Object.entries(right.get(c.id)!.record!.at).flatMap(([t, f]) => Object.entries(f).filter(([k, x]) => x === String(v) && /\.tally\.n$|\.label\.text$/.test(k) && ofRow(n)(k)).map(([k]) => ({ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: `expect at ${t} ${k} == ${v}` }))))[0];
         loose.push({ why: 'number', ...first, ...by, text, ...(at ? { mend: 'game' as const, do: `make it ${v} in ${at.file}:${at.line}` } : {}) }); }
@@ -400,10 +402,13 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
       // What is to be seen is said of the screen: a row that speaks of it and whose expects name nothing that is on it says less than it promises.
       const see = game.rows[n]?.see ?? '';
       if (ON_SCREEN.test(see) && !mine.some((c) => (right.get(c.id)!.sight ?? []).some((x) => x.how !== 'nothing to see' && tags(c, x.line).includes(n)) || c.tags.some((x) => x.n === n && /expect (gone|event load|count load)\b/.test(game.files.get(c.from)!.split('\n')[x.line - 1])))) {
+        const text = 'it speaks of what is to be seen, and its expects ask of nothing on the screen';
+        if (!GUESS) { guesses.push(`check ${n}: ${text}`); } else {
         const by = mine.flatMap((c) => { const r = still.get(c.id)?.record, [line, ...or] = r ? tells(right.get(c.id)!.record!, r, undefined, true, ofRow(n), says(n)) : []; return line ? [{ from: c.from, line: c.tags.find((x) => x.n === n)!.line, add: line, or }] : []; })[0];
-        why.push('it speaks of what is to be seen, and its expects ask of nothing on the screen'); loose.push({ why: 'blind', ...(by ?? first) });
+        why.push(text); loose.push({ why: 'blind', ...(by ?? first) }); }
       }
-      for (const { text, mend, do: todo } of onScreen(n, mine)) {
+      for (const { text, mend, do: todo, sure } of onScreen(n, mine)) {
+        if (!sure && !GUESS) { guesses.push(`check ${n}: ${text}`); continue; }
         why.push(text);
         // Of what is gone, the line is at hand: a thing the row names (or that its own events are of) that was there and is not.
         const by = !/^it says that something is gone/.test(text) ? undefined : mine.flatMap((c) => { const names = right.get(c.id)!.left ?? [], x = names.find((y) => ofRow(n)(y)), at = right.get(c.id)!.record!.end; return x ? [{ from: c.from, line: c.tags.find((y) => y.n === n)!.line, add: `expect gone ${x} by ${at}` }] : []; })[0];
@@ -431,7 +436,7 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     ms.all = Math.round(now() - began);
     return {
       answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || odd.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.some((k) => !let_(k)) || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, unlike: odd, twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set(wides)], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
+      look: seen, unlike: odd, twice, rows, unpromised, untouched: untouched.filter((k) => !let_(k)), extra, looks: onlyLooks, failed, hidden, self, adds, unsaid, wide: [...new Set([...guesses, ...wides])], bases: Object.fromEntries(game.cases.map((c) => { const at = right.get(c.id)?.record?.at ?? {}; return [c.from, { idle: still.get(c.id)?.record?.at, start: at[Math.min(...Object.keys(at).map(Number))] }]; })), untested: must.filter((k) => k.kind === 'cond' && ['same', 'idle'].includes(state.get(k.id) ?? '')), rest: more.filter((k) => state.get(k.id) === 'changed' && !looks.has(k.id)), first: Object.fromEntries(game.cases.flatMap((c) => c.tags.map((x) => [x.n, { from: c.from, line: x.line }] as const)).reverse()), ms, copyStates: [...state],
       copies: { all: must.length + more.length, played: state.size, must: must.length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }

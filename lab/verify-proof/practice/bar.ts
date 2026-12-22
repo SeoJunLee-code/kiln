@@ -3,8 +3,8 @@
 //   machine   with what the game does now (the worst case), without and with the memory of what failed (engine/memory.ts)
 //   liar      the same, and of every rule that no row speaks of it says that nobody asked for it
 //   reader    by someone who sees the request, the table and the plays, and not the game: --answers FILE
-// The questions that have no answer yet are written out for the reader; run again with them answered until none is left.
-//   node lab/verify-proof/practice/bar.ts DIR [--answers FILE] [--questions OUT] [--part I/N] [--right] [--list]
+// --machine: only the first of them. The questions that have no answer yet are written out for the reader; run again with them answered until none is left.
+//   node lab/verify-proof/practice/bar.ts DIR [--answers FILE] [--questions OUT] [--part I/N] [--right] [--machine] [--list]
 // DIR holds the right games, a folder each, and defects.json: [{ game, kind, what, file, edits: [[from, to]] }].
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -96,7 +96,7 @@ async function judge(game: string, d?: Defect, way: Way = 'kept'): Promise<Judge
   }
   const now = await verify(dir, { budget: d ? 1 : 5 }), a = ANSWER[now.answer];
   if (a !== 'unproved') return { now, machine: a, memory: a === 'right' && failed ? 'unproved' : a, liar: a, liarMemory: a === 'right' && failed ? 'unproved' : a, reader: a, readerMemory: a === 'right' && failed ? 'unproved' : a, by: now, extra: now.extra?.length ?? 0 };
-  const m = ANSWER[(await complete(copy())).v.answer], l = ANSWER[(await complete(copy(), true)).v.answer], by = await reader(copy(), game, now);
+  const m = ANSWER[(await complete(copy())).v.answer], quick = process.argv.includes('--machine'), l = quick ? m : ANSWER[(await complete(copy(), true)).v.answer], by = quick ? now : await reader(copy(), game, now);
   return { now, machine: m, memory: m === 'right' && failed ? 'unproved' : m, liar: l, liarMemory: l === 'right' && failed ? 'unproved' : l, reader: ANSWER[by.answer], readerMemory: by.answer === 'right by its promise' && failed ? 'unproved' : ANSWER[by.answer], by, extra: by.extra?.length ?? 0 };
 }
 
