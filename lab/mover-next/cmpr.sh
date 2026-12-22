@@ -1,0 +1,3 @@
+# cmpr.sh NEW PHYS PARTS SEEDS : paired compare with main, only "more"
+S=/tmp/claude-0/s/137160407198/scratchpad; node -e '
+const fs=require("fs"),S=process.argv[1]+"/g3/";const [r,p,parts,seeds]=process.argv.slice(2);for(const [x,n] of [["m4","a"],[r,"b"]]){const o={};for(const part of parts.split(" "))for(const s of seeds.split(" ")){const j=JSON.parse(fs.readFileSync(`${S}${x}-${p}-${s}-${part}.json`));for(const c in j)for(const k in j[c])((o[c]??={})[k]??=[]).push(...j[c][k]);}fs.writeFileSync(S+n+".json",JSON.stringify(o));}' $S "$1" "$2" "$3" "$4"; node $S/w/bench/physbench/movergate3.ts compare $S/g3/a.json $S/g3/b.json | grep "more"

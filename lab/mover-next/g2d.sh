@@ -1,0 +1,5 @@
+# g2d.sh ROOTNAME : all 2D gates of a checkout into g2/ROOT-part.txt and prr
+S=/tmp/claude-0/s/137160407198/scratchpad; R=$1; rm -f $S/rev/$R; ln -sfn $S/$R $S/rev/$R; cd $S/w
+(for s in 41 42 43 44; do for a in "" --apart; do echo "p $R box2d $s $a"; done; done; for part in row rowload carry skim push rooms joint; do echo "g $R box2d $part"; done) | xargs -P4 -L1 bash -c 'if [ $0 = p ]; then bash '$S'/pr1.sh $1 $2 $3 $4; else node bench/physbench/movergate.ts --root '$S'/$1 --physics $2 --only $3 > '$S'/g2/$1-$3.txt 2>&1; fi'
+cat $S/prr.$R.box2d.* | awk -v n="$R" '/load [12]:/{split($6,a,"/");s+=a[1];l+=$10;t+=a[2]}/load 0:/{split($6,a,"/");z+=a[1];tz+=a[2]}END{print n,"plate loaded stopped",s,"/",t,"lost",l,"| empty",z,"/",tz}'
+for p in row rowload skim push rooms joint; do paste -d'\n' $S/g2/box2d-$p-m4.txt $S/g2/$R-$p.txt | cut -c1-150; done; grep ceiling $S/g2/$R-carry.txt; awk '/rides=/{for(i=1;i<=NF;i++){if($i~/^fell=/){split($i,a,"=");f+=a[2]}if($i~/^sunk/){split($i,a,"=");k+=a[2]}}}END{print "carry fell",f,"sunk",k}' $S/g2/$R-carry.txt

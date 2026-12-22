@@ -1,0 +1,3 @@
+import fs from 'node:fs'; const S='/tmp/claude-0/s/137160407198/scratchpad/g3/'; const [p,parts,seeds,...roots]=process.argv.slice(2);
+const o={}; for(const r of roots)for(const part of parts.split(' '))for(const s of seeds.split(' ')){let j;try{j=JSON.parse(fs.readFileSync(`${S}${r}-${p}-${s}-${part}.json`));}catch{continue;} for(const c in j)for(const k in j[c])(((o[c+' | '+k]??={})[r])??=[]).push(...j[c][k]);}
+console.log('cell'.padEnd(52),'runs',roots.map(r=>r.padStart(6)).join('')); for(const c in o){const n=roots.map(r=>(o[c][r]??[]).filter(v=>c.endsWith('carried')?v>0:v).length); if(n.some(Boolean))console.log(c.padEnd(52),String(o[c][roots[0]].length).padStart(4),n.map(x=>String(x).padStart(6)).join(''),n[n.length-1]>n[0]?'  MORE':'');}

@@ -1,0 +1,284 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 10f3b96..a280a2b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -116,7 +116,9 @@ endif()
+ # objects are built with the same atomics/bulk-memory features as the executables that
+ # link them, otherwise wasm-ld rejects --shared-memory. Top level only, so a FetchContent
+ # consumer keeps control of its own threading model.
+-if (EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL)
++# Kiln (k3/box3d.patch): BOX3D_PTHREADS=OFF builds without threads (a page that is not cross-origin isolated).
++option(BOX3D_PTHREADS "Emscripten: build with pthreads" ON)
++if (EMSCRIPTEN AND PROJECT_IS_TOP_LEVEL AND BOX3D_PTHREADS)
+ 	set(EMSCRIPTEN_PTHREADS_COMPILER_FLAGS "-pthread -s USE_PTHREADS=1")
+ 	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
+ 	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
+diff --git a/src/contact.c b/src/contact.c
+index c0c8247..459d778 100644
+--- a/src/contact.c
++++ b/src/contact.c
+@@ -546,41 +546,28 @@ void b3DestroyContact( b3World* world, b3Contact* contact, bool wakeBodies )
+ 	}
+ }
+ 
+-static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact* contact, const b3Shape* shapeA,
+-									 const b3WorldTransform* xfA, const b3Shape* shapeB, const b3WorldTransform* xfB,
+-									 const b3Arena* parentArena )
++// Kiln (k3/box3d.patch): the shapes' manifold as `transformBtoA` has them, out of b3ComputeConvexManifold to be asked twice.
++static void b3CollideConvex( b3World* world, int workerIndex, b3LocalManifold* geomManifold, int pointCapacity, b3ContactCache* cache,
++							 const b3Shape* shapeA, const b3Shape* shapeB, const b3Transform* transformBtoA )
+ {
+-	// Local copy so the allocations are released on return
+-	b3Arena arena = *parentArena;
+-
+ 	b3ShapeType typeA = shapeA->type;
+ 	b3ShapeType typeB = shapeB->type;
+ 
+-	b3ContactCache* cache = &contact->convexContact.cache;
+-
+-	int pointCapacity = B3_MAX_MANIFOLD_POINTS;
+-	b3LocalManifoldPoint* pointBuffer = (b3LocalManifoldPoint*)b3Bump( &arena, pointCapacity * sizeof( b3LocalManifoldPoint ) );
+-
+-	b3LocalManifold geomManifold = { 0 };
+-	geomManifold.points = pointBuffer;
+-
+-	b3Transform transformBtoA = b3InvMulWorldTransforms( *xfA, *xfB );
+-
+ 	if ( typeA == b3_sphereShape )
+ 	{
+ 		B3_ASSERT( typeB == b3_sphereShape );
+-		b3CollideSpheres( &geomManifold, pointCapacity, &shapeA->sphere, &shapeB->sphere, transformBtoA );
++		b3CollideSpheres( geomManifold, pointCapacity, &shapeA->sphere, &shapeB->sphere, *transformBtoA );
+ 	}
+ 	else if ( typeA == b3_capsuleShape )
+ 	{
+ 		if ( typeB == b3_sphereShape )
+ 		{
+-			b3CollideCapsuleAndSphere( &geomManifold, pointCapacity, &shapeA->capsule, &shapeB->sphere, transformBtoA );
++			b3CollideCapsuleAndSphere( geomManifold, pointCapacity, &shapeA->capsule, &shapeB->sphere, *transformBtoA );
+ 		}
+ 		else
+ 		{
+ 			B3_ASSERT( typeB == b3_capsuleShape );
+-			b3CollideCapsules( &geomManifold, pointCapacity, &shapeA->capsule, &shapeB->capsule, transformBtoA );
++			b3CollideCapsules( geomManifold, pointCapacity, &shapeA->capsule, &shapeB->capsule, *transformBtoA );
+ 		}
+ 	}
+ 	else
+@@ -589,23 +576,85 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
+ 
+ 		if ( typeB == b3_sphereShape )
+ 		{
+-			b3CollideHullAndSphere( &geomManifold, pointCapacity, shapeA->hull, &shapeB->sphere, transformBtoA,
++			b3CollideHullAndSphere( geomManifold, pointCapacity, shapeA->hull, &shapeB->sphere, *transformBtoA,
+ 									&cache->simplexCache );
+ 		}
+ 		else if ( typeB == b3_capsuleShape )
+ 		{
+-			b3CollideHullAndCapsule( &geomManifold, pointCapacity, shapeA->hull, &shapeB->capsule, transformBtoA,
++			b3CollideHullAndCapsule( geomManifold, pointCapacity, shapeA->hull, &shapeB->capsule, *transformBtoA,
+ 									 &cache->simplexCache );
+ 		}
+ 		else
+ 		{
+ 			B3_ASSERT( typeB == b3_hullShape );
+-			b3CollideHullsAtWidth( &geomManifold, pointCapacity, shapeA->hull, shapeB->hull, transformBtoA, &cache->satCache,
++			b3CollideHullsAtWidth( geomManifold, pointCapacity, shapeA->hull, shapeB->hull, *transformBtoA, &cache->satCache,
+ 								   world->simdWidth );
+ 			world->taskContexts.data[workerIndex].satCallCount += 1;
+ 			world->taskContexts.data[workerIndex].satCacheHitCount += cache->satCache.hit;
+ 		}
+ 	}
++}
++
++// Kiln (k3/box3d.patch): how far B comes nearer to A in this step when one is a kinematic body that moves (a lift, a plate) and the
++// other a dynamic one; zero for any other pair. Contacts are looked for once a step, B3_SPECULATIVE_DISTANCE ahead, and continuous
++// collision only sees static bodies: what fell on such a mover faster than that was found when it was in it.
++static b3Vec3 b3KilnApproach( b3World* world, const b3Shape* shapeA, const b3Shape* shapeB )
++{
++	b3Body* bodyA = b3Array_Get( world->bodies, shapeA->bodyId );
++	b3Body* bodyB = b3Array_Get( world->bodies, shapeB->bodyId );
++	bool pair = ( bodyA->type == b3_kinematicBody && bodyB->type == b3_dynamicBody ) ||
++				( bodyA->type == b3_dynamicBody && bodyB->type == b3_kinematicBody );
++	if ( pair == false || world->inv_dt == 0.0f )
++	{
++		return b3Vec3_zero;
++	}
++	b3BodyState* stateA = b3GetBodyState( world, bodyA );
++	b3BodyState* stateB = b3GetBodyState( world, bodyB );
++	b3Vec3 vA = stateA != NULL ? stateA->linearVelocity : b3Vec3_zero;
++	b3Vec3 vB = stateB != NULL ? stateB->linearVelocity : b3Vec3_zero;
++	return b3MulSV( 1.0f / world->inv_dt, b3Sub( vB, vA ) );
++}
++
++static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact* contact, const b3Shape* shapeA,
++									 const b3WorldTransform* xfA, const b3Shape* shapeB, const b3WorldTransform* xfB,
++									 const b3Arena* parentArena )
++{
++	// Local copy so the allocations are released on return
++	b3Arena arena = *parentArena;
++
++	b3ShapeType typeA = shapeA->type;
++	b3ShapeType typeB = shapeB->type;
++
++	b3ContactCache* cache = &contact->convexContact.cache;
++
++	int pointCapacity = B3_MAX_MANIFOLD_POINTS;
++	b3LocalManifoldPoint* pointBuffer = (b3LocalManifoldPoint*)b3Bump( &arena, pointCapacity * sizeof( b3LocalManifoldPoint ) );
++
++	b3LocalManifold geomManifold = { 0 };
++	geomManifold.points = pointBuffer;
++
++	b3Transform transformBtoA = b3InvMulWorldTransforms( *xfA, *xfB );
++
++	b3CollideConvex( world, workerIndex, &geomManifold, pointCapacity, cache, shapeA, shapeB, &transformBtoA );
++
++	// Kiln (k3/box3d.patch): not near yet, but it will be in this step: the manifold where the two will be, with the distances they have now.
++	b3WorldTransform xfAhead = *xfB;
++	b3Vec3 ahead = b3Vec3_zero;
++	if ( geomManifold.pointCount == 0 )
++	{
++		ahead = b3KilnApproach( world, shapeA, shapeB );
++		if ( b3LengthSquared( ahead ) > B3_SPECULATIVE_DISTANCE * B3_SPECULATIVE_DISTANCE )
++		{
++			xfAhead.p = b3OffsetPos( xfB->p, ahead );
++			transformBtoA = b3InvMulWorldTransforms( *xfA, xfAhead );
++			b3CollideConvex( world, workerIndex, &geomManifold, pointCapacity, cache, shapeA, shapeB, &transformBtoA );
++			if ( geomManifold.pointCount > 0 && b3Dot( ahead, b3RotateVector( xfA->q, geomManifold.normal ) ) >= 0.0f )
++			{
++				geomManifold.pointCount = 0;
++			}
++			xfB = &xfAhead;
++		}
++	}
+ 
+ 	if ( geomManifold.pointCount == 0 )
+ 	{
+@@ -648,7 +697,7 @@ static bool b3ComputeConvexManifold( b3World* world, int workerIndex, b3Contact*
+ 		// Contact points are computed in frame A
+ 		target->anchorA = b3MulMV( matrixA, source->point );
+ 		target->anchorB = b3Add( target->anchorA, b3SubPos( xfA->p, xfB->p ) );
+-		target->separation = source->separation;
++		target->separation = source->separation - b3Dot( ahead, manifold->normal );
+ 		target->featureId = b3MakeFeatureId( source->pair );
+ 		target->triangleIndex = B3_NULL_INDEX;
+ 		target->triangleFeature = b3_featureNone;
+diff --git a/src/scheduler.c b/src/scheduler.c
+index 314580f..f6963f2 100644
+--- a/src/scheduler.c
++++ b/src/scheduler.c
+@@ -13,6 +13,10 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++#ifndef B3_SCHEDULER_SPIN
++#define B3_SCHEDULER_SPIN 0
++#endif
++
+ enum b3SchedulerTaskStatus
+ {
+ 	b3_schedulerFree = 0,
+@@ -87,6 +91,20 @@ static void b3SchedulerWorkerMain( void* context )
+ 
+ 	while ( true )
+ 	{
++		// Kiln (k3/box3d.patch): look for work a while before sleeping on the semaphore. A step hands out a few
++		// dozen tasks in quick succession, and waking a sleeping thread costs tens of microseconds in WebAssembly.
++		for ( int spin = 0; spin < B3_SCHEDULER_SPIN; ++spin )
++		{
++			if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
++			{
++				return;
++			}
++			if ( b3SchedulerExecuteOne( scheduler ) )
++			{
++				spin = 0;
++			}
++		}
++
+ 		b3WaitSemaphore( scheduler->taskSemaphore );
+ 
+ 		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
+diff --git a/src/shape.c b/src/shape.c
+index 36be48a..d55fe9b 100644
+--- a/src/shape.c
++++ b/src/shape.c
+@@ -181,6 +181,11 @@ static b3Shape* b3CreateShapeInternal( b3World* world, b3Body* body, b3WorldTran
+ 	shape->proxyKey = B3_NULL_INDEX;
+ 	shape->localCentroid = b3GetShapeCentroid( shape );
+ 	shape->aabbMargin = b3ComputeShapeMargin( shape );
++	// Kiln (k3/box3d.patch): what comes at a moving mover is paired with it before the step it arrives in (contact.c b3KilnApproach).
++	if ( body->type == b3_kinematicBody )
++	{
++		shape->aabbMargin = 0.25f * b3GetLengthUnitsPerMeter();
++	}
+ 	shape->aabb = (b3AABB){ b3Vec3_zero, b3Vec3_zero };
+ 	world->fatAABBs.data[shapeId] = (b3AABB){ b3Vec3_zero, b3Vec3_zero };
+ 	shape->nameId = b3AddName( &world->names, def->name );
+diff --git a/src/solver.c b/src/solver.c
+index 7f5306c..f4febb1 100644
+--- a/src/solver.c
++++ b/src/solver.c
+@@ -479,6 +479,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
+ }
+ 
+ // Continuous collision of dynamic versus static
++// Kiln (k3/box3d.patch): called for every body that moved in a step, from the (parallel) finalize stage and again
++// after a continuous collision moved it, with its final pose and speed. Kiln's glue writes its state block from it.
++void ( *b3KilnMoved )( void* userData, const b3WorldTransform* transform, b3Vec3 linearVelocity, b3Vec3 angularVelocity ) = NULL;
++
+ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* taskContext, float dt )
+ {
+ 	b3TracyCZoneNC( ccd, "CCD", b3_colorDarkGoldenRod, true );
+@@ -593,6 +597,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+ 		// The move event was written before CCD, so correct it with the impact pose
+ 		b3BodyMoveEvent* event = b3Array_Get( world->bodyMoveEvents, bodySimIndex );
+ 		event->transform = fastBodySim->transform;
++		if ( b3KilnMoved != NULL )
++		{
++			b3KilnMoved( event->userData, &event->transform, fastBodyState->linearVelocity, fastBodyState->angularVelocity );
++		}
+ 
+ 		// Prepare AABBs for broad-phase.
+ 		// Even though a body is fast, it may not move much. So the AABB may not need enlargement.
+@@ -756,6 +764,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+ 		moveEvents[simIndex].transform = sim->transform;
+ 		moveEvents[simIndex].bodyId = (b3BodyId){ sim->bodyId + 1, worldId, body->generation };
+ 		moveEvents[simIndex].fellAsleep = false;
++		if ( b3KilnMoved != NULL )
++		{
++			b3KilnMoved( body->userData, &sim->transform, v, w );
++		}
+ 
+ 		// reset applied force and torque
+ 		sim->force = b3Vec3_zero;
+diff --git a/src/timer.c b/src/timer.c
+index db6a830..ba7f647 100644
+--- a/src/timer.c
++++ b/src/timer.c
+@@ -252,6 +252,11 @@ void b3JoinThread( b3Thread* t )
+ // clock_gettime doesn't work well in emscripten (issue 165).
+ uint64_t b3GetTicks( void )
+ {
++#if defined( B3_NO_TIMER )
++	// Kiln (k3/box3d.patch): no clock in a step. Each read is a call out to JavaScript, made from every thread
++	// several times a step; its garbage stops a worker while the others wait for it at the next stage.
++	return 0;
++#endif
+ 	return (uint64_t)( emscripten_get_now() * 1000000.0 );
+ }
+ 
+@@ -282,7 +287,13 @@ float b3GetMillisecondsAndReset( uint64_t* ticks )
+ 
+ void b3Yield( void )
+ {
++#if defined( __EMSCRIPTEN__ )
++	// Kiln (k3/box3d.patch): Emscripten's sched_yield reads the clock and runs the thread's event queue, both calls
++	// out to JavaScript (and garbage); a solver worker spinning between stages makes it thousands of times a step.
++	// WebAssembly threads cannot give up the core anyway: the spin goes on without it.
++#else
+ 	sched_yield();
++#endif
+ }
+ 
+ void b3Sleep( int milliseconds )
