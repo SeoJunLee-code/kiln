@@ -30,7 +30,7 @@ export interface Verdict {
   /** those whose taking out changed only how it looks: told, never held against the promise */
   looks?: Copy[];
   copies: { all: number; played: number; must: number; late: number; seen: number; changed: number; same: number; idle: number; hung: number };
-  failed: { check: number[]; from: string; line: number; text: string; note: string; tick: number; scene: string; input?: string; case: number; saw?: { tick: number; name: string }[] }[];
+  failed: { check: number[]; from: string; line: number; text: string; note: string; tick: number; scene: string; input?: string; case: number; self?: boolean; saw?: { tick: number; name: string }[] }[];
   /** what is wrong whatever is promised; `twice`: plays that end otherwise the second time */
   look?: Looked; twice: string[];
   /** For a wrong game: the lines whose change turns the promise that does not hold, and the changes after which every promise holds. All tried. */
@@ -38,7 +38,12 @@ export interface Verdict {
   ms: Record<string, number>;
   /** each copy and what became of it, for slow.ts */
   copyStates?: [number, string][];
+  hidden?: Hidden[];
+  /** expects that do not hold in the state, where the player draws a look of its own: neither right nor wrong */
+  self?: Verdict['failed'];
 }
+/** A thing that check `n` names, and that is not to be seen on the screen whenever it does. */
+export interface Hidden { n: number; from: string; line: number; name: string; how: string }
 export interface Place { file: string; line: number; text: string; what: string; now?: string }
 const now = (): number => performance.timeOrigin + performance.now();
 /** A copy taken out of these says a rule is missing; of the rest (a speed, a wall), only that something would be different. */
@@ -104,7 +109,14 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     }));
     await Promise.all(apart);
     lap('right');
-    const failed: Verdict['failed'] = game.cases.flatMap((c) => right.get(c.id)!.failed.map((f) => ({ check: tags(c, f.line), from: c.from, line: f.line, text: (game.files.get(c.from) ?? '').split('\n')[f.line - 1]?.trim() ?? '', note: f.note, tick: f.tick, scene: c.scene, input: c.input, case: c.id, saw: right.get(c.id)!.saw })));
+    const every: Verdict['failed'] = game.cases.flatMap((c) => right.get(c.id)!.failed.map((f) => ({ check: tags(c, f.line), from: c.from, line: f.line, text: (game.files.get(c.from) ?? '').split('\n')[f.line - 1]?.trim() ?? '', note: f.note, tick: f.tick, self: f.self, scene: c.scene, input: c.input, case: c.id, saw: right.get(c.id)!.saw }))), failed = every.filter((f) => !f.self), self = every.filter((f) => f.self);
+    // A promise about a thing nobody can see at any of the times it names it.
+    const hidden: Hidden[] = [];
+    for (const n of new Set(game.cases.flatMap((c) => c.tags.map((x) => x.n)))) {
+      const by = new Map<string, { c: Case; line: number; how: string }[]>();
+      for (const c of game.cases) for (const x of right.get(c.id)!.sight ?? []) if (tags(c, x.line).includes(n) && x.how !== 'nothing to see') (by.get(x.name) ?? by.set(x.name, []).get(x.name)!).push({ c, line: x.line, how: x.how });
+      for (const [name, xs] of by) if (xs.every((x) => x.how !== 'seen')) hidden.push({ n, from: xs[0].c.from, line: xs[0].line, name, how: xs[0].how });
+    }
     const checks = o.row !== undefined ? [o.row] : game.checks.length ? game.checks.map((c) => c.n) : [...new Set(game.cases.flatMap((c) => c.tags.map((x) => x.n)))].sort((a, b) => a - b);
     const person = (n: number): boolean => [...game.files.values()].some((x) => new RegExp(`^\\s*# judge (?:\\d+\\s*,\\s*)*${n}\\b`, 'm').test(x));
     /** The nearest cause first: of the promises that do not hold, the one that failed the earliest, in the shortest play. */
@@ -225,8 +237,8 @@ export async function verify(where: string, o: { budget?: number; threads?: numb
     lap('rows');
     ms.all = Math.round(now() - began);
     return {
-      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
-      look: seen, twice, rows, unpromised, untouched, looks: onlyLooks, failed, ms, copyStates: [...state],
+      answer: seen?.errors.length || twice.length ? 'wrong' : !seen || seen.unseen.length || hidden.length || self.length || rows.some((r) => r.v !== 'shown' && r.v !== 'person') || unpromised.length || untouched.length || late || !rows.length ? 'not proved' : 'right by its promise',
+      look: seen, twice, rows, unpromised, untouched, looks: onlyLooks, failed, hidden, self, ms, copyStates: [...state],
       copies: { all: copies.length, played: state.size, must: copies.filter((k) => k.kind !== 'script').length, late, seen: count('seen'), changed: count('changed'), same: count('same'), idle: count('idle'), hung: count('hung') },
     };
   } finally { await hands.close(); rmSync(tmp, { recursive: true, force: true }); }
@@ -266,6 +278,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of v.untouched) console.log(`rule no play comes to  ${k.file}:${k.line}  ${k.was.trim()}`);
     for (const x of [...(v.look?.errors ?? []), ...v.twice]) console.log(`wrong whatever is promised  ${x}`);
     for (const x of v.look?.unseen ?? []) console.log(`on the screen  ${x}`);
+    for (const h of v.hidden ?? []) console.log(`check ${h.n} names '${h.name}' (${h.from}:${h.line}), and on the screen it is ${h.how}`);
+    for (const f of v.self ?? []) console.log(`check ${f.check} ${f.from}:${f.line} ${f.text} -- ${f.note}; the player draws an edge of its own there, which the state does not say`);
     for (const x of v.look?.notes ?? []) console.log(`note  ${x}`);
     if (v.mend) {
       const show = (f: Place): string => `${f.file}:${f.line}  ${f.text || '(an empty line)'}`, f = v.failed.find((x) => x.from === v.mend!.of.from && x.line === v.mend!.of.line)!, d = args[0].replace(/\/$/, '');
