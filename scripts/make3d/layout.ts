@@ -192,8 +192,8 @@ export interface LayoutOptions {
   bare?: boolean;
   /** How far a place may be missed, in units: the contract allows 0.05. */
   loose?: number;
-  /** Sides that are free are kept from being so small that a piece is no more than a crumb of the object's surface. */
-  bulk?: boolean;
+  /** The least a free side may be, against the usual: more, so that no piece is a crumb of the object's surface; less, so that small ones fit in small places. */
+  grain?: number;
   /** No more than this many branches looked at. */
   nodes?: number;
   until?: number;
@@ -205,9 +205,11 @@ class Model {
   readonly vars: Vars[] = []; readonly root = new LP(); readonly choices: Choice[] = [];
   readonly by: Map<string, number>;
   count = 0;
+  readonly grain: number;
   /** Branches of it looked at so far. */
   seen = 0;
-  constructor(items: Item[], cfg: Config, long: number, total: (number | undefined)[], est: number[], bare: boolean, loose: number, bulk = false) {
+  constructor(items: Item[], cfg: Config, long: number, total: (number | undefined)[], est: number[], bare: boolean, loose: number, grain = 1) {
+    this.grain = grain;
     this.items = items; this.cfg = cfg; this.long = long; this.total = total;
     this.by = new Map(items.map((it, i) => [it.part.role, i]));
     const like = likes(items, est, long);
@@ -228,7 +230,7 @@ class Model {
     });
     items.forEach((it, i) => {
       const { s, m, off } = this.vars[i], p = it.part, n = p.count, pat = cfg.patterns[i], size = p.size, tiny = size.thick !== undefined || size.long !== undefined;
-      const least = bare ? 1e-4 : size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : bulk ? LEAST * 1.5 : LEAST;
+      const least = bare ? 1e-4 : size.long !== undefined ? Math.min(LEAST, (size.long / long) * 0.5) : LEAST * grain;
       for (let a = 0; a < 3; a++) {
         if (size[DIMS[a]] === undefined) {
           rows.push(Lin.num(size.thick !== undefined ? size.thick / long : least).minus(s[a]));
@@ -240,7 +242,7 @@ class Model {
         le(this.hi(i, a), total[a] === undefined ? 2.5 : total[a]! / long);
         if (off[a]) {
           if (pat.cap?.[0] === a) le(off[a]!, pat.cap[1]);
-          else rows.push(Lin.num(bare ? 1e-3 : 0.02).minus(off[a]!));
+          else rows.push(Lin.num(bare ? 1e-3 : 0.02 * Math.min(1, grain)).minus(off[a]!));
         }
       }
       if (tiny) {
@@ -249,7 +251,7 @@ class Model {
         for (const key of ['thick', 'long'] as const) if (size[key] !== undefined) {
           const t = size[key]! / long;
           if (DIMS.some((d) => size[d] === size[key])) continue;
-          this.choices.push([0, 1, 2].filter((a) => size[DIMS[a]] === undefined).map((a) => ({ le: key === 'thick' ? [s[a].minus(t), ...(bulk ? [0, 1, 2].filter((b) => b !== a && size[DIMS[b]] === undefined).map((b) => Lin.num(LEAST * 1.5).minus(s[b])) : [])] : [Lin.num(t).minus(s[a])], cost: key === 'thick' && line >= 0 && a !== line ? 0.3 : 0 })));
+          this.choices.push([0, 1, 2].filter((a) => size[DIMS[a]] === undefined).map((a) => ({ le: key === 'thick' ? [s[a].minus(t), ...(grain > 1 ? [0, 1, 2].filter((b) => b !== a && size[DIMS[b]] === undefined).map((b) => Lin.num(LEAST * grain).minus(s[b])) : [])] : [Lin.num(t).minus(s[a])], cost: key === 'thick' && line >= 0 && a !== line ? 0.3 : 0 })));
         }
       }
       // Round things are as wide one way as the other, across the axis they are turned on.
@@ -276,7 +278,7 @@ class Model {
             const d = Math.abs(pat.k[a][i0] - pat.k[a][j0]);
             if (d < 1e-6 || !off[a]) continue;
             const gap = this.side(i, a, i0).plus(this.side(i, a, j0)).times(0.5).minus(off[a]!.times(d));
-            ways.push({ le: [gap.plus(bare ? 0 : 0.012)], cost: 0, tag: `${a}:${d.toFixed(5)}` });
+            ways.push({ le: [gap.plus(bare ? 0 : 0.012 * Math.min(1, grain))], cost: 0, tag: `${a}:${d.toFixed(5)}` });
             if (!bare && !pat.ring) ways.push({ le: [gap.minus(LAP), gap.minus(LAP).times(-1)], cost: 0.35 });
           }
           const key = ways.map((w) => w.tag ?? '').join('|');
@@ -392,7 +394,7 @@ class Model {
   /** Every way part p can touch part q. */
   ways(p: number, q: number, mirrored = false): Rows[] {
     const { items, cfg } = this, P = items[p], Q = items[q], np = P.part.count, nq = Q.part.count, out: Rows[] = [];
-    const least = (it: Item): number => Math.min(...(['width', 'height', 'depth', 'thick'] as const).map((k) => (it.part.size[k] ?? Infinity) / this.long), it.part.size.long === undefined ? LEAST : Math.min(LEAST, it.part.size.long / this.long / 2));
+    const least = (it: Item): number => Math.min(...(['width', 'height', 'depth', 'thick'] as const).map((k) => (it.part.size[k] ?? Infinity) / this.long), (it.part.size.long === undefined ? LEAST : Math.min(LEAST, it.part.size.long / this.long / 2)) * this.grain);
     const lap = Math.min(LAP, least(P) / 3, least(Q) / 3), deep = Math.min(0.03, least(P) * 0.6, least(Q) * 0.6);
     const pairs: { name: string; only?: number; of: (i: number) => number[]; cost: number }[] = [{ name: 'all', of: () => spread(nq).map((_, j) => j), cost: 0 }];
     if (np > 1 && nq > 1) {
@@ -571,7 +573,7 @@ export function* layouts(spec: Spec, o: LayoutOptions = {}, state: { spent: bool
   // looked at long without an answer gives room to the others.
   const add = (n: Omit<Node, 'key' | 'seq'>): void => queue.push({ ...n, key: n.cost + n.lp.value - Math.min(0.3, 0.02 + 0.0005 * state.nodes) * n.depth + 0.004 * n.model.seen, seq: seq++ });
   for (const cfg of configs) {
-    const model = new Model(items, cfg, long, total, est, bare, o.loose ?? 0, o.bulk);
+    const model = new Model(items, cfg, long, total, est, bare, o.loose ?? 0, o.grain);
     if (model.root.solve()) add({ lp: model.root, model, cost: cfg.cost, open: model.choices, used: new Set(), depth: 0 });
   }
   const holds = (ways: Rows, x: Float64Array): boolean => ways.le.every((e) => e.at(x) <= 1e-7);

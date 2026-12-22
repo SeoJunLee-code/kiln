@@ -30,15 +30,15 @@ export async function makeObject(spec: Spec, seconds = 50): Promise<{ made?: Mad
   const spare = (['gray', 'brown', 'black', 'white', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'red'] as Color[]).find((c) => !spec.parts.some((p) => p.color === c));
   const one: Extra[] = ['plate', 'back', 'beam', 'post'];
   // First with the spec's own parts alone; then with one more that joins them, then two.
-  const stages: { extras: Extra[]; loose: number; bulk?: boolean }[] = [{ extras: [], loose: 0 }, { extras: [], loose: 0, bulk: true }, { extras: [], loose: 0.04 }];
+  const stages: { extras: Extra[]; loose: number; grain?: number }[] = [{ extras: [], loose: 0 }, { extras: [], loose: 0, grain: 1.5 }, { extras: [], loose: 0.04 }, { extras: [], loose: 0, grain: 0.2 }];
   if (spare) for (const extras of [...one.map((e) => [e]), ...one.flatMap((e, i) => one.slice(i + 1).map((f) => [e, f]))]) stages.push({ extras, loose: 0 });
   if (spare) for (const e of one) stages.push({ extras: [e], loose: 0.04 });
   let tried = 0, problems = ['no layout keeps the spec'], fair: Made | undefined;
   // A short look at every stage, then a long one at each.
-  for (const { extras, loose, bulk, nodes, ms } of [...stages.map((s) => ({ ...s, nodes: 300, ms: 1500 })), ...stages.map((s) => ({ ...s, nodes: 6000, ms: 8000 }))]) {
+  for (const { extras, loose, grain, nodes, ms } of [...stages.map((s) => ({ ...s, nodes: 300, ms: 1500 })), ...stages.map((s) => ({ ...s, nodes: 6000, ms: 8000 }))]) {
     if (left() <= 0 || (fair && nodes > 300)) break;
     let seen = 0;
-    for (const l of layouts(spec, { extras, loose, bulk, nodes, until: performance.now() + Math.min(left(), ms) })) {
+    for (const l of layouts(spec, { extras, loose, grain, nodes, until: performance.now() + Math.min(left(), ms) })) {
       for (const plain of plainer(l)) {
         const { bytes, size } = glb(draw(spec, l, spare ?? 'gray', plain), l.long);
         tried++;
