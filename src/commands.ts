@@ -973,12 +973,12 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
       return done(0);
     }
     if (cmd === 'fuzz') {
-      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, which } = await import('./fuzz.ts');
+      const { caseInput, fuzz, fuzzMerge, fuzzRuns, keysOf, pointed, which } = await import('./fuzz.ts');
       for (const k of ['runs', 'seed', 'case'] as const) if (a[k] !== undefined && !(Number.isInteger(a[k]) && a[k]! >= (k === 'seed' ? 0 : 1))) return out.push(`E K002 ${k} must be a ${k === 'seed' ? 'non-negative' : 'positive'} integer`), done(2);
       const scripts = parseScene(text, file).uses.map((u) => readFileSync(join(dirname(file), u), 'utf8')).join('\n');
       const o = { file, mods, scripts, runs: a.runs, seed: a.seed, ticks: a.ticks, budgetMs: (a.budget ?? BUDGET_S) * 1000, explain: (e: Error) => runtimeError(e, dirname(file)) };
       const keys = keysOf(text, file, scripts);
-      if (!keys.moves.length && !keys.taps.length) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
+      if (!keys.moves.length && !keys.taps.length && !pointed(scripts)) return out.push('fail nothing to fuzz: no ctrl, drive, button or script reads a key'), done(1);
       // case=N: that run's input, played as test plays an input file.
       if (a.case !== undefined) {
         const c = caseInput(text, o, a.case);
@@ -997,7 +997,7 @@ export async function command(cmd: string, a: CmdArgs): Promise<{ text: string; 
         const parts = await shareOut<FuzzRuns>(jobs, threads, async (j) => fuzzRuns(text, o, (j as typeof jobs[number]).runs, began, (j as typeof jobs[number]).again));
         f = fuzzMerge(text, o, parts);
       } else f = fuzz(text, o);
-      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`)];
+      const said = [...keys.moves.flat(), ...keys.taps.map((t) => `${t}(tap)`), ...(pointed(scripts) ? ['mouse'] : [])];
       out.push(`fuzz ${f.runs} run${f.runs === 1 ? '' : 's'} of ${f.ticks} ticks, seed ${a.seed ?? 1}, keys ${[...new Set(said)].join(' ')}${keys.players > 1 ? ` for ${keys.players} players` : ''}`);
       f.errors.forEach((e, i) => {
         out.push(`${e.line} -- ${which(e.runs, f.runs)}${i === 0 && e.input ? `; input of run ${e.runs[0]}:` : ''}`);
