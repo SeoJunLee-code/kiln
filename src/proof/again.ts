@@ -104,7 +104,7 @@ export function after(l: Leg, end: number, others: string[], on: () => void): Le
 /** What is drawn, and where: what is hidden is left out. */
 const drawn = (w: World): string => w.query('sprite').flatMap((id) => { const s = w.get(id, 'sprite')!, p = w.get(id, 'pos'); return s.alpha === 0 || s.color === 'transparent' ? [] : [`${s.color} ${s.image} ${p?.x} ${p?.y}`]; }).join('|') + w.query('label').map((id) => labelText(w, id)).join('|');
 
-/** From where the mouse is first pressed, drawn six units on and held: in one step, and in ten, over the same time. */
+/** From where the mouse is first pressed, drawn six units on and held: in one step, and in ten, over the same time. How often an event came is not held against it: a sound for each cell or one for all. */
 export function drag(l: Leg, on: () => void): Left[] {
   const lines = (l.input ?? '').split('\n'), down = lines.findIndex((x) => /^\s*\d+\s+mouse\s+(down|tap)/.test(x));
   if (down < 0) return [];
@@ -113,7 +113,7 @@ export function drag(l: Leg, on: () => void): Left[] {
   const before = lines.filter((x) => { const m = /^\s*(\d+)\s/.exec(x); return !m || +m[1] < t || (+m[1] === t && /pointer/.test(x)); }), n = (v: number): string => String(+v.toFixed(3));
   const go = (dx: number, dy: number, steps: number): string => {
     const out: string[] = [], moves = Array.from({ length: steps }, (_, i) => `${t + 14 - steps + i + 1} pointer ${n(at.x + (dx * (i + 1)) / steps)} ${n(at.y + (dy * (i + 1)) / steps)}`);
-    try { const e = run(l.text, { input: [...before, `${t} mouse down`, ...moves, `${t + 16} mouse up`].join('\n'), file: l.file, mods: l.mods, ticks: t + 40, each: (w) => { on(); if (w.tick > t + 17) out.push(drawn(w)); } }); return `${out.join('\n')} ${e.world.events.map((x) => x.name).join(' ')}`; } catch { return ''; }
+    try { const e = run(l.text, { input: [...before, `${t} mouse down`, ...moves, `${t + 16} mouse up`].join('\n'), file: l.file, mods: l.mods, ticks: t + 40, each: (w) => { on(); if (w.tick > t + 17) out.push(drawn(w)); } }); return `${out.join('\n')} ${[...new Set(e.world.events.map((x) => x.name))].sort().join(' ')}`; } catch { return ''; }
   };
   for (const [dx, dy] of [[6, 0], [0, 6]]) { const quick = go(dx, dy, 1), slow = go(dx, dy, 10); if (quick && slow && quick !== slow) return [{ key: 'a quick drag', was: '', at: '', scene: l.scene, text: `the mouse held and drawn from ${n(at.x)} ${n(at.y)} to ${n(at.x + dx)} ${n(at.y + dy)} does one thing in one step and another in ten` }]; }
   return [];
