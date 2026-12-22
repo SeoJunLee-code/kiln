@@ -14,7 +14,7 @@ const OSES = ['ubuntu', 'macos', 'windows'];
 export function commands(yml: string): Set<string> {
   const text = yml.replaceAll('\r\n', '\n'), out = new Set<string>();
   for (const job of text.slice(text.indexOf('\njobs:\n')).split(/^ {2}(?=[\w-]+:\n)/m).slice(1)) {
-    const oses = OSES.filter((o) => new RegExp(`^ +(?:- )?(?:runs-on|os): .*\\b${o}-latest`, 'm').test(job));
+    const oses = OSES.filter((o) => new RegExp(`^ +(?:- )?(?:\\{ )?(?:runs-on|os): .*\\b${o}-latest`, 'm').test(job));
     for (const step of job.slice(job.indexOf('\n    steps:')).split(/^ {6}- /m).slice(1)) {
       const lines = step.split('\n').filter((l) => !/^\s*#/.test(l));
       const at = lines.findIndex((l) => /^\s*run:/.test(l));
