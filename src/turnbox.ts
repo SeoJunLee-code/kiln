@@ -12,6 +12,7 @@
 // 2^53: those round the same way on every machine too, and its stops keep a unit clear.)
 import { fdiv, isqrt, sinCos24, tickShare } from './fx.ts';
 import { ask, find, now, reach, reindex, round, spinQuat, stopped } from './sim.ts';
+/*pass*/import { lets } from './sim.ts';/*/pass*/
 import { schemaOf } from './store.ts';
 import type { Table } from './store.ts';
 import type { Block } from './sim.ts';
@@ -872,7 +873,7 @@ function pushed(id: number, cur: number[], size: number[], ids: number[], n: num
   const w = now.w;
   for (let m = 0; m < n; m++) {
     const s = ids[m], v = w.get(s, 'vel');
-    if (w.names[s] === ride) continue;
+    if (w.names[s] === ride/*pass*/ || lets(w, id, s)/*/pass*/) continue;
     hold(w, s, PB);
     PB[6] = s;
     if (v) for (let a = 0; a < 3; a++) {

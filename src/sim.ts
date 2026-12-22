@@ -138,6 +138,8 @@ const SOLID = ask('solid', 'pos', 'box'), MAPS = ask('tiles', 'pos'), MOVERS = a
 const DRIFT = ask('solid', 'pos', 'vel');
 /** The box solids that moved this tick: pos, box, vel and `pace` (or nothing), one after another. `SLID`: the ids of the others that did. */
 const DRIFTS: Vals[] = [], SLID: number[] = [];
+/*pass*//** Which entity each four of DRIFTS are of. */
+const DRIFTER: number[] = [];/*/pass*/
 // What tick of its second step is on and how many a second has, for `part`: step sets them after the scripts' hooks.
 let partK = 0, partHz = 1;
 /*crowd*/
@@ -827,8 +829,10 @@ export function blockers(w: World, self: number, index: SolidIndex, maps: number
   const out = into.list;
   let n = gather(index, self, lo, hi), made = 0;
   for (let i = 0; i < n; i++) out[i] = index.box[FOUND[i]];
+  /*pass*/if (passes) n = sieve(w, self, out, n);/*/pass*/
   for (let k = 0, all = maps; k < all.length; k++) {
     const m = all[k];
+    /*pass*/if (lets(w, self, m)) continue;/*/pass*/
     const t: Vals = w.get(m, 'tiles')!, mp: Vals = w.get(m, 'pos')!;
     const size = t.size, solid = t.solid, rows = tileRows(t)/*oneway*/, oc: string = ow ? w.get(m, 'oneway')?.chars ?? '' : ''/*/oneway*/;
     // Rows run along `vi` (y, or z for a floor plan); `wi` is the axis the cells are extruded on.
@@ -936,7 +940,7 @@ function shove(w: World, crate: Block, a: number, want: number): number {
   for (let i = 0; i < 3; i++) { SHOVE_AT[i] = crate[i]; SHOVE_SIZE[i] = crate[i + 3]; }
   let to = reach(crate[6], SHOVE_AT, SHOVE_SIZE, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want);
+    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want, crate[6]);
     if (hit) to = from + hit.go;
   }
   // The same array sits in the index, so later queries this tick see the crate where it now is.
@@ -1021,6 +1025,45 @@ function drop(w: World, id: number): boolean {
 }
 /*/oneway*/
 
+/*pass*/
+// What goes through what (the component `pass`). `passes`: whether the world of this tick has any, set as the tick begins.
+let passes = false;
+const REFS = new Map<string, string[]>();
+/** The names and #tags a `pass` lists. */
+export function refsOf(what: string): string[] {
+  let r = REFS.get(what);
+  if (!r) REFS.set(what, r = what.split(',').filter(Boolean));
+  return r;
+}
+/** Whether `a` lists `b`, by its name or its #tag. */
+function lists(w: World, a: number, b: number): boolean {
+  const p: Vals | undefined = w.get(a, 'pass');
+  if (!p) return false;
+  const tag: string | undefined = w.get(b, 'tag')?.name, name = w.names[b], refs = refsOf(p.what);
+  for (let i = 0; i < refs.length; i++) {
+    const r = refs[i];
+    if (r === name || (r[0] === '#' && r.length - 1 === tag?.length && r.endsWith(tag))) return true;
+  }
+  return false;
+}
+/** Whether `a` and `b` go through each other: one of them lists the other. */
+export const lets = (w: World, a: number, b: number): boolean => passes && (lists(w, a, b) || lists(w, b, a));
+/** What says which solids let the mover `id` through, as text: two movers with the same meet the same (src/nav.ts keeps what it found by it). */
+export function passKey(w: World, id: number): string {
+  if (!passes) return '';
+  const name = w.names[id]!;
+  let named = '';
+  for (const p of w.comps.get('pass')!.values()) if (refsOf(p.what as string).includes(name)) { named = name; break; }
+  return ` ${w.get(id, 'pass')?.what ?? ''} #${tagOf(w, id)} ${named}`;
+}
+/** Of the `n` blockers in `out`, those that `self` does not go through, in their order: how many. */
+function sieve(w: World, self: number, out: Block[], n: number): number {
+  let k = 0;
+  for (let i = 0; i < n; i++) if (!lets(w, self, out[i][6])) out[k++] = out[i];
+  return k;
+}
+/*/pass*/
+
 /** `stopped`, by the outlines the two have: the mover `id` going `way` along `a`, and `r` in its way. */
 const halt = (id: number, to: number, way: number, cur: number[], size: number[], a: number, r: Block): number =>
   /*oneway*/ow && thru(r, a, way, cur[a], size) ? to : /*/oneway*/shaped ? round.stop!(id, to, way, cur, size, a, r) : stopped(to, way, cur, size, a, r);
@@ -1058,7 +1101,7 @@ function climb(w: World, id: number, cur: number[], size: number[], a: number, w
   cur[1] = up;
   let to = reach(id, cur, size, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, want);
+    const hit = physicsSweep(w, cur, size, a, to - from, want, id);
     if (hit) to = from + hit.go;
   }
   if (want > 0 ? to <= got : to >= got) { cur[1] = y0; return false; }
@@ -1113,7 +1156,7 @@ function nudge(id: number, a: number, want: number): number {
   let to = reach(id, cur, size, a, (from + want) | 0, want, true);
   to = want > 0 ? Math.max(from, to) : Math.min(from, to);
   if (to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, 0);
+    const hit = physicsSweep(w, cur, size, a, to - from, 0, id);
     if (hit) to = from + hit.go;
   }
   p[P[a]] = to;
@@ -1352,6 +1395,7 @@ function rideFor(w: World, n: number): void {
 function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], size: number[]): void {
   for (let m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, -1) : /*/crowd*/0; m >= 0 && m < DRIFTS.length; m = /*crowd*/nearDrifts ? nextDrift(index, cur, size, m) : /*/crowd*/m + 4) {
     const sp = DRIFTS[m], sb = DRIFTS[m + 1], sv = DRIFTS[m + 2];
+    /*pass*/if (lets(w, id, DRIFTER[m >> 2])) continue;/*/pass*/
     axes: for (let a = 0; a < 3; a++) {
       // How far the solid has come into it along this axis (the way the solid went), if it came in this tick.
       const by = part(sv[P[a]]), from = sp[P[a]], push = from - cur[a] + (by > 0 ? sb[S[a]] : -size[a]);
@@ -1482,14 +1526,14 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         let on = -1;
         for (let i = 0, found = gather(index, -1, lo, hi); i < found; i++) {
           const s = index.ids[FOUND[i]], m = slotOf(s);
-          if (m < 0) continue;
+          if (m < 0/*pass*/ || lets(w, id, s)/*/pass*/) continue;
           const q = DRIFTS[m], e = DRIFTS[m + 1], y = DRIFTS[m + 2].y as number;
           if (y > 0 && foot === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) on = s;
         }
         if (on >= 0) BR[bo] = w.names[on]!;
       } else/*/crowd*/ for (let k = 0, drift = DRIFT.out; k < drift.length; k++) {
         const s = drift[k], q: Vals = w.get(s, 'pos')!, e: Vals | undefined = w.get(s, 'box'), y = w.get(s, 'vel')!.y as number;
-        if (e && y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) BR[bo] = w.names[s]!;
+        if (e && /*pass*/!lets(w, id, s) && /*/pass*/y > 0 && cur[1] + size[1] === q.y - part(y) && cur[0] < q.x + e.w && q.x < cur[0] + size[0] && cur[2] < q.z + e.d && q.z < cur[2] + size[2]) BR[bo] = w.names[s]!;
       }
     }
     if (body && BR[bo]) {
@@ -1555,7 +1599,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
       if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a]);
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a], id);
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.
@@ -1634,6 +1678,7 @@ export function step(w: World, script?: InputScript): void {
   const k = w.tick % w.hz;
   /*play*/probe.at?.('input');/*/play*/
   /*oneway*/ow = w.comps.get('oneway')?.size ? (w.gy < 0 ? -1 : 1) : 0;/*/oneway*/
+  /*pass*/passes = !!w.comps.get('pass')?.size;/*/pass*/
   // While the game is paused (the part `pause`) the tick goes on, but only its buttons, `when`s and tallies answer.
   /*pause*/if (!w.paused) {/*/pause*/
 
@@ -1693,6 +1738,8 @@ export function step(w: World, script?: InputScript): void {
   /*play*/probe.at?.('nav');/*/play*/
 
   for (let n = 0; n < w.pre.length; n++) w.pre[n](w);
+  // (A script may have given something its first: a shot goes through who fired it from its first tick.)
+  /*pass*/if (w.pre.length) passes = !!w.comps.get('pass')?.size;/*/pass*/
   /*play*/probe.at?.('pre');/*/play*/
 
   // Which way an animated sprite looks is state: it has to survive a save, and standing
@@ -1739,6 +1786,7 @@ export function step(w: World, script?: InputScript): void {
     // By name, not p[P[a]]: a key read from a list made this loop five times slower (bench/CROWD.md).
     p.x = edge(p.x + part(v.x), v, 'x'); p.y = edge(p.y + part(v.y), v, 'y'); p.z = edge(p.z + part(v.z), v, 'z');
     if (b && !w.has(id, 'poly') && !w.has(id, 'round')) {
+      /*pass*/DRIFTER[DRIFTS.length >> 2] = id;/*/pass*/
       DRIFTS.push(p, b, v, w.get(id, 'pace')!);
       /*oneway*/if (ow && w.has(id, 'oneway')) OWD.add(p);/*/oneway*/
       /*crowd*/
