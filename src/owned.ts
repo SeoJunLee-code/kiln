@@ -4,6 +4,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { BackendWorld } from './physics.ts';
 import { watch } from './physics.ts';
+import { run } from './run.ts';
 
 /** By the job that made them, not by when: two commands may run in turns, and neither may free the other's. */
 const jobs = new AsyncLocalStorage<Set<BackendWorld>>();
@@ -15,3 +16,9 @@ export async function owning<T>(job: () => Promise<T>): Promise<T> {
   const left = new Set<BackendWorld>();
   try { return await jobs.run(left, job); } finally { for (const w of left) w.free(); }
 }
+
+/** `run`, for one who only reads what came of it: its world's physics is freed, also when it throws. */
+export const played: typeof run = (text, opts) => {
+  const left = new Set<BackendWorld>();
+  try { return jobs.run(left, () => run(text, opts)); } finally { for (const w of left) w.free(); }
+};

@@ -1,6 +1,6 @@
 // Box2D and Box3D hold 128 physics worlds at once. Until 2026-12-22 the 129th was no world and nobody said so: a crate on it sank
 // into the floor (Box2D) or the engine crashed (Box3D). `kiln test DIR` left a world behind for every scene, so in a folder of 200
-// the last 72 were judged wrong; a search of `kiln prove` kept a world for every play that waited. Now one too many stops with
+// the last 72 were judged wrong; `kiln find` left one for every try, a search of `kiln prove` kept one for every play that waited. Now one too many stops with
 // K144, a command frees what it made (src/owned.ts), and a waiting play is a saved state (src/prove.ts `layBy`).
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { command } from '../src/commands.ts';
 import type { CmdArgs } from '../src/commands.ts';
+import { findCommand } from '../src/find.ts';
 import { freeLink, loadBackend, watch } from '../src/physics.ts';
 import { prove } from '../src/prove.ts';
 import { parseScene } from '../src/scene.ts';
@@ -86,4 +87,21 @@ export default (c) => {
     assert.deepEqual(rows.map((r) => [r.v, r.why]), [['pass', 'tried 700'], ['pass', 'won'], ['pass', 'alike']], b);
     assert.ok(n.made > 700 && n.most < 10 && n.left === 0, `${b}: ${JSON.stringify(n)}`);
   }
+});
+
+test('worlds: find tries hundreds of games, and searches for an input, with a world or two at a time', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kiln-worlds-')), 'g.sketch');
+  // 200 places for the crate, of which 5 hold it where the first check wants it.
+  writeFileSync(file, `check lands: expect at 90 c.pos.x > 5; expect at 90 c.pos.x < 5.06
+check pushed solve: event far by 400
+world hz=60 gravity=0,20 physics=box2d
+entity floor: pos -9 6; box 40 1; solid
+entity hero: pos 0 5; box 1 1; vel; body; ctrl 6
+entity c: pos ?4..6/0.01 4; box 1 1; rigid
+entity goal: pos 9 5; box 1 1; trigger c far
+`);
+  let text = '';
+  const n = await count(async () => { text = (await findCommand([file, '--evals', '400'])).text; });
+  assert.match(text, /^ok find checks=2\/2 /m, text);
+  assert.ok(n.made > 150 && n.most < 5 && n.left === 0, JSON.stringify(n));
 });
