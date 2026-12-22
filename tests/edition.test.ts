@@ -739,7 +739,8 @@ test('edition: turning in 3D for show is Lite and fits the Lite 3D budget; a tur
     assert.match(r.text, / edition=lite /);
     assert.deepEqual([base.parts, b.parts], [['3d'], ['3d', 'turned']], turn);
     assert.ok(b.engineBytes <= BUDGET.lite3d && b.engineGzip <= GZIP.lite3d, `${turn}: ${b.engineBytes} bytes (gzip ${b.engineGzip}), budget ${BUDGET.lite3d} (${GZIP.lite3d})`);
-    assert.ok(b.engineBytes - base.engineBytes < 1_000, `${turn}: the part turned is ${b.engineBytes - base.engineBytes} bytes`);
+    // A quat brings the sines and the turning by a quaternion too, which every game carried until 2026-12-22 (the mark `quat`).
+    assert.ok(b.engineBytes - base.engineBytes < (turn.startsWith('quat') ? 3_000 : 1_000), `${turn}: turning is ${b.engineBytes - base.engineBytes} bytes`);
   }
   // Met turned: Standard, with why, and the build carries turnbox (over the Lite 3D budget).
   for (const [turn, line] of [['quat 0.25882 0 0 0.96593\nsolid', 'quat'], ['quat sy=90\ntrigger hero hit', 'quat'], ['rot 25 axis=y\nsolid', 'rot']]) {
