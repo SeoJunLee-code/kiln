@@ -25,6 +25,7 @@
 // fixed-point pos (corner, /65536) and angle 0. Hashes are only compared within one engine.
 import { execSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseScene } from '../../src/scene.ts';
 import { hash as kilnHash, parseInput, step } from '../../src/sim.ts';
 import type { InputScript } from '../../src/sim.ts';
@@ -238,7 +239,7 @@ if (flag('check-det')) {
   const first = run(), again = run();
   const args = process.argv.slice(2).filter((a) => a !== '--check-det');
   const child = (): { hash: string; kilnHash: string } => {
-    const out = spawnSync(process.execPath, [new URL(import.meta.url).pathname, ...args, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const out = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...args, '--json'], { encoding: 'utf8', maxBuffer: 1 << 26 });
     if (out.status !== 0) throw new Error(out.stderr);
     return JSON.parse(out.stdout.trim().split('\n').pop()!);
   };
