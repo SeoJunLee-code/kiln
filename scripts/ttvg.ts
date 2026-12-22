@@ -7,7 +7,10 @@
 //   node scripts/ttvg.ts gate --next USD [--series DIR]   exit 0 when the month's ledger total plus
 //        USD stays within $100 and the series total plus USD within $45; exit 1 and say why if not
 //   node scripts/ttvg.ts series --spec S1 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3|v1.4] [--dry]
-//        [--kiln ENGINE_DIR] [--godot PATH] [--gmr DIR] [--claude PATH]
+//        [--kiln ENGINE_DIR] [--godot PATH] [--gmr DIR] [--claude PATH] [--build-model ID] [--judge-model ID]
+//        The models stay Sonnet 5.5 and Opus 5.5 unless named, so a new series can be read beside the
+//        old ones; series.json names both, and the table keeps other models apart. A comparison of
+//        engines uses the same two models on both sides.
 //        one series. --dry prints the commands and spends nothing. Not dry, it spends money: the
 //        gate is checked before every build and every judge, and a refusal stops the series.
 //   node scripts/ttvg.ts judge --spec S --engine E --game DIR --out DIR --name NAME --cap USD [--protocol P] [--trial] [--dry]
@@ -30,7 +33,7 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cacheReport, cost, requests } from './agentcost.ts'
+import { cacheReport, cost, priceOf, requests } from './agentcost.ts'
 import { jsonObjects, logVoid, type Void } from './answers.ts'
 import { LEDGER } from './ledger.ts'
 
@@ -41,6 +44,8 @@ export const REPS = 3
 export const BUILD = { model: 'claude-sonnet-5-5', effort: 'medium', usd: 3, seconds: 2400 }
 export const JUDGE = { model: 'claude-opus-5-5', effort: 'medium', usd: 2, seconds: 1200 }
 export const FIXES = 2
+/** The models of every series before series.json named them (2026-12-09 to 12-21). */
+const UNNAMED = { build: 'claude-sonnet-5-5', judge: 'claude-opus-5-5' }
 /** The judge's protocols: v1.2 (play box only, one answer at the end), v1.3 (proof/ttvg/PROTOCOL-v1.3.ko.md), and v1.4, the default since 2026-12-21: v1.3 judged in a few large steps (lists of plans, contact sheets, one answer file; proof/ttvg/JUDGE-BATCH.md). */
 export const PROTOCOLS = ['v1.2', 'v1.3', 'v1.4'] as const
 export const PROTOCOL: typeof PROTOCOLS[number] = 'v1.4'
@@ -324,6 +329,8 @@ export async function judgeUntilValid(attempt: () => Promise<Judged>, work: stri
 }
 export interface SeriesRecord extends Series {
   seed?: string, kiln: string, godot: string, protocol: string, rounds: Round[]
+  /** Who built and who judged; a record without them is from before 2026-12-22 (UNNAMED). */
+  build?: { model: string, effort: string }, judge?: { model: string, effort: string }
   /** The Claude Code of the series' last run. */
   claudeCode?: string
   interventions: { what: string, why: string }[], passed: boolean, ttvg: number | null
@@ -356,12 +363,18 @@ function judgeFolder(work: string, play: string, trial: string | null): void {
 
 const wrapScript = (script: string, extra: string): string => `import { spawnSync } from 'node:child_process'\nconst r = spawnSync(process.execPath, [${JSON.stringify(script)}, ${extra}, ...process.argv.slice(2)], { stdio: 'inherit' })\nprocess.exitCode = r.status ?? 2\n`
 
+/** A model without a price would run past every cap unseen (a cut run is priced from the list): say so before it runs. */
+const unpriced = (...models: string[]): string | undefined => { const m = models.find((x) => !priceOf(x)); return m === undefined ? undefined : `no price for '${m}' (hint: scripts/agentcost.ts PRICES)` }
+
 async function series(o: Record<string, string>, dry: boolean): Promise<number> {
   const spec = o.spec, engine = o.engine, rep = Number(o.rep), protocol = o.protocol ?? PROTOCOL
   if (!isProtocol(protocol)) { console.log(`unknown protocol '${protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !(rep >= 1) || !o.out) {
-    console.log('series --spec S1|S2|S4 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3|v1.4]'); return 2
+    console.log('series --spec S1|S2|S4 --engine kiln|godot --rep N --out DIR [--protocol v1.2|v1.3|v1.4] [--build-model ID] [--judge-model ID]'); return 2
   }
+  const B = { ...BUILD, model: o['build-model'] ?? BUILD.model }, J = { ...JUDGE, model: o['judge-model'] ?? JUDGE.model }
+  const odd = unpriced(B.model, J.model)
+  if (odd) { console.log(odd); return 2 }
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot', gmr: resolve(o.gmr ?? 'gmr') }
   const claude = o.claude ?? process.env.KILN_CLAUDE ?? 'claude'
   const specFile = join(ROOT, 'proof', 'compare', 'sealed', `${spec}.md`)
@@ -379,43 +392,43 @@ async function series(o: Record<string, string>, dry: boolean): Promise<number> 
   const judgeMcp = join(dir, 'judge-mcp.json')
   if (dry) {
     console.log(`# ${spec} ${engine} ${rep}: ${count} checks\n# build (round 0), in ${run}: SPEC.md and an empty game/`)
-    console.log(`timeout ${BUILD.seconds} ${q(claude)} ${claudeArgs(BUILD_PROMPT[engine], BUILD.model, BUILD.effort, join(dir, 'mcp.json'), s.tools, s.allowed, BUILD.usd).map(q).join(' ')}`)
+    console.log(`timeout ${B.seconds} ${q(claude)} ${claudeArgs(BUILD_PROMPT[engine], B.model, B.effort, join(dir, 'mcp.json'), s.tools, s.allowed, B.usd).map(q).join(' ')}`)
     console.log(`# mcp.json: ${JSON.stringify(s.mcp)}`)
     console.log(`# judge (protocol ${protocol}${kit.trial ? ', kiln trial' : ''}${kit.answers ? ', answers written as it goes' : ''}), in ${work}: game copied to ${judged} (outside the judge's folder); play.mjs:\n${wrapper.replace(/^/gm, '#   ')}`)
-    console.log(`timeout ${JUDGE.seconds} ${q(claude)} ${claudeArgs('<JUDGE-PROMPT.md filled in>', JUDGE.model, JUDGE.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, JUDGE.usd).map(q).join(' ')}`)
+    console.log(`timeout ${J.seconds} ${q(claude)} ${claudeArgs('<JUDGE-PROMPT.md filled in>', J.model, J.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, J.usd).map(q).join(' ')}`)
     console.log(`# fix rounds 1..${FIXES}: same folder, JUDGE-FEEDBACK.md added, prompt: ${FIX_PROMPT}`)
     return 0
   }
   mkdirSync(join(run, 'game'), { recursive: true })
   writeFileSync(join(run, 'SPEC.md'), `${specText}\n`)
   writeFileSync(join(dir, 'mcp.json'), JSON.stringify(s.mcp)); writeFileSync(judgeMcp, JSON.stringify({ mcpServers: {} }))
-  const rec: SeriesRecord = { spec, engine, rep, seed: o.seed, kiln: o.kilnCommit ?? '', godot: engine === 'godot' ? '4.7.2' : '', protocol, rounds: [], interventions: [], passed: false, ttvg: null }
+  const rec: SeriesRecord = { spec, engine, rep, seed: o.seed, kiln: o.kilnCommit ?? '', godot: engine === 'godot' ? '4.7.2' : '', protocol, build: { model: B.model, effort: B.effort }, judge: { model: J.model, effort: J.effort }, rounds: [], interventions: [], passed: false, ttvg: null }
   const save = (): void => writeFileSync(join(dir, 'series.json'), `${JSON.stringify(rec, null, 2)}\n`)
   const env = { ...process.env }; delete env.MCP_TOOL_TIMEOUT
   const month = new Date().toISOString().slice(0, 7)
   let total = 0
   for (let round = 0; round <= FIXES; round++) {
-    let g = gate(BUILD.usd, monthSpent(month), seriesSpent(resolve(o.out)))
+    let g = gate(B.usd, monthSpent(month), seriesSpent(resolve(o.out)))
     if (!g.ok) { console.log(`stop before build ${round}: ${g.why}`); save(); return 1 }
     const prompts = roundPrompts(engine, round, judgeText)
-    const b = await runClaude(claude, claudeArgs(prompts.build, BUILD.model, BUILD.effort, join(dir, 'mcp.json'), s.tools, s.allowed, BUILD.usd), run, join(dir, `build-${round}.jsonl`), BUILD.seconds, env)
-    ledgerLine({ spec, setup: engine, engine: rec.kiln || engine, model: BUILD.model, effort: BUILD.effort, usd: b.usd, turns: b.turns, seconds: b.seconds, failures: b.failures, note: `ttvg ${spec}-${engine}-${rep} build ${round}`, source: `ttvg-${protocol}`, cut: b.cut, priced: b.priced })
+    const b = await runClaude(claude, claudeArgs(prompts.build, B.model, B.effort, join(dir, 'mcp.json'), s.tools, s.allowed, B.usd), run, join(dir, `build-${round}.jsonl`), B.seconds, env)
+    ledgerLine({ spec, setup: engine, engine: rec.kiln || engine, model: B.model, effort: B.effort, usd: b.usd, turns: b.turns, seconds: b.seconds, failures: b.failures, note: `ttvg ${spec}-${engine}-${rep} build ${round}`, source: `ttvg-${protocol}`, cut: b.cut, priced: b.priced })
     const { reply: _r, ...build } = b
     rec.claudeCode = claudeCode(readFileSync(b.log, 'utf8')) ?? rec.claudeCode
     const r: Round = { round, build }
     rec.rounds.push(r); total += b.seconds; save()
-    g = gate(JUDGE.usd, monthSpent(month), seriesSpent(resolve(o.out)))
+    g = gate(J.usd, monthSpent(month), seriesSpent(resolve(o.out)))
     if (!g.ok) { console.log(`stop before judge ${round}: ${g.why}`); save(); return 1 }
     cpSync(join(run, 'game'), judged, { recursive: true, force: true })
     let voidUsd = 0
     const { last: { ran: j, verdict, void: none }, voids, why } = await judgeUntilValid(async () => {
       judgeFolder(work, wrapper, trialWrap)
-      const j = await runClaude(claude, claudeArgs(prompts.judge, JUDGE.model, JUDGE.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, JUDGE.usd), work, join(dir, `judge-${round}.jsonl`), JUDGE.seconds, env)
+      const j = await runClaude(claude, claudeArgs(prompts.judge, J.model, J.effort, judgeMcp, `Read,Write,${shell}`, judgeAllowed, J.usd), work, join(dir, `judge-${round}.jsonl`), J.seconds, env)
       const verdict = parseVerdict(j.reply, count, kit.answers ? readAnswers(join(work, 'answers')) : {}), none = verdictVoid(verdict, logVoid(readFileSync(j.log, 'utf8'), j.cut))
-      ledgerLine({ spec, setup: `judge-${engine}${kit.trial ? '-trial' : ''}`, engine: rec.kiln || engine, model: JUDGE.model, effort: JUDGE.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `ttvg ${spec}-${engine}-${rep} judge ${round}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced, void: none })
+      ledgerLine({ spec, setup: `judge-${engine}${kit.trial ? '-trial' : ''}`, engine: rec.kiln || engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `ttvg ${spec}-${engine}-${rep} judge ${round}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced, void: none })
       voidUsd = j.usd
       return { ran: j, verdict, void: none }
-    }, work, () => gate(JUDGE.usd, monthSpent(month), seriesSpent(resolve(o.out)) + voidUsd))
+    }, work, () => gate(J.usd, monthSpent(month), seriesSpent(resolve(o.out)) + voidUsd))
     writeFileSync(join(dir, `verdict-${round}.json`), `${JSON.stringify({ valid: !none, ...(none ? { void: none } : {}), ...verdict }, null, 2)}\n`)
     r.judge = { seconds: j.seconds, usd: j.usd, log: j.log, verdict, errors: 0, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}) }
     // The time a void run took stays in the TTVG: it is wall clock between the build and the pass.
@@ -465,11 +478,13 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
   const spec = o.spec, engine = o.engine, protocol = o.protocol ?? PROTOCOL
   if (!isProtocol(protocol)) { console.log(`unknown protocol '${protocol}': one of ${PROTOCOLS.join(', ')}`); return 2 }
   if (!SPECS.includes(spec as typeof SPECS[number]) || !ENGINES.includes(engine as typeof ENGINES[number]) || !o.game || !o.out || !o.name || (!dry && !(Number(o.cap) > 0)) || (o.trial === '1' && engine !== 'kiln')) {
-    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--model ID] [--effort LEVEL] [--usd PER_JUDGE] [--dry]'); return 2
+    console.log('judge --spec S1|S2|S4 --engine kiln|godot --game DIR --out DIR --name NAME --cap USD [--protocol v1.2|v1.3|v1.4] [--trial (kiln, v1.2)] [--model ID] [--effort LEVEL] [--usd PER_JUDGE] [--label GAME (for the ledger, when not the spec)] [--dry]'); return 2
   }
   const kit = judgeKit(protocol, engine, o.trial === '1'), trial = kit.trial
   // --model, --effort, --usd: the judge model A/B (docs/EXP-JUDGEAB-2026-12-21.ko.md); the series keep JUDGE.
   const J = { ...JUDGE, model: o.model ?? JUDGE.model, effort: o.effort ?? JUDGE.effort, usd: o.usd ? Number(o.usd) : JUDGE.usd }
+  const odd = unpriced(J.model)
+  if (odd) { console.log(odd); return 2 }
   if (!(J.usd > 0)) { console.log('judge --usd must be a positive number of dollars'); return 2 }
   const paths = { kiln: resolve(o.kiln ?? ROOT), godot: o.godot ?? process.env.GODOT ?? 'godot' }
   const claude = o.claude ?? process.env.KILN_CLAUDE ?? 'claude'
@@ -498,14 +513,14 @@ async function judgeOnce(o: Record<string, string>, dry: boolean): Promise<numbe
     judgeFolder(work, play, trialWrap)
     const j = await runClaude(claude, claudeArgs(prompt, J.model, J.effort, join(dir, 'judge-mcp.json'), `Read,Write,${shell}`, allowed, J.usd), work, join(dir, 'judge.jsonl'), J.seconds, env)
     const verdict = parseVerdict(j.reply, count, kit.answers ? readAnswers(join(work, 'answers')) : {}), none = verdictVoid(verdict, logVoid(readFileSync(j.log, 'utf8'), j.cut))
-    ledgerLine({ spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced, void: none })
+    ledgerLine({ spec: o.label ?? spec, setup: `judge-${engine}${trial ? '-trial' : ''}`, engine, model: J.model, effort: J.effort, usd: j.usd, turns: j.turns, seconds: j.seconds, failures: j.failures, note: `judge speed ${o.name}`, source: `ttvg-${protocol}`, cut: j.cut, priced: j.priced, void: none })
     voidUsd = j.usd
     return { ran: j, verdict, void: none }
   }, work, () => ({ ok: spent + voidUsd + J.usd <= Number(o.cap), why: `$${(spent + voidUsd).toFixed(2)} spent + $${J.usd} next > cap $${o.cap}` }))
   const calls = judgeCalls(readFileSync(j.log, 'utf8'))
   const tally: Record<string, number> = {}
   for (const c of Object.values(verdict.checks)) tally[c.v] = (tally[c.v] ?? 0) + 1
-  const rec = { spec, engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
+  const rec = { spec, ...(o.label ? { label: o.label } : {}), engine, protocol, model: J.model, effort: J.effort, claudeCode: claudeCode(readFileSync(j.log, 'utf8')), valid: !none, ...(none ? { void: none } : {}), ...(voids.length ? { voids } : {}), trial, game: resolve(o.game), seconds: j.seconds, usd: j.usd, priced: j.priced, cut: j.cut, turns: j.turns, failures: j.failures, ...calls, verdict: tally, fromFiles: verdict.fromFiles?.length ?? 0, plays: verdict.plays }
   writeFileSync(join(dir, 'verdict.json'), `${JSON.stringify({ valid: !none, ...(none ? { void: none } : {}), ...verdict }, null, 2)}\n`)
   writeFileSync(join(dir, 'run.json'), `${JSON.stringify(rec, null, 2)}\n`)
   console.log(JSON.stringify(rec))
@@ -530,17 +545,24 @@ export function median(values: number[]): number {
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2
 }
 
-export interface Cell { spec: string, engine: string, protocol: string, n: number, passed: number, ttvg: number[], usd: number[], rounds: number[], interventions: number, completeness: number[], playable: number, /** Series the judge gave no verdict on: in no other number of the cell. */ noVerdict: number }
+export interface Cell { spec: string, engine: string, protocol: string, /** builder / judge */ models: string, n: number, passed: number, ttvg: number[], usd: number[], rounds: number[], interventions: number, completeness: number[], playable: number, /** Series the judge gave no verdict on: in no other number of the cell. */ noVerdict: number }
 
-/** One cell per spec, engine and judge protocol (as the record names it): times and prices judged two ways are never put in one median. */
+/** The two models of a series, short: sonnet-5-5 / opus-5-5. */
+export const modelsOf = (r: SeriesRecord): string => [r.build?.model ?? UNNAMED.build, r.judge?.model ?? UNNAMED.judge].map((m) => m.replace(/^claude-/, '')).join(' / ')
+
+/** What a series is compared under: the judge protocol and the two models. */
+const kinds = (xs: { protocol: string, models: string }[]): { protocol: string, models: string }[] =>
+  [...new Map(xs.map(({ protocol, models }) => [`${protocol} ${models}`, { protocol, models }])).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, k]) => k)
+
+/** One cell per spec, engine, judge protocol and pair of models (as the record names them): times and prices judged two ways, or by two models, are never put in one median. */
 export function cells(all: SeriesRecord[]): Cell[] {
   const out: Cell[] = []
-  for (const protocol of [...new Set(all.map((r) => r.protocol))].sort()) for (const spec of SPECS) for (const engine of ENGINES) {
-    const every = all.filter((r) => r.protocol === protocol && r.spec === spec && r.engine === engine), rs = every.filter((r) => !r.noVerdict)
+  for (const { protocol, models } of kinds(all.map((r) => ({ protocol: r.protocol, models: modelsOf(r) })))) for (const spec of SPECS) for (const engine of ENGINES) {
+    const every = all.filter((r) => r.protocol === protocol && modelsOf(r) === models && r.spec === spec && r.engine === engine), rs = every.filter((r) => !r.noVerdict)
     if (every.length === 0) continue
     const last = (r: SeriesRecord): Verdict | undefined => [...r.rounds].reverse().find((x) => x.judge)?.judge?.verdict
     out.push({
-      spec, engine, protocol, n: rs.length, passed: rs.filter((r) => r.passed).length,
+      spec, engine, protocol, models, n: rs.length, passed: rs.filter((r) => r.passed).length,
       ttvg: rs.map((r) => (r.passed && r.ttvg !== null ? r.ttvg : Infinity)),
       usd: rs.map((r) => r.rounds.reduce((s, x) => s + roundUsd(x), 0)),
       rounds: rs.map((r) => r.rounds.length),
@@ -555,36 +577,36 @@ export function cells(all: SeriesRecord[]): Cell[] {
 
 const secs = (s: number): string => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '∞')
 
-export interface Ratio { spec: string, protocol: string, ratio: number | null, low: number | null, high: number | null }
+export interface Ratio { spec: string, protocol: string, models: string, ratio: number | null, low: number | null, high: number | null }
 
-/** Godot median over Kiln median per spec, both judged by the same protocol; "판정 불가" when either is ∞. */
+/** Godot median over Kiln median per spec, both judged by the same protocol and made and judged by the same models; "판정 불가" when either is ∞. */
 export function ratios(cs: Cell[]): Ratio[] {
   const out: Ratio[] = []
-  for (const protocol of [...new Set(cs.map((c) => c.protocol))]) for (const spec of SPECS) {
-    const of = (engine: string): Cell | undefined => cs.find((c) => c.protocol === protocol && c.spec === spec && c.engine === engine)
+  for (const { protocol, models } of kinds(cs)) for (const spec of SPECS) {
+    const of = (engine: string): Cell | undefined => cs.find((c) => c.protocol === protocol && c.models === models && c.spec === spec && c.engine === engine)
     const k = of('kiln'), g = of('godot')
     if (!k || !g || k.n < REPS || g.n < REPS) continue
     const mk = median(k.ttvg), mg = median(g.ttvg)
     const fin = (x: number): number | null => (Number.isFinite(x) && x > 0 ? x : null)
-    out.push({ spec, protocol, ratio: fin(mg / mk), low: fin(Math.min(...g.ttvg) / Math.max(...k.ttvg)), high: fin(Math.max(...g.ttvg) / Math.min(...k.ttvg)) })
+    out.push({ spec, protocol, models, ratio: fin(mg / mk), low: fin(Math.min(...g.ttvg) / Math.max(...k.ttvg)), high: fin(Math.max(...g.ttvg) / Math.min(...k.ttvg)) })
   }
   return out
 }
 
 export function tableText(all: SeriesRecord[]): string {
   const cs = cells(all)
-  const lines = ['| 명세 | 엔진 | 판정 | 시리즈 | 통과 | TTVG 중앙 [최소–최대] | 총비용 중앙 | 라운드 | 사람 개입 | 완성도 중앙 | 플레이 가능 | 판정 없음 |', '|---|---|---|---|---|---|---|---|---|---|---|---|']
+  const lines = ['| 명세 | 엔진 | 판정 | 모델 (제작 / 판정) | 시리즈 | 통과 | TTVG 중앙 [최소–최대] | 총비용 중앙 | 라운드 | 사람 개입 | 완성도 중앙 | 플레이 가능 | 판정 없음 |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|']
   for (const c of cs) {
-    if (c.n === 0) { lines.push(`| ${c.spec} | ${c.engine} | ${c.protocol} | 0 | - | - | - | - | - | - | - | ${c.noVerdict} |`); continue }
-    lines.push(`| ${c.spec} | ${c.engine} | ${c.protocol} | ${c.n} | ${c.passed}/${c.n} | ${secs(median(c.ttvg))} [${secs(Math.min(...c.ttvg))}–${secs(Math.max(...c.ttvg))}] | $${median(c.usd).toFixed(2)} | ${c.rounds.join(',')} | ${c.interventions} | ${Math.round(median(c.completeness) * 100)}% | ${c.playable}/${c.n} | ${c.noVerdict} |`)
+    if (c.n === 0) { lines.push(`| ${c.spec} | ${c.engine} | ${c.protocol} | ${c.models} | 0 | - | - | - | - | - | - | - | ${c.noVerdict} |`); continue }
+    lines.push(`| ${c.spec} | ${c.engine} | ${c.protocol} | ${c.models} | ${c.n} | ${c.passed}/${c.n} | ${secs(median(c.ttvg))} [${secs(Math.min(...c.ttvg))}–${secs(Math.max(...c.ttvg))}] | $${median(c.usd).toFixed(2)} | ${c.rounds.join(',')} | ${c.interventions} | ${Math.round(median(c.completeness) * 100)}% | ${c.playable}/${c.n} | ${c.noVerdict} |`)
   }
   const rs = ratios(cs)
   if (rs.length) {
-    lines.push('', '| 명세 | 판정 | 배수 (Godot 중앙 ÷ Kiln 중앙) | 범위 |', '|---|---|---|---|')
-    for (const r of rs) lines.push(`| ${r.spec} | ${r.protocol} | ${r.ratio === null ? '판정 불가' : `${r.ratio.toFixed(2)}×`} | ${r.low === null || r.high === null ? '-' : `${r.low.toFixed(2)}–${r.high.toFixed(2)}`} |`)
-    for (const protocol of new Set(rs.map((r) => r.protocol))) {
-      const mine = rs.filter((r) => r.protocol === protocol)
-      if (mine.every((r) => r.ratio !== null)) lines.push(`| 셋 묶음(기하평균) | ${protocol} | ${Math.exp(mine.reduce((s, r) => s + Math.log(r.ratio!), 0) / mine.length).toFixed(2)}× | |`)
+    lines.push('', '| 명세 | 판정 | 모델 (제작 / 판정) | 배수 (Godot 중앙 ÷ Kiln 중앙) | 범위 |', '|---|---|---|---|---|')
+    for (const r of rs) lines.push(`| ${r.spec} | ${r.protocol} | ${r.models} | ${r.ratio === null ? '판정 불가' : `${r.ratio.toFixed(2)}×`} | ${r.low === null || r.high === null ? '-' : `${r.low.toFixed(2)}–${r.high.toFixed(2)}`} |`)
+    for (const { protocol, models } of kinds(rs)) {
+      const mine = rs.filter((r) => r.protocol === protocol && r.models === models)
+      if (mine.every((r) => r.ratio !== null)) lines.push(`| 셋 묶음(기하평균) | ${protocol} | ${models} | ${Math.exp(mine.reduce((s, r) => s + Math.log(r.ratio!), 0) / mine.length).toFixed(2)}× | |`)
     }
   }
   return lines.join('\n')

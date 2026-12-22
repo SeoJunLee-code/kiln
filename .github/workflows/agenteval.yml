@@ -10,7 +10,7 @@ on:
         default: '10'
       models:
         description: Models, comma-separated
-        default: claude-opus-5-5,claude-sonnet-5-5
+        default: claude-opus-5-6,claude-sonnet-5-6
       tasks:
         description: Task ids, comma-separated (empty for all ten)
         default: ''

@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { decide } = require('./hub-rules.cjs');
+const { MAX, decide } = require('./hub-rules.cjs');
 
 const FILE = path.resolve(__dirname, '..', 'hub', 'workers.json');
 
@@ -17,7 +17,7 @@ process.stdin.on('end', () => {
   let call;
   try { call = JSON.parse(input); } catch { process.exit(0); }
   if (call.tool_name !== 'mcp__claude-code-remote__create_session') process.exit(0);
-  const reg = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : { max: 5, workers: [] };
+  const reg = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : { max: MAX, workers: [] };
   const r = decide(reg, call.tool_input || {});
   if (!r.ok) { process.stderr.write(`hub-dispatch: ${r.why}\n`); process.exit(2); }
   fs.writeFileSync(FILE, JSON.stringify(r.reg, null, 2) + '\n');
