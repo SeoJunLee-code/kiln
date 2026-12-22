@@ -13,7 +13,7 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +22,6 @@ jobs:
       - name: Alone, then beside busy processes
         run: |
           sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
-          node spikes/reloadhang/run.ts 10
-          for i in 1 2 3; do node -e 'setTimeout(() => process.exit(), 600000); (function f() { for (let i = 0; i < 1e7; i++); setImmediate(f); })()' & done
-          node spikes/reloadhang/run.ts 10
+          node spikes/reloadhang/run.ts 20
+          for i in 1 2 3; do node -e 'setTimeout(() => process.exit(), 1500000); (function f() { for (let i = 0; i < 1e7; i++); setImmediate(f); })()' & done
+          node spikes/reloadhang/run.ts 20
