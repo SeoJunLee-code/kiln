@@ -351,6 +351,9 @@ K3 void k3_world_step( int w, float dt, int substeps )
 	// move, and its slot still holds it.
 	b3KilnMoved = kilnMoved;
 	stepping = world;
+	// More sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count (k3_world_create: 45 Hz at 4).
+	if ( substeps != 4 )
+		b3World_SetContactTuning( world->id, 11.25f * substeps, 10.0f, 3.0f );
 	b3World_Step( world->id, dt, substeps );
 	// One that fell asleep in this step is read again: asleep, it has no speed.
 	b3BodyEvents ev = b3World_GetBodyEvents( world->id );
@@ -641,12 +644,14 @@ K3 void k3_body_impulse( int h, float ix, float iy, float iz, float px, float py
 /**
  * The body's touching contacts into the scratch buffer, 8 values each: the handle of A, of B, the body type of A, of
  * B (0 static, 1 kinematic, 2 dynamic), the normal (A to B) and the sum of the normal impulses of all its points.
+ * After the last of them, how far the deepest point of any is in (0 or more).
  */
 K3 int k3_body_contacts( int h )
 {
 	int w = h >> HANDLE_BITS;
 	b3ContactData data[56];
 	int n = b3Body_GetContactData( idOf( h ), data, 56 ), k = 0;
+	float deep = 0.0f;
 	for ( int i = 0; i < n && k < 63; ++i )
 	{
 		b3BodyId a = b3Shape_GetBody( data[i].shapeIdA ), b = b3Shape_GetBody( data[i].shapeIdB );
@@ -655,7 +660,10 @@ K3 int k3_body_contacts( int h )
 			const b3Manifold* man = data[i].manifolds + m;
 			float sum = 0.0f;
 			for ( int p = 0; p < man->pointCount; ++p )
+			{
 				sum += man->points[p].totalNormalImpulse;
+				deep = -man->points[p].separation > deep ? -man->points[p].separation : deep;
+			}
 			double* o = scratch + 8 * k++;
 			o[0] = (double)handleOf( w, a );
 			o[1] = (double)handleOf( w, b );
@@ -665,6 +673,7 @@ K3 int k3_body_contacts( int h )
 			o[7] = sum;
 		}
 	}
+	scratch[8 * k] = deep;
 	return k;
 }
 
@@ -797,6 +806,21 @@ static bool isSheet( const b3MeshData* mesh )
 	return sheet;
 }
 
+/** Whether the triangles of a closed mesh face inwards: the volume they enclose, signed, is under 0. */
+static bool insideOut( const b3MeshData* mesh )
+{
+	const b3MeshTriangle* triangles = b3GetMeshTriangles( mesh );
+	const b3Vec3* points = b3GetMeshVertices( mesh );
+	double sum = 0.0;
+	for ( int i = 0; i < mesh->triangleCount; ++i )
+	{
+		// From a corner of the mesh, so that one far from the origin loses nothing by it.
+		b3Vec3 a = b3Sub( points[triangles[i].index1], points[0] ), b = b3Sub( points[triangles[i].index2], points[0] ), c = b3Sub( points[triangles[i].index3], points[0] );
+		sum += b3Dot( a, b3Cross( b, c ) );
+	}
+	return sum < 0.0;
+}
+
 /** A triangle mesh of `vertexCount` points (x, y, z float32 at `vertices`) and `triangleCount` triangles (three int32
  * corner indices each at `indices`) as the shape of body h. 0 when the mesh could not be made. */
 K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32_t* indices, int triangleCount, float friction, float bounce )
@@ -816,10 +840,20 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 	if ( mesh == NULL )
 		return 0;
 	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
+	bool sheet = isSheet( mesh );
+	// The skin of a solid saved inside out is drawn as any other, and let everything in.
+	if ( sheet == false && insideOut( mesh ) )
+	{
+		b3DestroyMesh( mesh );
+		def.clockWiseWinding = true;
+		mesh = b3CreateMesh( &def, NULL, 0 );
+		if ( mesh == NULL )
+			return 0;
+	}
 	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
 	// Box3D's triangles stop what comes at their front alone. A sheet (a bowl, a piece of ground) has no inside to say which that is, and what
 	// came at the other side fell through: it is put in once more the other way about.
-	if ( isSheet( mesh ) )
+	if ( sheet )
 	{
 		def.clockWiseWinding = true;
 		b3MeshData* back = b3CreateMesh( &def, NULL, 0 );

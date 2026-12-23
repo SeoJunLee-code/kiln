@@ -25,7 +25,7 @@ export function counted(b: Backend): Backend {
     /*play*/watch.made?.(w);/*/play*/
     return w;
   };
-  return { ...b, create: (gravity, dt) => open(() => b.create(gravity, dt)), restore: (state) => open(() => b.restore(state)) };
+  return { ...b, create: (gravity, dt, substeps) => open(() => b.create(gravity, dt, substeps)), restore: (state) => open(() => b.restore(state)) };
 }
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -193,8 +193,8 @@ const local = (q: number[], v: number[]): number[] => mul(mul(inverse(q), [v[0],
  */
 const SPRING = 40, SPRING_DAMP = 2;
 
-/** Where a joint's two ends are, in each body's own space, from where the bodies are now. */
-function jointDesc(w: World, link: Link, id: number, to: number | null): JointDesc {
+/** Where a joint's two ends are, in each body's own space, from where the bodies are now. (`link`: for a spring, which may go by their masses.) */
+export function jointDesc(w: World, id: number, to: number | null, link?: Link): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
     const d = describe(w, e, kindOf(w, e) === 'dynamic' ? 'dynamic' : 'fixed');
@@ -210,7 +210,7 @@ function jointDesc(w: World, link: Link, id: number, to: number | null): JointDe
   const axis = kind === 'fixed' ? [0, 0, 0, 1] : FRAMES[j.axis as string];
   const dx = endA[0] - endB[0], dy = endA[1] - endB[1], dz = endA[2] - endB[2];
   // Left out, `stiff` goes by the heavier body.
-  const bare = kind === 'spring' && !j.stiff, m = bare ? link.world.mass(id) || 1 : 0;
+  const bare = link !== undefined && kind === 'spring' && !j.stiff, m = bare ? link.world.mass(id) || 1 : 0;
   const other = bare && to !== null && link.kinds.get(to) === 'dynamic' ? link.world.mass(to) || 1 : 0, most = Math.max(m, other);
   return {
     kind, a: id, b: to,
@@ -247,7 +247,7 @@ function jointSync(w: World, link: Link): void {
     if (tie && (!same(tie.made, j, MADE) || tie.to !== to)) { world.removeJoint(id); joints.delete(id); tie = undefined; link.tied = undefined; }
     if (kinds.get(id) !== 'dynamic' || to === undefined || (to !== null && (to === id || !kinds.has(to)))) continue;
     if (!tie) {
-      world.addJoint(id, jointDesc(w, link, id, to));
+      world.addJoint(id, jointDesc(w, id, to, link));
       joints.set(id, tie = { made: MADE.map((k) => j[k]), drive: [0, 0, 0, 0], to });
       link.tied = undefined;
     }
@@ -298,7 +298,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz, w.substeps), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -972,7 +972,7 @@ function syncSpace(w: World, link: Link): void {
 
 /** Each joint's body's speed just before the step (x, y, z), while some joint may break. Filled and read within one tick: not saved. */
 const before = new Map<number, Float64Array>();
-const PRESSED = [0, 0, 0];
+const PRESSED = [0, 0, 0, 0];
 
 /** Whether some joint in the backend says when it breaks. */
 function breakable(w: World, link: Link): boolean {

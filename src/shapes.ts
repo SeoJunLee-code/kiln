@@ -77,7 +77,7 @@ export async function readShape(path: string, read: (path: string) => Promise<Ui
     data = [parseObj(new TextDecoder().decode(bytes))];
     stride = 6;
   }
-  const index = new Map<string, number>(), pts: number[] = [], tris: number[] = [];
+  const index = new Map<string, number>(), said = new Set<string>(), pts: number[] = [], tris: number[] = [];
   const corner = (d: Float32Array, at: number): number => {
     const key = `${d[at]},${d[at + 1]},${d[at + 2]}`;
     let i = index.get(key);
@@ -91,7 +91,12 @@ export async function readShape(path: string, read: (path: string) => Promise<Ui
     for (let t = 0; t + 3 * stride <= d.length; t += 3 * stride) {
       const a = corner(d, t), b = corner(d, t + stride), c = corner(d, t + 2 * stride);
       // A triangle with two corners the same has no face.
-      if (a !== b && b !== c && a !== c) tris.push(a, b, c);
+      if (a === b || b === c || a === c) continue;
+      // A model with a front and a back to every face says the same three corners twice: one is kept, and it is a sheet, met from both sides.
+      const three = [a, b, c].sort((p, q) => p - q).join();
+      if (said.has(three)) continue;
+      said.add(three);
+      tris.push(a, b, c);
     }
   }
   if (!tris.length) throw new Error('it has no triangles');
