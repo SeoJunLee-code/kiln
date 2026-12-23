@@ -9,7 +9,7 @@ import type { Go } from './run.ts';
 
 export type Say = { text: string } | { tool: string; input: object };
 export interface Mock { url: string; /** The tools the last request offered. */ tools: () => string[]; asked: () => number; close: () => Promise<void> }
-/** `tokens`: what each reply says it cost, in output tokens. */
+/** `tokens`: what each reply says it cost, in output tokens; below 0, the HTTP status every request fails with. */
 export async function mock(script: (n: number, tools: string[]) => Say, tokens = 400): Promise<Mock> {
   let n = 0, tools: string[] = [];
   const server = createServer((req, res) => {
@@ -21,6 +21,7 @@ export async function mock(script: (n: number, tools: string[]) => Say, tokens =
       const path = (req.url ?? '').split('?')[0];
       if (path.endsWith('/count_tokens')) { res.setHeader('content-type', 'application/json'); res.end('{"input_tokens":1000}'); return; }
       if (!path.endsWith('/messages')) { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"type":"error","error":{"type":"not_found_error","message":"made up"}}'); return; }
+      if (tokens < 0) { res.writeHead(-tokens, { 'content-type': 'application/json' }); res.end('{"type":"error","error":{"type":"authentication_error","message":"made up: refused"}}'); return; }
       const mine = !!body.tools?.length;
       if (mine) tools = body.tools!.map((t) => t.name);
       const say: Say = mine ? script(n++, tools) : { text: 'ok' }, id = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;

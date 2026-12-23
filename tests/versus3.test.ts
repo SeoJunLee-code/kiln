@@ -2,11 +2,13 @@
 // and a made-up agent goes through every step. `node bench/versus3/run.ts selftest` holds every checker against every right and broken game.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { endAll, runAgent } from '../bench/versus3/agent.ts';
+import { ALIKE, writeIt } from '../bench/versus3/alike.ts';
 import { BROKEN, breakIt, refDir } from '../bench/versus3/broken.ts';
 import { FIRST, PROMPT } from '../bench/versus3/kit.ts';
 import { patches } from '../bench/versus3/look.ts';
@@ -14,7 +16,7 @@ import { defects } from '../bench/versus3/plant.ts';
 import { WAYS } from '../bench/versus3/player.ts';
 import { draw, requestFile, sha } from '../bench/versus3/pool.ts';
 import { records } from '../bench/versus3/records.ts';
-import { answered, capOf, LOOKS, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, verdict, type Look, type Row } from '../bench/versus3/run.ts';
+import { answered, capOf, LOOKS, pairPrompt, pairsOf, parseLook, plan, report, SETS, sign, spentOf, verdict, type Look, type Row } from '../bench/versus3/run.ts';
 import { checksOf, score } from '../bench/versus3/score.ts';
 import { findChrome } from '../src/chrome.ts';
 
@@ -61,6 +63,37 @@ test('versus3: colours are told by hue, light or dark, and grey is none', () => 
   assert.deepEqual(patches(p, 200).map((q) => [q.colour, q.x, q.w, q.area]), [['blue', 100, 40, 1600], ['blue', 200, 40, 1600], ['orange', 300, 40, 1600]]);
 });
 
+test('versus3: a run ends with its last answer; what it left running is ended and is nobody\'s time', { skip: process.platform !== 'linux' && 'reads /proc' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'versus3-agent-')), agent = join(dir, 'agent.mjs');
+  // It answers, is called back once by a command of its own, answers again, and stays open behind a server that never ends.
+  writeFileSync(agent, `import { spawn } from 'node:child_process';
+const say = (o) => console.log(JSON.stringify({ usage: { a: { b: 1 } }, ...o, timestamp: new Date().toISOString() })), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+spawn('sleep', ['300'], { detached: true, stdio: 'inherit' }).unref();
+say({ type: 'system', subtype: 'init', model: 'claude-sonnet-5-5' }); await wait(1100); say({ type: 'assistant', message: { id: 'a', content: [] } }); say({ type: 'result', subtype: 'success', result: 'first', total_cost_usd: 0.01 });
+await wait(1500); say({ type: 'assistant', message: { id: 'b', content: [] } }); say({ type: 'result', subtype: 'success', result: 'last', total_cost_usd: 0.02 }); setInterval(() => {}, 1000);`);
+  try {
+    const r = await runAgent({ claude: process.execPath, args: [agent], cwd: dir, log: join(dir, 'log.jsonl'), seconds: 60, env: process.env, name: `test-${process.pid}`, linger: 3 });
+    assert.equal(r.reply, 'last'); assert.ok(r.seconds >= 2 && r.seconds <= 4, `${r.seconds} s`); assert.ok(r.wall >= r.seconds + 2, `${r.wall} s in all`);
+    assert.deepEqual([r.cut, r.lingered, r.broke], [false, true, undefined]); assert.equal(endAll(`test-${process.pid}`), 0, 'nothing is left');
+    // Three of the provider's or the program's failures are none of a way's.
+    writeFileSync(agent, 'console.log(JSON.stringify({ type: "result", subtype: "success", is_error: true, api_error_status: 429, result: "rate limit" }))');
+    assert.match((await runAgent({ claude: process.execPath, args: [agent], cwd: dir, log: join(dir, 'log.jsonl'), seconds: 60, env: process.env, name: 'test' })).broke ?? '', /limit/);
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); }
+});
+
+test('versus3: a machine that dies in a run leaves the money counted, and the runs go on where they stopped', { skip: process.platform !== 'linux' && 'the agent is a shell file' }, () => {
+  const out = mkdtempSync(join(tmpdir(), 'versus3-go-on-')), run = (...a: string[]): string => { const r = spawnSync(process.execPath, ['--no-warnings', root('bench/versus3/run.ts'), 'run', '--out', out, '--fake', '--set', 'step', '--way', 'web', ...a], { encoding: 'utf8', timeout: 120000 }); return `${r.stdout}${r.stderr}`; };
+  try {
+    mkdirSync(join(out, 'snake-web-1', 'run'), { recursive: true }); appendFileSync(join(out, 'spent.jsonl'), '{"name":"snake-web-1","begun":true}\n');
+    assert.equal(spentOf(out, 1.5), 1.5, 'begun and never ended: as if all of it was spent');
+    const said = run('--only', 'snake'); assert.match(said, /VERSUS lost snake-web-1/); assert.match(said, /spent \$1\.51/);
+    assert.ok(existsSync(join(out, 'snake-web-1', 'run.json')) && existsSync(join(out, 'snake-web-1.lost1')));
+    assert.doesNotMatch(run('--only', 'snake'), /VERSUS-LEDGER/, 'what is done is not done again');
+    // A third of $20 is $6.67: with $4.67 spent a run of $1.5 and the half dollar kept back still fit, with a cent more they do not.
+    appendFileSync(join(out, 'spent.jsonl'), '{"name":"x","usd":3.17}\n'); assert.match(run('--only', 'frogger'), /stopped before frogger-web-1: \$4\.68 spent/);
+  } finally { rmSync(out, { recursive: true, force: true, maxRetries: 3 }); }
+});
+
 test('versus3: with few pairs apart nothing is said to win', () => {
   assert.deepEqual([sign(5, 0), sign(6, 0), sign(0, 6), sign(12, 4), sign(13, 4), sign(9, 9), sign(0, 0)], ['cannot tell', 'wins', 'loses', 'cannot tell', 'wins', 'cannot tell', 'cannot tell']);
   assert.deepEqual([sign(6, 0, LOOKS[0]), sign(7, 1, LOOKS[0]), sign(11, 1, LOOKS[1]), sign(10, 2, LOOKS[1]), sign(15, 3, LOOKS[2]), sign(14, 4, LOOKS[2])], ['wins', 'cannot tell', 'wins', 'cannot tell', 'wins', 'cannot tell'], 'read after each step');
@@ -69,6 +102,8 @@ test('versus3: with few pairs apart nothing is said to win', () => {
   assert.equal(of('dollars', 'web'), 'loses'); assert.equal(of('dollars', 'godot'), 'cannot tell', '5% apart is the same');
   assert.equal(of('share of the request kept', 'godot'), 'wins'); assert.equal(of('share of the request kept', 'web'), 'cannot tell');
   assert.match(report(rows, []), /\| kiln \| 6\.00 \| 6\/6 \|/);
+  assert.equal(verdict(rows.map((r) => ({ ...r, run: { ...r.run, peeked: r.run.way === 'web' } })), []).find((x) => x.value === 'dollars' && x.against === 'web')!.says, 'cannot tell', 'a run that saw the checkers is no run');
+  assert.match(report(rows, [], 0.05, [{ game: 'g', way: 'godot', rep: 1 }]), /Not run, or not scored: g-godot-1/);
 });
 
 test('versus3: a covered look names no maker, is asked both ways round, and its answer is read', () => {
@@ -95,8 +130,14 @@ test('versus3: planted defects are one line each, in the game and not in its tes
 });
 
 test('versus3: every request has its checkers and a right game, and every broken game can be made', async () => {
-  for (const { game } of draw()) { assert.ok((await checksOf(game)).length >= 8, game); assert.ok(existsSync(join(refDir(game, 'web'), 'verify')), game); }
+  for (const { game } of draw()) {
+    const n = (await checksOf(game)).length, broke = (way?: string): number => new Set(BROKEN.filter((b) => b.game === game && (!way || b.way === way)).map((b) => b.breaks)).size;
+    assert.ok(n >= 8, game); for (const w of WAYS) assert.ok(existsSync(join(refDir(game, w), 'verify')), `${game} ${w}`);
+    assert.equal(broke(), n, `${game}: every check has a game that must fail it`);
+    if (['frogger', 'first-person-maze'].includes(game)) for (const w of WAYS) assert.equal(broke(w), n, `${game} ${w}`);
+  }
   for (const b of BROKEN) { const c = breakIt(b); c.drop(); assert.ok((await checksOf(b.game))[b.breaks - 1], b.says); }
+  for (const a of ALIKE) writeIt(a).drop();
 });
 
 test('versus3: the right Snake keeps every part of the request, as a page and in Kiln; a broken one does not', { skip }, async () => {

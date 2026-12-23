@@ -112,7 +112,7 @@ async function runAll(o: Options): Promise<number> {
       if (spent() + s.each + MARGIN > cap + 1e-9) { console.log(`VERSUS stopped before ${nameOf(g)}: $${spent().toFixed(2)} spent, $${s.each} for one and $${MARGIN} kept back, $${cap.toFixed(2)} at most`); stopped++; break; }
       rmSync(dir, { recursive: true, force: true });
       const x = o.fake ? undefined : await screen(), kit = prepare(g.way, g.game, run, x?.display); write(join(dir, 'mcp.json'), kit.mcp);
-      const api: Mock | undefined = o.rehearse ? await mock(rehearsal(g, run)) : undefined;
+      const api: Mock | undefined = o.rehearse ? await mock(rehearsal(g, run), Number(process.env.VERSUS3_TOKENS ?? 400)) : undefined;
       const stop = watchFolder(join(run, 'game'), join(dir, 'snaps'));
       note({ name: nameOf(g), begun: true });
       const env = o.fake ? { ...kit.env, VERSUS3_FAKE: `${g.game} ${g.way}` } : api ? shut(kit.env, api.url, join(dir, 'home')) : kit.env;

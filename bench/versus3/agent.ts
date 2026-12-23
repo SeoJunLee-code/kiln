@@ -55,10 +55,10 @@ export async function runAgent(o: { claude: string; args: string[]; cwd: string;
   if (part) line(part);
   endAll(o.name);
   await new Promise<void>((ok) => out.end(() => ok()));
-  const wall = Math.round((Date.now() - began) / 1000), text = readFileSync(o.log, 'utf8'), { usd, turns, priced, c } = runPrice(text), end = logVoid(text, cut);
+  const wall = Math.round((Date.now() - began) / 1000), text = readFileSync(o.log, 'utf8'), { usd, turns, priced, c } = runPrice(text), end = logVoid(text, cut), deaf = /"mcp_servers":(\[[^\]]*\])/.exec(text)?.[1], server = deaf && /"name":"([^"]*)","status":"failed"/.exec(deaf)?.[1];
   let reply = '';
   for (const l of text.split('\n')) if (l.includes('"type":"result"')) try { const j = JSON.parse(l) as { type: string; result?: unknown }; if (j.type === 'result' && typeof j.result === 'string') reply = j.result; } catch { /* half a line */ }
-  return { seconds: answered(text, true) ?? wall, wall, usd, turns, failures: c.failures, priced, reply, cut, lingered, ...(why || end === 'error' || end === 'limit' ? { broke: why ?? `${end}: ${(reply || text.trim().split('\n').at(-1) || '').slice(0, 300)}` } : {}) };
+  return { seconds: answered(text, true) ?? wall, wall, usd, turns, failures: c.failures, priced, reply, cut, lingered, ...(why || server || end === 'error' || end === 'limit' ? { broke: why ?? (server ? `its tool server '${server}' did not start` : undefined) ?? `${end}: ${(reply || text.trim().split('\n').at(-1) || '').slice(0, 300)}` } : {}) };
 }
 
 /** A screen for a run that needs one, on a machine without: its name, and how to take it away. */
