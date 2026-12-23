@@ -1,0 +1,3 @@
+// Two --json files of `floor.ts --part L`, body by body: how many went over 2 % less far, and over 2 % farther.   node pair.ts OLD NEW
+import { readFileSync } from 'node:fs'; const [A, B] = process.argv.slice(2, 4).map((x) => JSON.parse(readFileSync(x, 'utf8')) as Record<string, number[]>);
+for (const k of Object.keys(A!)) { let less = 0, more = 0, half = 0, twice = 0; A![k]!.forEach((a, i) => { const q = B![k]![i]! / a; if (q < 0.98) less++; if (q > 1.02) more++; if (q < 0.7) half++; if (q > 1 / 0.7) twice++; }); console.log(`${k}: less far ${less}, farther ${more} of ${A![k]!.length} (by 30 %: ${half}, ${twice})`); }
