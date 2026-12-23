@@ -101,3 +101,25 @@ for (const backend of ['box3d', 'box2d']) test(`${backend}: a double pendulum on
     assert.ok(most < 1.05 * first, `${hz} ticks, arm ${arm}, mass ${m2}: ${(most / first).toFixed(2)} of its energy`);
   }
 });
+
+// Each body: its middle, side, mass and hinge. The hinge is outside both boxes it joins, so what swings is the box's mass on a long arm, slow for the
+// pull on it, however little the box itself resists turning: given more inertia for that alone, these gained 3 to 170 times what their weight can give.
+test('box2d: chains whose hinges lie outside both boxes gain no energy in 30 s', async () => {
+  await loadBackend('box2d');
+  for (const [g, bodies] of [
+    [26.18, [[1.14, 4.4, 0.17, 1.41, 0, 0], [4.55, 7.69, 0.95, 0.95, 4.13, 7.29], [2.93, 11.45, 0.87, 1.01, 3.42, 10.33]]],
+    [22.55, [[0.98, 3.07, 0.56, 0.32, 0, 0], [-2.05, 6.81, 0.43, 1.78, -1.65, 6.31], [-4.25, 7.52, 0.55, 1.74, -4.16, 7.49], [-8.05, 10.38, 0.99, 0.2, -7.62, 10.06], [-9.65, 14.64, 0.2, 1.39, -9.49, 14.22]]],
+    [22.06, [[1.83, 2.22, 0.65, 1, 0, 0], [-1.85, 3.39, 0.24, 1, -0.39, 2.92], [-2.63, 8.07, 0.83, 1, -2.61, 7.99], [-0.53, 10.33, 0.75, 1, -1.31, 9.49], [-2.32, 13.75, 0.27, 1, -1.11, 11.43]]],
+  ] as [number, number[][]][]) {
+    const w = parseScene(`world gravity=0,${g} physics=box2d\n${bodies.map(([x, y, s, m, px, py], i) => `entity b${i}\n  pos ${(x! - s! / 2).toFixed(4)} ${(y! - s! / 2).toFixed(4)}\n  box ${s} ${s}\n  rigid density=${(m! / s! / s!).toFixed(4)}\n  joint hinge ${i ? `b${i - 1}` : 'world'} ${(px! - x!).toFixed(4)} ${(py! - y!).toFixed(4)}\n`).join('')}`).world;
+    const at = new Float64Array(13), link = (): any => w.link;
+    // From where it hangs level with the first hinge; what its weight could give it at most is the scale.
+    const energy = (): number => bodies.reduce((e, [, , s, m], i) => { link().world.read(w.ids.get(`b${i}`)!, at); return e + (m! * (at[7]! ** 2 + at[8]! ** 2 + ((s! * s!) / 6) * at[12]! ** 2)) / 2 - m! * g * at[1]!; }, 0);
+    const scale = bodies.reduce((a, b) => a + b[3]!, 0) * g * Math.max(...bodies.map(([x, y]) => Math.hypot(x!, y!)));
+    step(w);
+    const first = energy(); let most = 0;
+    for (let k = 0; k < 1800; k++) { step(w); most = Math.max(most, (energy() - first) / scale); }
+    freeLink(w);
+    assert.ok(most < 0.05, `${bodies.length} boxes: gained ${most.toFixed(2)} of what their weight can give`);
+  }
+});
