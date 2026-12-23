@@ -398,7 +398,7 @@ index cd889db..4bc16d2 100644
  {
  	b3Vec3 rA, rB;
 diff --git a/src/contact_solver_wide.inl b/src/contact_solver_wide.inl
-index 5ad3751..bc93cf0 100644
+index 5ad3751..44b3d9a 100644
 --- a/src/contact_solver_wide.inl
 +++ b/src/contact_solver_wide.inl
 @@ -128,6 +128,7 @@ typedef struct B3_WIDE( b3ContactConstraintPoint )
@@ -409,7 +409,16 @@ index 5ad3751..bc93cf0 100644
  	b3FloatW leverArms;
  	b3FloatW relativeVelocities;
  	b3FloatW restitutionImpulses;
-@@ -943,6 +944,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
+@@ -142,6 +143,8 @@ typedef struct B3_WIDE( b3ContactManifold )
+ 
+ 	// Friction centers
+ 	b3Vec3W centerA, centerB;
++	// Kiln (k3/box3d.patch): how fast a twist about the normal turns each body, the same all through a step.
++	b3Vec3W twistA, twistB;
+ 	b3FloatW twistMass;
+ 	b3FloatW twistImpulse;
+ 	b3SymMatrix2W tangentMass;
+@@ -943,6 +946,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
  			kNormal = b3AddW( kNormal, b3DotW( rnB, b3MulMVW( iB, rnB ) ) );
  			b3FloatW valid = b3AndW( b3GreaterThanW( kNormal, zeroW ), pointMask );
  			cp->normalMasses = b3BlendW( zeroW, b3DivW( oneW, kNormal ), valid );
@@ -417,7 +426,16 @@ index 5ad3751..bc93cf0 100644
  		}
  
  		b3FloatW frictionValid = b3GreaterThanW( totalFrictionWeight, zeroW );
-@@ -1240,13 +1242,86 @@ B3_FORCE_INLINE void b3WarmStartContactsW( b3SolverBlock block, b3StepContext* c
+@@ -985,6 +989,8 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
+ 		{
+ 			b3FloatW kTwist = b3DotW( normal, b3MulMVW( invIAB, normal ) );
+ 			cm->twistMass = b3BlendW( zeroW, b3DivW( oneW, kTwist ), b3GreaterThanW( kTwist, zeroW ) );
++			cm->twistA = b3MulMVW( c->invIA, normal );
++			cm->twistB = b3MulMVW( c->invIB, normal );
+ 		}
+ 	}
+ 
+@@ -1240,13 +1246,86 @@ B3_FORCE_INLINE void b3WarmStartContactsW( b3SolverBlock block, b3StepContext* c
  	}
  }
  
@@ -505,7 +523,7 @@ index 5ad3751..bc93cf0 100644
  	b3FloatW oneW = b3SplatW( 1.0f );
  	b3FloatW zeroW = b3ZeroW();
  
-@@ -1270,10 +1345,16 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -1270,10 +1349,16 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
  		b3FloatW biasRate = b3BlendW( dynamicBiasRate, staticBiasRate, softMask );
  		b3FloatW massScale = b3BlendW( dynamicMassScale, staticMassScale, softMask );
  		b3FloatW impulseScale = b3BlendW( dynamicImpulseScale, staticImpulseScale, softMask );
@@ -522,7 +540,7 @@ index 5ad3751..bc93cf0 100644
  		b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
  		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
  		{
-@@ -1288,46 +1369,47 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -1288,46 +1373,47 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
  			b3FloatW linearNormalVelocity = b3DotW( cm->normal, b3SubVW( bB.v, bA.v ) );
  			b3FloatW manifoldImpulse = zeroW;
  
@@ -599,7 +617,7 @@ index 5ad3751..bc93cf0 100644
  			}
  
  			b3Vec3W P = b3MulSVW( manifoldImpulse, cm->normal );
-@@ -1363,6 +1445,10 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+@@ -1363,6 +1449,10 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
  		b3Vec3W dp = b3SubVW( bB.dp, bA.dp );
  		b3FloatW invMass = b3AddW( c->invMassA, c->invMassB );
  
@@ -610,7 +628,7 @@ index 5ad3751..bc93cf0 100644
  		b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
  		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
  		{
-@@ -1382,40 +1468,44 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+@@ -1382,40 +1472,44 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
  			b3FloatW totalNormalImpulse = zeroW;
  			b3FloatW totalTwistLimit = zeroW;
  
@@ -681,7 +699,18 @@ index 5ad3751..bc93cf0 100644
  			}
  
  			// Rolling resistance. After normal constraints because it uses the normal impulse.
-@@ -1565,6 +1655,10 @@ B3_FORCE_INLINE void b3ApplyRestitutionW( b3SolverBlock block, b3StepContext* co
+@@ -1461,8 +1555,8 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+ 				impulse = b3MaxW( b3SubW( b3NegW( maxLambda ), oldImpulse ), b3MinW( impulse, b3SubW( maxLambda, oldImpulse ) ) );
+ 				cm->twistImpulse = b3AddW( oldImpulse, impulse );
+ 
+-				bA.w = b3MulSubSVW( bA.w, impulse, b3MulMVW( c->invIA, cm->normal ) );
+-				bB.w = b3MulAddSVW( bB.w, impulse, b3MulMVW( c->invIB, cm->normal ) );
++				bA.w = b3MulSubSVW( bA.w, impulse, cm->twistA );
++				bB.w = b3MulAddSVW( bB.w, impulse, cm->twistB );
+ 			}
+ 
+ 			// Central friction. Friction goes last to improve stacking stability.
+@@ -1565,6 +1659,10 @@ B3_FORCE_INLINE void b3ApplyRestitutionW( b3SolverBlock block, b3StepContext* co
  			b3Vec3W normalA = b3InvRotateVectorW( bA.dq, cm->normal );
  			b3Vec3W normalB = b3InvRotateVectorW( bB.dq, cm->normal );
  
@@ -692,7 +721,7 @@ index 5ad3751..bc93cf0 100644
  			// Read the point count rather than put on stack to avoid register spills.
  			for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
  			{
-@@ -1576,42 +1670,68 @@ B3_FORCE_INLINE void b3ApplyRestitutionW( b3SolverBlock block, b3StepContext* co
+@@ -1576,42 +1674,68 @@ B3_FORCE_INLINE void b3ApplyRestitutionW( b3SolverBlock block, b3StepContext* co
  				b3FloatW s = b3AddW( b3AddW( normalSeparation, b3SubW( b3DotW( normalB, rB ), b3DotW( normalA, rA ) ) ),
  									 cp->baseSeparations );
  
@@ -1193,7 +1222,7 @@ index 20f293b..fe9fff7 100644
  											 b3Vec3 rhs )
  {
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 9e696a3..1a7b846 100644
+index 9e696a3..9db809c 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
 @@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
@@ -1217,6 +1246,16 @@ index 9e696a3..1a7b846 100644
  				b3BeginCollide( context );
  
  				if ( context->treeStaged && ( context->batchTaskCount > 0 || context->solveSkipped ) )
+@@ -3747,7 +3752,8 @@ b3TreeStats b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapePro
+ 	b3AABB localBox = b3MakeAABB( proxy->points, proxy->count, proxy->radius );
+ 	b3BoxCastInput treeInput = { b3OffsetAABB( localBox, origin ), translation, 1.0f };
+ 
+-	for ( int i = 0; i < b3_bodyTypeCount; ++i )
++	// Kiln (k3/box3d.patch): the dynamic bodies alone. The glue passes over what a cast meets of the others, once each had been cast against in full.
++	for ( int i = b3_dynamicBody; i < b3_bodyTypeCount; ++i )
+ 	{
+ 		b3TreeStats treeResult = b3DynamicTree_BoxCast( world->broadPhase.trees + i, &treeInput, filter.maskBits, false,
+ 														b3ShapeCastCallback, &worldContext );
 diff --git a/src/revolute_joint.c b/src/revolute_joint.c
 index c37502e..c9af27c 100644
 --- a/src/revolute_joint.c

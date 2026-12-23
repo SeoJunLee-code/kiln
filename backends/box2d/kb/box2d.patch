@@ -492,10 +492,43 @@ index 6d034dc..9a55ac5 100644
  void b2ApplyRestitution_WideW8( b2SolverBlock block, b2StepContext* context );
  void b2StoreImpulses_WideW8( b2SolverBlock block, b2StepContext* context, int workerIndex );
 diff --git a/src/contact_solver_wide.inl b/src/contact_solver_wide.inl
-index a03a71b..ab61743 100644
+index a03a71b..5368ff8 100644
 --- a/src/contact_solver_wide.inl
 +++ b/src/contact_solver_wide.inl
-@@ -1689,44 +1689,24 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
+@@ -703,6 +703,9 @@ typedef struct b2ContactConstraintWide
+ 	b2Vec2W anchorA1, anchorB1;
+ 	b2Vec2W anchorA2, anchorB2;
+ 	b2FloatW normalMass1, normalMass2;
++	// Kiln (kb/box2d.patch): what an impulse at one point does to the speed at the other (k21, k43), and what one along the normal does to
++	// the speed along the tangent (k31 and k32 at the first point, k41 and k42 at the second). The anchors stay, so they do through a step.
++	b2FloatW k21, k43, k31, k32, k41, k42;
+ 	b2FloatW baseSeparation1;
+ 	b2FloatW baseSeparation2;
+ 
+@@ -1599,6 +1602,22 @@ void B2_WIDE( b2PrepareContacts_Wide )( b2SolverBlock block, b2StepContext* cont
+ 				cw->tangentMass2 = b2BlendW( zeroW, cw->tangentMass2, twoPointMask );
+ 			}
+ 
++			{
++				b2FloatW rnA1 = b2CrossW( cw->anchorA1, cw->normal ), rnB1 = b2CrossW( cw->anchorB1, cw->normal );
++				b2FloatW rnA2 = b2CrossW( cw->anchorA2, cw->normal ), rnB2 = b2CrossW( cw->anchorB2, cw->normal );
++				b2FloatW rtA1 = b2CrossW( cw->anchorA1, tangent ), rtB1 = b2CrossW( cw->anchorB1, tangent );
++				b2FloatW rtA2 = b2CrossW( cw->anchorA2, tangent ), rtB2 = b2CrossW( cw->anchorB2, tangent );
++				b2FloatW wnA1 = b2MulW( cw->invIA, rnA1 ), wnB1 = b2MulW( cw->invIB, rnB1 );
++				b2FloatW wnA2 = b2MulW( cw->invIA, rnA2 ), wnB2 = b2MulW( cw->invIB, rnB2 );
++				b2FloatW invMass = b2AddW( cw->invMassA, cw->invMassB );
++				cw->k21 = b2AddW( invMass, b2AddW( b2MulW( cw->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( cw->invIB, b2MulW( rnB1, rnB2 ) ) ) );
++				cw->k43 = b2AddW( invMass, b2AddW( b2MulW( cw->invIA, b2MulW( rtA1, rtA2 ) ), b2MulW( cw->invIB, b2MulW( rtB1, rtB2 ) ) ) );
++				cw->k31 = b2AddW( b2MulW( wnA1, rtA1 ), b2MulW( wnB1, rtB1 ) );
++				cw->k32 = b2AddW( b2MulW( wnA2, rtA1 ), b2MulW( wnB2, rtB1 ) );
++				cw->k41 = b2AddW( b2MulW( wnA1, rtA2 ), b2MulW( wnB1, rtB2 ) );
++				cw->k42 = b2AddW( b2MulW( wnA2, rtA2 ), b2MulW( wnB2, rtB2 ) );
++			}
++
+ 			// Only sample contact point normal velocity if needed.
+ 			b2FloatW restitutionMask = b2GreaterThanW( cw->restitution, zeroW );
+ 			bool haveRestitution = b2AnyTrueW( restitutionMask );
+@@ -1689,44 +1708,24 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
  		b2BodyStateW bA = b2GatherVelocities( states, c->indexA );
  		b2BodyStateW bB = b2GatherVelocities( states, c->indexB );
  
@@ -556,7 +589,7 @@ index a03a71b..ab61743 100644
  
  		bA.w = b2MulSubW( bA.w, c->invIA, c->rollingImpulse );
  		bB.w = b2MulAddW( bB.w, c->invIB, c->rollingImpulse );
-@@ -1738,15 +1718,44 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
+@@ -1738,15 +1737,44 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
  	b2TracyCZoneEnd( warm_start_contact );
  }
  
@@ -569,13 +602,13 @@ index a03a71b..ab61743 100644
 -	b2TracyCZoneNC( solve_contact, "Solve Contact", b2_colorAliceBlue, true );
 +	return b2MulW( b2SplatW( 0.5f ), b2AddW( a, b ) );
 +}
-+
+ 
 +// The impulse that brings `vn` to minus `bias`, of a point that has pushed `impulse` so far and never pulls.
 +static inline __attribute__( ( always_inline ) ) b2FloatW b2NormalW( b2FloatW mass, b2FloatW vn, b2FloatW bias, b2FloatW impulse )
 +{
 +	return b2MaxW( b2NegW( b2MulW( mass, b2AddW( vn, bias ) ) ), b2NegW( impulse ) );
 +}
- 
++
 +static inline __attribute__( ( always_inline ) ) b2FloatW b2FrictionW( b2FloatW mass, b2FloatW vt, b2FloatW limit, b2FloatW impulse )
 +{
 +	return b2MaxW( b2SubW( b2NegW( limit ), impulse ), b2MinW( b2NegW( b2MulW( mass, vt ) ), b2SubW( limit, impulse ) ) );
@@ -604,7 +637,7 @@ index a03a71b..ab61743 100644
  	b2FloatW oneW = b2SplatW( 1.0f );
  	b2FloatW zeroW = b2ZeroW();
  
-@@ -1768,11 +1777,21 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1768,11 +1796,21 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  		b2FloatW biasRate = b2BlendW( dynamicBiasRate, staticBiasRate, softMask );
  		b2FloatW massScale = b2BlendW( dynamicMassScale, staticMassScale, softMask );
  		b2FloatW impulseScale = b2BlendW( dynamicImpulseScale, staticImpulseScale, softMask );
@@ -626,7 +659,7 @@ index a03a71b..ab61743 100644
  		{
  			// Moving anchors for current separation
  			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA1 );
-@@ -1791,16 +1810,25 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1791,16 +1829,25 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  			b2FloatW specBias = b2MulW( s, inv_h );
  
  			// Overlap bias - negative when overlapped
@@ -653,7 +686,7 @@ index a03a71b..ab61743 100644
  		{
  			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA2 );
  			b2Vec2W rsB = b2RotateVectorW( bB.dq, c->anchorB2 );
-@@ -1810,8 +1838,9 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1810,8 +1857,9 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  
  			b2FloatW separated = b2GreaterThanW( s, zeroW );
  			b2FloatW specBias = b2MulW( s, inv_h );
@@ -664,12 +697,13 @@ index a03a71b..ab61743 100644
  
  			massScale2 = b2BlendW( massScale, oneW, separated );
  			impulseScale2 = b2BlendW( impulseScale, zeroW, separated );
-@@ -1823,23 +1852,22 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1822,24 +1870,22 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+ 		b2FloatW rnA2 = b2CrossW( c->anchorA2, normal );
  		b2FloatW rnB2 = b2CrossW( c->anchorB2, normal );
  
- 		b2FloatW k21 = b2AddW( b2AddW( c->invMassA, c->invMassB ),
+-		b2FloatW k21 = b2AddW( b2AddW( c->invMassA, c->invMassB ),
 -							   b2AddW( b2MulW( b2MulW( c->invIA, rnA1 ), rnA2 ), b2MulW( b2MulW( c->invIB, rnB1 ), rnB2 ) ) );
-+							   b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB2 ) ) ) );
++		b2FloatW k21 = c->k21;
  
  		b2FloatW dn = b2DotW( b2SubVW( bB.v, bA.v ), normal );
  		b2FloatW vn1 = b2AddW( dn, b2SubW( b2MulW( bB.w, rnB1 ), b2MulW( bA.w, rnA1 ) ) );
@@ -697,7 +731,7 @@ index a03a71b..ab61743 100644
  		c->normalImpulse2 = b2AddW( c->normalImpulse2, impulse2 );
  		c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, impulse2 );
  
-@@ -1860,6 +1888,20 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1860,6 +1906,20 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  		b2ScatterBodies( states, c->indexA, &bA );
  		b2ScatterBodies( states, c->indexB, &bB );
  	}
@@ -718,22 +752,29 @@ index a03a71b..ab61743 100644
  
  	b2TracyCZoneEnd( solve_contact );
  }
-@@ -1928,12 +1970,12 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
- 		b2FloatW wtB1 = b2MulW( c->invIB, rtB1 );
+@@ -1920,20 +1980,7 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 		b2FloatW rtA2 = b2CrossW( c->anchorA2, tangent );
+ 		b2FloatW rtB2 = b2CrossW( c->anchorB2, tangent );
  
- 		b2FloatW invMass = b2AddW( c->invMassA, c->invMassB );
+-		b2FloatW wnA1 = b2MulW( c->invIA, rnA1 );
+-		b2FloatW wnB1 = b2MulW( c->invIB, rnB1 );
+-		b2FloatW wnA2 = b2MulW( c->invIA, rnA2 );
+-		b2FloatW wnB2 = b2MulW( c->invIB, rnB2 );
+-		b2FloatW wtA1 = b2MulW( c->invIA, rtA1 );
+-		b2FloatW wtB1 = b2MulW( c->invIB, rtB1 );
+-
+-		b2FloatW invMass = b2AddW( c->invMassA, c->invMassB );
 -		b2FloatW k21 = b2AddW( invMass, b2AddW( b2MulW( wnA1, rnA2 ), b2MulW( wnB1, rnB2 ) ) );
-+		b2FloatW k21 = b2AddW( invMass, b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB2 ) ) ) );
- 		b2FloatW k31 = b2AddW( b2MulW( wnA1, rtA1 ), b2MulW( wnB1, rtB1 ) );
- 		b2FloatW k32 = b2AddW( b2MulW( wnA2, rtA1 ), b2MulW( wnB2, rtB1 ) );
- 		b2FloatW k41 = b2AddW( b2MulW( wnA1, rtA2 ), b2MulW( wnB1, rtB2 ) );
- 		b2FloatW k42 = b2AddW( b2MulW( wnA2, rtA2 ), b2MulW( wnB2, rtB2 ) );
+-		b2FloatW k31 = b2AddW( b2MulW( wnA1, rtA1 ), b2MulW( wnB1, rtB1 ) );
+-		b2FloatW k32 = b2AddW( b2MulW( wnA2, rtA1 ), b2MulW( wnB2, rtB1 ) );
+-		b2FloatW k41 = b2AddW( b2MulW( wnA1, rtA2 ), b2MulW( wnB1, rtB2 ) );
+-		b2FloatW k42 = b2AddW( b2MulW( wnA2, rtA2 ), b2MulW( wnB2, rtB2 ) );
 -		b2FloatW k43 = b2AddW( invMass, b2AddW( b2MulW( wtA1, rtA2 ), b2MulW( wtB1, rtB2 ) ) );
-+		b2FloatW k43 = b2AddW( invMass, b2AddW( b2MulW( c->invIA, b2MulW( rtA1, rtA2 ) ), b2MulW( c->invIB, b2MulW( rtB1, rtB2 ) ) ) );
++		b2FloatW k21 = c->k21, k43 = c->k43;
  
  		b2Vec2W dv = b2SubVW( bB.v, bA.v );
  		b2FloatW dn = b2DotW( dv, normal );
-@@ -1944,20 +1986,22 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+@@ -1944,20 +1991,22 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
  		b2FloatW vt1 = b2AddW( dt, b2SubW( b2MulW( bB.w, rtB1 ), b2MulW( bA.w, rtA1 ) ) );
  		b2FloatW vt2 = b2AddW( dt, b2SubW( b2MulW( bB.w, rtB2 ), b2MulW( bA.w, rtA2 ) ) );
  
@@ -760,12 +801,22 @@ index a03a71b..ab61743 100644
  
 -		vt1 = b2MulAddW( b2MulAddW( vt1, k31, normalImpulse1 ), k32, normalImpulse2 );
 -		vt2 = b2MulAddW( b2MulAddW( vt2, k41, normalImpulse1 ), k42, normalImpulse2 );
-+		vt1 = b2AddW( vt1, b2AddW( b2MulW( k31, normalImpulse1 ), b2MulW( k32, normalImpulse2 ) ) );
-+		vt2 = b2AddW( vt2, b2AddW( b2MulW( k41, normalImpulse1 ), b2MulW( k42, normalImpulse2 ) ) );
++		vt1 = b2AddW( vt1, b2AddW( b2MulW( c->k31, normalImpulse1 ), b2MulW( c->k32, normalImpulse2 ) ) );
++		vt2 = b2AddW( vt2, b2AddW( b2MulW( c->k41, normalImpulse1 ), b2MulW( c->k42, normalImpulse2 ) ) );
  
  		b2FloatW angularA = b2AddW( b2MulW( normalImpulse1, rnA1 ), b2MulW( normalImpulse2, rnA2 ) );
  		b2FloatW angularB = b2AddW( b2MulW( normalImpulse1, rnB1 ), b2MulW( normalImpulse2, rnB2 ) );
-@@ -1985,17 +2029,14 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+@@ -1965,6 +2014,9 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 		// Rolling resistance
+ 		if ( b2AllZeroW( c->rollingResistance ) == false )
+ 		{
++			b2FloatW wnA1 = b2MulW( c->invIA, rnA1 ), wnB1 = b2MulW( c->invIB, rnB1 );
++			b2FloatW wnA2 = b2MulW( c->invIA, rnA2 ), wnB2 = b2MulW( c->invIB, rnB2 );
++			b2FloatW wtA1 = b2MulW( c->invIA, rtA1 ), wtB1 = b2MulW( c->invIB, rtB1 );
+ 			b2FloatW relativeW = b2SubW( b2SubW( bA.w, bB.w ), b2AddW( b2MulW( b2AddW( wnA1, wnB1 ), normalImpulse1 ),
+ 																	  b2MulW( b2AddW( wnA2, wnB2 ), normalImpulse2 ) ) );
+ 			b2FloatW k = b2AddW( c->invIA, c->invIB );
+@@ -1985,17 +2037,14 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
  		}
  
  		b2FloatW maxFriction1 = b2MulW( c->friction, c->normalImpulse1 );
@@ -790,7 +841,7 @@ index a03a71b..ab61743 100644
  		c->tangentImpulse2 = b2AddW( c->tangentImpulse2, tangentImpulse2 );
  
  		angularA = b2AddW( angularA, b2AddW( b2MulW( tangentImpulse1, rtA1 ), b2MulW( tangentImpulse2, rtA2 ) ) );
-@@ -2021,6 +2062,19 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+@@ -2021,6 +2070,19 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
  	b2TracyCZoneEnd( solve_contact );
  }
  
@@ -810,7 +861,7 @@ index a03a71b..ab61743 100644
  void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* context )
  {
  	b2TracyCZoneNC( restitution, "Restitution", b2_colorDodgerBlue, true );
-@@ -2049,99 +2103,89 @@ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* con
+@@ -2049,99 +2111,88 @@ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* con
  		b2FloatW normalMass2 = propagate ? c->normalMass2 : b2BlendW( zeroW, c->normalMass2, restitutionMask );
  		b2Vec2W dp = { b2SubW( bB.dp.X, bA.dp.X ), b2SubW( bB.dp.Y, bA.dp.Y ) };
  
@@ -905,8 +956,7 @@ index a03a71b..ab61743 100644
 +		b2FloatW rnA2 = b2CrossW( c->anchorA2, normal );
 +		b2FloatW rnB2 = b2CrossW( c->anchorB2, normal );
 +		b2FloatW invMass = b2AddW( c->invMassA, c->invMassB );
-+		b2FloatW k21 = b2AddW( invMass,
-+							   b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB2 ) ) ) );
++		b2FloatW k21 = c->k21;
  
 -			b2FloatW newImpulse = b2MaxW( b2SubW( c->normalImpulse2, negImpulse ), zeroW );
 -			b2FloatW impulse = b2SubW( newImpulse, c->normalImpulse2 );
@@ -1373,7 +1423,7 @@ index 4aa58ad..b7bd9dc 100644
  		localPolyA.vertices[i] = b2Sub( polygonA->vertices[i], origin );
  		localPolyA.normals[i] = polygonA->normals[i];
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 8df95fb..b8f7818 100644
+index 8df95fb..2cc2425 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
 @@ -958,7 +958,8 @@ static void b2PrepareStepContext( b2World* world, b2StepContext* context )
@@ -1397,6 +1447,16 @@ index 8df95fb..b8f7818 100644
  				b2BeginCollide( context );
  
  				if ( context->treeStaged && ( context->batchTaskCount > 0 || context->solveSkipped ) )
+@@ -3275,7 +3280,8 @@ b2TreeStats b2World_CastShape( b2WorldId worldId, b2Pos origin, const b2ShapePro
+ 	b2AABB box = b2OffsetAABB( localBox, origin );
+ 	b2BoxCastInput treeInput = { box, translation, 1.0f };
+ 
+-	for ( int i = 0; i < b2_bodyTypeCount; ++i )
++	// Kiln (kb/box2d.patch): the dynamic bodies alone. The glue passes over what a cast meets of the others, once each had been cast against in full.
++	for ( int i = b2_dynamicBody; i < b2_bodyTypeCount; ++i )
+ 	{
+ 		b2TreeStats treeResult = b2DynamicTree_CastBox( world->broadPhase.trees + i, &treeInput, filter.maskBits,
+ 														ShapeCastCallback, &worldContext );
 diff --git a/src/revolute_joint.c b/src/revolute_joint.c
 index b0c4415..4290db1 100644
 --- a/src/revolute_joint.c
