@@ -35,7 +35,7 @@ Game engines assume a human looking at an editor window. An agent using them pay
 
 ## Where it stands
 
-Kiln is young: its history starts in late November 2026. The long-term aim is an engine that agents can take from prototype to a shipped, good-looking game — the role Godot plays for human teams. Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
+Kiln is young: its history starts in late November 2026. Its goal is in [docs/GOAL.ko.md](docs/GOAL.ko.md) (Korean). Today it is a small core: boxes, circles and polygons in 2D, boxes and meshes in 3D, with first steps into models, materials and rigid bodies.
 
 Every feature is held against Godot and Unity on the [scoreboard](docs/PARITY.md), and a feature counts only when a check in CI fails if it breaks. On 2026-12-22 it has 69 rows: **42 gated in full, 15 gated in part** (the check is real, the feature is not yet level with its bar), **5 that work** but have no check, and **6 that are not there**. All 46 examples are won by `solve` from nothing. What is taken next, and when each step counts as done, is the [roadmap](ROADMAP.md).
 
@@ -353,7 +353,7 @@ To measure your own machine the same way others do, run **KilnBench v0.1**: four
 
 ## Roadmap
 
-The aim is Godot's feature set, kept in a form an agent can write and check. [docs/PARITY.md](docs/PARITY.md) is the scoreboard: every feature against Godot and Unity, and one rule — a feature counts only when a check in CI fails if it breaks. [ROADMAP.md](ROADMAP.md) orders the work into Now, Next and Later, each step with the condition that says it is done, and lists the open engineering challenges in physics, rendering and search. Comparisons of speed with another engine follow [bench/PROTOCOL.md](bench/PROTOCOL.md): same scene, same settings, same machine.
+The goal: let a person make the game they have in their head, just as they picture it, with an AI as the first user who builds, checks and mends it. The goal and the six lines that say when it is met are in [docs/GOAL.ko.md](docs/GOAL.ko.md) (Korean), and where they stand is in [docs/PROGRESS.ko.md](docs/PROGRESS.ko.md). [docs/PARITY.md](docs/PARITY.md) is the scoreboard: every feature against Godot and Unity, and one rule — a feature counts only when a check in CI fails if it breaks. [ROADMAP.md](ROADMAP.md) orders the work into Now, Next and Later, each step with the condition that says it is done, and lists the open engineering challenges in physics, rendering and search. Comparisons of speed with another engine follow [bench/PROTOCOL.md](bench/PROTOCOL.md): same scene, same settings, same machine.
 
 The plan is two editions over one shared core, so a small game does not carry what a large one needs: **Lite** (runs without WebGPU, no dependencies; the bar is Godot for 2D and Unity for phones) and **Standard** (an integrated GPU with WebGPU; the bar is Godot for 3D). One scene format and the same agent tools in both. A third, Unreal-class edition (Ultra) was dropped on 2026-12-02. `check` says which edition a game needs and why (`--edition lite` makes more an error), and `build` ships only the parts a game uses, within a byte budget: a 2D Lite game carries 79,998 bytes of engine (27,976 gzipped), a 3D Lite game 120,454.
 

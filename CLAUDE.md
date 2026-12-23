@@ -1,10 +1,10 @@
 # 이 저장소에서 일하는 세션에게
 
-Kiln 엔진을 고치는 세션용이다. **목표·100배 지표·개발 원칙의 정본은 `docs/CHARTER-2026-12-09.ko.md`다**(기존 아키텍처를 지키는 최적화 반복은 멈춘다, 옛 예제 해시 값은 지키지 않는다, 결정론·세 OS 일치는 지킨다). Kiln으로 게임을 만드는 에이전트용 안내는 `node src/cli.ts guide`와 `kiln new`가 쓰는 `AGENTS.md`다.
+Kiln 엔진을 고치는 세션용이다. **목표는 `docs/GOAL.ko.md` 하나다**(서준 승인 없이 못 고침, 진행도 `docs/PROGRESS.ko.md`). 개발 원칙은 `docs/CHARTER-2026-12-09.ko.md`(기존 아키텍처를 지키는 최적화 반복은 멈춘다, 옛 예제 해시 값은 지키지 않는다, 결정론·세 OS 일치는 지킨다). Kiln으로 게임을 만드는 에이전트용 안내는 `node src/cli.ts guide`와 `kiln new`가 쓰는 `AGENTS.md`다.
 
 ## 먼저 읽을 것 (이 순서, 여기까지)
 
-1. `HANDOFF.md` 전체(대기열, 최근 세션 요약, 다음 일). 목표·결정·작업 규칙·현재 상태·알려진 한계는 `docs/STATE.md`에 있고 필요할 때만 `grep -n "^## "`로 절을 찾아 연다. 시작 읽기 크기는 `node scripts/ctxbudget.ts --check`가 지킨다.
+1. `HANDOFF.md` 전체(대기열, 최근 세션 요약, 다음 일). 결정·작업 규칙·현재 상태·알려진 한계는 `docs/STATE.md`에 있고 필요할 때만 `grep -n "^## "`로 절을 찾아 연다. 시작 읽기 크기는 `node scripts/ctxbudget.ts --check`가 지킨다.
    - 세션 절을 쓸 때: 맨 위에 요약 하나(2,000자 이하), 전에 있던 절은 전문 그대로 `docs/history/`로. 코드 변경 설명은 커밋·PR 본문에 쓴다.
    - `docs/COST-2026-12-01.ko.md`, `PLAN-NEXT.ko.md`는 통째로 읽지 않는다(각 약 10k·20k토큰). 필요한 절만 `grep`.
 2. 지난 기록 `docs/history/`는 처음부터 읽지 않는다. `grep`으로 찾는다.
