@@ -82,7 +82,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
   const began = performance.now(), src = readFileSync(join(dir, 'game.js'), 'utf8'), lines = src.split('\n'), at = (n: number): string => { const t = (lines[n - 1] ?? '').trim(); return `${n}: ${t.length > 100 ? `${t.slice(0, 98)}..` : t}`; };
   const backend = backendOf(src), threads = Array.from({ length: Math.max(2, Math.min(8, availableParallelism())) }, () => new Thread(backend)), said: string[] = [];
   try {
-    const j = await threads[0].ask<Judged>({ kind: 'judge', src, ms: o.slips === 0 ? 60000 : 4000 }, o.slips === 0 ? 120000 : 20000);
+    const j = await threads[0].ask<Judged>({ kind: 'judge', src, ms: o.slips === 0 ? 60000 : 10000 }, o.slips === 0 ? 120000 : 20000);
     if (!j) return { text: `BROKEN  it does not come to an end within ${o.slips === 0 ? 120 : 20} s`, code: 2 };
     if ('error' in j) return { text: `BROKEN  ${String(j.error)}`, code: 2 };
     if (j.broken) return { text: `BROKEN  ${j.broken.why}${j.broken.line ? `\n  ${at(j.broken.line)}` : ''}`, code: 2 };

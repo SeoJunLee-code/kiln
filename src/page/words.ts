@@ -98,8 +98,11 @@ export function ready(src: string, count: boolean): Ready {
       if (wrapped) once.push([w[b].t === ';' ? w[b].at : w[b].end, w[b].t === ';' ? w[b].at : w[b].end, ')']);
     }
   }
+  const inCheck = (i: number): boolean => shape.checks.some(([a, b]) => i > a && i <= b), ends = (a: Word, b: Word | undefined): boolean => !b || b.t === ';' || b.t === '}' || (b.line > a.line && !goesOn(a, b));
   for (let i = 0; i < w.length; i++) {
     const { t, k, pair, at } = w[i], was = w[i - 1];
+    // `p.says('10');` standing alone is meant to be asked, not to be thrown away.
+    if (t === 'says' && was?.t === '.' && w[i + 1]?.t === '(' && w[i + 1].pair > 0 && inCheck(i)) { const b = w[i - 3], z = w[i + 1].pair; if ((/^[;{}]$/.test(b.t) || b.t === 'else' || (b.t === ')' && b.pair > 0 && /^(if|for|while)$/.test(w[b.pair - 1].t)) || (b.line < w[i - 2].line && !goesOn(b, w[i - 2]))) && ends(w[z], w[z + 1])) put.push([w[i].end, w[i].end, '_']); }
     if (k === 'n' && t === 'while' && w[i + 1]?.t === '(' && was?.t !== '.') { put.push([w[i + 1].end, w[i + 1].end, '__go()&&(']); put.push([w[w[i + 1].pair]?.at ?? at, w[w[i + 1].pair]?.at ?? at, ')']); }
     if (k === 'n' && t === 'for' && w[i + 1]?.t === '(' && w[i + 1].pair > 0) {
       const inside = w.slice(i + 2, w[i + 1].pair).filter((x) => x.t === ';' && x.deep === w[i + 1].deep + 1);

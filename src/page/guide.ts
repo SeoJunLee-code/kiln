@@ -9,13 +9,13 @@ title() over()  the first and the last page, painted each step; Enter goes on to
 
 You have (plain JS besides; no DOM, no imports, no timers):
 on('left') held, hit('space') pressed in this step. Keys: left right up down space enter escape shift a..z 0..9. mouse.x .y .on .hit
-rect(x,y,w,h,color,round) circle(x,y,r,color) line(x1,y1,x2,y2,width,color) poly([[x,y],..],color) text(s,x,y,size,color,align)  centred; ctx is the canvas 2D context for the rest
-button(label,x,y,w,h,color)  paints it; true when clicked (in pages, not in draw)
-hits(a,b) do {x,y,w,h} or {x,y,r} overlap. after(steps,fn). random(a,b) pick(list) shuffle(list) clamp(v,lo,hi) beep(freq,secs). page.name page.t (steps on it)
-Physics: b = body({x,y, r | w,h | points:[[dx,dy],..] | line:[[x,y],..],thick, still, vx,vy, angle, spin, bounce, friction, density, drag, color}); x, y is the middle; it moves after each step(); read and write its fields; still: true stays or goes where you put it (points are measured from x, y, and it turns about that: set angle). b.hits: bodies touched in the last step. b.remove(). bodies: all. show(b) paints it. gravity(0,900)
-3D, metres, y up: camera(x,y,z, lookx,looky,lookz, fov) in draw() makes it 3D, lit, with shadows; sky(color) box(x,y,z,w,h,d,color,rot) ball(x,y,z,r,color) tube(x,y,z,r,h,color,rot) lathe(x,y,z,[[r,y],..],color,rot), middles; rot [rx,ry,rz]; what 2D paints lies over it. Bodies there have z, d, vz, r with h (a tube) or profile:[[r,y],..], and up (1 upright, 0 on its side).
+rect(x,y,w,h,color,round) button(label,x,y,w,h,color)  x, y: the top left corner. A button, in pages only, is true when clicked
+circle(x,y,r,color) text(s,x,y,size,color,align)  x, y: the middle. line(x1,y1,x2,y2,width,color) poly([[x,y],..],color); ctx is the canvas 2D context for the rest
+hits(a,b) do {x,y,w,h} (corner) or {x,y,r} overlap. after(steps,fn). random(a,b) pick(list) shuffle(list) clamp(v,lo,hi) beep(freq,secs). page.name page.t (steps on it)
+Physics: b = body({x,y, r | w,h | points:[[dx,dy],..] | line:[[x,y],..],thick, still, vx,vy, angle, spin, bounce, friction, density, drag, color}); x, y: its middle; it moves after each step(); read and write its fields; still: true stays or goes where you put it (points turn about x, y: set angle). b.hits: bodies touched in the last step. b.remove(). bodies: all. show(b) paints it. gravity(0,900)
+3D, metres, y up, middles: camera(x,y,z, lookx,looky,lookz, fov) in draw() or a page makes it 3D, lit, with shadows; sky(color) box(x,y,z,w,h,d,color,rot) ball(x,y,z,r,color) tube(x,y,z,r,h,color,rot) lathe(x,y,z,[[r,y],..],color,rot); rot [rx,ry,rz] in radians, fov in degrees; what 2D paints lies over it. Bodies there have z, d, vz, r with h (a tube) or profile:[[r,y],..], and up (1 upright, 0 on its side).
 
 Checks, at the end of the file, one for each sentence of the request, by what the player sees and does:
-check('the lamp goes out when the oil is gone', p => { p.hold('space', 60); p.until(() => oil <= 0); p.eq(p.see(YELLOW).length, 0) })
-Each begins on a new game (with "title" in its name: on the title). It reads and sets your variables. p.press(key,times) p.hold('left up',steps) p.wait(steps) p.until(()=>..,most) p.click(x,y or spot) p.reopen() p.page
-p.see(color,[x,y,w,h]) the patches of that colour on the screen from left to right, {x,y,w,h,cx,cy,n}. p.speed(color,[x,y,w,h]) {x,y} of one of them in pixels a second. p.says(words). p.eq(is,should) p.near(is,should,by) p.ok(v)`;
+check('the lamp goes out when the oil is gone', p => { p.hold('space', 60); p.until(() => oil <= 0); p.eq(p.see(YELLOW).length, 0); p.says('Oil 0') })
+Each begins on a new game (with "title" in its name: on the title). It reads and sets your variables. p.press(key,times) p.hold('left up', steps, or () => {..} to do meanwhile) p.wait(steps) p.until(()=>..,most) p.click(x,y or spot) p.reopen() p.page
+p.see(color,[x,y,w,h]) the patches of that colour (or nearly) on the screen from left to right, {x,y,w,h,cx,cy,n}, x, y the corner. p.speed(color,[x,y,w,h]) {x,y} of one, pixels a second, looked at for 6 to 30 steps. p.says(words) asks that they are on the screen. p.eq(is,should) p.near(is,should,by) p.ok(v)`;

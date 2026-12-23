@@ -68,6 +68,17 @@ test('page: what is wrong is said with its line, and nothing is called right', (
   const slow = judge('let n = 0\nfunction step() { for (let i = 0; i < 1e6; i++) n++ }\nfunction draw() {}\ncheck("c", p => { p.wait(100000) })', undefined, 1); assert.equal(slow.checks[0].note, 'late');
 });
 
+test('page: a check that only looks as if it asked is made to ask, or said to ask nothing', () => {
+  const of = (body: string, draw = 'text("Coins " + n, 480, 100, 30)'): { ok: boolean; why?: string; note?: string }[] => { const j = judge(`let n = 100, x = 0\nfunction step() { x += 2 }\nfunction draw() { ${draw}; rect(x, 200, 20, 20, "#f00"); if (on("a")) rect(500, 300, 20, 20, "#0f0") }\n${body}`, undefined, 3000); assert.equal(j.broken, undefined); return j.checks; };
+  // Standing alone, `p.says(..)` threw its answer away: 46 of the 72 of ten games made by an AI did (docs/PAGE-2026-12-23.ko.md, 5).
+  const [alone, line, own, branch, part, whole, until, idle] = of("check('a', p => { p.says('Coins 7'); p.ok(true) })\ncheck('b', p => {\n  p.wait(1)\n  p.says('Coins 7')\n  p.ok(true)\n})\ncheck('c', p => p.ok(!p.says('Coins 7')))\ncheck('d', p => { if (n) p.says('no'); else p.says('Coins') })\ncheck('e', p => { p.says('10') })\ncheck('f', p => { p.says('100'); p.says('coins 100') })\ncheck('g', p => { p.until(() => p.says('100')); const v = p.says('7'); p.eq(v, false) })\ncheck('h', p => { p.wait(3); p.see('#f00') })");
+  assert.match(alone.why!, /'Coins 7': the screen says "Coins 100"/); for (const c of [line, branch, part]) assert.equal(c.ok, false); for (const c of [own, whole, until]) assert.equal(c.ok, true, c.why); assert.match(idle.why!, /asks nothing/); assert.ok(idle.note);
+  // Words that no game means, keys held while something is done, and a speed that is of now though the thing goes faster and faster.
+  assert.match(of("check('a', p => { p.wait(2); p.see('#f00'); p.ok(true) })", 'text("Coins " - n, 480, 100, 30)')[0].why!, /NaN/);
+  assert.deepEqual(of("check('a', p => { p.hold('a', () => { p.wait(2); p.eq(p.see('#0f0').length, 1) }); p.wait(1); p.eq(p.see('#0f0').length, 0) })\ncheck('b', p => { p.wait(5); p.near(p.speed('#f00').x, 120, .01) })").map((c) => c.ok), [true, true]);
+  const fall = judge("let y = 0, v = 0\nfunction step() { v += 1 / 6; y += v }\nfunction draw() { rect(0, y, 20, 20, '#f00'); rect(100, Math.round(page.t * 1.7), 20, 20, '#00f') }\ncheck('a', p => { p.wait(60); p.near(p.speed('#f00').y, 635, 6); p.near(p.speed('#00f').y, 102, 2.1) })", undefined, 3000); assert.equal(fall.checks[0].ok, true, fall.checks[0].why);
+});
+
 test('page: slips are single, and none is put into a check', () => {
   const src = 'let a = 1\nfunction step() { if (a < 3 && !on("x")) a += 2 }\nfunction draw() {}\ncheck("c", p => { p.eq(a, 9) })', r = ready(src, true);
   for (const s of slips(src, r)) { assert.ok(s.line < 4); assert.doesNotThrow(() => ready(src.slice(0, s.at) + s.to + src.slice(s.end), true)); } assert.ok(slips(src, r).length >= 7);
