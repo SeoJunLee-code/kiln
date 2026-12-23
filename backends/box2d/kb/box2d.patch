@@ -235,10 +235,48 @@ index c1a89b1..ecc811f 100644
  #else
  	#define B2_CPU_UNKNOWN
 diff --git a/src/distance_joint.c b/src/distance_joint.c
-index 986a3f6..ebb9481 100644
+index 986a3f6..6f6bfd1 100644
 --- a/src/distance_joint.c
 +++ b/src/distance_joint.c
-@@ -330,7 +330,22 @@ void b2PrepareDistanceJoint( b2JointSim* base, b2StepContext* context )
+@@ -276,6 +276,37 @@ b2Vec2 b2GetDistanceJointForce( b2World* world, b2JointSim* base )
+ // K = J * invM * JT
+ //   = invMass1 + invI1 * cross(r1, u)^2 + invMass2 + invI2 * cross(r2, u)^2
+ 
++// Kiln: whether one of the joint's two bodies has three springs or more on it.
++static bool b2ManySprings( b2World* world, const b2JointSim* base )
++{
++	int ids[2] = { base->bodyIdA, base->bodyIdB };
++	for ( int i = 0; i < 2; ++i )
++	{
++		const b2Body* body = b2Array_Get( world->bodies, ids[i] );
++		if ( body->type != b2_dynamicBody || body->jointCount < 3 )
++		{
++			continue;
++		}
++
++		int springs = 0;
++		for ( int key = body->headJointKey; key != B2_NULL_INDEX && springs < 3; )
++		{
++			b2Joint* other = b2Array_Get( world->joints, key >> 1 );
++			if ( other->type == b2_distanceJoint && b2GetJointSim( world, other )->distanceJoint.enableSpring )
++			{
++				springs += 1;
++			}
++			key = other->edges[key & 1].nextKey;
++		}
++
++		if ( springs >= 3 )
++		{
++			return true;
++		}
++	}
++	return false;
++}
++
+ void b2PrepareDistanceJoint( b2JointSim* base, b2StepContext* context )
+ {
+ 	B2_ASSERT( base->type == b2_distanceJoint );
+@@ -330,7 +361,23 @@ void b2PrepareDistanceJoint( b2JointSim* base, b2StepContext* context )
  	float k = mA + mB + iA * crA * crA + iB * crB * crB;
  	joint->axialMass = k > 0.0f ? 1.0f / k : 0.0f;
  
@@ -246,9 +284,10 @@ index 986a3f6..ebb9481 100644
 +	// Kiln (kb/box2d.patch): the frequency and the damping ratio are those of a mass of 1; what the spring moves is lighter or heavier by k, the
 +	// turning of both bodies counted. So a spring pulls with its stiffness times its stretch, whatever hangs on it.
 +	float rootK = sqrtf( k );
-+	// No faster than 1 radian a sub-step, which a load sags by about its weight's way in one: several faster ones on one light body gain energy.
++	// Three springs or more on one light body, each faster than 1 radian a sub-step, shake it across their lines faster than a sub-step follows, and
++	// it gains energy: such are held to that rate (and sag more under a heavy load). One or two are not, and hold a load as their stiffness says.
 +	float swing = context->h * 2.0f * B2_PI * rootK * joint->hertz;
-+	float slower = b2MaxFloat( swing, 1.0f );
++	float slower = swing > 1.0f && b2ManySprings( context->world, base ) ? swing : 1.0f;
 +	joint->distanceSoftness = b2MakeSoft( rootK * joint->hertz / slower, rootK * joint->dampingRatio * slower, context->h );
 +	// It pulls by the stretch it has as a sub-step begins, not by the one it will have at its end, which ate the swing by itself (two thirds of
 +	// it in 5 s, at 1.2 a second). Not a spring that turns by over 0.2 in a sub-step: several such on one light body gain energy so.
@@ -262,7 +301,7 @@ index 986a3f6..ebb9481 100644
  
  	if ( context->enableWarmStarting == false )
  	{
-@@ -437,8 +452,9 @@ void b2SolveDistanceJoint( b2JointSim* base, b2StepContext* context, bool useBia
+@@ -437,8 +484,9 @@ void b2SolveDistanceJoint( b2JointSim* base, b2StepContext* context, bool useBia
  	// - and (joint limit is disabled or limits are not equal)
  	if ( joint->enableSpring && ( joint->minLength < joint->maxLength || joint->enableLimit == false ) )
  	{
@@ -273,7 +312,7 @@ index 986a3f6..ebb9481 100644
  		{
  			// Cdot = dot(u, v + cross(w, r))
  			b2Vec2 vr = b2Add( b2Sub( vB, vA ), b2Sub( b2CrossSV( wB, rB ), b2CrossSV( wA, rA ) ) );
-@@ -536,6 +552,19 @@ void b2SolveDistanceJoint( b2JointSim* base, b2StepContext* context, bool useBia
+@@ -536,6 +584,19 @@ void b2SolveDistanceJoint( b2JointSim* base, b2StepContext* context, bool useBia
  					impulseScale = base->constraintSoftness.impulseScale;
  				}
  
@@ -294,17 +333,18 @@ index 986a3f6..ebb9481 100644
  				float newImpulse = b2MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index 94e1d9d..c47a486 100644
+index 94e1d9d..78d0e23 100644
 --- a/src/joint.c
 +++ b/src/joint.c
-@@ -1564,10 +1564,57 @@ float b2Joint_GetTorqueThreshold( b2JointId jointId )
+@@ -1564,10 +1564,58 @@ float b2Joint_GetTorqueThreshold( b2JointId jointId )
  	return base->torqueThreshold;
  }
  
 +// Kiln (kb/box2d.patch): a link of a taut chain, pulled at `r` from its centre by `impulse` a sub-step at either end, swings across the pull at
 +// a rate of w^2 = 2 pull |r| / inertia. Past what a sub-step of `h` follows (w h = 2) it gains energy until the chain flies apart, however
 +// well the joints are solved: short light links, strong gravity, a heavy end. Such a link, and only such, is taken for this step to have
-+// as much inertia as keeps (w h)^2 at a quarter (geometric stiffness, Andrews et al. 2017), by its joints and by what it touches alike: by
++// as much inertia as keeps (w h)^2 at two (geometric stiffness, Andrews et al. 2017; from
++// one on, links far apart on long arms, which would have held, swung ever higher), by its joints and by what it touches alike: by
 +// its joints alone, a hand caught between a doll's legs whirled it round.
 +static void b2SteadyLink( b2World* world, b2SolverSet* awakeSet, int bodyId, b2Vec2 anchor, float impulse, float h )
 +{
@@ -315,7 +355,7 @@ index 94e1d9d..c47a486 100644
 +	}
 +
 +	b2BodySim* sim = b2Array_Get( awakeSet->bodySims, body->localIndex );
-+	float over = 8.0f * h * impulse * b2Length( b2Sub( anchor, sim->localCenter ) ) * sim->invInertia;
++	float over = h * impulse * b2Length( b2Sub( anchor, sim->localCenter ) ) * sim->invInertia;
 +	if ( over > 1.0f )
 +	{
 +		// b2FinalizeBodiesTask gives it its own back.
@@ -356,7 +396,7 @@ index 94e1d9d..c47a486 100644
  	joint->constraintSoftness = b2MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
-@@ -1763,6 +1810,34 @@ void b2SolveJoints_Overflow( b2StepContext* context, bool useBias )
+@@ -1763,6 +1811,34 @@ void b2SolveJoints_Overflow( b2StepContext* context, bool useBias )
  	b2TracyCZoneEnd( solve_joints );
  }
  

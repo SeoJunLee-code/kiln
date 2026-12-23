@@ -83,3 +83,21 @@ test('box3d: chains of short links with an end of 100 links\' weight hold, at 30
     assert.ok(open < (hz === 30 ? 1.6 : hz === 60 ? 0.5 : 0.2) * N * L, `${kind}, link ${L}, ${hz} ticks: ${open.toFixed(1)} longer`);
   }
 });
+
+// A double pendulum of small boxes on hinges far outside them. A taut link that turns too fast for a sub-step is given more inertia; given to these,
+// which held without, it swung them ever higher (on Box2D up to 23 times the energy, before that was merged; on Box3D 1 in 8 of them at 30 ticks).
+for (const backend of ['box3d', 'box2d']) test(`${backend}: a double pendulum on long arms gains no energy in 40 s`, async () => {
+  await loadBackend(backend);
+  const flat = backend === 'box2d', z = (v: number): string => (flat ? '' : ` ${v}`), s = 0.15, g = 20;
+  for (const hz of [30, 60]) for (const [arm, m2, up] of [[1, 1, 0.3], [1.6, 1, 0.9], [2.2, 1, 0.6], [1.3, 0.3, 1.1]] as const) {
+    const at = [1, 2].map((k) => [k * arm * Math.cos(up), -k * arm * Math.sin(up)]) as [number, number][], out = (1.0 * arm) / 1;
+    let t = `world hz=${hz} gravity=0,${g} physics=${backend}\nentity far\n  pos 0 500${z(50)}\n  box 1 1${z(1)}\n  solid\n`;
+    at.forEach(([x, y], i) => { t += `entity b${i}\n  pos ${(x - s).toFixed(4)} ${(y - s).toFixed(4)}${z(-s)}\n  box 0.3 0.3${z(0.3)}\n  rigid density=${i ? m2 : 1}\n  joint hinge ${i ? 'b0' : 'world'} ${(-out * Math.cos(up)).toFixed(4)} ${(out * Math.sin(up)).toFixed(4)}${z(0)} axis=z\n`; });
+    const w = parseScene(t).world, m = [1, m2], I = (2 * s * s) / 3;
+    const energy = (): number => m.reduce((e, mass, i) => { const id = w.ids.get(`b${i}`)!, p: any = w.get(id, 'pos'), v: any = w.get(id, 'vel') ?? { x: 0, y: 0 }, q: any = w.get(id, 'quat'), turn = (((q?.sz ?? 0) / ONE) * Math.PI) / 180; return e + mass * (((v.x / ONE) ** 2 + (v.y / ONE) ** 2 + I * turn * turn) / 2 - g * ((p.y / ONE + s) - 2 * arm)); }, 0);
+    const first = energy(); let most = 0;
+    for (let k = 0; k < 40 * hz; k++) { step(w); most = Math.max(most, energy()); }
+    freeLink(w);
+    assert.ok(most < 1.05 * first, `${hz} ticks, arm ${arm}, mass ${m2}: ${(most / first).toFixed(2)} of its energy`);
+  }
+});
