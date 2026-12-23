@@ -27,7 +27,7 @@ export const hueOf = ([r, g, b]: number[]): [number, number] => { const hi = Mat
 export const SOLID = 2048;
 interface Shape { subs: number[][]; id: number; odd?: boolean; clip?: number }
 /** Words as they are on the screen, in its pixels: the middle of the box they take. */
-export interface Said { text: string; x: number; y: number; w: number; h: number; color: string }
+export interface Said { text: string; x: number; y: number; w: number; h: number; color: string; /** The number of its colour. */ id: number }
 /** Every call on the pen and every value set, to be done again on a real canvas. */
 export type Call = [string, ...unknown[]];
 
@@ -122,7 +122,7 @@ export class Pen {
     let at = al === 'center' ? x - w / 2 : al === 'right' || al === 'end' ? x - w : x; const top = base === 'middle' ? y - z * 0.36 : /top|hanging/.test(base as string) ? y + z * 0.1 : base === 'bottom' ? y - z * 0.92 : y - z * 0.72;
     const mid = this.to(at + w / 2, top + z * 0.36), k = Math.abs(this.m[0]) + Math.abs(this.m[1]);
     if (!s.trim()) return;
-    if (this.ink(style) > 0) this.said.push({ text: s, x: mid[0], y: mid[1], w: w * k, h: z * 0.72 * k, color: String(style) });
+    const id = this.ink(style); if (id > 0) this.said.push({ id, text: s, x: mid[0], y: mid[1], w: w * k, h: z * 0.72 * k, color: String(style) });
     const strokes: number[][] = [];
     for (const c of s) { const a = wide(c) * z; if (c.trim()) { const t = Math.max(1, z * 0.09); strokes.push(this.quad(at + a * 0.12, top, t, z * 0.72)); if (a > z * 0.3) strokes.push(this.quad(at + a * 0.72, top, t, z * 0.72)); } at += a; }
     if (strokes.length) this.put(strokes, style);
@@ -144,6 +144,13 @@ export class Pen {
       if (mask) scan(s.subs, !!s.odd, (y, a, b) => { for (let i = y * W + a; i < y * W + b; i++) if (mask![i]) ids[i] = s.id; }); else scan(s.subs, !!s.odd, (y, a, b) => ids.fill(s.id, y * W + a, y * W + b));
     }
     this.fresh = true; return ids;
+  }
+  /** The words a player can read now: within the view by more than half, and not painted over. After look(). */
+  read(): Said[] {
+    return this.said.filter((s) => {
+      const [a, b, c, d] = [Math.max(0, Math.floor(s.x - s.w / 2)), Math.max(0, Math.floor(s.y - s.h / 2)), Math.min(W, Math.ceil(s.x + s.w / 2)), Math.min(H, Math.ceil(s.y + s.h / 2))];
+      if (c - a <= s.w / 2 || d - b <= s.h / 2) return false; let n = 0; for (let y = b; y < d; y++) for (let i = y * W + a; i < y * W + c; i++) if (this.ids[i] === s.id) n++; return n > 0.04 * (c - a) * (d - b);
+    });
   }
   /** The middle of the one shape that a patch is, not rounded to pixels. */
   middle(s: Spot): number[] | undefined {

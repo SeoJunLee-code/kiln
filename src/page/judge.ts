@@ -112,7 +112,7 @@ export class Player {
     const all = this.words().toLowerCase(), w = String(words).toLowerCase(), digit = (c: string | undefined): boolean => c !== undefined && c >= '0' && c <= '9';
     for (let i = all.indexOf(w); i >= 0; i = all.indexOf(w, i + 1)) if (!(digit(w[0]) && digit(all[i - 1])) && !(digit(w.at(-1)) && digit(all[i + w.length]))) return true; return !w;
   }
-  words(): string { this.screen(); return this.pen.said.map((s) => s.text).join(' '); }
+  words(): string { this.screen(); return this.pen.read().map((s) => s.text).join(' '); }
   shot(of: string): Shot { this.screen(); const used = new Set(this.kit.solids.map((s) => s.mesh)); return { of, calls: this.pen.calls.slice(), solids: this.kit.solids.slice(), eye: this.kit.eye && { ...this.kit.eye }, meshes: [...this.kit.meshes].filter(([k]) => used.has(k)) }; }
   free(): void { this.kit.free(); }
 }

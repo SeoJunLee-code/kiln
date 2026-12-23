@@ -14,7 +14,7 @@ type Do = (p: Player) => void;
 const ok = (v: unknown, why: string): void => { if (!v) throw new Error(why); };
 const near = (a: number, b: number, by: number, what: string): void => ok(Math.abs(a - b) <= by, `${what}: ${Math.round(a * 100) / 100}, should be ${b} +- ${by}`);
 const one = (p: Player, c: string, what: string, area?: number[]): Spot => { const s = p.see(c, area); ok(s.length === 1, `${what}: ${s.length} patches of ${c}, should be one`); return s[0]; };
-const texts = (p: Player): Player['pen']['said'] => { p.screen(); return p.pen.said; };
+const texts = (p: Player): Player['pen']['said'] => { p.screen(); return p.pen.read(); };
 const at = (p: Player, x: number, y: number): string => { const id = p.screen()[Math.round(y) * 960 + Math.round(x)]; return id >= SOLID ? p.kit.solids[id - SOLID].color : id ? p.pen.colors[id - 1] : '#000'; };
 const until = (p: Player, is: () => unknown, most: number, what: string): number => { for (let i = 0; i <= most; i++) { if (is()) return i; p.wait(1); } throw new Error(`${what}: not in ${most} steps`); };
 const num = (p: Player, area: number[]): number => { const t = texts(p).filter((s) => s.x >= area[0] && s.x < area[0] + area[2] && s.y >= area[1] && s.y < area[1] + area[3]).map((s) => /-?[\d,.]*\d/.exec(s.text)?.[0].replace(/,/g, '')).filter(Boolean); ok(t.length, `no number is shown in ${area}`); return Number(t[0]); };

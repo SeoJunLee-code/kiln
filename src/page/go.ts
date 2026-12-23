@@ -94,7 +94,8 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     const looks = (async (): Promise<Buffer | undefined> => {
       if (!o.eyes || (!wants && o.page === false)) return undefined;
       const image = wants ? await o.eyes.sheet(files, shots) : undefined;
-      if (o.page !== false) { const [there, here] = [await o.eyes.state(files, SEED, STEPS, script), await threads[0].ask<string>({ kind: 'state', src, seed: SEED, steps: STEPS, keys: script }, 5000)]; if (there.startsWith('error')) j.own.push({ name: 'the page runs in a browser', line: 0, ok: false, why: there, steps: STEPS }); else if (there === 'late') blind = 'NOT CHECKED: whether the page runs in a browser (it did not answer within 10 s)'; else if (typeof here === 'string' && there !== here) j.own.push({ name: 'the page plays as the checks do', line: 0, ok: false, why: `after ${STEPS} steps a browser is elsewhere than the checks: ${firstOdd(here, there)}`, steps: STEPS }); }
+      // How wide words are is each machine's own: a game that measures them may stand elsewhere here and there, and is not wrong for it.
+      if (o.page !== false) { const [there, here] = [await o.eyes.state(files, SEED, STEPS, script), await threads[0].ask<string>({ kind: 'state', src, seed: SEED, steps: STEPS, keys: script }, 5000)]; if (there.startsWith('error')) j.own.push({ name: 'the page runs in a browser', line: 0, ok: false, why: there, steps: STEPS }); else if (there === 'late') blind = 'NOT CHECKED: whether the page runs in a browser (it did not answer within 10 s)'; else if (typeof here === 'string' && there !== here && !/\bmeasureText\b/.test(src)) j.own.push({ name: 'the page plays as the checks do', line: 0, ok: false, why: `after ${STEPS} steps a browser is elsewhere than the checks: ${firstOdd(here, there)}`, steps: STEPS }); }
       return image;
     })();
     let seen = 0; looks.then(() => { seen = performance.now() - began; }, () => {});
