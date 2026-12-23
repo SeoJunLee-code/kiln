@@ -1,0 +1,54 @@
+b555   box2d 4 a roof of tiles              hero 79 (0.70) lift 49 wall 0 (0.00) leapt 3 gone 29 late 0 end 2 of 120  #53 after 1.42; #95 after 1.01
+lifts  box2d 4 a roof of tiles              hero 2 (0.13) lift 1 wall 0 (0.00) leapt 3 gone 23 late 0 end 2 of 120  #53 after 1.42; #95 after 1.01
+main   box2d 4 a roof of tiles              hero 100 (0.76) lift 46 wall 0 (0.00) leapt 6 gone 28 late 0 end 2 of 120  #53 after 1.42; #95 after 1.01
+b555   box2d 4 ice                          hero 74 (0.68) lift 58 wall 0 (0.00) leapt 3 gone 17 late 1 end 0 of 120  #1 went 3.30
+lifts  box2d 4 ice                          hero 3 (0.11) lift 0 wall 0 (0.00) leapt 2 gone 19 late 1 end 0 of 120  #1 went 3.30
+main   box2d 4 ice                          hero 93 (0.69) lift 63 wall 0 (0.00) leapt 9 gone 36 late 1 end 0 of 120  #1 went 3.30
+b555   box2d 4 a plank over all             hero 81 (0.66) lift 39 wall 0 (0.00) leapt 3 gone 39 late 0 end 1 of 120  #116 after 1.45
+lifts  box2d 4 a plank over all             hero 8 (0.16) lift 4 wall 0 (0.00) leapt 1 gone 33 late 0 end 1 of 120  #116 after 1.45
+main   box2d 4 a plank over all             hero 102 (0.64) lift 38 wall 0 (0.00) leapt 5 gone 34 late 0 end 1 of 120  #116 after 1.45
+b555   box2d 4 round, no roof               hero 75 (0.66) lift 55 wall 0 (0.00) leapt 8 gone 36 late 2 end 0 of 120  #52 went 3.43; #91 went 3.54
+b555   box2d 4 round, a roof                hero 76 (0.81) lift 48 wall 0 (0.00) leapt 4 gone 27 late 0 end 1 of 120  #101 after 1.13
+lifts  box2d 4 round, no roof               hero 1 (0.14) lift 0 wall 0 (0.00) leapt 4 gone 35 late 2 end 0 of 120  #52 went 3.43; #91 went 3.54
+lifts  box2d 4 round, a roof                hero 1 (0.19) lift 0 wall 0 (0.00) leapt 3 gone 27 late 0 end 1 of 120  #101 after 1.13
+main   box2d 4 round, no roof               hero 97 (0.69) lift 62 wall 0 (0.00) leapt 7 gone 35 late 2 end 0 of 120  #52 went 3.43; #91 went 3.54
+main   box2d 4 round, a roof                hero 102 (0.77) lift 46 wall 0 (0.00) leapt 6 gone 31 late 0 end 1 of 120  #101 after 1.13
+b555   box2d 4 in a shaft                   hero 73 (0.81) lift 53 wall 0 (0.00) leapt 8 gone 0 late 0 end 2 of 120  #11 after 1.26; #118 after 1.49
+lifts  box2d 4 in a shaft                   hero 3 (0.16) lift 1 wall 0 (0.00) leapt 1 gone 0 late 0 end 2 of 120  #11 after 1.26; #118 after 1.49
+main   box2d 4 in a shaft                   hero 114 (0.77) lift 52 wall 0 (0.00) leapt 5 gone 0 late 0 end 2 of 120  #11 after 1.26; #118 after 1.49
+b555   box2d 4 a stack on the head, a roof  hero 93 (0.61) lift 39 wall 0 (0.00) leapt 1 gone 31 late 0 end 0 of 120  
+lifts  box2d 4 a stack on the head, a roof  hero 0 (0.10) lift 2 wall 0 (0.00) leapt 2 gone 24 late 0 end 0 of 120  
+main   box2d 4 a stack on the head, a roof  hero 114 (0.68) lift 45 wall 0 (0.00) leapt 3 gone 33 late 0 end 0 of 120  
+b555   box2d 4 turned, no roof              hero 66 (0.68) lift 61 wall 0 (0.00) leapt 7 gone 29 late 4 end 2 of 120  #41 went 3.33; #87 went 3.17; #87 after 1.31
+lifts  box2d 4 turned, no roof              hero 0 (0.09) lift 1 wall 0 (0.00) leapt 6 gone 33 late 4 end 2 of 120  #41 went 3.33; #87 went 3.17; #87 after 1.31
+main   box2d 4 turned, no roof              hero 94 (0.77) lift 56 wall 0 (0.00) leapt 8 gone 33 late 4 end 2 of 120  #41 went 3.33; #87 went 3.17; #87 after 1.31
+b555   box2d 4 two lifts                    hero 63 (0.47) lift 82 wall 8 (0.16) leapt 5 gone 24 late 7 end 2 of 120  #13 wall 0.09; #25 went 4.05,1.49; #49 wall 0.13
+lifts  box2d 4 two lifts                    hero 6 (0.25) lift 4 wall 8 (0.16) leapt 3 gone 23 late 10 end 2 of 120  #6 went 4.09,2.19; #12 went 1.74,4.08; #13 wall 0.08
+main   box2d 4 two lifts                    hero 101 (0.71) lift 81 wall 5 (0.14) leapt 9 gone 25 late 8 end 2 of 120  #0 wall 0.14; #25 went 4.05,1.49; #50 went 3.58,4.00
+b555   box3d 4 a roof of tiles              hero 76 (0.72) lift 57 wall 0 (0.00) leapt 4 gone 25 late 0 end 2 of 120  #2 after 1.04; #106 after 1.20
+lifts  box3d 4 a roof of tiles              hero 4 (0.15) lift 1 wall 0 (0.00) leapt 5 gone 25 late 0 end 2 of 120  #2 after 1.04; #106 after 1.20
+main   box3d 4 a roof of tiles              hero 85 (0.70) lift 61 wall 0 (0.00) leapt 5 gone 24 late 0 end 2 of 120  #2 after 1.04; #106 after 1.20
+b555   box3d 4 ice                          hero 75 (0.58) lift 60 wall 0 (0.00) leapt 3 gone 15 late 1 end 0 of 120  #100 went 3.59
+lifts  box3d 4 ice                          hero 3 (0.12) lift 0 wall 0 (0.00) leapt 1 gone 13 late 1 end 0 of 120  #100 went 3.59
+main   box3d 4 ice                          hero 83 (0.67) lift 67 wall 0 (0.00) leapt 2 gone 19 late 1 end 0 of 120  #100 went 3.59
+b555   box3d 4 a plank over all             hero 96 (0.73) lift 38 wall 0 (0.00) leapt 6 gone 29 late 0 end 1 of 120  #116 after 1.45
+lifts  box3d 4 a plank over all             hero 8 (0.29) lift 5 wall 0 (0.00) leapt 1 gone 23 late 0 end 1 of 120  #116 after 1.45
+main   box3d 4 a plank over all             hero 95 (0.73) lift 36 wall 0 (0.00) leapt 6 gone 27 late 0 end 1 of 120  #116 after 1.45
+b555   box3d 4 round, no roof               hero 69 (0.70) lift 62 wall 0 (0.00) leapt 5 gone 18 late 1 end 0 of 120  #7 went 3.59
+b555   box3d 4 round, a roof                hero 70 (0.64) lift 53 wall 0 (0.00) leapt 5 gone 20 late 0 end 3 of 120  #46 after 1.11; #65 after 1.11; #70 after 1.43
+lifts  box3d 4 round, no roof               hero 1 (0.13) lift 0 wall 0 (0.00) leapt 6 gone 17 late 1 end 0 of 120  #7 went 3.59
+lifts  box3d 4 round, a roof                hero 4 (0.27) lift 0 wall 0 (0.00) leapt 5 gone 19 late 0 end 3 of 120  #46 after 1.11; #65 after 1.11; #70 after 1.43
+main   box3d 4 round, no roof               hero 85 (0.71) lift 67 wall 0 (0.00) leapt 3 gone 18 late 1 end 0 of 120  #7 went 3.59
+main   box3d 4 round, a roof                hero 77 (0.64) lift 56 wall 0 (0.00) leapt 6 gone 20 late 0 end 3 of 120  #46 after 1.11; #65 after 1.11; #70 after 1.43
+b555   box3d 4 in a shaft                   hero 71 (0.60) lift 56 wall 0 (0.00) leapt 1 gone 10 late 0 end 0 of 120  
+lifts  box3d 4 in a shaft                   hero 3 (0.14) lift 4 wall 0 (0.00) leapt 3 gone 10 late 0 end 0 of 120  
+main   box3d 4 in a shaft                   hero 87 (0.60) lift 58 wall 0 (0.00) leapt 2 gone 11 late 0 end 0 of 120  
+b555   box3d 4 a stack on the head, a roof  hero 103 (0.59) lift 47 wall 0 (0.00) leapt 1 gone 20 late 0 end 0 of 120  
+lifts  box3d 4 a stack on the head, a roof  hero 0 (0.10) lift 0 wall 0 (0.00) leapt 0 gone 20 late 0 end 0 of 120  
+main   box3d 4 a stack on the head, a roof  hero 103 (0.55) lift 47 wall 0 (0.00) leapt 1 gone 22 late 0 end 0 of 120  
+b555   box3d 4 turned, no roof              hero 55 (0.54) lift 60 wall 0 (0.00) leapt 7 gone 16 late 2 end 0 of 120  #58 went 3.59; #59 went 3.38
+lifts  box3d 4 turned, no roof              hero 1 (0.11) lift 0 wall 0 (0.00) leapt 5 gone 15 late 2 end 0 of 120  #58 went 3.59; #59 went 3.38
+main   box3d 4 turned, no roof              hero 75 (0.54) lift 64 wall 0 (0.00) leapt 7 gone 15 late 2 end 0 of 120  #58 went 3.59; #59 went 3.38
+b555   box3d 4 two lifts                    hero 44 (0.41) lift 80 wall 4 (0.12) leapt 7 gone 16 late 7 end 2 of 120  #18 went 3.08,4.00; #18 after 1.15,3.03; #19 wall 0.07
+lifts  box3d 4 two lifts                    hero 0 (0.08) lift 8 wall 4 (0.12) leapt 6 gone 16 late 7 end 2 of 120  #18 went 3.08,4.00; #18 after 1.15,3.03; #19 wall 0.07
+main   box3d 4 two lifts                    hero 70 (0.44) lift 78 wall 5 (0.13) leapt 8 gone 18 late 6 end 2 of 120  #7 wall 0.06; #18 went 3.08,4.00; #18 after 1.15,3.03

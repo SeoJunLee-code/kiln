@@ -4,8 +4,9 @@
 |---|---|---|---|
 | #555 | 0b66b5c5 | 병합, 서준의 답과 `rigid2d:63` 고침(d789a5a) 뒤 | `review-555/` |
 | #554 | c2f41cc3 | 병합, #555 다음 | `review-555/RESULT.ko.md` |
+| #536 | `claude/lifts-last` dda3baa | 병합, #555와 CI 뒤 | `review-536b/` |
 
-**남은 일**: #536의 새 head(히어로가 탄 채 맞는 것, 2D 천장 밑 옆으로 튐 main 4/200, 승강기가 많은 장면의 틱), 모두 들어간 main에서 한 번.
+**남은 일**: #554와 #536이 `box3d.patch`와 wasm에서 부딪힌다. 나중 것을 다시 지은 판을 짧게 본다(`review-536b/RESULT.ko.md` "#554와 만나는 곳"). 모두 들어간 main에서 한 번.
 
 **이어져야 할 해시**(`review-555/together.ts --part T`): #555 `substeps` 4 = 9a44422f · a103ff40, 8 = a9e6e210 · 29b9d0e8. `review-sink/floor.ts --part T`: #555 + #554 = 677494eb · 18cf61aa.
 
