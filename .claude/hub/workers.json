@@ -1080,14 +1080,55 @@
       "title": "Physics line 3: the hero sunk in crates from its cause, then #543, #545, #529 and lifts into main ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSywFB2Fc9rTLV6L5L"
     },
     {
       "title": "rot on a moving 3D body is dropped without a word on Box3D: make it mean what it says, or let check say so ($0)",
       "kind": "feature",
       "lane": "physics-wasm",
-      "state": "queued"
+      "state": "done"
+    },
+    {
+      "title": "Physics reviewer 7: #529 928f89b, then #526 on it, the hero in crates, #545, #536, and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnQgpJQ6o3jU5HrGFJa"
+    },
+    {
+      "title": "A crate that falls goes 0.1 into the floor for one tick in 44% of rooms, on main too: find the cause, fix it if it is one place ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done"
+    },
+    {
+      "title": "Physics line 4: carry #543, #545, #529, #526, #536 and #498 into main in order, then the crate that goes into the floor and rot on Box3D ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnRuZHp8UMi9D5VYkLc"
+    },
+    {
+      "title": "The macOS test 'browser: two pages talk' times out at 30 s now and then: find why, mend the cause ($0)",
+      "kind": "feature",
+      "lane": "ci",
+      "state": "done",
+      "id": "session_013tULnRjVKRFTfsioXMVm1p"
+    },
+    {
+      "title": "Physics line 5: lifts (#536) on the new physics, the floor-sink PR, and the six merges in order ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnUBeV8GF7PJ9VxxCE4"
+    },
+    {
+      "title": "Physics reviewer 8: #551 (round capsule, rot in 3D), the floor-sink branch, then #536 and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnQKPT2JimKErt73kbG"
     }
   ]
 }
