@@ -160,6 +160,8 @@ entity d
 });
 
 // Every function and turn of the language, each a square of a chart: the numbers they give are what the pixels show.
+// `p` is a little off the square's own 0..1, so that no pixel's middle is just where a step is (floor(p * 8.0) with p * 8 a
+// whole number): there the last bit of UV says which side it falls, and that bit is the GPU's own (macOS CI, 2026-12-23).
 const CHART = `sin(p.x * 6.0) * 0.5 + 0.5; cos(p.x * 6.0) * 0.5 + 0.5; fract(tan(p.x)); asin(p.x) / 1.6; acos(p.x) / 1.6; atan(p.x * 3.0) / 1.6; atan(p.y - 0.5, p.x - 0.5) / TAU + 0.5; sinh(p.x) / 1.2; cosh(p.x) / 1.6; tanh(p.x)
 exp(p.x) / 3.0; log(p.x + 1.0); exp2(p.x) / 2.0; log2(p.x + 1.0); sqrt(p.x); inversesqrt(p.x + 1.0); abs(p.x - 0.5) * 2.0; sign(p.x - 0.5) * 0.5 + 0.5; floor(p.x * 4.0) / 4.0; round(p.x * 4.0) / 4.0
 ceil(p.x * 4.0) / 5.0; trunc(p.x * 8.0 - 4.0) / 8.0 + 0.5; fract(p.x * 3.0); mod(p.x * 5.0 - 2.5, 1.0); min(p.x, 0.5); max(p.x, p.y); clamp(p.x, 0.3, 0.7); mix(0.2, 0.9, p.x); step(0.5, p.x); smoothstep(0.2, 0.8, p.x)
@@ -181,7 +183,7 @@ float early(float x) { if (x < 0.3) { return 0.2; } else if (x < 0.6) return 0.5
 float parts(vec2 p) { vec4 v = vec4(0.0); v.xy = p; v.zw = v.yx * 0.5; v.wx += vec2(0.1); v.y *= 0.5; v.rgb -= 0.05; mat2 m = mat2(1.0); m[0].y = p.y; m[1] = v.zw; int n = 0; n++; n += 2; return (m * v.xy).y + float(n) * 0.1; }
 void fragment() {
   vec2 g = UV * vec2(10.0, 8.0);
-  vec2 p = fract(g);
+  vec2 p = fract(g) * 0.997 + 0.0013;
   int cell = int(floor(g.y)) * 10 + int(floor(g.x));
   mat2 m2 = mat2(vec2(cos(0.5), sin(0.5)), vec2(-sin(0.5), cos(0.5)));
   mat3 m3 = mat3(vec3(1.0, 0.2, 0.3), vec3(0.4, 1.0, 0.6), vec3(0.1, 0.2, 1.0));
@@ -200,6 +202,7 @@ test('one text, one picture: the whole language in 2D, on WebGPU and on WebGL2',
   const [two, gl, gpu] = await Promise.all([shot(flat, '', 20, [640, 480]), shot(deep, 'webgl2', 20, [640, 480]), shot(deep, 'webgpu', 20, [640, 480])]);
   assert.deepEqual([two.renderer, gl.renderer, gpu.renderer], ['2d', 'webgl2', 'webgpu']);
   for (const s of [two, gl, gpu]) assert.deepEqual(s.errors, []);
+  for (const [n, of] of [[two.pic.width, 10], [two.pic.height, 8]]) for (let i = 0; i < n; i++) { const v = ((((i + 0.5) * of) / n % 1) * 0.997 + 0.0013) * 8; assert.ok(Math.abs(v - Math.round(v)) > 1e-4, `pixel ${i} of ${n} is on a step`); }
   // Not one colour, and not the same in each square: the chart is there.
   const at = (p: Picture, x: number, y: number): string => p.rgba.subarray((y * p.width + x) * 4, (y * p.width + x) * 4 + 3).join();
   assert.ok(new Set(CHART.map((_, i) => at(two.pic, Math.round((i % 10 + 0.5) * two.pic.width / 10), Math.round((Math.floor(i / 10) + 0.5) * two.pic.height / 8)))).size > 50);
