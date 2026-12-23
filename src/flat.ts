@@ -10,7 +10,7 @@
 // (a deep overlap is pushed apart along x and y, not along z), and a box or a polygon weighs what
 // its own depth makes it weigh. What a contact worked out a little askew still moves along z or
 // turns out of the plane is put back after each step.
-import { ONE, sinCos24 } from './fx.ts';
+import { ONE } from './fx.ts';
 import type { BackendWorld, BodyDesc, Link } from './physics.ts';
 import { shaped } from './rigid.ts';
 import { flatScene } from './scene.ts';
@@ -27,7 +27,7 @@ const isFlat = flatScene;
 
 /** The world the hook was last called with: the one whose bodies the backend is being given. */
 let now: World;
-const out = new Float64Array(13), SC: [number, number] = [0, 0];
+const out = new Float64Array(13);
 
 /** A body as the backend gets it in a 2D scene. `key` is its entity (a cell of a tile map: below 0). */
 function thick(key: number, d: BodyDesc): void {
@@ -39,16 +39,6 @@ function thick(key: number, d: BodyDesc): void {
   }
   if (d.kind !== 'dynamic') return;
   d.flat = true;
-  turned(key, d);
-}
-
-function turned(key: number, d: BodyDesc): void {
-  // A body that starts unturned by its quaternion starts turned as its `rot` says (about z: the only turn there is in 2D).
-  const r = now.get(key, 'rot');
-  if (r && r.axis === 'z' && !d.rot[2]) {
-    const [s, c] = sinCos24((r.angle as number) >> 1, SC);
-    d.rot = [0, 0, s / 16777216, c / 16777216];
-  }
 }
 
 /** After a step: every rigid body that went along z at all, or turned out of the plane, is put back. */
@@ -68,11 +58,8 @@ shaped.at = (w, link) => {
   now = w;
   if (link.flat !== undefined || !(link.flat = isFlat(w))) return;
   const inner = link.world;
-  // A 2D backend keeps its bodies on the plane itself: only the turn a body starts with is given here.
-  if (inner.planar) {
-    link.world = { ...inner, addBody(key, d) { if (d.kind === 'dynamic') turned(key, d); inner.addBody(key, d); } };
-    return;
-  }
+  // A 2D backend keeps its bodies on the plane itself.
+  if (inner.planar) return;
   link.world = {
     ...inner,
     addBody(key, d) { thick(key, d); inner.addBody(key, d); },
