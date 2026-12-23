@@ -16,6 +16,7 @@ import type { cascades, makeLayers } from './cascade.ts';
 import type { makeClusters } from './cluster.ts';
 import type { makeCull } from './cull.ts';
 import type { makeShade } from './shade.ts';
+import type { ShadersGpu } from './shader3.ts';
 
 const SAMPLES = 4;
 // One instance: a 4x4 transform (object's unit cube -> world) and a color.
@@ -291,7 +292,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   // drawn (`frame` says which one last used the mesh): the boxes that use it, those in view
   // first (`seen`) and then those only the shadow map takes (`dark`), and where its first instance is.
   // `band`: a level of detail's (`sky lod`), the squared distances it is drawn at, as shares of the box's squared size (web/gltf.ts `addLevels`).
-  interface Mesh { buffer: any; count: number; material: any; frame: number; seen: Box3[]; dark: Box3[]; first: number; band?: number[]; tint?: any }
+  interface Mesh { buffer: any; count: number; material: any; frame: number; seen: Box3[]; dark: Box3[]; first: number; band?: number[]; tint?: any; fx?: any }
   const upload = (data: Float32Array, material: any, band?: number[]): Mesh => {
     const buffer = device.createBuffer({ size: data.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST });
     device.queue.writeBuffer(buffer, 0, data);
@@ -446,6 +447,9 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       entries: [{ binding: 0, resource: { buffer: frameBuffer } }, { binding: 1, resource: boundTo.createView({ dimension: '2d-array' }) }, { binding: 2, resource: compare }, { binding: 3, resource: envView }, { binding: 4, resource: envSampler }/*shade*/, { binding: 5, resource: lampMap.createView({ dimension: '2d-array' }) }, { binding: 6, resource: { buffer: lampViews } }/*/shade*/],
     });
   };
+  /*shaders*/// Shaders the game writes (web/shader3.ts), once the part is loaded; `basis`: what its pipelines are made from.
+  let own: ShadersGpu | undefined, bends: Mesh[] | undefined;
+  const basis = (): any => ({ key: '', code: (mainDesc as any).code ?? MAIN, desc: mainDesc, formats: [format], buffers, ...post?.basis });/*/shaders*/
   // The instances' buffer; GPU culling (web/cull.ts, `sky cull`, `sift` once the part is loaded) reads it in a compute pass.
   const room = (): any => device.createBuffer({ size: instances.byteLength, usage: USAGE.VERTEX | USAGE.COPY_DST | USAGE.STORAGE });
   let instances = new Float32Array(256 * INSTANCE_FLOATS), instanceBuffer = room(), sift: ReturnType<typeof makeCull> | undefined;
@@ -503,11 +507,14 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     at += INSTANCE_FLOATS;
   };
 
+  /*shaders*/const skin = (b: Box3, list: Mesh[]): Mesh[] => (b.fx && own ? own.skin(b, list, box) as Mesh[] : list);/*/shaders*/
   // Draw one frame into `into`, a texture of the canvas's size and format.
   const render = (boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], into: any): void => {
     /*play*/const began = performance.now();
     stats.bytes = 0;/*/play*/
     const w = canvas.width, h = canvas.height;
+    /*shaders*/const end = into;
+    into = own?.into(into, w, h) ?? into;/*/shaders*/
     const [e, sun, light, vp] = frameOf(eye, target, fovDeg, w / h, true);
     const [far, lights] = split > 1 ? fits!(e, [target[0], -target[1], target[2]], fovDeg, w / h, split, STEPS[q.step][1]) : [[], [light]];
 
@@ -535,7 +542,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       for (const b of boxes) {
         const v = /*play*/stats.all || /*/play*/g || seen(view, b), s = v || suns.some((l) => seen(l, b))/*shade*/ || cast.some((l) => seen(l, b))/*/shade*/;
         const t = lod * b.s.reduce((n, x, i) => n + (b.p[i] + x / 2 - eye[i]) ** 2, 0), r = b.s[0] ** 2 + b.s[1] ** 2 + b.s[2] ** 2;
-        for (const mesh of /*gltf*/(b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!, b.aim)) || /*/gltf*/(b.mesh && meshes.get(b.mesh)) || box) {
+        for (const mesh of /*shaders*/skin(b, /*/shaders*//*gltf*/(b.clip && moving.get(b.mesh!)?.of(b.clip, b.tick!, b.hz!, b.aim)) || /*/gltf*/(b.mesh && meshes.get(b.mesh)) || box/*shaders*/)/*/shaders*/) {
           if (mesh.frame !== frameNo) { mesh.frame = frameNo; mesh.seen.length = mesh.dark.length = 0; order.push(mesh); }
           // On the GPU every level has every box, and the compute pass picks.
           if (mesh.band && !g && (t < r * mesh.band[0] || t >= r * mesh.band[1])) continue;
@@ -543,6 +550,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
         }
       }
       /*gltf*/for (const poses of moving.values()) poses.sweep();/*/gltf*/
+      /*shaders*/own?.sort(order, eye);/*/shaders*/
       if (total * INSTANCE_FLOATS > instances.length) {
         instances = new Float32Array(Math.max(total, instances.length / INSTANCE_FLOATS * 2) * INSTANCE_FLOATS);
         instanceBuffer.destroy();
@@ -582,15 +590,22 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     // The shadow map takes what is in view too: what of that lies outside the sun's box the GPU drops.
     // With GPU culling a mesh draws the instances the compute pass picked for it. A lamp's layer (`only`, its planes) takes the
     // meshes some box of which it sees, each with all its instances.
+    /*shaders*/let behind = false;
+    // The sky (its shader, or the map) comes before what is seen through.
+    const back = (pass: any): void => { behind = true; if (!own?.sky(pass, basis(), w, h)) backdrop?.(pass, post); };/*/shaders*/
     const drawAll = (pass: any, shaded: boolean/*shade*/, only?: number[]/*/shade*/): void => {
       pass.setVertexBuffer(1, instanceBuffer);
       for (const mesh of order) {
         const n = mesh.seen.length + (shaded ? 0 : mesh.dark.length);
         if (!n/*shade*/ || only && !mesh.seen.some((b) => seen(only, b)) && !mesh.dark.some((b) => seen(only, b))/*/shade*/) continue;
+        /*shaders*/if (shaded && !behind && mesh.fx?.clear) { back(pass); pass.setPipeline(post?.main ?? mainPipeline); if (lit) lit(pass, vp, e, target, lamps, sky); }
+        const mine = mesh.fx ? own!.begin(pass, mesh, shaded, split < 2/*shade*/ && !only/*/shade*/, basis, !!lit, w, h) : 0;
+        if (mine < 0) continue;/*/shaders*/
         if (shaded) pass.setBindGroup(1, mesh.material);
         pass.setVertexBuffer(0, mesh.buffer);
         /*tint*/pass.setVertexBuffer(2, mesh.tint ?? plain(mesh.count));/*/tint*/
         g/*shade*/ && !only/*/shade*/ ? sift!.draw(pass, mesh, shaded) : pass.draw(mesh.count, n, 0, mesh.first);
+        /*shaders*/if (mine) { pass.setPipeline(shaded ? post?.main ?? mainPipeline : shadowPipeline); if (!shaded) pass.setBindGroup(0, shadowBind); }/*/shaders*/
       }
     };
     /*play*/if (stats.fake !== undefined) tune(q, stats.fake);/*/play*/
@@ -621,10 +636,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       pass.setBindGroup(0, shaded ? mainBind : shadowBind);
       if (shaded) post?.bind(pass), lit?.(pass, vp, e, target, lamps, sky);
       drawAll(pass, shaded);
-      if (shaded) backdrop?.(pass, post);
+      if (shaded/*shaders*/ && !behind && !own?.sky(pass, basis(), w, h)/*/shaders*/) backdrop?.(pass, post);
       /*sign*/if (shaded) sign?.(quads, pass, post);/*/sign*/
       pass.end();
     });
+    /*shaders*/own?.whole(encoder, end, w, h);/*/shaders*/
     if (clock) {
       encoder.resolveQuerySet(clock.set, 0, 2, clock.held, 0);
       if (!reading) encoder.copyBufferToBuffer(clock.held, 0, clock.read, 0, 16);
@@ -672,6 +688,11 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       lit = part.makeClusters(device, mainDesc, MAIN, groups);
       mainPipeline = device.createRenderPipeline(mainDesc);
     },
+    /*shaders*/shaders(part) {
+      own = part.makeShadersGpu(device, format, groups[0], materialLayout, DEPTH, shadowDesc, frameBuffer, PLAIN, () => (bends ??= [upload(withUv(part.fine(cube())), PLAIN)]));
+      fresh = 0;
+      return own;
+    },/*/shaders*/
     cull(part) {
       sift = part.makeCull(device);
     },
@@ -757,6 +778,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       const texture = device.createTexture({ size: [w, h], format, usage: TEX.RENDER_ATTACHMENT | TEX.COPY_SRC });
       const buffer = device.createBuffer({ size: rowBytes * h, usage: USAGE.COPY_DST | USAGE.MAP_READ });
       for (let i = live ? 1 : post?.still() ?? 1; i--;) render(...last, texture);
+      // A shader's pipeline may only now have been asked for: the picture waits for it.
+      /*shaders*/while (await own?.settled()) for (let i = live ? 1 : post?.still() ?? 1; i--;) render(...last, texture);/*/shaders*/
       const encoder = device.createCommandEncoder();
       encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow: rowBytes }, [w, h]);
       device.queue.submit([encoder.finish()]);

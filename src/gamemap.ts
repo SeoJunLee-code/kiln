@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
-const ASSET = /[\w./-]+\.(png|svg|jpe?g|webp|wav|mp3|ogg|obj|glb|gltf)\b/g;
+const ASSET = /[\w./-]+\.(png|svg|jpe?g|webp|wav|mp3|ogg|obj|glb|gltf|gdshader)\b/g;
 const FIRST = ['main', 'menu', 'title', 'start', 'level1', 'game'];
 
 export interface SceneInfo {
