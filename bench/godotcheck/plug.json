@@ -1,0 +1,6 @@
+[{
+  "name": "godot-check", "way": "godot",
+  "says": "`godotcheck` is on the PATH: it plays the game without a window and checks it against the lines of REQUEST.md. Read `godotcheck --help` first, write `game/checks.mjs`, and let `verify` run it.",
+  "bin": { "godotcheck": ["node", "$DEPS/godotcheck/check.ts"] },
+  "setup": [["mkdir", "-p", "$DEPS/godotcheck"], ["cp", "$HERE/check.ts", "$HERE/driver.gd", "$HERE/HELP.txt", "$DEPS/godotcheck"]]
+}]
