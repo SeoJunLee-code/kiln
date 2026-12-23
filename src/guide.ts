@@ -716,7 +716,7 @@ function topicIndex(): string {
 export function guideText(): string {
   return `KILN GUIDE
 A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
-This page is enough for most 2D games. Write the whole game with the first apply, then mend.
+This page is enough for most 2D games.
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
@@ -764,8 +764,7 @@ One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
 
 SCRIPTS  for rules components cannot say: use ./file.ts
 ${TOPICS.script.text}
-DEAL  rand() begins alike each time a scene opens: for another deal mix in w.tick of the key that starts it,
-or a saved count of games (guide levels).
+rand() begins alike each time a scene opens: mix in w.tick of a key press for another deal.
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N   A overlaps B by N
@@ -776,10 +775,10 @@ expect count NAME OP VALUE at N   how many by N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"; A.pos.x - B.pos.x == 8
 # check 5  above expects: check 5 of SPEC.md or CHECKS.md (guide checks)
 
-checks.ts beside the scenes  what a person sees, played by keys; done runs it. More: guide prove
+checks.ts beside the scenes: the screen, played by keys; done runs it (guide prove)
 export default (c) => { c.row(1, (p) => {
-  p.tap('Enter').wait(0.5).hold('ArrowRight', 1);  const s = p.screen();   // 960x540 pixels
-  return s.has('Score 0') && s.shapes().some((i) => i.color === '#ff2020' && i.x > 500) ? p.pass() : p.fail(s.read());
+  const s = p.tap('Enter').wait(0.5).screen();
+  return s.has('Score 0') && s.shapes().some((i) => i.color === '#ff2020') ? p.pass() : p.fail(s.read());
 }); };
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
@@ -803,7 +802,6 @@ schema components (COMP, COMP.a,b: just those)
 tune   S ball.vel.y --min 0 --max 9: value passing every expect; --write
 vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
 diff   --against B.input|B.kiln|REV: first tick two runs part
-prove  DIR checks.ts alone
 map    what uses what; --focus NAME
 fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
@@ -818,11 +816,11 @@ fix {"edits":[..]}  sure fixes: give them to apply as is
 W CODE file message  runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
-1. apply everything at once: scenes, scripts, expects that say what "working" means, an input
-   for each scene that waits for a key. Fix what it reports before opening a picture.
-2. A level: solve (apply solve=true writes NAME.input). A failure names the open goal, draws
+1. apply it all at once, with expects for what "working" means and an input where a key
+   is waited for. Fix what it reports before opening a look picture.
+2. solve (apply solve=true writes NAME.input). A failure names the open goal, draws
    the furthest try: fix the level there.
-3. done, then look at each scene once; stop when both are right.
+3. done, then look once at each scene.
 
 MORE  only for what is not above: \`guide TOPIC\` (MCP: topic=a,b,c at once)
 ${topicIndex()}

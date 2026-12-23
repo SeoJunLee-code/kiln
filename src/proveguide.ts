@@ -1,7 +1,7 @@
 // The guide's `prove` topic (src/guide.ts registers it): how a game-making agent judges its own
 // game by the spec's checks before it says done, with the same tool an independent judge uses.
 export const PROVE_TOPIC = {
-  about: 'checks.ts: your game played by keys and mouse, judged by its screen',
+  about: 'checks.ts in full, kiln prove',
   text: `checks.ts beside the scenes plays the game as a person does: keys and the mouse in, the SCREEN out
 (960x540 pixels, origin top left). \`done\` runs it with everything else; alone, in 0.1 s:
   kiln prove DIR checks.ts [--rows 1,3]     a line a row: pass, fail, unknown, with why; exit 1
