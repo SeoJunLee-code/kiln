@@ -630,21 +630,10 @@ index c1f0fcd..697bb62 100644
  		b3LocalManifold* manifold = manifoldBuffer + manifoldCount;
  		manifold->points = pointBuffer + totalPointCount;
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 9e696a3..7a19cf2 100644
+index 9e696a3..1a7b846 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
-@@ -717,7 +717,9 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void*
- 		b3WorldTransform transformB = bodySimB->transform;
- 
- 		// This is really just needed for mesh collision to prevent tunneling.
--		bool isFast = ( ( bodySimA->flags | bodySimB->flags ) & b3_isFast ) != 0;
-+		// Kiln (k3/box3d.patch): one that is swept only because it comes by a walker (solver.c) is not fast.
-+		const uint32_t fastFlags = b3_isFast | b3_onlyWalkers;
-+		bool isFast = ( bodySimA->flags & fastFlags ) == b3_isFast || ( bodySimB->flags & fastFlags ) == b3_isFast;
- 
- 		float recycleTolerance = wasTouching ? recycleDistance : recycleDistanceNonTouching;
- 
-@@ -1128,7 +1130,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
+@@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
  	world->inv_dt = context->inv_dt;
  
  	// Hertz values get reduced for large time steps
@@ -654,7 +643,7 @@ index 9e696a3..7a19cf2 100644
  	context->contactSoftness = b3MakeSoft( contactHertz, world->contactDampingRatio, context->h );
  	context->staticSoftness = b3MakeSoft( 2.0f * contactHertz, 0.5f * world->contactDampingRatio, context->h );
  
-@@ -1268,6 +1271,10 @@ static b3TaskBatch b3AdvanceStep( b3World* world )
+@@ -1268,6 +1269,10 @@ static b3TaskBatch b3AdvanceStep( b3World* world )
  				context->solveSkipped =
  					( context->dt > 0.0f ) == false || b3GetSolverSet( world, b3_awakeSet )->bodySims.count == 0;
  
