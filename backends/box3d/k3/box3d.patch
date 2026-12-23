@@ -14,10 +14,27 @@ index 10f3b96..a280a2b 100644
  	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
  	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
 diff --git a/src/body.h b/src/body.h
-index 29cd7d2..cfb88c4 100644
+index 29cd7d2..6b25264 100644
 --- a/src/body.h
 +++ b/src/body.h
-@@ -50,6 +50,11 @@ enum b3BodyFlags
+@@ -11,6 +11,16 @@
+ 
+ typedef struct b3World b3World;
+ 
++// Kiln (k3/box3d.patch): how deep a body may be in what stands still at the end of a step. A contact is made when two shapes are
++// B3_SPECULATIVE_DISTANCE apart, so a box that fell 0.24 in the step before it touched was drawn up to 0.22 inside the floor.
++#ifndef B3_KILN_SINK
++#define B3_KILN_SINK 0.1f
++#endif
++/// How deep in a skin of triangles the blocks that fill it lie, at the most (tiles.h CORE_IN).
++#define B3_KILN_CORE 0.15f
++/// How far a body may have moved, seen from the mover it touches, for their contact to be kept as it was: a load that rides moves less.
++#define B3_KILN_RIDES ( 0.1f * B3_LINEAR_SLOP )
++
+ enum b3BodyFlags
+ {
+ 	b3_fixedRotation = 0x00000001,
+@@ -50,6 +60,15 @@ enum b3BodyFlags
  
  	b3_enableGyroscopicTorque = 0x00000800,
  
@@ -26,27 +43,98 @@ index 29cd7d2..cfb88c4 100644
 +	b3_nearWalker = 0x00004000,
 +	b3_onlyWalkers = 0x00008000,
 +
++	// Kiln (k3/box3d.patch): too slow to be swept against everything, but fast enough to end B3_KILN_SINK inside what stands still:
++	// it is swept against what it ends that deep in. Only on b3BodySim.
++	b3_maySink = 0x00010000,
++
  	// These flags are transient per time step. These may be different across b3Body, b3BodySim, and b3BodyState.
  	b3_bodyTransientFlags = b3_isSpeedCapped | b3_hadTimeOfImpact,
  };
-@@ -261,6 +266,12 @@ static inline int b3SleepBodySimIndex( int encodedBodySimIndex )
+@@ -261,6 +280,12 @@ static inline int b3SleepBodySimIndex( int encodedBodySimIndex )
  }
  
  // Make a sweep relative to a base position to keep TOI in float precision far from the origin.
-+// Kiln (k3/box3d.patch): a mover with `body` (a hero): the kinematic bodies glue.c makes without contact recycling.
++// Kiln (k3/box3d.patch): a mover (a hero, a lift): what glue.c drives.
 +static inline bool b3IsWalker( const b3Body* body )
 +{
-+	return body->type == b3_kinematicBody && ( body->flags & b3_enableContactRecycling ) == 0;
++	return body->type == b3_kinematicBody;
 +}
 +
  static inline b3Sweep b3MakeRelativeSweep( const b3BodySim* bodySim, b3Pos base )
  {
  	b3Sweep s;
 diff --git a/src/contact_solver.c b/src/contact_solver.c
-index 5111c91..5efc262 100644
+index 5111c91..4cdea44 100644
 --- a/src/contact_solver.c
 +++ b/src/contact_solver.c
-@@ -380,7 +380,6 @@ void b3PushContacts_Overflow( b3StepContext* context )
+@@ -366,6 +366,66 @@ void b3WarmStartContacts_Overflow( b3StepContext* context )
+ }
+ 
+ // Merged normal and friction loops. This is much more stable for the Jenga stack.
++static const float b3_hardMass[B3_MAX_MANIFOLD_POINTS] = { 1.0f, 1.0f, 1.0f, 1.0f };
++static const float b3_hardImpulse[B3_MAX_MANIFOLD_POINTS] = { 0.0f };
++
++// Kiln (k3/box3d.patch): every point asks for its impulse at once and all are given one share of it, see b3PointAskW.
++// `massScale` is the contact's (the softness), and each point has its own where it is apart.
++static void b3PushPoints( const b3ContactConstraint* c, b3ManifoldConstraint* constraint, const float* bias, const float* massScales,
++						  const float* impulseScales, float massScale, int rounds, b3Vec3* vA, b3Vec3* wA, b3Vec3* vB, b3Vec3* wB )
++{
++	int pointCount = constraint->pointCount;
++	b3Vec3 normal = constraint->normal;
++	float invMass = c->invMassA + c->invMassB;
++
++	for ( int round = 0; round < rounds; ++round )
++	{
++		float asks[B3_MAX_MANIFOLD_POINTS];
++		float sum = 0.0f, slope = 0.0f, held = 0.0f, least = 0.0f;
++		b3Vec3 momentA = b3Vec3_zero, momentB = b3Vec3_zero;
++		float vnc = b3Dot( normal, b3Sub( *vB, *vA ) );
++		b3Vec3 wnA = b3Cross( normal, *wA ), wnB = b3Cross( normal, *wB );
++		for ( int k = 0; k < pointCount; ++k )
++		{
++			b3ManifoldConstraintPoint* cp = constraint->points + k;
++			float vn = vnc + ( b3Dot( cp->rB, wnB ) - b3Dot( cp->rA, wnA ) );
++			float want = cp->normalMass * ( massScales[k] * vn + bias[k] ) + impulseScales[k] * cp->normalImpulse;
++			float ask = b3MaxFloat( -want, -cp->normalImpulse );
++			float perMass = cp->normalMass > 0.0f ? ask / cp->normalMass : 0.0f;
++			asks[k] = ask;
++			sum += ask;
++			momentA = b3MulAdd( momentA, ask, cp->rA );
++			momentB = b3MulAdd( momentB, ask, cp->rB );
++			slope -= want * perMass;
++			held += impulseScales[k] * ask * perMass;
++			least = b3MinFloat( least, ask );
++		}
++
++		b3Vec3 aA = b3Cross( momentA, normal ), aB = b3Cross( momentB, normal );
++		b3Vec3 dwA = b3MulMV( c->invIA, aA ), dwB = b3MulMV( c->invIB, aB );
++		float curve = held + massScale * ( invMass * ( sum * sum ) + ( b3Dot( aA, dwA ) + b3Dot( aB, dwB ) ) );
++		if ( curve <= FLT_MIN )
++		{
++			return;
++		}
++
++		// More than all of it only where every point pushes: one that gives some back would come to pull.
++		float share = slope / curve;
++		share = least < 0.0f ? b3MinFloat( share, 1.0f ) : share;
++		for ( int k = 0; k < pointCount; ++k )
++		{
++			float now = constraint->points[k].normalImpulse + share * asks[k];
++			constraint->points[k].normalImpulse = now > 1.0e-15f ? now : 0.0f;
++		}
++
++		b3Vec3 P = b3MulSV( share * sum, normal );
++		*vA = b3MulSub( *vA, c->invMassA, P );
++		*vB = b3MulAdd( *vB, c->invMassB, P );
++		*wA = b3MulSub( *wA, share, dwA );
++		*wB = b3MulAdd( *wB, share, dwB );
++	}
++}
++
+ // Solve the non-penetration constraints with the soft bias. No friction and no restitution.
+ void b3PushContacts_Overflow( b3StepContext* context )
+ {
+@@ -380,7 +440,6 @@ void b3PushContacts_Overflow( b3StepContext* context )
  	int contactCount = color->contacts.count;
  
  	float inv_h = context->inv_h;
@@ -54,7 +142,17 @@ index 5111c91..5efc262 100644
  
  	for ( int i = 0; i < contactCount; ++i )
  	{
-@@ -408,6 +407,10 @@ void b3PushContacts_Overflow( b3StepContext* context )
+@@ -391,9 +450,7 @@ void b3PushContacts_Overflow( b3StepContext* context )
+ 		int indexB = contactConstraint->indexB;
+ 
+ 		float mA = contactConstraint->invMassA;
+-		b3Matrix3 iA = contactConstraint->invIA;
+ 		float mB = contactConstraint->invMassB;
+-		b3Matrix3 iB = contactConstraint->invIB;
+ 
+ 		b3BodyState* stateA = indexA == B3_NULL_INDEX ? &dummyState : states + indexA;
+ 		b3Vec3 vA = stateA->linearVelocity;
+@@ -408,6 +465,10 @@ void b3PushContacts_Overflow( b3StepContext* context )
  		b3Vec3 dp = b3Sub( stateB->deltaPosition, stateA->deltaPosition );
  		b3Softness softness = contactConstraint->softness;
  
@@ -65,21 +163,456 @@ index 5111c91..5efc262 100644
  		for ( int j = 0; j < manifoldCount; ++j )
  		{
  			b3ManifoldConstraint* constraint = contactConstraint->constraints + j;
-@@ -441,7 +444,8 @@ void b3PushContacts_Overflow( b3StepContext* context )
+@@ -415,58 +476,35 @@ void b3PushContacts_Overflow( b3StepContext* context )
+ 			int pointCount = constraint->pointCount;
+ 			b3Vec3 normal = constraint->normal;
+ 
++			float bias[B3_MAX_MANIFOLD_POINTS], massScales[B3_MAX_MANIFOLD_POINTS], impulseScales[B3_MAX_MANIFOLD_POINTS];
+ 			for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
+ 			{
+ 				b3ManifoldConstraintPoint* cp = constraint->points + pointIndex;
+ 
+-				// Fixed anchor points for applying impulses
+-				b3Vec3 rA = cp->rA;
+-				b3Vec3 rB = cp->rB;
+-
+ 				// compute current separation
+ 				// this is subject to round-off error if the anchor is far from the body center of mass
+-				b3Vec3 ds = b3Add( dp, b3Sub( b3RotateVector( dqB, rB ), b3RotateVector( dqA, rA ) ) );
++				b3Vec3 ds = b3Add( dp, b3Sub( b3RotateVector( dqB, cp->rB ), b3RotateVector( dqA, cp->rA ) ) );
+ 				float s = b3Dot( ds, normal ) + cp->baseSeparation;
+ 
+-				float velocityBias;
+-				float massScale;
+-				float impulseScale;
+ 				if ( s > 0.0f )
+ 				{
+ 					// speculative bias is positive
+-					velocityBias = s * inv_h;
+-					massScale = 1.0f;
+-					impulseScale = 0.0f;
++					bias[pointIndex] = s * inv_h;
++					massScales[pointIndex] = 1.0f;
++					impulseScales[pointIndex] = 0.0f;
+ 				}
  				else
  				{
  					// overlap bias is negative
 -					velocityBias = b3MaxFloat( softness.massScale * softness.biasRate * s, -contactSpeed );
-+					velocityBias =
+-					massScale = softness.massScale;
+-					impulseScale = softness.impulseScale;
++					bias[pointIndex] =
 +						b3MaxFloat( softness.massScale * softness.biasRate * s, -b3MinFloat( contactSpeed, b3MaxFloat( shallow, -contactSpeed * s ) ) );
- 					massScale = softness.massScale;
- 					impulseScale = softness.impulseScale;
++					massScales[pointIndex] = softness.massScale;
++					impulseScales[pointIndex] = softness.impulseScale;
  				}
+-
+-				// relative normal velocity at contact
+-				b3Vec3 vrA = b3Add( vA, b3Cross( wA, rA ) );
+-				b3Vec3 vrB = b3Add( vB, b3Cross( wB, rB ) );
+-				float vn = b3Dot( b3Sub( vrB, vrA ), normal );
+-
+-				// incremental normal impulse
+-				float deltaImpulse = -cp->normalMass * ( massScale * vn + velocityBias ) - impulseScale * cp->normalImpulse;
+-
+-				// clamp the accumulated impulse
+-				float newImpulse = b3MaxFloat( cp->normalImpulse + deltaImpulse, 0.0f );
+-				deltaImpulse = newImpulse - cp->normalImpulse;
+-				cp->normalImpulse = newImpulse;
+-
+-				// apply normal impulse
+-				b3Vec3 P = b3MulSV( deltaImpulse, normal );
+-				vA = b3MulSub( vA, mA, P );
+-				wA = b3Sub( wA, b3MulMV( iA, b3Cross( rA, P ) ) );
+-
+-				vB = b3MulAdd( vB, mB, P );
+-				wB = b3Add( wB, b3MulMV( iB, b3Cross( rB, P ) ) );
+ 			}
++
++			b3PushPoints( contactConstraint, constraint, bias, massScales, impulseScales, softness.massScale,
++						  contactConstraint->restitution > 0.0f ? 2 : 1, &vA, &wA, &vB, &wB );
+ 		}
+ 
+ 		if ( stateA->flags & b3_dynamicFlag )
+@@ -535,45 +573,29 @@ void b3SolveContacts_Overflow( b3StepContext* context )
+ 			float totalNormalImpulse = 0.0f;
+ 			float totalTwistLimit = 0.0f;
+ 
++			float bias[B3_MAX_MANIFOLD_POINTS];
+ 			for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
+ 			{
+ 				b3ManifoldConstraintPoint* cp = constraint->points + pointIndex;
+ 
+-				// Fixed anchor points for applying impulses
+-				b3Vec3 rA = cp->rA;
+-				b3Vec3 rB = cp->rB;
+-
+ 				// compute current separation
+ 				// this is subject to round-off error if the anchor is far from the body center of mass
+-				b3Vec3 ds = b3Add( dp, b3Sub( b3RotateVector( dqB, rB ), b3RotateVector( dqA, rA ) ) );
++				b3Vec3 ds = b3Add( dp, b3Sub( b3RotateVector( dqB, cp->rB ), b3RotateVector( dqA, cp->rA ) ) );
+ 				float s = b3Dot( ds, normal ) + cp->baseSeparation;
+ 
+ 				// speculative bias, zero when overlapped
+-				float velocityBias = s > 0.0f ? s * inv_h : 0.0f;
+-
+-				// relative normal velocity at contact
+-				b3Vec3 vrA = b3Add( vA, b3Cross( wA, rA ) );
+-				b3Vec3 vrB = b3Add( vB, b3Cross( wB, rB ) );
+-				float vn = b3Dot( b3Sub( vrB, vrA ), normal );
+-
+-				// incremental normal impulse
+-				float deltaImpulse = -cp->normalMass * ( vn + velocityBias );
+-
+-				// clamp the accumulated impulse
+-				float newImpulse = b3MaxFloat( cp->normalImpulse + deltaImpulse, 0.0f );
+-				deltaImpulse = newImpulse - cp->normalImpulse;
+-				cp->normalImpulse = newImpulse;
+-				cp->totalNormalImpulse += newImpulse;
+-				totalNormalImpulse += newImpulse;
+-				totalTwistLimit += cp->leverArm * newImpulse;
++				bias[pointIndex] = s > 0.0f ? s * inv_h : 0.0f;
++			}
+ 
+-				// apply normal impulse
+-				b3Vec3 P = b3MulSV( deltaImpulse, normal );
+-				vA = b3MulSub( vA, mA, P );
+-				wA = b3Sub( wA, b3MulMV( iA, b3Cross( rA, P ) ) );
++			b3PushPoints( contactConstraint, constraint, bias, b3_hardMass, b3_hardImpulse, 1.0f, contactConstraint->restitution > 0.0f ? 2 : 1,
++						  &vA, &wA, &vB, &wB );
+ 
+-				vB = b3MulAdd( vB, mB, P );
+-				wB = b3Add( wB, b3MulMV( iB, b3Cross( rB, P ) ) );
++			for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
++			{
++				b3ManifoldConstraintPoint* cp = constraint->points + pointIndex;
++				cp->totalNormalImpulse += cp->normalImpulse;
++				totalNormalImpulse += cp->normalImpulse;
++				totalTwistLimit += cp->leverArm * cp->normalImpulse;
+ 			}
+ 
+ 			// Central twist friction
+@@ -726,59 +748,66 @@ void b3ApplyRestitution_Overflow( b3StepContext* context )
+ 			int pointCount = constraint->pointCount;
+ 			b3Vec3 normal = constraint->normal;
+ 
++			float bias[B3_MAX_MANIFOLD_POINTS], before[B3_MAX_MANIFOLD_POINTS], coming[B3_MAX_MANIFOLD_POINTS], compression[B3_MAX_MANIFOLD_POINTS];
++			bool armed[B3_MAX_MANIFOLD_POINTS];
+ 			for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
+ 			{
+ 				b3ManifoldConstraintPoint* cp = constraint->points + pointIndex;
+ 
+-				b3Vec3 rA = cp->rA;
+-				b3Vec3 rB = cp->rB;
+-
+ 				// The total normal impulse is 0 for speculative points.
+-				float compressionImpulse = cp->totalNormalImpulse - cp->restitutionImpulse;
+-				bool armed = restitution > 0.0f && cp->relativeVelocity < -threshold && compressionImpulse > 0.0f;
++				compression[pointIndex] = cp->totalNormalImpulse - cp->restitutionImpulse;
++				armed[pointIndex] = restitution > 0.0f && cp->relativeVelocity < -threshold && compression[pointIndex] > 0.0f;
++				before[pointIndex] = cp->normalImpulse;
+ 
+-				float velocityBias;
+-				if ( armed )
++				if ( armed[pointIndex] )
+ 				{
+-					velocityBias = restitution * cp->relativeVelocity;
++					bias[pointIndex] = restitution * cp->relativeVelocity;
+ 				}
+ 				else
+ 				{
+-					b3Vec3 ds = b3Add( dp, b3Sub( b3RotateVector( dqB, rB ), b3RotateVector( dqA, rA ) ) );
++					b3Vec3 ds = b3Add( dp, b3Sub( b3RotateVector( dqB, cp->rB ), b3RotateVector( dqA, cp->rA ) ) );
+ 					float s = b3Dot( ds, normal ) + cp->baseSeparation;
+ 
+-					velocityBias = s > 0.0f ? s * inv_h : 0.0f;
++					bias[pointIndex] = s > 0.0f ? s * inv_h : 0.0f;
+ 				}
+ 
+-				b3Vec3 vrA = b3Add( vA, b3Cross( wA, rA ) );
+-				b3Vec3 vrB = b3Add( vB, b3Cross( wB, rB ) );
+-				float vn = b3Dot( b3Sub( vrB, vrA ), normal );
+-
+-				float impulse = -cp->normalMass * ( vn + velocityBias );
++				b3Vec3 vrA = b3Add( vA, b3Cross( wA, cp->rA ) );
++				b3Vec3 vrB = b3Add( vB, b3Cross( wB, cp->rB ) );
++				coming[pointIndex] = b3MaxFloat( -cp->normalMass * b3Dot( b3Sub( vrB, vrA ), normal ), 0.0f );
++			}
+ 
+-				float newImpulse = b3MaxFloat( cp->normalImpulse + impulse, 0.0f );
+-				impulse = newImpulse - cp->normalImpulse;
++			// What the points would push, tried on a copy of the bodies: Poisson's restitution may allow less.
++			b3Vec3 tryVA = vA, tryWA = wA, tryVB = vB, tryWB = wB;
++			b3PushPoints( contactConstraint, constraint, bias, b3_hardMass, b3_hardImpulse, 1.0f, B3_BOUNCE_ROUNDS, &tryVA, &tryWA, &tryVB, &tryWB );
+ 
+-				float approachImpulse = b3MinFloat( b3MaxFloat( -cp->normalMass * vn, 0.0f ), b3MaxFloat( impulse, 0.0f ) );
++			float sum = 0.0f;
++			b3Vec3 momentA = b3Vec3_zero, momentB = b3Vec3_zero;
++			for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
++			{
++				b3ManifoldConstraintPoint* cp = constraint->points + pointIndex;
++				float impulse = cp->normalImpulse - before[pointIndex];
++				float approachImpulse = b3MinFloat( coming[pointIndex], b3MaxFloat( impulse, 0.0f ) );
+ 
+-				if ( armed )
++				if ( armed[pointIndex] )
+ 				{
+ 					// Poisson kinetic restitution guarantees no energy gain.
+-					float allowance = restitution * ( compressionImpulse + approachImpulse ) - cp->restitutionImpulse;
++					float allowance = restitution * ( compression[pointIndex] + approachImpulse ) - cp->restitutionImpulse;
+ 					impulse = b3MinFloat( impulse, approachImpulse + b3MaxFloat( allowance, 0.0f ) );
+ 				}
+ 
+-				cp->normalImpulse += impulse;
++				cp->normalImpulse = before[pointIndex] + impulse;
+ 				cp->restitutionImpulse += impulse - approachImpulse;
+ 				cp->totalNormalImpulse += impulse;
+-
+-				b3Vec3 P = b3MulSV( impulse, normal );
+-				vA = b3MulSub( vA, mA, P );
+-				wA = b3Sub( wA, b3MulMV( iA, b3Cross( rA, P ) ) );
+-
+-				vB = b3MulAdd( vB, mB, P );
+-				wB = b3Add( wB, b3MulMV( iB, b3Cross( rB, P ) ) );
++				sum += impulse;
++				momentA = b3MulAdd( momentA, impulse, cp->rA );
++				momentB = b3MulAdd( momentB, impulse, cp->rB );
+ 			}
++
++			b3Vec3 P = b3MulSV( sum, normal );
++			vA = b3MulSub( vA, mA, P );
++			wA = b3Sub( wA, b3MulMV( iA, b3Cross( momentA, normal ) ) );
++			vB = b3MulAdd( vB, mB, P );
++			wB = b3Add( wB, b3MulMV( iB, b3Cross( momentB, normal ) ) );
+ 		}
+ 
+ 		if ( stateA->flags & b3_dynamicFlag )
+@@ -885,17 +914,17 @@ void b3WarmStartContacts_Convex( b3SolverBlock block, b3StepContext* context )
+ 	b3WarmStartContacts_ConvexW4( block, context );
+ }
+ 
+-void b3PushContacts_Convex( b3SolverBlock block, b3StepContext* context )
++void b3PushContacts_Convex( b3SolverBlock block, b3StepContext* context, bool again )
+ {
+ #if defined( B3_SIMD_HAS_WIDTH_8 )
+ 	if ( context->world->simdWidth == 8 )
+ 	{
+-		b3PushContacts_ConvexW8( block, context );
++		b3PushContacts_ConvexW8( block, context, again );
+ 		return;
+ 	}
+ #endif
+ 
+-	b3PushContacts_ConvexW4( block, context );
++	b3PushContacts_ConvexW4( block, context, again );
+ }
+ 
+ void b3SolveContacts_Convex( b3SolverBlock block, b3StepContext* context )
+@@ -977,17 +1006,17 @@ void b3WarmStartContacts_MeshWide( b3SolverBlock block, b3StepContext* context )
+ 	b3WarmStartContacts_MeshWideW4( block, context );
+ }
+ 
+-void b3PushContacts_MeshWide( b3SolverBlock block, b3StepContext* context )
++void b3PushContacts_MeshWide( b3SolverBlock block, b3StepContext* context, bool again )
+ {
+ #if defined( B3_SIMD_HAS_WIDTH_8 )
+ 	if ( context->world->simdWidth == 8 )
+ 	{
+-		b3PushContacts_MeshWideW8( block, context );
++		b3PushContacts_MeshWideW8( block, context, again );
+ 		return;
+ 	}
+ #endif
+ 
+-	b3PushContacts_MeshWideW4( block, context );
++	b3PushContacts_MeshWideW4( block, context, again );
+ }
+ 
+ void b3SolveContacts_MeshWide( b3SolverBlock block, b3StepContext* context )
+diff --git a/src/contact_solver.h b/src/contact_solver.h
+index cd889db..d207106 100644
+--- a/src/contact_solver.h
++++ b/src/contact_solver.h
+@@ -14,6 +14,9 @@
+ // secondary TOI (inner sphere fallback or second triangle). These deeper contact points need the push out.
+ #define B3_TOI_RIGID_SEPARATION_LIMIT ( -B3_MESH_REST_OFFSET - B3_LINEAR_SLOP )
+ 
++// Kiln (k3/box3d.patch): rounds of the points' asking in one bounce, for which a contact is not come back to in the next sub-step.
++#define B3_BOUNCE_ROUNDS 4
++
+ typedef struct b3ManifoldConstraintPoint
+ {
+ 	b3Vec3 rA, rB;
+@@ -72,14 +75,14 @@ void b3StoreImpulses_Overflow( b3StepContext* context );
+ 
+ void b3PrepareContacts_Convex( b3SolverBlock block, b3StepContext* context );
+ void b3WarmStartContacts_Convex( b3SolverBlock block, b3StepContext* context );
+-void b3PushContacts_Convex( b3SolverBlock block, b3StepContext* context );
++void b3PushContacts_Convex( b3SolverBlock block, b3StepContext* context, bool again );
+ void b3SolveContacts_Convex( b3SolverBlock block, b3StepContext* context );
+ void b3ApplyRestitution_Convex( b3SolverBlock block, b3StepContext* context );
+ void b3StoreImpulses_Convex( b3SolverBlock block, b3StepContext* context, int workerIndex );
+ 
+ void b3PrepareContacts_ConvexW4( b3SolverBlock block, b3StepContext* context );
+ void b3WarmStartContacts_ConvexW4( b3SolverBlock block, b3StepContext* context );
+-void b3PushContacts_ConvexW4( b3SolverBlock block, b3StepContext* context );
++void b3PushContacts_ConvexW4( b3SolverBlock block, b3StepContext* context, bool again );
+ void b3SolveContacts_ConvexW4( b3SolverBlock block, b3StepContext* context );
+ void b3ApplyRestitution_ConvexW4( b3SolverBlock block, b3StepContext* context );
+ void b3StoreImpulses_ConvexW4( b3SolverBlock block, b3StepContext* context, int workerIndex );
+@@ -87,7 +90,7 @@ int b3GetWideContactConstraintByteCountW4( void );
+ 
+ void b3PrepareContacts_ConvexW8( b3SolverBlock block, b3StepContext* context );
+ void b3WarmStartContacts_ConvexW8( b3SolverBlock block, b3StepContext* context );
+-void b3PushContacts_ConvexW8( b3SolverBlock block, b3StepContext* context );
++void b3PushContacts_ConvexW8( b3SolverBlock block, b3StepContext* context, bool again );
+ void b3SolveContacts_ConvexW8( b3SolverBlock block, b3StepContext* context );
+ void b3ApplyRestitution_ConvexW8( b3SolverBlock block, b3StepContext* context );
+ void b3StoreImpulses_ConvexW8( b3SolverBlock block, b3StepContext* context, int workerIndex );
+@@ -95,7 +98,7 @@ int b3GetWideContactConstraintByteCountW8( void );
+ 
+ void b3PrepareContacts_MeshWide( b3SolverBlock block, b3StepContext* context );
+ void b3WarmStartContacts_MeshWide( b3SolverBlock block, b3StepContext* context );
+-void b3PushContacts_MeshWide( b3SolverBlock block, b3StepContext* context );
++void b3PushContacts_MeshWide( b3SolverBlock block, b3StepContext* context, bool again );
+ void b3SolveContacts_MeshWide( b3SolverBlock block, b3StepContext* context );
+ void b3ApplyRestitution_MeshWide( b3SolverBlock block, b3StepContext* context );
+ void b3StoreImpulses_MeshWide( b3SolverBlock block, b3StepContext* context, int workerIndex );
+@@ -104,7 +107,7 @@ int b3GetWideMeshManifoldByteCount( int simdWidth );
+ 
+ void b3PrepareContacts_MeshWideW4( b3SolverBlock block, b3StepContext* context );
+ void b3WarmStartContacts_MeshWideW4( b3SolverBlock block, b3StepContext* context );
+-void b3PushContacts_MeshWideW4( b3SolverBlock block, b3StepContext* context );
++void b3PushContacts_MeshWideW4( b3SolverBlock block, b3StepContext* context, bool again );
+ void b3SolveContacts_MeshWideW4( b3SolverBlock block, b3StepContext* context );
+ void b3ApplyRestitution_MeshWideW4( b3SolverBlock block, b3StepContext* context );
+ void b3StoreImpulses_MeshWideW4( b3SolverBlock block, b3StepContext* context, int workerIndex );
+@@ -113,7 +116,7 @@ int b3GetWideMeshManifoldByteCountW4( void );
+ 
+ void b3PrepareContacts_MeshWideW8( b3SolverBlock block, b3StepContext* context );
+ void b3WarmStartContacts_MeshWideW8( b3SolverBlock block, b3StepContext* context );
+-void b3PushContacts_MeshWideW8( b3SolverBlock block, b3StepContext* context );
++void b3PushContacts_MeshWideW8( b3SolverBlock block, b3StepContext* context, bool again );
+ void b3SolveContacts_MeshWideW8( b3SolverBlock block, b3StepContext* context );
+ void b3ApplyRestitution_MeshWideW8( b3SolverBlock block, b3StepContext* context );
+ void b3StoreImpulses_MeshWideW8( b3SolverBlock block, b3StepContext* context, int workerIndex );
 diff --git a/src/contact_solver_wide.inl b/src/contact_solver_wide.inl
-index 5ad3751..56f0e9f 100644
+index 5ad3751..07efddb 100644
 --- a/src/contact_solver_wide.inl
 +++ b/src/contact_solver_wide.inl
-@@ -1246,7 +1246,11 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -128,6 +128,7 @@ typedef struct B3_WIDE( b3ContactConstraintPoint )
+ 	b3FloatW normalImpulses;
+ 	b3FloatW totalNormalImpulses;
+ 	b3FloatW normalMasses;
++	b3FloatW invNormalMasses;
+ 	b3FloatW leverArms;
+ 	b3FloatW relativeVelocities;
+ 	b3FloatW restitutionImpulses;
+@@ -142,6 +143,8 @@ typedef struct B3_WIDE( b3ContactManifold )
+ 
+ 	// Friction centers
+ 	b3Vec3W centerA, centerB;
++	// Kiln (k3/box3d.patch): how fast a twist about the normal turns each body, the same all through a step.
++	b3Vec3W twistA, twistB;
+ 	b3FloatW twistMass;
+ 	b3FloatW twistImpulse;
+ 	b3SymMatrix2W tangentMass;
+@@ -943,6 +946,7 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
+ 			kNormal = b3AddW( kNormal, b3DotW( rnB, b3MulMVW( iB, rnB ) ) );
+ 			b3FloatW valid = b3AndW( b3GreaterThanW( kNormal, zeroW ), pointMask );
+ 			cp->normalMasses = b3BlendW( zeroW, b3DivW( oneW, kNormal ), valid );
++			cp->invNormalMasses = b3BlendW( zeroW, kNormal, valid );
+ 		}
+ 
+ 		b3FloatW frictionValid = b3GreaterThanW( totalFrictionWeight, zeroW );
+@@ -985,6 +989,8 @@ B3_FORCE_INLINE bool b3PrepareConstraintW( b3ContactConstraintWide* c, b3Contact
+ 		{
+ 			b3FloatW kTwist = b3DotW( normal, b3MulMVW( invIAB, normal ) );
+ 			cm->twistMass = b3BlendW( zeroW, b3DivW( oneW, kTwist ), b3GreaterThanW( kTwist, zeroW ) );
++			cm->twistA = b3MulMVW( c->invIA, normal );
++			cm->twistB = b3MulMVW( c->invIB, normal );
+ 		}
+ 	}
+ 
+@@ -1240,13 +1246,88 @@ B3_FORCE_INLINE void b3WarmStartContactsW( b3SolverBlock block, b3StepContext* c
+ 	}
+ }
+ 
++// Kiln (k3/box3d.patch): the points of a manifold were solved one after the other, so the first of them took more of a blow than the last. Which
++// is first does not turn round in a mirror: a crate thrown left bounced 1.7 times as far as the same crate thrown right. Here every point asks
++// for its impulse at once, from the same velocities, and all of them are given one share of that: the share that leaves the least energy, so
++// that the order of the points does not matter (a projected Jacobi step with an exact line search).
++typedef struct B3_WIDE( b3PointAsk )
++{
++	b3FloatW asks[B3_MAX_MANIFOLD_POINTS];
++	// Of all points: the impulse, its moments, how fast the energy falls with it, what the softness holds back, and the least that one asks.
++	b3FloatW sum;
++	b3Vec3W momentA, momentB;
++	b3FloatW slope, held, least;
++} b3PointAskW;
++
++B3_FORCE_INLINE void b3NoAskW( b3PointAskW* a )
++{
++	b3FloatW zeroW = b3ZeroW();
++	b3Vec3W zero = { zeroW, zeroW, zeroW };
++	a->sum = zeroW;
++	a->momentA = zero;
++	a->momentB = zero;
++	a->slope = zeroW;
++	a->held = zeroW;
++	a->least = zeroW;
++}
++
++// A point asks for minus `want`, but never to pull. Moments are of the anchors: crossed with the normal once, for all of them.
++B3_FORCE_INLINE b3FloatW b3AskW( b3PointAskW* a, int pointIndex, const b3ContactConstraintPointWide* cp, b3FloatW want )
++{
++	b3FloatW ask = b3MaxW( b3NegW( want ), b3NegW( cp->normalImpulses ) );
++	b3FloatW perMass = b3MulW( ask, cp->invNormalMasses );
++	a->asks[pointIndex] = ask;
++	a->sum = b3AddW( a->sum, ask );
++	a->momentA = b3MulAddSVW( a->momentA, ask, cp->anchorAs );
++	a->momentB = b3MulAddSVW( a->momentB, ask, cp->anchorBs );
++	a->slope = b3SubW( a->slope, b3MulW( want, perMass ) );
++	a->least = b3MinW( a->least, ask );
++	return perMass;
++}
++
++// Gives the points their share: turns the bodies and tells the sum of the impulses, by which the caller moves them.
++B3_FORCE_INLINE b3FloatW b3ShareW( const b3ContactConstraintWide* c, b3ContactManifoldWide* cm, const b3PointAskW* a, b3FloatW massScale,
++								   b3FloatW invMass, b3BodyStateW* bA, b3BodyStateW* bB )
++{
++	b3FloatW zeroW = b3ZeroW();
++	b3FloatW oneW = b3SplatW( 1.0f );
++	b3Vec3W aA = b3CrossW( a->momentA, cm->normal );
++	b3Vec3W aB = b3CrossW( a->momentB, cm->normal );
++	b3Vec3W dwA = b3MulMVW( c->invIA, aA );
++	b3Vec3W dwB = b3MulMVW( c->invIB, aB );
++	b3FloatW curve = b3AddW( b3MulW( invMass, b3MulW( a->sum, a->sum ) ), b3AddW( b3DotW( aA, dwA ), b3DotW( aB, dwB ) ) );
++	curve = b3MulAddW( a->held, massScale, curve );
++
++	b3FloatW some = b3GreaterThanW( curve, b3SplatW( FLT_MIN ) );
++	b3FloatW share = b3BlendW( zeroW, b3DivW( a->slope, b3BlendW( oneW, curve, some ) ), some );
++	// More than all of it only where every point pushes: one that gives some back would come to pull.
++	share = b3BlendW( share, b3MinW( share, oneW ), b3LessThanW( a->least, zeroW ) );
++
++	for ( int k = 0; k < cm->pointCount; ++k )
++	{
++		// A point that comes off gives up a share each time. Less than 1e-15 is none, or it would go on down to denormal numbers.
++		b3FloatW now = b3MulAddW( cm->points[k].normalImpulses, share, a->asks[k] );
++		cm->points[k].normalImpulses = b3BlendW( zeroW, now, b3GreaterThanW( now, b3SplatW( 1.0e-15f ) ) );
++	}
++
++	bA->w = b3MulSubSVW( bA->w, share, dwA );
++	bB->w = b3MulAddSVW( bB->w, share, dwB );
++	return b3MulW( share, a->sum );
++}
++
+ // Solve the non-penetration constraints with the soft bias. No friction and no restitution.
++// Kiln (k3/box3d.patch): `again` is the second push in one sub-step. Bodies do not move between the two, so its bias is the first one's, kept
++// in the restitution's impulses, which nothing uses until the restitution.
+ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* context, void* base, const int* manifoldStarts,
+-									  int fixedManifoldCount )
++									  int fixedManifoldCount, bool again )
  {
  	b3BodyState* states = context->states;
  	b3FloatW inv_h = b3SplatW( context->inv_h );
@@ -92,7 +625,7 @@ index 5ad3751..56f0e9f 100644
  	b3FloatW oneW = b3SplatW( 1.0f );
  	b3FloatW zeroW = b3ZeroW();
  
-@@ -1270,6 +1274,8 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
+@@ -1270,64 +1351,76 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
  		b3FloatW biasRate = b3BlendW( dynamicBiasRate, staticBiasRate, softMask );
  		b3FloatW massScale = b3BlendW( dynamicMassScale, staticMassScale, softMask );
  		b3FloatW impulseScale = b3BlendW( dynamicImpulseScale, staticImpulseScale, softMask );
@@ -101,15 +634,335 @@ index 5ad3751..56f0e9f 100644
  
  		b3Vec3W dp = b3SubVW( bB.dp, bA.dp );
  		b3FloatW invMass = b3AddW( c->invMassA, c->invMassB );
-@@ -1306,7 +1312,7 @@ B3_FORCE_INLINE void b3PushContactsW( b3SolverBlock block, b3StepContext* contex
- 				b3FloatW specBias = b3MulW( s, inv_h );
  
- 				// Overlap bias - negative
++		// What bounces, and no other lane, is asked twice: the closer the blow, the truer the bounce.
++		int rounds = b3AllZeroW( c->restitution ) ? 1 : 2;
++		b3FloatW bounces = b3GreaterThanW( c->restitution, zeroW );
++
+ 		b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
+ 		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
+ 		{
+ 			b3ContactManifoldWide* cm = manifolds + manifoldIndex;
+ 
+-			// Convert to normals to local space to reduce transform math.
+-			// Read the normal rather than put on stack to avoid register spills.
+-			b3FloatW normalSeparation = b3DotW( cm->normal, dp );
+-			b3Vec3W normalA = b3InvRotateVectorW( bA.dq, cm->normal );
+-			b3Vec3W normalB = b3InvRotateVectorW( bB.dq, cm->normal );
++			if ( again == false )
++			{
++				// Convert to normals to local space to reduce transform math.
++				// Read the normal rather than put on stack to avoid register spills.
++				b3FloatW normalSeparation = b3DotW( cm->normal, dp );
++				b3Vec3W normalA = b3InvRotateVectorW( bA.dq, cm->normal );
++				b3Vec3W normalB = b3InvRotateVectorW( bB.dq, cm->normal );
++				for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++				{
++					b3ContactConstraintPointWide* cp = cm->points + pointIndex;
++					b3FloatW s = b3AddW( b3AddW( normalSeparation, b3SubW( b3DotW( normalB, cp->anchorBs ), b3DotW( normalA, cp->anchorAs ) ) ),
++										 cp->baseSeparations );
++
++					// Speculative bias (positive) if separation is greater than zero, otherwise soft constraint bias (negative)
++					b3FloatW specBias = b3MulW( s, inv_h );
++					b3FloatW overlapBias = b3MaxW( b3MulW( biasRate, s ), b3MaxW( fastest, b3MinW( shallow, b3MulW( contactSpeed, s ) ) ) );
++					cp->restitutionImpulses = b3BlendW( overlapBias, specBias, b3GreaterThanW( s, zeroW ) );
++				}
++			}
+ 
+ 			b3FloatW linearNormalVelocity = b3DotW( cm->normal, b3SubVW( bB.v, bA.v ) );
+ 			b3FloatW manifoldImpulse = zeroW;
+ 
+-			for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++			for ( int round = 0; round < rounds; ++round )
+ 			{
+-				b3ContactConstraintPointWide* cp = cm->points + pointIndex;
+-
+-				// Fixed anchor points for applying impulses
+-				b3Vec3W rA = cp->anchorAs;
+-				b3Vec3W rB = cp->anchorBs;
+-
+-				b3FloatW s = b3AddW( b3AddW( normalSeparation, b3SubW( b3DotW( normalB, rB ), b3DotW( normalA, rA ) ) ),
+-									 cp->baseSeparations );
+-
+-				// Apply speculative bias if separation is greater than zero, otherwise apply soft constraint bias
+-				b3FloatW separated = b3GreaterThanW( s, zeroW );
+-
+-				// Speculative bias - positive
+-				b3FloatW specBias = b3MulW( s, inv_h );
+-
+-				// Overlap bias - negative
 -				b3FloatW overlapBias = b3MaxW( b3MulW( biasRate, s ), contactSpeed );
-+				b3FloatW overlapBias = b3MaxW( b3MulW( biasRate, s ), b3MaxW( fastest, b3MinW( shallow, b3MulW( contactSpeed, s ) ) ) );
- 				b3FloatW velocityBias = b3BlendW( overlapBias, specBias, separated );
+-				b3FloatW velocityBias = b3BlendW( overlapBias, specBias, separated );
++				b3Vec3W wnA = b3CrossW( cm->normal, bA.w );
++				b3Vec3W wnB = b3CrossW( cm->normal, bB.w );
++				b3PointAskW asked;
++				b3NoAskW( &asked );
++				for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++				{
++					b3ContactConstraintPointWide* cp = cm->points + pointIndex;
  
- 				b3FloatW pointMassScale = b3BlendW( massScale, oneW, separated );
+-				b3FloatW pointMassScale = b3BlendW( massScale, oneW, separated );
+-				b3FloatW pointImpulseScale = b3BlendW( impulseScale, zeroW, separated );
++					// Fixed anchor points for applying impulses
++					b3Vec3W rA = cp->anchorAs;
++					b3Vec3W rB = cp->anchorBs;
+ 
+-				b3Vec3W uA = b3CrossW( rA, cm->normal );
+-				b3Vec3W uB = b3CrossW( rB, cm->normal );
+-				b3Vec3W gA = b3MulMVW( c->invIA, uA );
+-				b3Vec3W gB = b3MulMVW( c->invIB, uB );
++					// The bias is positive just where the points are apart.
++					b3FloatW velocityBias = cp->restitutionImpulses;
++					b3FloatW separated = b3GreaterThanW( velocityBias, zeroW );
+ 
+-				b3FloatW vn = b3AddW( linearNormalVelocity, b3SubW( b3DotW( uB, bB.w ), b3DotW( uA, bA.w ) ) );
++					b3FloatW pointMassScale = b3BlendW( massScale, oneW, separated );
++					b3FloatW pointImpulseScale = b3BlendW( impulseScale, zeroW, separated );
+ 
+-				b3FloatW negImpulse = b3AddW( b3MulW( cp->normalMasses, b3AddW( b3MulW( pointMassScale, vn ), velocityBias ) ),
+-											  b3MulW( pointImpulseScale, cp->normalImpulses ) );
+-				b3FloatW impulse = b3MaxW( b3NegW( negImpulse ), b3NegW( cp->normalImpulses ) );
+-				cp->normalImpulses = b3AddW( cp->normalImpulses, impulse );
++					b3FloatW vn = b3AddW( linearNormalVelocity, b3SubW( b3DotW( rB, wnB ), b3DotW( rA, wnA ) ) );
++					b3FloatW want = b3AddW( b3MulW( cp->normalMasses, b3AddW( b3MulW( pointMassScale, vn ), velocityBias ) ),
++											b3MulW( pointImpulseScale, cp->normalImpulses ) );
++					want = round == 0 ? want : b3BlendW( zeroW, want, bounces );
++					b3FloatW perMass = b3AskW( &asked, pointIndex, cp, want );
++					asked.held = b3MulAddW( asked.held, b3MulW( pointImpulseScale, asked.asks[pointIndex] ), perMass );
++				}
+ 
++				b3FloatW impulse = b3ShareW( c, cm, &asked, massScale, invMass, &bA, &bB );
+ 				linearNormalVelocity = b3MulAddW( linearNormalVelocity, invMass, impulse );
+ 				manifoldImpulse = b3AddW( manifoldImpulse, impulse );
+-				bA.w = b3MulSubSVW( bA.w, impulse, gA );
+-				bB.w = b3MulAddSVW( bB.w, impulse, gB );
+ 			}
+ 
+ 			b3Vec3W P = b3MulSVW( manifoldImpulse, cm->normal );
+@@ -1363,6 +1456,10 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+ 		b3Vec3W dp = b3SubVW( bB.dp, bA.dp );
+ 		b3FloatW invMass = b3AddW( c->invMassA, c->invMassB );
+ 
++		// What bounces, and no other lane, is asked twice: the closer the blow, the truer the bounce.
++		int rounds = b3AllZeroW( c->restitution ) ? 1 : 2;
++		b3FloatW bounces = b3GreaterThanW( c->restitution, zeroW );
++
+ 		b3ContactManifoldWide* manifolds = b3GetManifoldsW( c );
+ 		for ( int manifoldIndex = 0; manifoldIndex < manifoldCount; ++manifoldIndex )
+ 		{
+@@ -1382,40 +1479,45 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+ 			b3FloatW totalNormalImpulse = zeroW;
+ 			b3FloatW totalTwistLimit = zeroW;
+ 
+-			// Normal contraints
+-			for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++			for ( int round = 0; round < rounds; ++round )
+ 			{
+-				b3ContactConstraintPointWide* cp = cm->points + pointIndex;
+-
+-				// Fixed anchor points for applying impulses
+-				b3Vec3W rA = cp->anchorAs;
+-				b3Vec3W rB = cp->anchorBs;
++				b3Vec3W wnA = b3CrossW( cm->normal, bA.w );
++				b3Vec3W wnB = b3CrossW( cm->normal, bB.w );
++				b3PointAskW asked;
++				b3NoAskW( &asked );
+ 
+-				b3FloatW s = b3AddW( b3AddW( normalSeparation, b3SubW( b3DotW( normalB, rB ), b3DotW( normalA, rA ) ) ),
+-									 cp->baseSeparations );
+-
+-				// Speculative bias, positive if separated and zero if overlapped
+-				b3FloatW velocityBias = b3MaxW( zeroW, b3MulW( s, inv_h ) );
++				// Normal contraints
++				for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++				{
++					b3ContactConstraintPointWide* cp = cm->points + pointIndex;
+ 
+-				b3Vec3W uA = b3CrossW( rA, cm->normal );
+-				b3Vec3W uB = b3CrossW( rB, cm->normal );
+-				b3Vec3W gA = b3MulMVW( c->invIA, uA );
+-				b3Vec3W gB = b3MulMVW( c->invIB, uB );
++					// Fixed anchor points for applying impulses
++					b3Vec3W rA = cp->anchorAs;
++					b3Vec3W rB = cp->anchorBs;
+ 
+-				b3FloatW vn = b3AddW( linearNormalVelocity, b3SubW( b3DotW( uB, bB.w ), b3DotW( uA, bA.w ) ) );
++					b3FloatW s = b3AddW( b3AddW( normalSeparation, b3SubW( b3DotW( normalB, rB ), b3DotW( normalA, rA ) ) ),
++										 cp->baseSeparations );
+ 
+-				b3FloatW negImpulse = b3MulW( cp->normalMasses, b3AddW( vn, velocityBias ) );
+-				b3FloatW impulse = b3MaxW( b3NegW( negImpulse ), b3NegW( cp->normalImpulses ) );
+-				b3FloatW newImpulse = b3AddW( cp->normalImpulses, impulse );
+-				cp->normalImpulses = newImpulse;
+-				cp->totalNormalImpulses = b3AddW( cp->totalNormalImpulses, newImpulse );
+-				totalNormalImpulse = b3AddW( totalNormalImpulse, newImpulse );
+-				totalTwistLimit = b3AddW( totalTwistLimit, b3MulW( cp->leverArms, newImpulse ) );
++					// Speculative bias, positive if separated and zero if overlapped
++					b3FloatW velocityBias = b3MaxW( zeroW, b3MulW( s, inv_h ) );
++					b3FloatW vn = b3AddW( linearNormalVelocity, b3SubW( b3DotW( rB, wnB ), b3DotW( rA, wnA ) ) );
++					b3FloatW want = b3MulW( cp->normalMasses, b3AddW( vn, velocityBias ) );
++					want = round == 0 ? want : b3BlendW( zeroW, want, bounces );
++					b3AskW( &asked, pointIndex, cp, want );
++				}
+ 
++				b3FloatW impulse = b3ShareW( c, cm, &asked, oneW, invMass, &bA, &bB );
+ 				linearNormalVelocity = b3MulAddW( linearNormalVelocity, invMass, impulse );
+ 				manifoldImpulse = b3AddW( manifoldImpulse, impulse );
+-				bA.w = b3MulSubSVW( bA.w, impulse, gA );
+-				bB.w = b3MulAddSVW( bB.w, impulse, gB );
++			}
++
++			for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++			{
++				b3ContactConstraintPointWide* cp = cm->points + pointIndex;
++				cp->totalNormalImpulses = b3AddW( cp->totalNormalImpulses, cp->normalImpulses );
++				cp->restitutionImpulses = zeroW;
++				totalNormalImpulse = b3AddW( totalNormalImpulse, cp->normalImpulses );
++				totalTwistLimit = b3AddW( totalTwistLimit, b3MulW( cp->leverArms, cp->normalImpulses ) );
+ 			}
+ 
+ 			// Rolling resistance. After normal constraints because it uses the normal impulse.
+@@ -1461,8 +1563,8 @@ B3_FORCE_INLINE void b3SolveContactsW( b3SolverBlock block, b3StepContext* conte
+ 				impulse = b3MaxW( b3SubW( b3NegW( maxLambda ), oldImpulse ), b3MinW( impulse, b3SubW( maxLambda, oldImpulse ) ) );
+ 				cm->twistImpulse = b3AddW( oldImpulse, impulse );
+ 
+-				bA.w = b3MulSubSVW( bA.w, impulse, b3MulMVW( c->invIA, cm->normal ) );
+-				bB.w = b3MulAddSVW( bB.w, impulse, b3MulMVW( c->invIB, cm->normal ) );
++				bA.w = b3MulSubSVW( bA.w, impulse, cm->twistA );
++				bB.w = b3MulAddSVW( bB.w, impulse, cm->twistB );
+ 			}
+ 
+ 			// Central friction. Friction goes last to improve stacking stability.
+@@ -1565,6 +1667,10 @@ B3_FORCE_INLINE void b3ApplyRestitutionW( b3SolverBlock block, b3StepContext* co
+ 			b3Vec3W normalA = b3InvRotateVectorW( bA.dq, cm->normal );
+ 			b3Vec3W normalB = b3InvRotateVectorW( bB.dq, cm->normal );
+ 
++			b3FloatW bias[B3_MAX_MANIFOLD_POINTS], before[B3_MAX_MANIFOLD_POINTS], coming[B3_MAX_MANIFOLD_POINTS], compression[B3_MAX_MANIFOLD_POINTS];
++			b3FloatW armed[B3_MAX_MANIFOLD_POINTS];
++			b3FloatW linearNormalVelocity = b3DotW( cm->normal, b3SubVW( bB.v, bA.v ) );
++
+ 			// Read the point count rather than put on stack to avoid register spills.
+ 			for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
+ 			{
+@@ -1576,42 +1682,68 @@ B3_FORCE_INLINE void b3ApplyRestitutionW( b3SolverBlock block, b3StepContext* co
+ 				b3FloatW s = b3AddW( b3AddW( normalSeparation, b3SubW( b3DotW( normalB, rB ), b3DotW( normalA, rA ) ) ),
+ 									 cp->baseSeparations );
+ 
+-				b3FloatW normalMass = propagate ? cp->normalMasses : b3BlendW( zeroW, cp->normalMasses, restitutionMask );
+-
+ 				b3FloatW compressionImpulse = b3SubW( cp->totalNormalImpulses, cp->restitutionImpulses );
+-				b3FloatW armed =
++				armed[pointIndex] =
+ 					b3AndW( b3AndW( restitutionMask, b3LessThanW( cp->relativeVelocities, negRestitutionThreshold ) ),
+ 							b3GreaterThanW( compressionImpulse, zeroW ) );
++				compression[pointIndex] = compressionImpulse;
++				before[pointIndex] = cp->normalImpulses;
+ 
+ 				b3FloatW specBias = b3MaxW( zeroW, b3MulW( s, inv_h ) );
+-				b3FloatW velocityBias = b3BlendW( specBias, b3MulW( c->restitution, cp->relativeVelocities ), armed );
+-
+-				b3Vec3W vrA = b3AddVW( bA.v, b3CrossW( bA.w, rA ) );
+-				b3Vec3W vrB = b3AddVW( bB.v, b3CrossW( bB.w, rB ) );
+-				b3FloatW vn = b3DotW( b3SubVW( vrB, vrA ), cm->normal );
++				bias[pointIndex] = b3BlendW( specBias, b3MulW( c->restitution, cp->relativeVelocities ), armed[pointIndex] );
++			}
+ 
+-				b3FloatW negImpulse = b3MulW( normalMass, b3AddW( vn, velocityBias ) );
++			// What the points would push, tried on a copy of the bodies: Poisson's restitution may allow less.
++			b3BodyStateW tryA = bA, tryB = bB;
++			b3FloatW invMass = b3AddW( c->invMassA, c->invMassB );
++			for ( int round = 0; round < B3_BOUNCE_ROUNDS; ++round )
++			{
++				b3Vec3W wnA = b3CrossW( cm->normal, tryA.w );
++				b3Vec3W wnB = b3CrossW( cm->normal, tryB.w );
++				b3PointAskW asked;
++				b3NoAskW( &asked );
++				for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++				{
++					b3ContactConstraintPointWide* cp = cm->points + pointIndex;
++					b3FloatW vn =
++						b3AddW( linearNormalVelocity, b3SubW( b3DotW( cp->anchorBs, wnB ), b3DotW( cp->anchorAs, wnA ) ) );
++					if ( round == 0 )
++					{
++						coming[pointIndex] = b3MaxW( b3NegW( b3MulW( cp->normalMasses, vn ) ), zeroW );
++					}
++					b3AskW( &asked, pointIndex, cp, b3MulW( cp->normalMasses, b3AddW( vn, bias[pointIndex] ) ) );
++				}
++				b3FloatW impulse = b3ShareW( c, cm, &asked, b3SplatW( 1.0f ), invMass, &tryA, &tryB );
++				linearNormalVelocity = b3MulAddW( linearNormalVelocity, invMass, impulse );
++			}
+ 
+-				b3FloatW newImpulse = b3MaxW( b3SubW( cp->normalImpulses, negImpulse ), zeroW );
+-				b3FloatW impulse = b3SubW( newImpulse, cp->normalImpulses );
++			b3FloatW sum = zeroW;
++			b3Vec3W momentA = { zeroW, zeroW, zeroW };
++			b3Vec3W momentB = { zeroW, zeroW, zeroW };
++			for ( int pointIndex = 0; pointIndex < cm->pointCount; ++pointIndex )
++			{
++				b3ContactConstraintPointWide* cp = cm->points + pointIndex;
++				b3FloatW impulse = b3SubW( cp->normalImpulses, before[pointIndex] );
++				impulse = propagate ? impulse : b3BlendW( zeroW, impulse, restitutionMask );
+ 
+-				b3FloatW approachImpulse =
+-					b3MinW( b3MaxW( b3NegW( b3MulW( normalMass, vn ) ), zeroW ), b3MaxW( impulse, zeroW ) );
+-				b3FloatW allowance =
+-					b3SubW( b3MulW( c->restitution, b3AddW( compressionImpulse, approachImpulse ) ), cp->restitutionImpulses );
++				b3FloatW approachImpulse = b3MinW( coming[pointIndex], b3MaxW( impulse, zeroW ) );
++				b3FloatW allowance = b3SubW( b3MulW( c->restitution, b3AddW( compression[pointIndex], approachImpulse ) ), cp->restitutionImpulses );
+ 				b3FloatW maxImpulse = b3AddW( approachImpulse, b3MaxW( allowance, zeroW ) );
+-				impulse = b3BlendW( impulse, b3MinW( impulse, maxImpulse ), armed );
++				impulse = b3BlendW( impulse, b3MinW( impulse, maxImpulse ), armed[pointIndex] );
+ 
+-				cp->normalImpulses = b3AddW( cp->normalImpulses, impulse );
++				cp->normalImpulses = b3AddW( before[pointIndex], impulse );
+ 				cp->restitutionImpulses = b3AddW( cp->restitutionImpulses, b3SubW( impulse, approachImpulse ) );
+ 				cp->totalNormalImpulses = b3AddW( cp->totalNormalImpulses, impulse );
+-
+-				b3Vec3W P = b3MulSVW( impulse, cm->normal );
+-				bA.w = b3MulSubMVW( bA.w, c->invIA, b3CrossW( rA, P ) );
+-				bA.v = b3MulSubSVW( bA.v, c->invMassA, P );
+-				bB.w = b3MulAddMVW( bB.w, c->invIB, b3CrossW( rB, P ) );
+-				bB.v = b3MulAddSVW( bB.v, c->invMassB, P );
++				sum = b3AddW( sum, impulse );
++				momentA = b3MulAddSVW( momentA, impulse, cp->anchorAs );
++				momentB = b3MulAddSVW( momentB, impulse, cp->anchorBs );
+ 			}
++
++			b3Vec3W P = b3MulSVW( sum, cm->normal );
++			bA.w = b3MulSubMVW( bA.w, c->invIA, b3CrossW( momentA, cm->normal ) );
++			bA.v = b3MulSubSVW( bA.v, c->invMassA, P );
++			bB.w = b3MulAddMVW( bB.w, c->invIB, b3CrossW( momentB, cm->normal ) );
++			bB.v = b3MulAddSVW( bB.v, c->invMassB, P );
+ 		}
+ 
+ 		b3ScatterBodies( states, c->indexA, &bA );
+@@ -1768,10 +1900,10 @@ void B3_WIDE( b3WarmStartContacts_Convex )( b3SolverBlock block, b3StepContext*
+ 	b3TracyCZoneEnd( warm_start_contact );
+ }
+ 
+-void B3_WIDE( b3PushContacts_Convex )( b3SolverBlock block, b3StepContext* context )
++void B3_WIDE( b3PushContacts_Convex )( b3SolverBlock block, b3StepContext* context, bool again )
+ {
+ 	b3TracyCZoneNC( push_contact, "Push Contact", b3_colorAliceBlue, true );
+-	b3PushContactsW( block, context, context->graph->colors[block.colorIndex].wideConstraints, NULL, 1 );
++	b3PushContactsW( block, context, context->graph->colors[block.colorIndex].wideConstraints, NULL, 1, again );
+ 	b3TracyCZoneEnd( push_contact );
+ }
+ 
+@@ -1804,11 +1936,11 @@ void B3_WIDE( b3WarmStartContacts_MeshWide )( b3SolverBlock block, b3StepContext
+ 	b3TracyCZoneEnd( warm_start_mesh_wide );
+ }
+ 
+-void B3_WIDE( b3PushContacts_MeshWide )( b3SolverBlock block, b3StepContext* context )
++void B3_WIDE( b3PushContacts_MeshWide )( b3SolverBlock block, b3StepContext* context, bool again )
+ {
+ 	b3TracyCZoneNC( push_mesh_wide, "Push Mesh", b3_colorAliceBlue, true );
+ 	b3GraphColor* color = context->graph->colors + block.colorIndex;
+-	b3PushContactsW( block, context, color->wideMeshConstraints, color->wideMeshManifoldStarts, 0 );
++	b3PushContactsW( block, context, color->wideMeshConstraints, color->wideMeshManifoldStarts, 0, again );
+ 	b3TracyCZoneEnd( push_mesh_wide );
+ }
+ 
 diff --git a/src/distance_joint.c b/src/distance_joint.c
 index b41aa68..33364ad 100644
 --- a/src/distance_joint.c
@@ -232,7 +1085,7 @@ index b41aa68..33364ad 100644
  				float newImpulse = b3MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index bfdbed9..377f911 100644
+index bfdbed9..97002f4 100644
 --- a/src/joint.c
 +++ b/src/joint.c
 @@ -1800,10 +1800,138 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
@@ -375,7 +1228,74 @@ index bfdbed9..377f911 100644
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
-@@ -2037,6 +2165,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
+@@ -1864,6 +1992,35 @@ void b3PrepareJoint( b3JointSim* joint, b3StepContext* context )
+ 	}
+ }
+ 
++// Kiln (k3/box3d.patch): Box3D turns a body's inertia with it once a step. A thin bar that swung on through the sub-steps was pushed by what
++// it had been at the start, and as it is so much easier to turn about its own length, a part of each push went there: a bar hung by one end
++// from a ball joint spun up by itself. A joint takes the inertia as the body lies in this sub-step.
++static b3Matrix3 b3TurnedInertia( const b3StepContext* context, int index )
++{
++	b3Matrix3 m = context->sims[index].invInertiaWorld;
++	b3Quat q = context->states[index].deltaRotation;
++	if ( b3Dot( q.v, q.v ) < 1.0e-10f )
++	{
++		return m;
++	}
++
++	b3Matrix3 r = b3MakeMatrixFromQuat( q );
++	return b3MulMM( b3MulMM( r, m ), b3Transpose( r ) );
++}
++
++static void b3TurnInertia( b3JointSim* joint, const b3StepContext* context, int indexA, int indexB )
++{
++	if ( indexA != B3_NULL_INDEX )
++	{
++		joint->invIA = b3TurnedInertia( context, indexA );
++	}
++
++	if ( indexB != B3_NULL_INDEX )
++	{
++		joint->invIB = b3TurnedInertia( context, indexB );
++	}
++}
++
+ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context )
+ {
+ 	switch ( joint->type )
+@@ -1873,6 +2030,7 @@ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context )
+ 			break;
+ 
+ 		case b3_distanceJoint:
++			b3TurnInertia( joint, context, joint->distanceJoint.indexA, joint->distanceJoint.indexB );
+ 			b3WarmStartDistanceJoint( joint, context );
+ 			break;
+ 
+@@ -1884,18 +2042,22 @@ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context )
+ 			break;
+ 
+ 		case b3_prismaticJoint:
++			b3TurnInertia( joint, context, joint->prismaticJoint.indexA, joint->prismaticJoint.indexB );
+ 			b3WarmStartPrismaticJoint( joint, context );
+ 			break;
+ 
+ 		case b3_revoluteJoint:
++			b3TurnInertia( joint, context, joint->revoluteJoint.indexA, joint->revoluteJoint.indexB );
+ 			b3WarmStartRevoluteJoint( joint, context );
+ 			break;
+ 
+ 		case b3_sphericalJoint:
++			b3TurnInertia( joint, context, joint->sphericalJoint.indexA, joint->sphericalJoint.indexB );
+ 			b3WarmStartSphericalJoint( joint, context );
+ 			break;
+ 
+ 		case b3_weldJoint:
++			b3TurnInertia( joint, context, joint->weldJoint.indexA, joint->weldJoint.indexB );
+ 			b3WarmStartWeldJoint( joint, context );
+ 			break;
+ 
+@@ -2037,6 +2199,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
  	b3TracyCZoneEnd( solve_joints );
  }
  
@@ -518,11 +1438,305 @@ index 20f293b..fe9fff7 100644
  static inline b3Vec3 b3SolvePointConstraint( float mA, float mB, b3Matrix3 iA, b3Matrix3 iB, b3Vec3 rA, b3Vec3 rB,
  											 b3Vec3 rhs )
  {
+diff --git a/src/mesh_contact.c b/src/mesh_contact.c
+index c1f0fcd..4c8fabf 100644
+--- a/src/mesh_contact.c
++++ b/src/mesh_contact.c
+@@ -59,8 +59,16 @@ static bool b3CollectTriangleIndicesCallback( b3Vec3 a, b3Vec3 b, b3Vec3 c, int
+ 	return true;
+ }
+ 
++// Kiln (k3/box3d.patch): how deep in the hollow of a tile skin (shape.h b3MeshHollow) shapeB may lie whole, so how much farther its face is
++// looked for: 0 for one too big to have its middle behind the face while the blocks hold it.
++static float b3HollowReach( const b3Shape* shapeA, const b3Shape* shapeB )
++{
++	float hollow = shapeA->type == b3_meshShape ? b3MeshHollow( shapeA->mesh.data ) : 0.0f;
++	return hollow > 0.0f && b3ComputeShapeMinExtent( shapeB, b3Vec3_zero ) < hollow ? hollow : 0.0f;
++}
++
+ static void b3RefreshCache( b3Contact* contact, const b3Shape* shapeA, b3WorldTransform xfA, const b3AABB* bounds,
+-							b3Arena arena )
++							float reach, b3Arena arena )
+ {
+ 	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
+ 
+@@ -83,7 +91,7 @@ static void b3RefreshCache( b3Contact* contact, const b3Shape* shapeA, b3WorldTr
+ 	}
+ 
+ 	// Enlarge to the query bounds to absorb small movement
+-	float radius = B3_MAX_AABB_MARGIN + B3_SPECULATIVE_DISTANCE;
++	float radius = B3_MAX_AABB_MARGIN + B3_SPECULATIVE_DISTANCE + reach;
+ 	b3Vec3 extension = { radius, radius, radius };
+ 	meshContact->queryBounds.lowerBound = b3Sub( bounds->lowerBound, extension );
+ 	meshContact->queryBounds.upperBound = b3Add( bounds->upperBound, extension );
+@@ -750,9 +758,12 @@ static bool b3AdmitsVertexNormal( const b3Shape* shape, int triangleIndex, const
+ // Voronoi test of an edge or vertex normal against the neighbor normals.
+ static b3NeighborResult b3TestNeighbors( const b3Shape* shape, int triangleIndex, const b3Vec3* vertices,
+ 										 b3Matrix3 meshToLocal, b3TriangleFeature feature, b3Vec3 candidateNormal,
+-										 int* ownerEdge )
++										 int* ownerEdge, bool* flat )
+ {
++	bool unused;
++	flat = flat != NULL ? flat : &unused;
+ 	*ownerEdge = B3_NULL_INDEX;
++	*flat = false;
+ 
+ 	int edges[2] = { 0, 0 };
+ 	int edgeCount = 1;
+@@ -801,6 +812,7 @@ static b3NeighborResult b3TestNeighbors( const b3Shape* shape, int triangleIndex
+ 	float tolerance = B3_NEIGHBOR_TOLERANCE;
+ 	bool admit = true;
+ 	bool convex = false;
++	*flat = true;
+ 
+ 	for ( int i = 0; i < edgeCount; ++i )
+ 	{
+@@ -820,6 +832,7 @@ static b3NeighborResult b3TestNeighbors( const b3Shape* shape, int triangleIndex
+ 
+ 		// Convex if at least one edge is convex.
+ 		convex = convex || b3Dot( triangleNormal, neighborTangent ) < -tolerance;
++		*flat = *flat && haveNeighbor && b3AbsFloat( b3Dot( triangleNormal, neighborTangent ) ) <= tolerance;
+ 	}
+ 
+ 	if ( admit )
+@@ -1074,7 +1087,7 @@ static b3NeighborResult b3TestHullFaceNeighbors( const b3Shape* shape, int trian
+ 	// skip, the face contact is empty when the hull is off this triangle.
+ 	int ownerEdge;
+ 	b3NeighborResult result =
+-		b3TestNeighbors( shape, triangleIndex, vertices, meshToLocal, feature, normal, &ownerEdge );
++		b3TestNeighbors( shape, triangleIndex, vertices, meshToLocal, feature, normal, &ownerEdge, NULL );
+ 	return result == b3_neighborSkip || result == b3_neighborDrop ? b3_neighborSnap : result;
+ }
+ 
+@@ -1137,7 +1150,7 @@ static void b3CollideBoundaryEdge( b3LocalManifold* manifold, const b3Shape* sha
+ 	}
+ 
+ 	int ownerEdge;
+-	if ( b3TestNeighbors( shapeA, triangleIndex, vertices, meshToLocal, feature, output.normal, &ownerEdge ) !=
++	if ( b3TestNeighbors( shapeA, triangleIndex, vertices, meshToLocal, feature, output.normal, &ownerEdge, NULL ) !=
+ 		 b3_neighborAdmit )
+ 	{
+ 		return;
+@@ -1174,8 +1187,10 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 	float restOffset = B3_MESH_REST_OFFSET;
+ 
+ 	const b3HullData* hullB = shapeB->type == b3_hullShape ? shapeB->hull : NULL;
++	const int backOffset = shapeA->type == b3_meshShape ? b3MeshBackOffset( shapeA->mesh.data ) : 0;
+ 	float hullSpeculativeDistance = enableSpeculative ? B3_SPECULATIVE_DISTANCE : restOffset;
+-	b3Vec3 hullMargin = { hullSpeculativeDistance, hullSpeculativeDistance, hullSpeculativeDistance };
++	const float hollowReach = b3HollowReach( shapeA, shapeB );
++	b3Vec3 hullMargin = b3MulSV( hullSpeculativeDistance + hollowReach, b3Vec3_one );
+ 
+ 	int* survivorIndices = b3Bump( arena, triangleCount * sizeof( int ) );
+ 	b3Vec3* survivorVertices = b3Bump( arena, 3 * triangleCount * sizeof( b3Vec3 ) );
+@@ -1340,22 +1355,106 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 	int* survivorManifolds = b3Bump( arena, survivorCount * sizeof( int ) );
+ 	memset( survivorManifolds, 0xFF, survivorCount * sizeof( int ) );
+ 
++	// Kiln (k3/box3d.patch): the face of a tile skin right over a centre that is in its hollow (shape.h b3MeshHollow), the nearest one.
++	const float hollow = shapeA->type == b3_meshShape ? b3MeshHollow( shapeA->mesh.data ) : 0.0f;
++	int outIndex = B3_NULL_INDEX;
++	b3Plane outPlane = { 0 };
++	b3Vec3 outCenter = b3Vec3_zero;
++	if ( hollowReach > 0.0f )
++	{
++		outCenter = hullB != NULL						 ? hullB->center
++					: shapeB->type == b3_sphereShape ? shapeB->sphere.center
++													 : b3Lerp( shapeB->capsule.center1, shapeB->capsule.center2, 0.5f );
++		float nearest = -hollow;
++		for ( int i = 0; i < survivorCount; ++i )
++		{
++			const b3Vec3* v = survivorVertices + 3 * i;
++			b3Plane plane = b3MakePlaneFromPoints( v[0], v[1], v[2] );
++			float offset = b3PlaneSeparation( plane, outCenter );
++			if ( offset >= 0.0f || offset <= nearest )
++			{
++				continue;
++			}
++
++			b3Vec3 p = b3MulSub( outCenter, offset, plane.normal );
++			if ( b3DistanceSquared( p, b3ClosestPointOnTriangle( v[0], v[1], v[2], p ).point ) < linearSlop * linearSlop )
++			{
++				nearest = offset;
++				outIndex = i;
++				outPlane = plane;
++			}
++		}
++	}
++
+ 	for ( int survivorIndex = 0; survivorIndex < survivorCount && totalPointCount + 3 < pointBufferCapacity;
+ 		  ++survivorIndex )
+ 	{
+ 		int index = survivorIndices[survivorIndex];
+ 		int triangleIndex = triangleCaches[index].triangleIndex;
+-		const b3Vec3* vertices = survivorVertices + 3 * survivorIndex;
++		b3Vec3* vertices = survivorVertices + 3 * survivorIndex;
+ 
+ 		b3ContactCache* cache = &triangleCaches[index].cache;
++
++		// Kiln (k3/box3d.patch): of a sheet (glue.c twoSided) the tree holds the front of each triangle alone; what is behind it meets the back.
++		if ( backOffset > 0 )
++		{
++			b3Vec3 center = hullB != NULL						 ? hullB->center
++							: shapeB->type == b3_sphereShape ? shapeB->sphere.center
++															 : b3Lerp( shapeB->capsule.center1, shapeB->capsule.center2, 0.5f );
++			b3Vec3 normal = b3Cross( b3Sub( vertices[1], vertices[0] ), b3Sub( vertices[2], vertices[0] ) );
++			bool behind = b3Dot( normal, b3Sub( center, vertices[0] ) ) < 0.0f;
++			if ( behind )
++			{
++				B3_SWAP( vertices[1], vertices[2] );
++				triangleIndex += backOffset;
++			}
++
++			// What was kept of the other side is of no use.
++			if ( cache->satCache.type == b3_backsideAxis )
++			{
++				*cache = (b3ContactCache){ 0 };
++			}
++		}
+ 		int pointCapacity = pointBufferCapacity - totalPointCount;
+ 		b3LocalManifold* manifold = manifoldBuffer + manifoldCount;
+ 		manifold->points = pointBuffer + totalPointCount;
+ 		manifold->pointCount = 0;
+ 		manifold->feature = b3_featureNone;
+ 
+-		switch ( shapeB->type )
++		bool pushedOut = false;
++		if ( outIndex != B3_NULL_INDEX )
++		{
++			b3Plane plane = b3MakePlaneFromPoints( vertices[0], vertices[1], vertices[2] );
++			pushedOut = b3Dot( plane.normal, outPlane.normal ) > 0.999f && b3AbsFloat( plane.offset - outPlane.offset ) < linearSlop;
++			if ( pushedOut )
++			{
++				*cache = (b3ContactCache){ 0 };
++				if ( hullB != NULL )
++				{
++					b3BuildTriangleAndHullFaceContact( manifold, pointCapacity, vertices, hullB, &cache->satCache, enableSpeculative );
++				}
++				else if ( shapeB->type == b3_capsuleShape )
++				{
++					b3BuildTriangleAndCapsuleFaceContact( manifold, vertices, plane, &shapeB->capsule );
++				}
++				else if ( survivorIndex == outIndex )
++				{
++					float offset = b3PlaneSeparation( plane, outCenter );
++					manifold->normal = plane.normal;
++					manifold->feature = b3_featureTriangleFace;
++					manifold->pointCount = 1;
++					manifold->points[0].point = b3MulSub( outCenter, offset, plane.normal );
++					manifold->points[0].separation = offset - shapeB->sphere.radius;
++					manifold->points[0].pair = b3FeaturePair_single;
++				}
++			}
++		}
++
++		switch ( pushedOut ? b3_shapeTypeCount : shapeB->type )
+ 		{
++			case b3_shapeTypeCount:
++				break;
++
+ 			case b3_capsuleShape:
+ 				b3CollideTriangleAndCapsule( manifold, pointCapacity, vertices, &shapeB->capsule,
+ 											 &cache->simplexCache );
+@@ -1393,6 +1492,13 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 		uint8_t meshFlags = manifold->feature == b3_featureHullFace ? b3_meshContactHullFace : 0;
+ 		if ( handleGhosts && manifold->pointCount > 0 && manifold->feature != b3_featureTriangleFace )
+ 		{
++			// Kiln (k3/box3d.patch): a corner of a tile skin that is only about to be touched.
++			bool ahead = hollow > 0.0f && hullB != NULL && manifold->feature != b3_featureHullFace;
++			for ( int i = 0; ahead && i < manifold->pointCount; ++i )
++			{
++				ahead = manifold->points[i].separation > 0.0f;
++			}
++
+ 			if ( manifold->feature == b3_featureHullFace )
+ 			{
+ 				result =
+@@ -1400,8 +1506,28 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 			}
+ 			else
+ 			{
++				bool flat;
+ 				result = b3TestNeighbors( shapeA, triangleIndex, vertices, relativeMatrix, manifold->feature,
+-										  manifold->normal, &ownerEdge );
++										  manifold->normal, &ownerEdge, &flat );
++
++				// Kiln (k3/box3d.patch): a ball or capsule beside the seam of two triangles of one flat floor. Up to a degree each is admitted
++				// (the tolerance), and the one it is not over held it by the seam: a ball put down there rolled away. It is held as by the
++				// one it is over, right under itself.
++				if ( hollow > 0.0f && hullB == NULL && flat && result == b3_neighborAdmit )
++				{
++					b3Plane plane = b3MakePlaneFromPoints( vertices[0], vertices[1], vertices[2] );
++					float radius = shapeB->type == b3_sphereShape ? shapeB->sphere.radius : shapeB->capsule.radius;
++					bool straight = b3Dot( manifold->normal, plane.normal ) > 0.999f;
++					for ( int i = 0; straight && i < manifold->pointCount; ++i )
++					{
++						b3LocalManifoldPoint* mp = manifold->points + i;
++						b3Vec3 center = b3MulAdd( mp->point, radius + 0.5f * mp->separation, manifold->normal );
++						float offset = b3PlaneSeparation( plane, center );
++						mp->point = b3MulSub( center, 0.5f * ( offset + radius ), plane.normal );
++						mp->separation = offset - radius;
++					}
++					manifold->normal = straight ? plane.normal : manifold->normal;
++				}
+ 			}
+ 
+ 			// Check deep overlap before skipping.
+@@ -1448,6 +1574,11 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 				}
+ 			}
+ 
++			if ( ahead && result == b3_neighborAdmit )
++			{
++				result = b3_neighborSnap;
++			}
++
+ 			if ( result == b3_neighborSnap )
+ 			{
+ 				meshFlags |= b3_meshContactSnapped;
+@@ -1475,7 +1606,7 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 			{
+ 				b3BuildTriangleAndHullFaceContact( manifold, pointCapacity, vertices, hullB, &cache->satCache,
+ 												   enableSpeculative );
+-				if ( rawSeparation > 0.0f )
++				if ( rawSeparation > 0.0f && ahead == false )
+ 				{
+ 					b3CollideBoundaryEdge( manifold, shapeA, triangleIndex, vertices, relativeMatrix, hullB,
+ 										   hullSpeculativeDistance );
+@@ -1808,7 +1939,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
+ 	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
+ 	b3TaskContext* context = b3Array_Get( world->taskContexts, workerIndex );
+ 
+-	b3RefreshCache( contact, shapeA, xfA, &shapeB->aabb, arena );
++	b3RefreshCache( contact, shapeA, xfA, &shapeB->aabb, b3HollowReach( shapeA, shapeB ), arena );
+ 
+ 	b3MeshContact* meshContact = &contact->meshContact;
+ 	b3Transform transformAtoB = b3InvMulWorldTransforms( xfB, xfA );
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 9e696a3..1a7b846 100644
+index 9e696a3..c193982 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
-@@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
+@@ -719,12 +719,17 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void*
+ 		// This is really just needed for mesh collision to prevent tunneling.
+ 		bool isFast = ( ( bodySimA->flags | bodySimB->flags ) & b3_isFast ) != 0;
+ 
+-		float recycleTolerance = wasTouching ? recycleDistance : recycleDistanceNonTouching;
++		// Kiln (k3/box3d.patch): that a mover touched nothing where it was says little of where it is now: it comes up to what stands as fast as it is
++		// driven, and a crate it pushed was a step late, that much deep in it, for good. Nor is what it goes by kept: it caught on edges it had
++		// left behind. Its load is kept, which goes just where it goes.
++		bool driven = ( bodySimA->invMass == 0.0f && b3IsStaticSimIndex( encodedA ) == false ) ||
++					  ( bodySimB->invMass == 0.0f && b3IsStaticSimIndex( encodedB ) == false );
++		float recycleTolerance = driven ? B3_KILN_RIDES : wasTouching ? recycleDistance : recycleDistanceNonTouching;
+ 
+ 		// Contact recycling optimization. Please cite this library if you use this optimization.
+ 		// This is inspired by persistent contact manifolds used in some physics engines, such as PhysX.
+ 		// However, this allows larger relative motion and has fewer tuning parameters (just one).
+-		if ( isFast == false && recycleDistance > 0.0f && ( contact->flags & b3_relativeTransformValid ) &&
++		if ( isFast == false && ( driven == false || wasTouching ) && recycleDistance > 0.0f && ( contact->flags & b3_relativeTransformValid ) &&
+ 			 ( contact->flags & b3_contactRecycleFlag ) )
+ 		{
+ 			// The scalar part of b3InvMulQuat is just the quaternion dot product.
+@@ -1128,7 +1133,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
  	world->inv_dt = context->inv_dt;
  
  	// Hertz values get reduced for large time steps
@@ -532,7 +1746,7 @@ index 9e696a3..1a7b846 100644
  	context->contactSoftness = b3MakeSoft( contactHertz, world->contactDampingRatio, context->h );
  	context->staticSoftness = b3MakeSoft( 2.0f * contactHertz, 0.5f * world->contactDampingRatio, context->h );
  
-@@ -1268,6 +1269,10 @@ static b3TaskBatch b3AdvanceStep( b3World* world )
+@@ -1268,6 +1274,10 @@ static b3TaskBatch b3AdvanceStep( b3World* world )
  				context->solveSkipped =
  					( context->dt > 0.0f ) == false || b3GetSolverSet( world, b3_awakeSet )->bodySims.count == 0;
  
@@ -543,6 +1757,16 @@ index 9e696a3..1a7b846 100644
  				b3BeginCollide( context );
  
  				if ( context->treeStaged && ( context->batchTaskCount > 0 || context->solveSkipped ) )
+@@ -3747,7 +3757,8 @@ b3TreeStats b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapePro
+ 	b3AABB localBox = b3MakeAABB( proxy->points, proxy->count, proxy->radius );
+ 	b3BoxCastInput treeInput = { b3OffsetAABB( localBox, origin ), translation, 1.0f };
+ 
+-	for ( int i = 0; i < b3_bodyTypeCount; ++i )
++	// Kiln (k3/box3d.patch): the dynamic bodies alone. The glue passes over what a cast meets of the others, once each had been cast against in full.
++	for ( int i = b3_dynamicBody; i < b3_bodyTypeCount; ++i )
+ 	{
+ 		b3TreeStats treeResult = b3DynamicTree_BoxCast( world->broadPhase.trees + i, &treeInput, filter.maskBits, false,
+ 														b3ShapeCastCallback, &worldContext );
 diff --git a/src/revolute_joint.c b/src/revolute_joint.c
 index c37502e..c9af27c 100644
 --- a/src/revolute_joint.c
@@ -668,8 +1892,80 @@ index 314580f..f6963f2 100644
  		b3WaitSemaphore( scheduler->taskSemaphore );
  
  		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
+diff --git a/src/shape.c b/src/shape.c
+index 36be48a..c460f2b 100644
+--- a/src/shape.c
++++ b/src/shape.c
+@@ -2711,6 +2711,7 @@ typedef struct b3MeshImpactContext
+ 	b3Vec3 meshLocalCentroidB1, meshLocalCentroidB2;
+ 	float fallbackRadius;
+ 	bool isSensor;
++	bool twoSided; // Kiln (k3/box3d.patch): b3MeshBackOffset
+ } b3MeshImpactContext;
+ 
+ static bool b3MeshTimeOfImpactFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleIndex, void* context )
+@@ -2727,6 +2728,14 @@ static bool b3MeshTimeOfImpactFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleInd
+ 	float offset1 = b3Dot( n, b3Sub( c1, a ) );
+ 	float offset2 = b3Dot( n, b3Sub( c2, a ) );
+ 
++	if ( offset1 < 0.0f && toiContext->twoSided )
++	{
++		// It comes at the back.
++		B3_SWAP( b, c );
++		offset1 = -offset1;
++		offset2 = -offset2;
++	}
++
+ 	if ( offset1 < 0.0f )
+ 	{
+ 		// Started behind or finished in front
+@@ -2960,6 +2969,7 @@ b3TOIOutput b3ShapeTimeOfImpact( b3Shape* shapeA, b3Shape* shapeB, b3Sweep* swee
+ 
+ 		if ( typeA == b3_meshShape )
+ 		{
++			context.twoSided = b3MeshBackOffset( shapeA->mesh.data ) > 0;
+ 			b3QueryMesh( &shapeA->mesh, localBounds, b3MeshTimeOfImpactFcn, &context );
+ 		}
+ 		else if ( typeA == b3_heightShape )
+diff --git a/src/shape.h b/src/shape.h
+index 96abb1f..743f9cc 100644
+--- a/src/shape.h
++++ b/src/shape.h
+@@ -203,9 +203,32 @@ static inline bool b3GetNeighborNormal( const b3Shape* shape, int triangleIndex,
+ }
+ 
+ int b3GetMeshVertexFlag( const b3Mesh* mesh, int triangleIndex, int vertexIndex );
++
++// Kiln (k3/box3d.patch): a mesh with this for its count of degenerate triangles (which nothing reads) is a sheet with both its sides (glue.c
++// twoSided): the second half of its triangles are the backs of the first, in the same order, and not in the tree.
++#define B3_TWO_SIDED ( -1 )
++static inline int b3MeshBackOffset( const b3MeshData* mesh )
++{
++	return mesh->degenerateCount == B3_TWO_SIDED ? mesh->triangleCount / 2 : 0;
++}
++
++// Kiln (k3/box3d.patch): the closed skin of tiles (tiles.h) says there how deep under its faces it is hollow, in 1/65536. A triangle holds
++// nothing whose centre is behind it, and small things pressed under a face stayed in the hollow: that deep, the face pushes them out.
++#define B3_SKIN_HOLLOW( depth ) ( -2 - (int)( ( depth ) * 65536.0f ) )
++static inline float b3MeshHollow( const b3MeshData* mesh )
++{
++	return mesh->degenerateCount <= -2 ? (float)( -2 - mesh->degenerateCount ) / 65536.0f + 2.0f * B3_LINEAR_SLOP : 0.0f;
++}
+ bool b3IsInMeshVertexRing( const b3Mesh* mesh, int triangleIndex, int vertexIndex, b3Vec3 normal, float tolerance );
+ int8_t b3QuantizeEdgeAngle( float radians );
+ 
++// Kiln (k3/box3d.patch): a hull with a negative explosion scale (Kiln has no explosions) fills a skin of triangles and lies this far inside it
++// (glue.c k3_shape_tiles). 0 for any other shape.
++static inline float b3CoreDepth( const b3Shape* shape )
++{
++	return shape->type == b3_hullShape && shape->explosionScale < 0.0f ? -shape->explosionScale : 0.0f;
++}
++
+ static inline bool b3IsConvexVertex( const b3Shape* shape, int triangleIndex, int vertexIndex )
+ {
+ 	if ( shape->type == b3_meshShape )
 diff --git a/src/solver.c b/src/solver.c
-index 7f5306c..b38fb0f 100644
+index 7f5306c..e6617ca 100644
 --- a/src/solver.c
 +++ b/src/solver.c
 @@ -26,8 +26,13 @@
@@ -687,7 +1983,18 @@ index 7f5306c..b38fb0f 100644
  
  #if ( defined( __GNUC__ ) || defined( __clang__ ) ) && ( defined( __i386__ ) || defined( __x86_64__ ) )
  static void b3Pause( void )
-@@ -269,7 +274,7 @@ static void b3WarmStartJointsTask( b3SolverBlock block, b3StepContext* context )
+@@ -108,7 +113,9 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
+ 		// This improves the simulation of long skinny bodies.
+ 		// If the principal inertia values of I are roughly equal (isotropic) then
+ 		// cross(w2, I * w2) ~= 0, so this can be skipped.
+-		if ( sim->flags & b3_enableGyroscopicTorque )
++		// Kiln (k3/box3d.patch): it changes a turn by about h * w of itself, which below 1e-6 is less than a float can hold. A pile that is its own
++		// mirror image comes to rest without end, and there these products are denormal numbers, each of which takes many times as long.
++		if ( ( sim->flags & b3_enableGyroscopicTorque ) && b3Dot( w, w ) > 1.0e-12f )
+ 		{
+ 			// Get current rotation.
+ 			b3Quat q0 = sim->transform.q;
+@@ -269,7 +276,7 @@ static void b3WarmStartJointsTask( b3SolverBlock block, b3StepContext* context )
  	b3TracyCZoneEnd( warm_joints );
  }
  
@@ -696,7 +2003,7 @@ index 7f5306c..b38fb0f 100644
  {
  	b3TracyCZoneNC( solve_joints, "SolveJoints", b3_colorLemonChiffon, true );
  
-@@ -283,7 +288,14 @@ static void b3SolveJointsTask( b3SolverBlock block, b3StepContext* context, bool
+@@ -283,7 +290,14 @@ static void b3SolveJointsTask( b3SolverBlock block, b3StepContext* context, bool
  	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
  	{
  		b3JointSim* joint = joints + i;
@@ -712,7 +2019,7 @@ index 7f5306c..b38fb0f 100644
  
  		if ( useBias && ( joint->forceThreshold < FLT_MAX || joint->torqueThreshold < FLT_MAX ) &&
  			 b3GetBit( jointStateBitSet, joint->jointId ) == false )
-@@ -303,6 +315,20 @@ static void b3SolveJointsTask( b3SolverBlock block, b3StepContext* context, bool
+@@ -303,6 +317,20 @@ static void b3SolveJointsTask( b3SolverBlock block, b3StepContext* context, bool
  	b3TracyCZoneEnd( solve_joints );
  }
  
@@ -733,7 +2040,7 @@ index 7f5306c..b38fb0f 100644
  #define B2_MAX_CONTINUOUS_SENSOR_HITS 8
  
  typedef struct b3ContinuousContext
-@@ -322,8 +348,58 @@ typedef struct b3ContinuousContext
+@@ -322,8 +350,62 @@ typedef struct b3ContinuousContext
  	int distanceIterations;
  	int pushBackIterations;
  	int rootIterations;
@@ -741,6 +2048,10 @@ index 7f5306c..b38fb0f 100644
 +	// Kiln (k3/box3d.patch): the nearest walker's: where along the way, and how far that walker goes in this step.
 +	float dt;
 +	bool onlyWalkers;
++	// Swept only against what it ends B3_KILN_SINK deep in.
++	bool onlySink;
++	bool onlyCores;
++	b3AABB inner;
 +	float walkerFraction;
 +	b3Vec3 walkerShift;
  } b3ContinuousContext;
@@ -792,7 +2103,25 @@ index 7f5306c..b38fb0f 100644
  // This is called from b3DynamicTree_Query for continuous collision
  static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* context )
  {
-@@ -369,7 +445,18 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
+@@ -352,6 +434,17 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
+ 		return true;
+ 	}
+ 
++	// Kiln (k3/box3d.patch): a mesh stops only what goes further than its own core in a step (b3MeshTimeOfImpactFcn), and one this
++	// slow does not: its triangles would be asked for nothing. What fills a skin of them stands for it (b3CoreDepth), and the query
++	// is that much wider for it: to any other shape it is as wide as `inner`.
++	const float coreDepth = continuousContext->onlySink ? b3CoreDepth( shape ) : 0.0f;
++	if ( continuousContext->onlySink &&
++		 ( ( continuousContext->onlyCores && coreDepth == 0.0f ) || shape->type == b3_meshShape || shape->type == b3_heightShape ||
++		   b3AABB_Overlaps( b3AABB_Inflate( continuousContext->inner, coreDepth ), world->fatAABBs.data[shapeId] ) == false ) )
++	{
++		return true;
++	}
++
+ 	// Skip sensors unless both shapes want sensor events
+ 	bool isSensor = shape->sensorIndex != B3_NULL_INDEX;
+ 	if ( isSensor && ( ( shape->flags & b3_enableSensorEvents ) == 0 || ( fastShape->flags & b3_enableSensorEvents ) == 0 ) )
+@@ -369,7 +462,18 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
  	b3Body* body = b3Array_Get( world->bodies, shape->bodyId );
  
  	b3BodySim* bodySim = b3GetBodySim( world, body );
@@ -812,7 +2141,7 @@ index 7f5306c..b38fb0f 100644
  
  	// Skip bullets
  	if ( body->flags & b3_isBullet )
-@@ -405,7 +492,17 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
+@@ -405,7 +509,36 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
  	b3Sweep sweepA = b3MakeRelativeSweep( bodySim, continuousContext->base );
  
  	// Time of impact versus shape. Supports all shape types
@@ -825,13 +2154,32 @@ index 7f5306c..b38fb0f 100644
 +	{
 +		shift = b3WalkerShift( world, body, continuousContext->dt );
 +		sweepB.c1 = b3Add( sweepB.c1, shift );
++
++		// What hardly moves seen from the walker is no more swept than what hardly moves by one that stands (b3FinalizeBodiesTask): most often
++		// its load, which goes as fast as it does.
++		b3Vec3 turned = b3Sub( b3Cross( sweepB.q1.v, sweepB.q2.v ), b3Sub( b3MulSV( sweepB.q1.s, sweepB.q2.v ), b3MulSV( sweepB.q2.s, sweepB.q1.v ) ) );
++		if ( b3Distance( sweepB.c1, sweepB.c2 ) + 2.0f * b3Length( turned ) * b3Length( fastBodySim->maxExtent ) <= B3_SPECULATIVE_DISTANCE )
++		{
++			return true;
++		}
 +	}
 +	const float nearest = isWalker ? continuousContext->walkerFraction : continuousContext->fraction;
-+	b3TOIOutput output = b3ShapeTimeOfImpact( shape, fastShape, &sweepA, &sweepB, nearest );
++	b3TOIOutput output;
++	if ( coreDepth > 0.0f )
++	{
++		// The block made round by its depth is the skin. What lies on the skin touches it already, as it would a block with that face.
++		b3TOIInput input = { b3MakeShapeProxy( shape ), b3MakeShapeProxy( fastShape ), sweepA, sweepB, nearest };
++		input.proxyA.radius = coreDepth + B3_LINEAR_SLOP;
++		output = b3TimeOfImpact( &input );
++	}
++	else
++	{
++		output = b3ShapeTimeOfImpact( shape, fastShape, &sweepA, &sweepB, nearest );
++	}
  	if ( isSensor )
  	{
  		// Only accept a sensor hit that is sooner than the current solid hit.
-@@ -424,7 +521,7 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
+@@ -424,7 +557,7 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
  			continuousContext->sensorCount += 1;
  		}
  	}
@@ -840,7 +2188,7 @@ index 7f5306c..b38fb0f 100644
  	{
  		bool didHit = true;
  
-@@ -438,7 +535,15 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
+@@ -438,7 +571,15 @@ static bool b3ContinuousQueryCallback( int proxyId, uint64_t userData, void* con
  
  		if ( didHit )
  		{
@@ -857,7 +2205,7 @@ index 7f5306c..b38fb0f 100644
  			continuousContext->distanceIterations = b3MaxInt( continuousContext->distanceIterations, output.distanceIterations );
  			continuousContext->pushBackIterations = b3MaxInt( continuousContext->pushBackIterations, output.pushBackIterations );
  			continuousContext->rootIterations = b3MaxInt( continuousContext->rootIterations, output.rootIterations );
-@@ -479,6 +584,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
+@@ -479,6 +620,10 @@ static bool b3IsShapeFast( const b3Shape* shape, b3Vec3 centroid1, b3Vec3 centro
  }
  
  // Continuous collision of dynamic versus static
@@ -868,7 +2216,7 @@ index 7f5306c..b38fb0f 100644
  static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext* taskContext, float dt )
  {
  	b3TracyCZoneNC( ccd, "CCD", b3_colorDarkGoldenRod, true );
-@@ -511,7 +620,11 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -511,7 +656,11 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  	context.base = base;
  	context.fastBodySim = fastBodySim;
  	context.fraction = 1.0f;
@@ -880,38 +2228,60 @@ index 7f5306c..b38fb0f 100644
  	bool isBullet = ( fastBodySim->flags & b3_isBullet ) != 0;
  	float safetyFactor = fastBody->safetyFactor;
  	float rotationChord = 2.0f * b3Length( b3InvMulQuat( sweep.q1, sweep.q2 ).v );
-@@ -545,6 +658,19 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -545,16 +694,35 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  			continue;
  		}
  
+-		if ( isBullet == false )
 +		b3AABB sweptBox = b3AABB_Union( box1, box2 );
 +		if ( nearWalker )
-+		{
+ 		{
+-			bool isShapeFast = b3IsShapeFast( fastShape, context.centroid1, context.centroid2, rotationChord, safetyFactor );
+-			if ( isShapeFast == false )
+-			{
+-				continue;
+-			}
 +			context.onlyWalkers = true;
 +			b3DynamicTree_Query( kinematicTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
 +			context.onlyWalkers = false;
 +		}
 +
-+		if ( onlyWalkers )
++		bool isShapeFast = onlyWalkers == false &&
++						   ( isBullet || b3IsShapeFast( fastShape, context.centroid1, context.centroid2, rotationChord, safetyFactor ) );
++
++		// Only what it ends deep in, by their bounds: the next tile of a floor it slides over is none. (A shape less than
++		// twice as wide has none.) A fast one is swept against all there is below, but for the blocks in a skin of triangles: a
++		// triangle stops only what comes at it as fast (b3MeshTimeOfImpactFcn), not what goes along it and turns down.
++		b3AABB inner = b3AABB_Inflate( box2, -B3_KILN_SINK );
++		if ( ( fastBodySim->flags & b3_maySink ) != 0 && b3IsValidAABB( inner ) )
 +		{
-+			continue;
++			context.onlySink = true;
++			context.onlyCores = isShapeFast;
++			context.inner = inner;
++			b3DynamicTree_Query( staticTree, b3AABB_Inflate( inner, B3_KILN_CORE ), B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
++			context.onlySink = false;
 +		}
 +
- 		if ( isBullet == false )
- 		{
- 			bool isShapeFast = b3IsShapeFast( fastShape, context.centroid1, context.centroid2, rotationChord, safetyFactor );
-@@ -554,7 +680,6 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
- 			}
++		if ( isShapeFast == false )
++		{
++			continue;
  		}
  
 -		b3AABB sweptBox = b3AABB_Union( box1, box2 );
  		b3DynamicTree_Query( staticTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
  
  		if ( isBullet )
-@@ -566,6 +691,12 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -566,6 +734,19 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  
  	const float speculativeScalar = B3_SPECULATIVE_DISTANCE;
  
++	// Kiln (k3/box3d.patch): one swept because a walker was near it is not fast: its contacts are kept from step to step as any slow body's.
++	// Only where the sweep waited for the walkers: b3FinalizeBodiesTask reads the flag of the others to see that their bounds are done.
++	if ( onlyWalkers && nearWalker )
++	{
++		fastBodySim->flags &= ~b3_isFast;
++	}
++
 +	if ( context.walkerFraction < context.fraction )
 +	{
 +		context.fraction = context.walkerFraction;
@@ -921,7 +2291,7 @@ index 7f5306c..b38fb0f 100644
  	if ( context.fraction < 1.0f )
  	{
  		// Handle time of impact event. The sweep is relative to the base, so re-add the base
-@@ -593,6 +724,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -593,6 +774,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  		// The move event was written before CCD, so correct it with the impact pose
  		b3BodyMoveEvent* event = b3Array_Get( world->bodyMoveEvents, bodySimIndex );
  		event->transform = fastBodySim->transform;
@@ -932,7 +2302,7 @@ index 7f5306c..b38fb0f 100644
  
  		// Prepare AABBs for broad-phase.
  		// Even though a body is fast, it may not move much. So the AABB may not need enlargement.
-@@ -613,7 +748,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -613,7 +798,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  
  				// Regular bodies mark the hierarchy as moved using atomic operations.
  				// Bullets are handled separately at a later stage.
@@ -941,7 +2311,7 @@ index 7f5306c..b38fb0f 100644
  				{
  					b3BroadPhase_MarkProxyMoved( &world->broadPhase, shape->proxyKey, *shapeFatAABB );
  				}
-@@ -647,7 +782,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -647,7 +832,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  			{
  				*shapeFatAABB = b3AABB_Inflate( shape->aabb, shape->aabbMargin );
  
@@ -950,7 +2320,7 @@ index 7f5306c..b38fb0f 100644
  				{
  					b3BroadPhase_MarkProxyMoved( &world->broadPhase, shape->proxyKey, *shapeFatAABB );
  				}
-@@ -756,6 +891,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -756,6 +941,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  		moveEvents[simIndex].transform = sim->transform;
  		moveEvents[simIndex].bodyId = (b3BodyId){ sim->bodyId + 1, worldId, body->generation };
  		moveEvents[simIndex].fellAsleep = false;
@@ -961,16 +2331,16 @@ index 7f5306c..b38fb0f 100644
  
  		// reset applied force and torque
  		sim->force = b3Vec3_zero;
-@@ -768,7 +907,7 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -768,7 +957,7 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  		// Clear the transient flags (fast, speed capped, had TOI). These flags are conditionally set
  		// as part of the code below.
  		body->flags &= ~b3_bodyTransientFlags;
 -		sim->flags &= ~( b3_isFast | b3_bodyTransientFlags );
-+		sim->flags &= ~( b3_isFast | b3_nearWalker | b3_onlyWalkers | b3_bodyTransientFlags );
++		sim->flags &= ~( b3_isFast | b3_nearWalker | b3_onlyWalkers | b3_maySink | b3_bodyTransientFlags );
  
  		// The body state flag knows about speed capping (used for debug draw).
  		body->flags |= ( state->flags & b3_isSpeedCapped );
-@@ -781,14 +920,20 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -781,14 +970,21 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  
  			float safetyFactor = body->safetyFactor;
  			float maxMotion = b3MaxFloat( maxDeltaPosition, maxVelocity * timeStep );
@@ -978,9 +2348,10 @@ index 7f5306c..b38fb0f 100644
 +			bool canSweep = body->type == b3_dynamicBody && enableContinuous;
 +			bool isFastBody = canSweep && maxMotion > safetyFactor * sim->minExtent;
 +			bool nearWalker = canSweep && maxMotion > speculativeScalar && b3ComesByWalker( stepContext, sim );
-+			if ( isFastBody || nearWalker )
++			bool maySink = canSweep && maxMotion > B3_KILN_SINK;
++			if ( isFastBody || nearWalker || maySink )
  			{
-+				sim->flags |= ( nearWalker ? b3_nearWalker : 0 ) | ( isFastBody ? 0 : b3_onlyWalkers );
++				sim->flags |= ( nearWalker ? b3_nearWalker : 0 ) | ( isFastBody ? 0 : b3_onlyWalkers ) | ( maySink ? b3_maySink : 0 );
 +
  				// This flag is used for debug draw and contact recycling.
  				sim->flags |= b3_isFast;
@@ -993,7 +2364,7 @@ index 7f5306c..b38fb0f 100644
  				{
  					int bulletIndex = b3AtomicFetchAddInt( &stepContext->bulletBodyCount, 1 );
  					stepContext->bulletBodies[bulletIndex] = simIndex;
-@@ -1015,7 +1160,7 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+@@ -1015,18 +1211,37 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
  			if ( blockType == b3_graphJointBlock )
  			{
  				bool useBias = true;
@@ -1002,21 +2373,27 @@ index 7f5306c..b38fb0f 100644
  			}
  			else if ( blockType == b3_graphWideContactBlock )
  			{
-@@ -1027,6 +1172,25 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+-				b3PushContacts_Convex( block, context );
++				b3PushContacts_Convex( block, context, false );
  			}
- 			break;
- 
-+		case b3_stagePushAgain:
-+			if ( blockType == b3_graphWideContactBlock )
-+			{
-+				b3PushContacts_Convex( block, context );
-+			}
-+			else if ( blockType == b3_graphContactBlock )
-+			{
-+				b3PushContacts_MeshWide( block, context );
+ 			else
+ 			{
+-				b3PushContacts_MeshWide( block, context );
++				b3PushContacts_MeshWide( block, context, false );
 +			}
 +			break;
 +
++		case b3_stagePushAgain:
++			if ( blockType == b3_graphWideContactBlock )
++			{
++				b3PushContacts_Convex( block, context, true );
++			}
++			else if ( blockType == b3_graphContactBlock )
++			{
++				b3PushContacts_MeshWide( block, context, true );
+ 			}
+ 			break;
+ 
 +		case b3_stageSolveJoints:
 +			b3SolveJointsTask( block, context, true, true, workerIndex );
 +			break;
@@ -1028,7 +2405,7 @@ index 7f5306c..b38fb0f 100644
  		case b3_stageIntegratePositions:
  			b3IntegratePositionsTask( block, context );
  			break;
-@@ -1035,7 +1199,7 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
+@@ -1035,7 +1250,7 @@ static void b3ExecuteBlock( b3SolverStage* stage, b3StepContext* context, b3Solv
  			if ( blockType == b3_graphJointBlock )
  			{
  				bool useBias = false;
@@ -1037,7 +2414,7 @@ index 7f5306c..b38fb0f 100644
  			}
  			else if ( blockType == b3_graphWideContactBlock )
  			{
-@@ -1233,6 +1397,7 @@ static void b3SolverTask( void* taskContext )
+@@ -1233,6 +1448,7 @@ static void b3SolverTask( void* taskContext )
  		profile->prepareConstraints += b3GetMillisecondsAndReset( &ticks );
  
  		int graphSyncIndex = 1;
@@ -1045,7 +2422,7 @@ index 7f5306c..b38fb0f 100644
  		int subStepCount = context->subStepCount;
  		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
  		{
-@@ -1272,19 +1437,35 @@ static void b3SolverTask( void* taskContext )
+@@ -1272,19 +1488,35 @@ static void b3SolverTask( void* taskContext )
  			for ( int j = 0; j < ITERATIONS; ++j )
  			{
  				// Overflow constraints have lower priority. Typically these are dynamic-vs-dynamic.
@@ -1083,7 +2460,7 @@ index 7f5306c..b38fb0f 100644
  			profile->solveImpulses += b3GetMillisecondsAndReset( &ticks );
  
  			// Integrate positions
-@@ -1361,7 +1542,7 @@ static void b3SolverTask( void* taskContext )
+@@ -1361,7 +1593,7 @@ static void b3SolverTask( void* taskContext )
  		// Signal workers to finish
  		b3AtomicStoreU32( &context->atomicSyncBits, UINT_MAX );
  
@@ -1092,7 +2469,7 @@ index 7f5306c..b38fb0f 100644
  		return;
  	}
  
-@@ -1464,6 +1645,16 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1464,6 +1696,16 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		b3AtomicStoreInt( &stepContext->bulletBodyCount, 0 );
  		stepContext->bulletBodies = b3StackAlloc( &world->stack, awakeBodyCount * sizeof( int ), "bullet bodies" );
  
@@ -1109,7 +2486,7 @@ index 7f5306c..b38fb0f 100644
  		// Pre-step velocities of awake bodies for hit events
  		stepContext->hitVelocities =
  			b3StackAlloc( &world->stack, awakeBodyCount * sizeof( b3BodyVelocity ), "hit velocities" );
-@@ -1762,7 +1953,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1762,7 +2004,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stageCount += 1;
  		// b3_stageWarmStart
  		stageCount += activeColorCount;
@@ -1118,7 +2495,7 @@ index 7f5306c..b38fb0f 100644
  		stageCount += ITERATIONS * activeColorCount;
  		// b3_stageIntegratePositions
  		stageCount += 1;
-@@ -1774,6 +1965,8 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1774,6 +2016,8 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stageCount += 1;
  		// b3_stageStoreImpulses
  		stageCount += 1;
@@ -1127,7 +2504,7 @@ index 7f5306c..b38fb0f 100644
  
  		b3SolverStage* stages = b3StackAlloc( &world->stack, stageCount * sizeof( b3SolverStage ), "stages" );
  		b3SyncBlock* bodyBlocks = b3StackAlloc( &world->stack, bodyDim.count * sizeof( b3SyncBlock ), "body blocks" );
-@@ -1781,6 +1974,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1781,6 +2025,14 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  			b3StackAlloc( &world->stack, convexPrepareDim.count * sizeof( b3SyncBlock ), "convex blocks" );
  		b3SyncBlock* meshBlocks = b3StackAlloc( &world->stack, meshPrepareDim.count * sizeof( b3SyncBlock ), "mesh blocks" );
  		b3SyncBlock* jointBlocks = b3StackAlloc( &world->stack, jointPrepareDim.count * sizeof( b3SyncBlock ), "joint blocks" );
@@ -1142,7 +2519,7 @@ index 7f5306c..b38fb0f 100644
  		b3SyncBlock* graphBlocks = b3StackAlloc( &world->stack, graphBlockCount * sizeof( b3SyncBlock ), "graph blocks" );
  
  		// Prepare body blocks
-@@ -1823,7 +2024,9 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1823,7 +2075,9 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stage = b3InitStage( stage, b3_stageIntegrateVelocities, bodyBlocks, bodyDim.count, UINT8_MAX );
  		stage = b3InitColorStages( stage, b3_stageWarmStart, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
  								   activeColorIndices );
@@ -1153,7 +2530,7 @@ index 7f5306c..b38fb0f 100644
  								   activeColorIndices );
  		stage = b3InitStage( stage, b3_stageIntegratePositions, bodyBlocks, bodyDim.count, UINT8_MAX );
  		stage = b3InitColorStages( stage, b3_stageRelax, RELAX_ITERATIONS, activeColorCount, graphColorBlocks, graphBlockCounts,
-@@ -1833,6 +2036,22 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1833,6 +2087,22 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stage = b3InitStage( stage, b3_stageStoreWideImpulses, convexBlocks, convexPrepareDim.count, UINT8_MAX );
  		stage = b3InitStage( stage, b3_stageStoreImpulses, meshBlocks, meshPrepareDim.count, UINT8_MAX );
  
@@ -1176,7 +2553,7 @@ index 7f5306c..b38fb0f 100644
  		B3_ASSERT( (int)( stage - stages ) == stageCount );
  
  		B3_ASSERT( workerCount <= B3_MAX_WORKERS );
-@@ -1846,6 +2065,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
+@@ -1846,6 +2116,7 @@ bool b3BeginSolve( b3World* world, b3StepContext* stepContext )
  		stepContext->convexBlocks = convexBlocks;
  		stepContext->meshBlocks = meshBlocks;
  		stepContext->jointBlocks = jointBlocks;
@@ -1184,7 +2561,7 @@ index 7f5306c..b38fb0f 100644
  		stepContext->graphBlocks = graphBlocks;
  		stepContext->wideConstraints = wideConstraints;
  		stepContext->wideContactCount = wideContactCount;
-@@ -1929,6 +2149,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
+@@ -1929,6 +2200,7 @@ void b3BeginBullets( b3World* world, b3StepContext* stepContext )
  	b3GraphColor* overflow = world->constraintGraph.colors + B3_OVERFLOW_INDEX;
  
  	b3StackFree( &world->stack, stepContext->graphBlocks );

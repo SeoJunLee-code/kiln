@@ -75,7 +75,7 @@ try {
   const script = slash(mcp.args[0]);
   if (!/\/node_modules\/kiln-engine\/bin\/kiln\.js$/.test(script)) fail(`.mcp.json starts ${script}, not the installed package's bin/kiln.js`);
   if (script.startsWith(slash(ROOT))) fail(`.mcp.json names the checkout: ${script}`);
-  if (!agents.includes(`${script} test .`) && !agents.includes(`${script} check game.kiln`)) fail(`AGENTS.md does not give the commands as ${script}`);
+  if (!agents.includes(`${script} guide`)) fail(`AGENTS.md does not give the commands as ${script}`);
   result.mcpJson = { command: mcp.command, args: mcp.args.map(slash) };
 
   // The game, through npx: the starter's input (solve), then its expects (test).
