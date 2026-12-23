@@ -15,8 +15,8 @@ function board(s: Stage): Board {
 }
 const score = (s: Stage): number => inside(s.all, 'blue', 0, 8, 960, 44).length;
 
-/** The first food may lie in the first two cells ahead (two games in 237) and is eaten before a check has looked: the script's luck, not the game's fault. */
-const lucky = (s: Stage, b: Board): void => { if (b.body.length === 3 && score(s) === 1) throw new Unreached('the first food lay right before the snake'); };
+/** The first food may lie in the first two cells ahead (two games in 237) and is eaten before a check has looked: one cell and one square more, by luck and by no fault of the game. */
+const early = (s: Stage, b: Board): number => (b.body.length === 3 && score(s) === 1 ? 1 : 0);
 
 class Snake {
   dir = 'Right';
@@ -72,12 +72,12 @@ const show = (c?: Cell): string => (c ? `column ${c[0] + 1}, row ${c[1] + 1}` : 
 export const checks: Check[] = [
   { says: 'title screen, Enter starts the game', run: (s) => s.titled() },
   { says: 'three cells in the middle, one red food, no score', async run(s) {
-    await s.start(); const b = board(s); lucky(s, b);
+    await s.start(); const b = board(s), ate = early(s, b);
     if (b.heads !== 1) return `${b.heads} yellow cells`;
-    if (b.body.length !== 2) return `${b.body.length} green cells`;
+    if (b.body.length !== 2 + ate) return `${b.body.length} green cells`;
     if (b.food.length !== 1) return `${b.food.length} red cells`;
     if (Math.abs(b.head![0] - 10) > 3 || Math.abs(b.head![1] - 5.5) > 2) return `the head is in ${show(b.head)}`;
-    if (score(s)) return `${score(s)} blue squares at the start`;
+    if (score(s) !== ate) return `${score(s)} blue squares at the start`;
     const out = s.all.filter((p) => p.colour !== 'blue' && (p.cx < 80 || p.cx > 880 || p.cy < 50 || p.cy > 530));
     if (out.length) return `${out[0].colour} outside the board`;
   } },
@@ -94,13 +94,13 @@ export const checks: Check[] = [
     }
   } },
   { says: 'food makes it one longer, new food comes, one blue square each', async run(s) {
-    const g = new Snake(s); await g.begin(); lucky(s, g.b); const places = new Set<string>();
+    const g = new Snake(s); await g.begin(); const ate = early(s, g.b), places = new Set<string>();
     for (let n = 1; n <= 4; n++) {
       places.add(String(g.b.food[0]));
       await g.eat(1);
-      if (g.b.body.length !== 2 + n) return `${g.b.body.length + 1} cells after ${n} food`;
+      if (g.b.body.length !== 2 + ate + n) return `${g.b.body.length + 1} cells after ${n} food`;
       if (g.b.food.length !== 1) return `${g.b.food.length} red cells after ${n} food`;
-      if (score(s) !== n) return `${score(s)} blue squares after ${n} food`;
+      if (score(s) !== ate + n) return `${score(s)} blue squares after ${n} food`;
     }
     if (places.size < 3) return 'the food keeps coming to the same cells';
   } },

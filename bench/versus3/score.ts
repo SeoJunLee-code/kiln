@@ -21,7 +21,7 @@ export async function score(game: string, way: Way, dir: string, o: { tools?: To
   try { installed = await install(way, dir, o.tools, o.rate); } catch (e) { if (e instanceof NoTool) throw e; const why = (e as Error).message.split('\n')[0]; return { starts, kept: 0, of: checks.length, checks: checks.map((c) => ({ n: c.n, says: c.says, v: 'unreached', why, seconds: 0 })), errors: [why] }; }
   // What was not reached is tried twice more: food or a car in a bad place is the script's bad luck, not the game's fault. A fail stands.
   const one = async (c: typeof checks[number], again = o.untilFail ? 0 : 2): Promise<void> => {
-    const began = performance.now(), stage = new Stage(installed, `check-${c.n}-${again}`, (p) => { starts = true; if (o.untilFail || again === 2) o.shot?.(c.n, p); });
+    const began = performance.now(), stage = new Stage(installed, `check-${c.n}-${again}`, (p) => { starts = true; if (o.untilFail || again === 2) o.shot?.(c.n, p); }, o.untilFail ? 0 : (2 - again) * 37);
     let v: Kept['v'] = 'pass', why: string | undefined;
     try { why = await c.run(stage) || undefined; if (why) v = 'fail'; } catch (e) { if (e instanceof ReferenceError) throw e; /* the checker's own fault, never the game's */ v = e instanceof Unreached ? 'unreached' : 'fail'; why = (e as Error).message.split('\n')[0]; }
     try { await stage.close(); } catch { /* the check's own answer stands */ }

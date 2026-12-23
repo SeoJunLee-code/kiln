@@ -65,14 +65,19 @@ export const checks: Check[] = [
     if (s.all.some((p) => p.colour !== 'cyan')) return 'a colour that is on no card yet is on the screen';
   } },
   { says: 'two that differ turn back after a second, and clicks wait until then', async run(s) {
-    await menu(s); const all = await deal(s), first = await turn(s, all[0]);
+    await menu(s); let all = await deal(s), first = await turn(s, all[0]);
     if (first === 'cyan') return 'a click does not turn the card over';
     await s.step(90);
     if (face(s, all[0]) !== first) return 'a single card that is turned over does not stay';
-    let other = -1;
+    let other = -1, deals = 0;
     for (let i = 1; i < 3 && other < 0; i++) {
       const c = await turn(s, all[i]);
-      if (c === first) { await settled(s); const again = await turn(s, all[3]); if (again === first) return 'more than two cards of a colour'; const d = await turn(s, all[4]); if (d === again) { await turn(s, all[5 - i]); return; } all[0] = all[3]; other = 4; } else other = i;
+      if (c === first) { await settled(s); const again = await turn(s, all[3]); if (again === first) return 'more than two cards of a colour'; const d = await turn(s, all[4]); if (d === again) {
+        // Two pairs in the first four clicks, one deal in fifteen: only a third is left, and nothing that differs. Another deal.
+        if (++deals > 5) throw new Unreached('five deals and no two that differ');
+        await s.press('Escape'); if (!await s.until(() => inMenu(s), 60)) throw new Unreached('Escape does not go back to the menu');
+        all = await deal(s); first = await turn(s, all[0]); i = 0; continue;
+      } all[0] = all[3]; first = again; other = 4; } else other = i;
     }
     const spare = all.findIndex((p) => face(s, p) === 'cyan');
     await s.click(...mid(all[spare])); await s.look();
@@ -97,7 +102,10 @@ export const checks: Check[] = [
     if (!s.bar('magenta')) { await s.click(...mid(two[0])); await s.step(6); if (face(s, two[0]) !== c) return 'a click on a card that is face up does something'; }
   } },
   { says: 'the last pair stays a second, then the end; Enter deals the same size again', async run(s) {
-    await menu(s); const all = await deal(s), known = await learn(s, all);
+    await menu(s); let all = await deal(s), known = await learn(s, all);
+    // One deal in fifteen is three pairs side by side: looking at the cards has ended the game. Another deal.
+    for (let n = 0; s.bar('magenta') && n < 5; n++) { await s.press('Enter'); if (!await s.until(() => !s.bar('magenta') && cards(s).length === 6, 90)) return `Enter does not deal six cards again (${cards(s).length})`; await s.step(30); all = cards(s); known = await learn(s, all); }
+    if (s.bar('magenta')) throw new Unreached('six deals, and each was three pairs side by side');
     await solve(s, all, known); await s.look();
     if (s.bar('magenta')) return 'the end screen comes at once';
     if (all.some((p) => face(s, p) === 'cyan')) throw new Unreached('the pairs do not stay up');
