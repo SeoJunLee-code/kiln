@@ -1113,7 +1113,7 @@
       "title": "The macOS test 'browser: two pages talk' times out at 30 s now and then: find why, mend the cause ($0)",
       "kind": "feature",
       "lane": "ci",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRjVKRFTfsioXMVm1p"
     },
     {
