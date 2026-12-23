@@ -5,7 +5,7 @@ import { request } from 'node:http';
 
 export const DRIVERS: Record<string, { cmd: string[]; caps: Record<string, unknown> }> = {
   safari: { cmd: ['safaridriver', '-p', '4460'], caps: { browserName: 'safari' } },
-  firefox: { cmd: ['geckodriver', '--port', '4460'], caps: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'] } } },
+  firefox: { cmd: ['geckodriver', '--port', '4460'], caps: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'], prefs: { 'webgl.force-enabled': true, 'webgl.forbid-software': false } } } },
 };
 export type Ask = (method: string, path: string, body?: unknown) => Promise<any>;
 /** The browser's driver, once it answers. `wait`: the longest a script in the page may take, in ms. */

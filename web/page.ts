@@ -40,7 +40,7 @@ export async function play(src: string, backend?: () => Promise<Backend>): Promi
     requestAnimationFrame(frame);
   };
   // `?steps=N`: goes so far at once and stands there, for whoever compares it with a run without a browser.
-  if (asked.has('steps')) { const marks: [string, number, number][] = []; try { for (const w of (asked.get('keys') ?? '').split(',').filter(Boolean)) { const [n, a, b] = w.split(':'); marks.push([n, Number(a), Number(b)]); } for (let i = 1; i <= Number(asked.get('steps')); i++) { for (const [n, a, b] of marks) { if (i === a) { down.add(n); hit.add(n); } if (i === b) down.delete(n); } step(); } paint(); document.body.dataset.state = stateOf(kit); } catch (e) { ended(e); } return; }
+  if (asked.has('steps')) { const marks: [string, number, number][] = []; try { for (const w of (asked.get('keys') ?? '').split(',').filter(Boolean)) { const [n, a, b] = w.split(':'); marks.push([n, Number(a), Number(b)]); } for (let i = 1; i <= Number(asked.get('steps')); i++) { for (const [n, a, b] of marks) { if (i === a) { down.add(n); hit.add(n); } if (i === b) down.delete(n); } step(); } document.body.dataset.state = stateOf(kit); paint(); } catch (e) { ended(e); } return; }
   try { paint(); } catch (e) { ended(e); }
   requestAnimationFrame(frame);
 }
