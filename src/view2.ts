@@ -73,6 +73,17 @@ export function fit(w: World, b: Bounds, cw: number, ch: number, place: Place): 
 /*net*//** Whether an entity is `for` another player than the one whose page this is: not drawn there, and nothing to click. */
 export const hides = (w: World, id: number, me?: number): boolean => me !== undefined && ![0, me].includes(whose(w, id));/*/net*/
 
+/** What makes a box with no `sprite` something of the game, to be seen though nothing says how. */
+const PART = 'solid vel ctrl trigger push body rigid car round poly rot quat parent tag button slider field meter grid tabs list in shader theme'.split(' ');
+/**
+ * Whether a box is only a place, and not drawn: it has no `sprite`, and nothing the engine knows makes it a thing of the game. The box of a label,
+ * of a camera, of an entity that only holds a script's numbers. In 3D every box is drawn: a floor may say no more of itself than its size. (Drawn, it was a white square in a corner or behind a title: docs/LOOK-DEFAULT-2026-12-23.ko.md.)
+ */
+export const bare = (w: World, id: number): boolean => !w.has(id, 'sprite') && !PART.some((c) => w.has(id, c));
+
+/*crop*//** Where what has `vel` is drawn (`crop`), on the screen: nothing of it is seen outside these boxes. None: anywhere. */
+export const cropsOf = (w: World, rect: (id: number) => number[]): number[][] => w.query('crop', 'box').map(rect);/*/crop*/
+
 /** Whether an entity is drawn at all: placed in the world (not over a 3D one), pinned, or a cell in sight. A pause menu (`menu`, the part `pause`) only while the game is paused. */
 export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*//*sign*/, spots/*/sign*//*net*/, me/*/net*/ }: View2): boolean => /*net*/hides(w, id, me) ? false : /*/net*//*sign*/spots?.has(id) && !spots.get(id) ? false : /*/sign*//*pause*/w.has(id, 'menu') && !w.paused ? false : /*/pause*//*ui*/cells?.has(id) ? cells.get(id)!.length > 0 : /*/ui*/w.has(id, 'pin') || (!hud && w.has(id, 'pos'));
 
@@ -82,7 +93,7 @@ export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*//*sign*/, 
  * order they were made. `sprite layer=N` comes before that: above 0 over the rest of the world, below 0 under it and its tiles;
  * among what is pinned, or in a grid, by N too.
  */
-export const inOrder = (w: World, view: View2): number[][] => w.query('box').filter((id) => placed(w, id, view)).map((id) => { /*layer*/const n = (w.get(id, 'sprite')?.layer as number) ?? 0;/*/layer*/ return [/*ui*/view.cells?.has(id) ? 3 + view.cells.get(id)![4] : /*/ui*/w.has(id, 'pin') ? 3 : /*layer*/n ? (n > 0 ? 2.5 : -1) : /*/layer*//*parallax*/((w.get(id, 'sprite')?.parallax as number) ?? 100) < 100 ? -1 : /*/parallax*/w.has(id, 'solid') ? 0 : w.has(id, 'vel') ? 2 : 1, id/*layer*/, n/*/layer*/]; }).sort((a, b) => a[0] - b[0] || /*layer*/a[2] - b[2] || /*/layer*/a[1] - b[1]);
+export const inOrder = (w: World, view: View2): number[][] => w.query('box').filter((id) => !bare(w, id) && placed(w, id, view)).map((id) => { /*layer*/const n = (w.get(id, 'sprite')?.layer as number) ?? 0;/*/layer*/ return [/*ui*/view.cells?.has(id) ? 3 + view.cells.get(id)![4] : /*/ui*/w.has(id, 'pin') ? 3 : /*layer*/n ? (n > 0 ? 2.5 : -1) : /*/layer*//*parallax*/((w.get(id, 'sprite')?.parallax as number) ?? 100) < 100 ? -1 : /*/parallax*/w.has(id, 'solid') ? 0 : w.has(id, 'vel') ? 2 : 1, id/*layer*/, n/*/layer*/]; }).sort((a, b) => a[0] - b[0] || /*layer*/a[2] - b[2] || /*/layer*/a[1] - b[1]);
 
 const X = ['left', 'center', 'right'] as const, Y = ['top', 'middle', 'bottom'] as const;
 /** Which of the three a pin's place says, 0 to 2: the middle one when it names neither end. */

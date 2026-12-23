@@ -19,7 +19,7 @@ export class Stage {
   frames = 0;
   private readonly home: string;
   /** Frames more on the title before Enter: a second try at the very same moment would find a game that takes its chances from the clock as unlucky as the first. */
-  private readonly late: number;
+  readonly late: number;
   constructor(game: Installed, home: string, saw?: (p: Picture) => void, late = 0) { this.game = game; this.home = home; this.saw = saw; this.late = late; }
 
   /** Open the game (again: as after closing it) and look. */

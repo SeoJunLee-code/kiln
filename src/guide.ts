@@ -356,9 +356,9 @@ still, too small.`,
 sprite mesh=NAME.obj (.gltf, .glb): the box as that model; color=transparent: not drawn.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
-Light it by the sky (light=1: day): without WebGPU no light, grading, fogheight or dof is
-drawn. On top: light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
-Dusk (black there): light=0.3.
+With no sky it is day. Night: sky #0b1230 light=0.3, and light orange range=6 on what glows
+(32 nearest). Only with WebGPU: a lamp's shadow, sky lamps=300 (300 of them), grading,
+fogheight, dof.
 First person: eye 0 -0.6 0 on the player, inside its box (not drawn).
 A script turns eye.turn (+: left); ahead is x -sin, z -cos (k.sinCos: guide script).
 A character (glTF clips idle run jump):
@@ -715,17 +715,17 @@ function topicIndex(): string {
  */
 export function guideText(): string {
   return `KILN GUIDE
-A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
+A scene is a text file, NAME.kiln: same scene + same input, same result.
 This page is enough for most 2D games.
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [players=N]  optional
-entity NAME      then components, indented 2 spaces
+entity NAME  then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
-prefab NAME      components, for w.spawn, tiles spawn= or like NAME
-use ./file.ts    a script (SCRIPTS)
-expect ...       a check (EXPECT)
+prefab NAME  components, for w.spawn, tiles spawn= or like NAME
+use ./file.ts  a script (SCRIPTS)
+expect ...  a check (EXPECT)
 # comment
 A game is its folder; kiln.json {"start":"title.kiln"} names its first scene (play DIR).
 Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.
@@ -735,23 +735,26 @@ ${schemaText('').trimEnd()}
 
 SCREEN
 2D shows the whole level, or what a camera says: on an entity at 480 270, camera 960 540
-makes a unit a pixel of a 960 x 540 view (x 0 to 960, y 0 to 540). Drawn in this order:
+makes a unit a pixel of a 960 x 540 view. Drawn in this order:
 solids, the rest, what has vel, each as made, words last; sprite layer=1 over all that.
 A label shows {who.comp.field}; Coins:_% the n of a tally on it. pin needs no pos.
+A label with no box goes above its pos: leave room. crop on the board: what has vel is
+drawn only inside it. Show score, turn and keys in play.
+In 2D a box with no sprite or part (solid, vel, button ...) is not drawn.
 Title, game and end, a scene each; Enter goes on:
-entity start               in title.kiln, and in over.kiln
+entity start   in title.kiln and over.kiln
   pin center 0 1
   box 5 1.2
   sprite color=teal
   label Enter
   button start load:game.kiln key=enter
-entity lives               in game.kiln; dead may come from a trigger or w.emit too
+entity lives   in game.kiln; dead: from a trigger or w.emit too
   pin top-left 1 1
   label Lives_%
   tally hurt 3 -1 then=dead
 entity over
   when dead load:over.kiln
-Or one scene, and a script with a mode (SCRIPTS). reset:all as an action begins the scene anew.
+Or one scene and a script with a mode. The action reset:all begins it anew.
 
 TILES  rows under the tiles line, 4 spaces in, a character a cell, '.' empty
 entity map
@@ -764,12 +767,12 @@ One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
 
 SCRIPTS  for rules components cannot say: use ./file.ts
 ${TOPICS.script.text}
-rand() begins alike each time a scene opens: mix in w.tick of a key press for another deal.
+rand() repeats when a scene opens again: mix in a key press's w.tick.
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N   A overlaps B by N
-expect never A B        A never overlaps B
-expect gone A by N      A (every #tag) was despawned
+expect never A B   A never overlaps B
+expect gone A by N   A (every #tag) was despawned
 expect event NAME by N  NAME emitted; NAME of WHO: by WHO
 expect count NAME OP VALUE at N   how many by N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"; A.pos.x - B.pos.x == 8
@@ -782,31 +785,31 @@ export default (c) => { c.row(1, (p) => {
 }); };
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
-       (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
-NAME.input is played by test; NAME.CASE.input is another play, with expects of its own in it.
+(c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
+NAME.input is played by test; NAME.CASE.input is another play with its own expects.
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
-apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact, once), then check + test of folder file=
-check  validate (a folder: every scene); --edition lite: only what runs anywhere
-test   judge expects. --follow: into the scene a load: opens (guide levels). --before REV|OLD.kiln (also run): first tick it differs
-run    no judging; --ticks N
-look   what the player sees in a window of 960x540 (--size WxH): --tick N --input FILE. MCP detail=low (half size; then changes only) | full | x,y,w,h | text (no browser)
-solve  find an input meeting reach/gone/event, keeping never; --out FILE; --budget S (45); --input FILE: go on from it
-done   check, expects, test, loads, play-through, checks.ts
-play   (CLI) in a browser
+apply ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact, once), then check + test of folder file=
+check validate (a folder: every scene); --edition lite: only what runs anywhere
+test judge expects. --follow: into the scene a load: opens (guide levels). --before REV|OLD.kiln (also run): first tick it differs
+run no judging; --ticks N
+look what the player sees, 960x540 (--size WxH): --tick N --input FILE. MCP detail=low (half size; then changes only) | full | x,y,w,h | text (no browser)
+solve find an input meeting reach/gone/event, keeping never; --out FILE; --budget S (45); --input FILE: go on from it
+done check, expects, test, loads, play-through, checks.ts
+play (CLI) in a browser
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
 --set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 Rarer:
 schema components (COMP, COMP.a,b: just those)
-tune   S ball.vel.y --min 0 --max 9: value passing every expect; --write
-vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
-diff   --against B.input|B.kiln|REV: first tick two runs part
-map    what uses what; --focus NAME
-fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
+tune S ball.vel.y --min 0 --max 9: value passing every expect; --write
+vary S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
+diff --against B.input|B.kiln|REV: first tick two runs part
+map what uses what; --focus NAME
+fuzz random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
-try    S --at 60 --code JS: code in that tick
+try S --at 60 --code JS: code in that tick
 
 OUTPUT
 ok ... / fail ... the last line
@@ -819,7 +822,7 @@ WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
    (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal, draws
-   the furthest try: fix the level there.
+   the furthest try: fix it there.
 3. done, then look once at each scene.
 
 MORE  only for what is not above: \`guide TOPIC\` (MCP: topic=a,b,c at once)

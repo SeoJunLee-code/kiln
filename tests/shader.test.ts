@@ -310,7 +310,7 @@ expect at 20 a.pos.x > 1.4
 `, 'tile.svg': TILE, 'ident.gdshader': text });
 
 test('2D: a shader that changes nothing leaves every pixel; TIME is the tick\'s; no text moves a hash', { timeout: 120_000 }, async () => {
-  const none = await shot(game({ ...TWO(), 'a.kiln': TWO()['a.kiln'].replaceAll('  shader ident.gdshader\n', '') }));
+  const none = await shot(game({ ...TWO(), 'a.kiln': TWO()['a.kiln'].replaceAll('  shader ident.gdshader\n', '') + 'entity off\n  pos 1 1\n  box 0.01 0.01\n  sprite color=transparent\n  shader ident.gdshader\n' }));
   const same = await shot(game(TWO()));
   assert.deepEqual([none.errors, same.errors], [[], []]);
   assert.equal(apart(none.pic, same.pic, 1), 0);

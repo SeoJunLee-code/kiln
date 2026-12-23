@@ -2,8 +2,8 @@
 // sun. No dependencies. The simulation's y axis points down; it is flipped here so that
 // "up" looks up.
 
-import { boxMatrix, cube, fit, frameOf, parseObj, planes, seen, SHADOW_SIZE } from './mesh.ts';
-import type { Box3, Renderer3, Stats } from './mesh.ts';
+import { boxMatrix, cube, fit, frameOf, /*light*/MAX_LAMPS, sub, /*/light*/parseObj, planes, seen, SHADOW_SIZE } from './mesh.ts';
+import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 import type { ShadersGl } from './shader3.ts';
 
 export { parseObj } from './mesh.ts';
@@ -25,24 +25,26 @@ out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_shadow;
 flat out vec3 v_color;
-/*paved*/in float a_paved;
-out vec2 v_q;
+in float a_paved;
+out vec3 v_q;
 flat out float v_seed;
-/*/paved*/void main() {
+void main() {
   mat3 m = mat3(a_m);
   v_world = (a_m * vec4(a_pos, 1.0)).xyz;
   v_normal = m * (a_normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
   v_shadow = u_light * vec4(v_world, 1.0);
   v_color = a_color;
-  /*paved*/vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
-  v_q = side.y > 0.5 ? p.xz : side.x > 0.5 ? p.zy : p.xy;
+  vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
+  v_q = vec3(side.y > 0.5 ? p.xz : side.x > 0.5 ? p.zy : p.xy, 1.0 + (0.1 - 0.2 * a_pos.y) * (1.0 - side.y));
   v_seed = a_paved;
-/*/paved*/  gl_Position = u_vp * vec4(v_world, 1.0);
+  gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
 //   `vec3 paved() {`: The slabs of a box that has them (`Box3.paved`): one a unit, each a little warmer or cooler than the next (by a sequence that spreads evenly) and as light
 //     (vec3(1.0, -0.2, -0.97) adds no luminance to a grey), so that words and things stand out from them as from one colour; darker joints.
+//   `vec3 lamps(vec3 n) {`: What the point lights add (`light`), as web/gpu.ts `reach` has it: three vectors a lamp, its place and range, its color, its aim.
+//     A colour far from grey (`v_color.gbr`: grass, sand, a painted floor) has no slabs. `v_q.z`: the sides of a thing are lighter above than below.
 //   `vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
 const FS = /*shader*/ `#version 300 es
 precision mediump float;
@@ -56,15 +58,28 @@ uniform vec3 u_sun;
 uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
 out vec4 o;
-/*paved*/in highp vec2 v_q;
+in highp vec3 v_q;
 flat in highp float v_seed;
 vec3 paved() {
-  highp vec2 i = floor(v_q);
-  vec2 w = fwidth(v_q) + 0.0001, l = (abs(v_q - i - 0.5) - 0.48) / w + 0.5;
+  highp vec2 i = floor(v_q.xy);
+  vec2 w = fwidth(v_q.xy) + 0.0001, l = (abs(v_q.xy - i - 0.5) - 0.48) / w + 0.5;
   highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
-  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return v_q.z + min(v_seed, 1.0) * clamp(1.6 - 6.0 * distance(v_color, v_color.gbr), 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
-/*/paved*/void main() {
+/*light*/uniform highp vec4 u_lamps[${3 * MAX_LAMPS}];
+uniform int u_count;
+vec3 lamps(vec3 n) {
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < 3 * u_count; i += 3) {
+    highp vec4 at = u_lamps[i];
+    highp vec3 to = at.xyz - v_world;
+    float near = clamp(1.0 - dot(to, to) / (at.w * at.w), 0.0, 1.0);
+    to = normalize(to);
+    c += u_lamps[i + 1].rgb * near * near * max(dot(n, to), 0.0)/*spot*/ * clamp(dot(u_lamps[i + 2].xyz, -to) - u_lamps[i + 2].w, 0.0, 1.0)/*/spot*/;
+  }
+  return c;
+}
+/*/light*/void main() {
   vec3 n = normalize(v_normal);
   float facing = dot(n, u_sun);
   vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
@@ -78,8 +93,9 @@ vec3 paved() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = v_color * /*paved*/paved() * /*/paved*/(0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
-  float fog = clamp(distance(v_world, u_eye.xyz) / u_eye.w, 0.0, 0.6);
+  vec3 c = v_color * paved() * ((0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * u_sky.a/*light*/ + lamps(n)/*/light*/);
+  float fog = distance(v_world, u_eye.xyz) / u_eye.w;
+  fog = min(fog * fog, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
 
@@ -102,7 +118,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     }
     // Both programs share one vertex layout; the matrix takes locations 3 to 6.
     ['a_pos', 'a_normal', 'a_color', 'a_m'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
-    /*paved*/gl.bindAttribLocation(prog, 7, 'a_paved');/*/paved*/
+    gl.bindAttribLocation(prog, 7, 'a_paved');
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(prog)}`);
     return prog;
@@ -166,7 +182,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const m = (b.mesh && meshes.get(b.mesh)) || /*shaders*/(b.fx?.sh.vertex && bends) || /*/shaders*/box, last = runs[runs.length - 1];
       if (runs.length > from && last[0] === m/*shaders*/ && last[3] === b.fx/*/shaders*/) last[2]++; else runs.push([m, n, 1/*shaders*/, b.fx/*/shaders*/]);
       data.set(b.color, n * 20);
-      /*paved*/data[n * 20 + 3] = b.paved || 0;/*/paved*/
+      data[n * 20 + 3] = b.paved || 0;
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };
@@ -184,7 +200,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.bindBuffer(gl.ARRAY_BUFFER, instances);/*/shaders*/
       gl.bindVertexArray(m.vao);
       for (let k = 0; k < 5; k++) gl.vertexAttribPointer(2 + k, k ? 4 : 3, gl.FLOAT, false, 80, first * 80 + k * 16);
-      /*paved*/gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);/*/paved*/
+      gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
       /*shaders*/if (mine) own!.end(fx!);/*/shaders*/
     }
@@ -206,7 +222,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       return own;
     },/*/shaders*/
     /*sign*/signs(part, q) { sign ??= part.signsGl(gl); quads = q; },/*/sign*/
-    draw(boxes, eye, target, fovDeg, _, sky, same) {
+    draw(boxes, eye, target, fovDeg, lamps, sky, same) {
       /*play*/const began = performance.now();
       stats.bytes = 0;/*/play*/
       const [w, h] = fit(canvas), [e, sun, lightVp, vp] = frameOf(eye, target, fovDeg, w / h);
@@ -234,6 +250,12 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
         if (n) gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW, 0, n * 20);
         /*play*/stats.bytes = n * 80;/*/play*/
       }
+      /*light*/// With more lights than there is room for, the ones nearest what the camera looks at count.
+      const off = (l: Lamp): number => Math.hypot(...sub(l.p, target)), near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
+      const lit = (find: (name: string) => WebGLUniformLocation | null): void => {
+        gl.uniform1i(find('u_count'), near.length);
+        if (near.length) gl.uniform4fv(find('u_lamps'), near.flatMap((l) => [l.p[0], -l.p[1], l.p[2], l.range, ...l.color, 0, .../*spot*/l.a ?? /*/spot*/[0, 0, 0, -1]]));
+      };/*/light*/
       /*shaders*/given = (find, light) => {
         gl.uniformMatrix4fv(find('u_vp'), false, light ? lightVp : vp);
         if (light) return;
@@ -242,6 +264,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
         gl.uniform3fv(find('u_sun'), sun);
         gl.uniform4fv(find('u_sky'), sky, 0, 4);
         gl.uniform1i(find('u_map'), 0);
+        /*light*/lit(find);/*/light*/
       };/*/shaders*/
       gl.enable(gl.DEPTH_TEST);
 
@@ -265,6 +288,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
+      /*light*/lit((name) => at(main, name));/*/light*/
       pass(split, runs.length/*shaders*/, true/*/shaders*/);
       /*sign*/sign?.(quads, vp);/*/sign*/
       /*shaders*/own?.whole();/*/shaders*/

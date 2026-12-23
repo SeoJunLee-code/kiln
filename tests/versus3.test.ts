@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { endAll, runAgent } from '../bench/versus3/agent.ts';
 import { ALIKE, writeIt } from '../bench/versus3/alike.ts';
 import { BROKEN, breakIt, refDir } from '../bench/versus3/broken.ts';
+import { plan as way } from '../bench/versus3/checks/frogger.ts';
 import { FIRST, PROMPT } from '../bench/versus3/kit.ts';
-import { patches } from '../bench/versus3/look.ts';
+import { patches, type Patch } from '../bench/versus3/look.ts';
 import { defects } from '../bench/versus3/plant.ts';
 import { WAYS } from '../bench/versus3/player.ts';
 import { draw, requestFile, sha } from '../bench/versus3/pool.ts';
@@ -29,6 +30,15 @@ test('versus3: the draw and the requests are the ones that were fixed before a r
   assert.deepEqual(draw().map((d) => sha(readFileSync(requestFile(d.game), 'utf8'))), [
     '8e2c6d1b8efd10c8c706c5c0a3f4fef0eb45eecb11d8e113289b7b6a28521d76', 'e684ff2fb82f54fc5fc005cabff313d5c057198a9464a8ff4581bba9019bc1d1', '379ff9937e09db86cea1841e36d34edb8dc802766275323b6520a570118bbdf0',
     '2bd6fbbbbfe2f2acc3f979c41a1d13b486462c8250d30e50cd8021d202ae13c3', '0176a1957259be944e0a1421ae8d734ee68b38a87a8e1464eda4e5a206b1cc15', '01ef601da87b912f6600f8127289938f9789d877675d09ba5bb9a5fa186e4c9e']);
+});
+
+test('versus3: the frogger player does not hop into the tail of a car that has just gone by', () => {
+  // As it was seen in the right Kiln game on 2026-12-23: the frog in row 8, a car of row 7 twelve pixels to the right of its middle and going on to the right.
+  const thing = (colour: Patch['colour'], x: number, row: number, w: number, h: number): Patch => ({ colour, x, y: 40 + 40 * row - h / 2, w, h, area: w * h, cx: x + w / 2, cy: 40 + 40 * row });
+  const frog = thing('green', 325, 8, 30, 30), row8 = [158, 488, 828].map((x) => thing('red', x, 8, 70, 28)), v = new Map([[7, 1.25], [8, -1.25]]);
+  const to = (x: number): string | undefined => way({ all: [frog, ...row8, thing('red', x, 7, 70, 28)] }, v, frog, 6);
+  assert.equal(to(500), 'Up', 'the way is free');
+  assert.notEqual(to(352), 'Up');
 });
 
 test('versus3: every way is asked the same, side by side, and the most it can cost is what it says', () => {

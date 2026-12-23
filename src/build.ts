@@ -12,7 +12,7 @@ import { vramOf } from './vram.ts';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 import { lowest, needs, why } from './edition.ts';
-import { parseScene } from './scene.ts';
+import { fmtDiag, KilnFail, parseScene } from './scene.ts';
 import { packed } from './shader.ts';
 import { compile } from './shadertext.ts';
 import type { Edition } from './world.ts';
@@ -252,6 +252,7 @@ export const MARKS = [
   'car',
   'caret',
   'chain',
+  'checks',
   'clips',
   'crowd',
   'dof',
@@ -265,6 +266,8 @@ export const MARKS = [
   'grade',
   'hover',
   'layer',
+  'light',
+  'crop',
   'letters',
   'limit',
   'lines',
@@ -404,6 +407,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         more than 16 that are solid and have vel, or more than 16 timers, whens and tallies together, or a script names 'crowd'
  *   oneway  not a module: one-way platforms (the component `oneway`, marked in world.ts, the step and the kernel): some
  *         scene has `oneway`, or a script names 'oneway'
+ *   crop  not a module: what moves is drawn only inside a box (the component `crop`, marked in world.ts, src/view2.ts and the player): some scene has
+ *         `crop`, or a script names 'crop'
  *   pass  not a module: what goes through what (the component `pass`, marked in world.ts, the step, the kernel, src/rigid.ts,
  *         src/turnbox.ts, src/car.ts and src/nav.ts): some scene has `pass`, or a script names 'pass'
  *   surface  not a module: ground that is slippery or gives back (the component `surface`, marked in world.ts, the step, the kernel,
@@ -417,7 +422,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   ray   rays between two places (src/ray.ts, and `ray` in world.ts, marked): a script calls .ray(
  *   make    not a module: a script's spawn gives a prefab's components (marked in world.ts and scene.ts): some scene has
  *         a prefab and some script calls spawn
- *   paved  not a module: slabs on what stands still in a 3D view (marked in web/view3.ts and the two renderers): a game with
+ *   paved  not a module: what tells what stands still, to lay it with slabs, in a 3D view with `art` (marked in web/view3.ts and the player; without `art` it is what is solid): a game with
  *         both `3d` and `art`
  *   sign  words and pictures that stand in a 3D scene (src/sign.ts, web/sign.ts; what the view, the renderers, the player and
  *         world.ts have of them is marked), and what is pinned to its own place (`pin pos`, `pin edge`): see `signed`
@@ -556,6 +561,7 @@ export function usedParts(file: string, text: string): string[] {
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (script ? /['"`]oneway['"`]/.test(code) : /^\s+oneway(\s|$)/m.test(code)) found.push('oneway');
+  if (script ? /['"`]crop['"`]/.test(code) : /^\s+crop(\s|$)/m.test(code)) found.push('crop');
   if (script ? /['"`]trigger['"`]/.test(code) && /\bexit\b/.test(code) : /^[ \t]+trigger\b([^\n]*[ \t]exit=|([ \t]+(?!#(?![\w-]))[^\s=]+){4})/m.test(code)) found.push('exit');
   if (script && /\.ray\s*\(/.test(code)) found.push('ray');
   if (script ? /['"`](?=a?[wsd])[wasd]+['"`]/.test(code) : /^\s+button\b.*[\s=][wsd](\s|$)/m.test(code)) found.push('letters');
@@ -630,6 +636,8 @@ const ISOLATE = `<script>
 `;
 
 const PLAYER_TAG = '<script type="module" src="engine/web/player.js"></script>';
+/** What a `live` page (a shared game, whose text can be changed on the page) keeps of `play`: changing it, and the hints that say how to mend what is wrong. */
+const LIVE = new Set(['web/player.ts', 'web/shaderfiles.ts', 'src/scene.ts', 'src/expect.ts']);
 /** What the player asks for later than its start: the 3D view (by a scene with an eye), a session, sound, play's panel. */
 export const LATER = new Set(['web/view3.ts', 'web/netplay.ts', 'web/audio.ts', 'web/synth.ts', 'web/inspect.ts']);
 /**
@@ -725,6 +733,15 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('round') || turnedMet(texts)) parts.add('turnbox');
   if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');
 
+  // A value no component takes (K104) is found here in a game without scripts (they may give a component fields the engine does not know), and its page does
+  // not look for it again (`checks`, src/scene.ts): the game's scene is not built with one, another in the folder is told of.
+  const scripted = texts.some(([f]) => f.endsWith('.ts'));
+  if (!scripted) for (const f of scenes) try { parseScene(readFileSync(join(gameDir, f), 'utf8'), f); } catch (e) {
+    const wrong = e instanceof KilnFail ? e.diags.filter((d) => d.code === 'K104' && !d.msg.startsWith('anim clips')) : [];
+    if (wrong.length && f === basename(sceneFile)) throw new KilnFail(wrong);
+    warnings.push(...wrong.map((d) => fmtDiag(d).replace('E', 'W')));
+  }
+
   // A scene that names a physics backend ships it, and the engine's side of it.
   const named = backendsOf(gameDir, scenes, warnings, opts.scriptMs);
   // Each built scene names the backend chosen here, so the page loads that one and does not choose again.
@@ -760,6 +777,9 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // A script's own turns: k.sinCos.
   const sines = texts.some(([f, t]) => f.endsWith('.ts') && /\bsinCos\b/.test(codeOf(f, t)));
   if (sines || parts.has('car')) marks.add('sines');
+  if (scripted) marks.add('checks');
+  // Point lights, in the two renderers and web/view3.ts: a scene's or a script's `light`, or a model's own.
+  if (['gltf', 'cluster', 'spot', 'shade'].some((p) => parts.has(p)) || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`]light['"`]/ : /^\s+light(\s|$)/m).test(codeOf(f, t)))) marks.add('light');
   // What turns: these parts take their sines from src/fx.ts, turnbox.ts its turn by a quaternion from the step.
   if (sines || TURNS.some((p) => parts.has(p)) || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](quat|rigid)['"`]/ : /^\s+(quat|rigid)(\s|$)/m).test(codeOf(f, t)))) marks.add('quat');
 
@@ -772,7 +792,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   while (todo.length) {
     const rel = todo.pop()!;
     const code = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
-    const js = unplay(rel, opts.live && (rel === 'web/player.ts' || rel === 'web/shaderfiles.ts') ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
+    const js = unplay(rel, opts.live && LIVE.has(rel) ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
     const path = (m: RegExpMatchArray): string => posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
     imports.set(rel, { now: [...js.matchAll(IMPORT)].map(path), later: [...js.matchAll(LAZY)].map(path) });
     for (const dep of Object.values(imports.get(rel)!).flat()) {

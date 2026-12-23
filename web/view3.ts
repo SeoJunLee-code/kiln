@@ -51,6 +51,7 @@ export interface View3 {
   ground?(x: number, y: number, at: number): number[] | undefined;
 }
 
+
 /**
  * Resolves to null when the browser has neither renderer. Files a frame asks for are added
  * to `loading` while they are on their way; `part` imports a module and reports one the
@@ -278,10 +279,10 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     f = along < 1 ? (span - 1 + along) / span : 1;
     same = true;
 
-    // With `art`, what stands still is drawn as laid with slabs: not what moves, is met or has a model of its own.
+    // What is solid and stands still is drawn as laid with slabs, unless it has a model of its own; with `art` whatever stands still (src/art.ts `movers`).
     /*paved*/const art = world.query('art').length > 0;/*/paved*/
     const maps = world.query('tiles', 'pos');
-    const from = maps.flatMap((m) => { const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!; return [m, t.rows, t.size, t.depth, t.plane, t.solid, t.paint, p.x, p.y, p.z/*paved*/, art/*/paved*/]; });
+    const from = maps.flatMap((m) => { const t: Vals = world.get(m, 'tiles')!, p: Vals = world.get(m, 'pos')!; return [m, t.rows, t.size, t.depth, t.plane, t.solid, t.paint, p.x, p.y, p.z]; });
     if (from.length !== laid.length || from.some((x, i) => x !== laid[i])) {
       laid = from;
       boxes.length = 0;
@@ -299,7 +300,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
               s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
               wall: t.solid.includes(row[c]),
               fixed: true,
-              /*paved*/paved: art ? 1 + (boxes.length % 999) : 0,/*/paved*/
+              paved: 1 + (boxes.length % 999),
               color,
             });
           }
@@ -332,14 +333,14 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       if (!x) { x = r.x = { p: [], s: [], color: WHITE }; same = false; }
       // A trigger without a sprite is not seen: its box has no size.
       /*sign*/// Nor is one with a picture in its place, once that is there, nor what is the screen's own at its pos.
-      const bare = (sp?.image && pictured(world, id) === 1 && picture(sp.image)) || held(world, id);/*/sign*/
+      const hid = (sp?.image && pictured(world, id) === 1 && picture(sp.image)) || held(world, id);/*/sign*/
       // A model keeps its own colors unless the sprite names one, which then tints it.
       const c = color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? WHITE : rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color);
       /*shaders*/let fx = own && useOf(world, id) || undefined;
       if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;/*/shaders*/
       // Nor is one of no colour, or at alpha 0, unless a shader of its own draws it.
       const gone = first && id === eyeId || /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
-      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/gone || TR[i] && !sp ? 0 : S[k]); }
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/hid || /*/sign*/gone || TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
         for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
@@ -347,8 +348,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
       const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
-      /*paved*/const paved = art && !mesh && !TR[i] && !still!.moves?.(world, id) ? 1 + (id % 999) : 0;
-      if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
+      const paved = !mesh && (/*paved*/art ? !TR[i] && !still!.moves?.(world, id) : /*/paved*/wall && !world.has(id, 'vel')) ? 1 + (id % 999) : 0;
+      if (x.paved !== paved) { x.paved = paved; same = false; }
       /*shaders*/if (x.fx !== fx) { x.fx = fx; same = false; }/*/shaders*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
@@ -373,10 +374,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     let target = mid(eyeId);
     // A spot (`light cone=`, the part `spot`) shines down as its rot or quat turns it (into OUT, by `mid`). One that casts
     // shadows (`light shadow=1`, the part `shade`) casts them from beyond its own box (S, by `mid`).
-    const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
+    const lamps: Lamp[] = [];
+    /*light*/lamps.push(...world.query('light', 'pos').map((id) => {
       const l: Vals = world.get(id, 'light')!;
       return { p: mid(id), color: rgb(l.color).map((c) => c * u(l.power)), range: u(l.range)/*spot*/, a: aimOf(world.has(id, 'quat') ? OUT.slice(3, 7) : [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos : k === NOW[4] ? Math.sin : () => 0)((OUT[3] * Math.PI) / 360)), u(l.cone), u(l.soft))/*/spot*//*shade*/, cast: l.shadow, r: Math.hypot(...S) / 2/*/shade*/ };
-    });
+    }));/*/light*/
     // A model's own lights go where its box puts them, turned with it (v + w t + c x t, t = 2 c x v, c the turn's axis),
     // and reach as far as its largest side times their share. A spot's way (the part `spot`) is stretched with the box and turned the same.
     /*gltfx*/for (let i = tiles; i < tiles + ids.length; i++) for (const l of glows.get(boxes[i].mesh!) ?? []) {
@@ -424,7 +426,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const now = performance.now();
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
-    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
+    const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.42, 0.53, 0.68, 1];
     // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
     /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
     /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
@@ -454,7 +456,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const [quads, n] = (signs ??= sign.makeSigns(rgb, picture)).make(world, view, (id) => {
         const c = mid(id), a = (OUT[3] * Math.PI) / 360;
         return { c, s: [...S], q: world.has(id, 'quat') ? OUT.slice(3, 7) : world.has(id, 'rot') ? [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos(a) : k === NOW[4] ? Math.sin(a) : 0)) : undefined };
-      }, eye, lit, renderer.name === 'webgpu' ? lamps : [], pics!.me);
+      }, eye, lit, lamps, pics!.me);
       renderer.signs(sign, quads);
       by.push(n);
     }/*/sign*/

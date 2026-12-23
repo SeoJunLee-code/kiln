@@ -1,6 +1,6 @@
 import { ONE, fdiv, isqrt, mul/*quat*/, sinCos24/*/quat*/, tickShare, wrapDeg } from './fx.ts';
 import { physicsHash, /*body*/physicsRise, /*/body*/physicsStep, physicsSweep, physicsSync } from './physics.ts';
-import { KilnFail, serialize, suggest } from './scene.ts';
+import { KilnFail, serialize/*play*/, suggest/*/play*/ } from './scene.ts';
 import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
 import type { Table } from './store.ts';
@@ -53,7 +53,7 @@ export function parseInput(text: string, file = 'input'): InputScript {
     else {
       // 2:left is player 2's left; player 1's actions are the plain ones.
       const [, player, action] = /^(?:([1-9]\d?):)?(.*)$/.exec(tok[1])!;
-      if (!INPUTS.includes(action)) return err(`unknown action '${tok[1]}'`, suggest(action, INPUTS) ?? `valid: ${ACTIONS.join(' ')}, a key (c, p, escape, 1, ...), mouse; with N: before it for player N`);
+      if (!INPUTS.includes(action)) return err(`unknown action '${tok[1]}'`/*play*/, suggest(action, INPUTS) ?? `valid: ${ACTIONS.join(' ')}, a key (c, p, escape, 1, ...), mouse; with N: before it for player N`/*/play*/);
       if (player === '1') tok[1] = action;
     }
     if (tok[2] !== 'down' && tok[2] !== 'up') return err(`state must be 'down' or 'up', got '${tok[2]}'`);

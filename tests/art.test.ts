@@ -124,8 +124,9 @@ test('art: every kind is drawn without an error, the same twice, moves by itself
       assert.deepEqual(r.errors, []);
       return r;
     };
-    const plain = await shot(LEVEL, 60), was = stats(plain.picture);
-    assert.ok(was.flat > 0.7, JSON.stringify(was));
+    // What a scene without `art` was until 2026-12-23 (one colour behind all): measured then. It has shade of its own since, and is still the plainer one.
+    const was = { flat: 0.912, colors: 1.444 }, plain = stats((await shot(LEVEL, 60)).picture);
+    assert.ok(plain.flat < was.flat && plain.hues <= 1, JSON.stringify(plain));
     for (const kind of Object.keys(KINDS)) {
       const text = LEVEL + ART.replace('hills', kind), a = await shot(text, 60), s = stats(a.picture, (await shot(text, 90)).picture);
       assert.ok(s.flat < was.flat - 0.2 && s.colors > 2 * was.colors && s.moving! > 0.0005, `${kind}: ${JSON.stringify(s)}`);
@@ -155,8 +156,9 @@ test('art: the lines of a board are as alike as they were, with a sheet under it
       return ofBoard(picture, screenOf(w, boundsOf(w), picture).items.filter((i) => i.kind !== 'text' && w.names[i.id]?.startsWith('c')))!;
     };
     for (const sheet of ['', 'entity bg\n  pos -0.2 -0.2\n  box 10.4 8.4\n  sprite color=#586174\n']) {
-      const was = await read(sheet + cells), now = await read(sheet + cells + ART);
-      assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02, JSON.stringify({ sheet, was, now }));
+      // As the lines were before a thing had a shadow (until 2026-12-23), measured then: forty things of one size have none. Without a sheet the lines are what is behind all, which is lighter since, and a wide sheet has light above and shade below.
+      const was = { line: sheet ? 2.562 : 1.137, even: 1 }, now = await read(sheet + cells + ART), plain = await read(sheet + cells);
+      assert.ok(Math.abs(now.line - was.line) < 0.02 && now.even >= was.even - 0.02 && plain.even >= 0.7 && plain.line >= (sheet ? 2.5 : 1.05), JSON.stringify({ sheet, was, now, plain }));
     }
   } finally { await browser.close(); }
 });
@@ -174,18 +176,25 @@ test('art: in 3D what stands still has slabs, the same in both renderers; what m
       if (renderer === 'webgl2') assert.equal(r.renderer, 'webgl2');
       return r;
     };
-    const eye = 'entity cam\n  pos 0 0 0\n  eye 0 -6 5\n', LOOK = 'entity look\n  art hills\n', box = (more = ''): string => `${eye}entity a\n  pos -20 1 -20\n  box 40 1 40\n  sprite color=#4a7043\n${more}`;
-    const plain = (await at(box('  solid\n'))).picture, laid = await at(box('  solid\n') + LOOK);
+    const eye = 'entity cam\n  pos 0 0 0\n  eye 0 -6 5\n', LOOK = 'entity look\n  art hills\n';
+    let ground = '#5a5f66';
+    const box = (more = ''): string => `${eye}entity a\n  pos -20 1 -20\n  box 40 1 40\n  sprite color=${ground}\n${more}`;
+    const plain = (await at(box('  solid\n  vel\n'))).picture, laid = await at(box('  solid\n') + LOOK);
     assert.ok(compare(plain, laid.picture, 4).changed > 0.05, 'the ground has no slabs');
     for (const more of ['  vel\n', '  trigger look hit\n']) assert.equal(compare((await at(box(more))).picture, (await at(box(more) + LOOK)).picture).changed, 0, `slabs on a box with ${more}`);
     // One that only a script moves: none from the first picture on, whether it has moved by then or not.
     const slid = `use ./a.ts\n${box()}`;
     writeFileSync(join(dir, 'a.ts'), "export default (k: any) => { k.system((w: any) => { if (w.tick > 3) w.get(w.ids.get('a'), 'pos').x += 6000; }); };\n");
-    for (const tick of [1, 9]) assert.equal(compare((await at(slid, 'webgl2', tick)).picture, (await at(slid + LOOK, 'webgl2', tick)).picture).changed, 0, `slabs on what a script moves, tick ${tick}`);
+    for (const tick of [1, 9]) assert.equal(compare((await at(slid + '  vel\n', 'webgl2', tick)).picture, (await at(slid + LOOK, 'webgl2', tick)).picture).changed, 0, `slabs on what a script moves, tick ${tick}`);
+    // Without `art` what is solid has them; grass, and what else is far from grey, never.
+    assert.equal(compare((await at(box('  solid\n'))).picture, laid.picture).changed, 0, 'slabs without art');
+    ground = '#3a8a30';
+    assert.equal(compare((await at(box('  solid\n  vel\n'))).picture, (await at(box('  solid\n') + LOOK)).picture).changed, 0, 'slabs on grass');
+    ground = '#5a5f66';
     const gpu = await at(box('  solid\n') + LOOK, 'webgpu');
     if (gpu.renderer === 'webgpu') assert.ok(compare(laid.picture, gpu.picture, 8).changed <= 0.005, `WebGPU differs in ${compare(laid.picture, gpu.picture, 8).changed}`);
     // The post effects write the same shader again with parts of their own.
-    const sky = 'entity s\n  sky #87b5e8 bloom=1 ao=1 taa=1\n', both = await at(box('  solid\n') + LOOK + sky, 'webgpu'), bare = await at(box('  solid\n') + sky, 'webgpu');
+    const sky = 'entity s\n  sky #87b5e8 bloom=1 ao=1 taa=1\n', both = await at(box('  solid\n') + LOOK + sky, 'webgpu'), bare = await at(box('  solid\n  vel\n') + sky, 'webgpu');
     if (both.renderer === 'webgpu') assert.ok(compare(both.picture, bare.picture, 4).changed > 0.05, 'no slabs under the post effects');
   } finally { await browser.close(); }
 });

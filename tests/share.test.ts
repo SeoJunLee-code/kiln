@@ -325,7 +325,8 @@ test('share browser: a game changed on the page goes on changed, and its new lin
     const bad = await answer(3);
     assert.match(bad.change, /bax/);
     assert.equal(bad.hash, script.hash);
-    assert.match(await note(/Not changed/) as string, /bax/);
+    // (With how to mend it: this is a page where text is changed, not a built game.)
+    assert.match(await note(/Not changed/) as string, /'bax' \(hint: did you mean 'box'\?\)/);
     await type('one.kiln', 'bax 1 1', 'box 1 1');
     assert.deepEqual([(await answer(4)).change, reports[4].hash], ['ok', script.hash]);
     // A shader changes the picture and nothing of the game; one that is wrong says its line.

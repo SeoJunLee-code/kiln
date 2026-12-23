@@ -22,7 +22,7 @@ import { camOf, corners, held, LINE, pictured, seenAt, signs, spots, wideOf } fr
 import type { Cam, Sign, Stand } from './sign.ts';
 import { frameOf, labelText, tileRows } from './sim.ts';
 import { label as uiLabel, layout, over as uiOver, plain, tint } from './ui.ts';
-import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, placed, placeOf, rectOf, wordsOf } from './view2.ts';
+import { bare, boundsOf, cornersOf, cropsOf, fit, inOrder, maps, middleOf, placed, placeOf, rectOf, wordsOf } from './view2.ts';
 import type { Bounds, View2 } from './view2.ts';
 import { over as widgetsOver, rich } from './widgets.ts';
 import type { World } from './world.ts';
@@ -99,6 +99,10 @@ interface Box3 { id: number; c: number[]; half: number[]; q?: number[]; color: s
   sign?: Sign; grid?: string[] }
 
 const BG = '#14161a';
+/** What is behind a 2D scene: half way, and from its lighter top to its darker bottom (web/player.ts `back`). */
+const BEHIND = '#1d2331', BACKDROP = [[37, 46, 66], [21, 24, 32]];
+/** The colour that shows at a height of the view where nothing is drawn. */
+export const behindAt = (s: Screen, y: number): string => (s.background === BEHIND ? `#${BACKDROP[0].map((a, k) => Math.round(a + (BACKDROP[1][k] - a) * (y / s.height)).toString(16).padStart(2, '0')).join('')}` : s.background);
 const u = (n: unknown): number => ((n as number) ?? 0) / ONE;
 
 /** The tone the player plays for an event of this kind (player.ts `beep`), in hertz, rounded. */
@@ -131,7 +135,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     if (!listed) heard.push({ tone: toneOf(n) });
     else if (listed.has(n)) heard.push({ tone: -1 - listed.get(n)! });
   }
-  const scr: Screen = { width: cw, height: ch, tick: world.tick, mode: use3 ? '3d' : '2d', background: BG, items, heard };
+  const scr: Screen = { width: cw, height: ch, tick: world.tick, mode: use3 ? '3d' : '2d', background: BEHIND, items, heard };
   // Drawn in a style (src/art.ts): its sky is behind, and what has no colour of its own has the ground's. A thing's own colour is its body's still.
   const art = artOf(world);
   if (art && !use3) scr.background = css(art.sky);
@@ -157,7 +161,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
           const how = paint.get(row[c]), solid = (t.solid as string).includes(row[c]);
           // In a style a cell nothing stands against and that has no colour is not drawn.
           if ((row[c] === '.' && !how) || (art && !solid && !how?.[0] && !how?.[1])) continue;
-          const pic = how?.[1] ? look?.(how[1]) : undefined, color = how?.[0] || (solid ? art?.land ?? '#3a404b' : '#59616e'), a = how?.[1] ? 1 : alphaOf(color);
+          const pic = how?.[1] ? look?.(how[1]) : undefined, color = how?.[0] || (solid ? art?.land ?? '#404858' : '#59616e'), a = how?.[1] ? 1 : alphaOf(color);
           if (a > 0) add({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x: u(p.x) * scale + ox + c * size, y: u(p.y) * scale + oy + r * size, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(color), ...(a < 1 ? { alpha: a } : {}), ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
         }
       });
@@ -171,13 +175,14 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     const over = w > 0 && pointer.x >= x && pointer.x < x + w && pointer.y >= y && pointer.y < y + h, k = world.get(id, 'button')?.key as string;
     return (over && pointer.down) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +over;
   };
+  const crops = hud ? [] : cropsOf(world, rect);
   const pen = new Pen(!!art), g = pen as unknown as CanvasRenderingContext2D;
   for (const [far, id] of inOrder(world, v2)) {
     // The level's tiles go over a far layer and under everything else.
     if (far >= 0) { tiles(); tiles = () => {}; }
     const sp = world.get(id, 'sprite'), [x, y, w, h, un, turn] = rect(id), image = sp?.image as string | undefined, seen = art && !image ? seenAs(world, id, art, w, h, un, area) : undefined;
     const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button'), state = stateOf(id, [x, y, w, h]), themed = state ? (world.get(id, 'theme')?.[state > 1 ? 'press' : 'hover'] as string) || '' : '';
-    pen.fillStyle = color === 'white' ? (world.has(id, 'solid') || button ? art?.land ?? '#3a404b' : '#d7dbe2') : color;
+    pen.fillStyle = color === 'white' ? (world.has(id, 'solid') || button ? art?.land ?? '#404858' : '#d7dbe2') : color;
     tint(g, world, id, state);
     const fill = color === 'white' && !themed && seen?.color ? seen.color : pen.fillStyle, alpha = (((sp?.alpha as number) ?? 100) / 100) * (image ? 1 : alphaOf(fill)) * (seen?.alpha ?? 1);
     if (alpha <= 0) continue;
@@ -199,6 +204,12 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
       const c = (it.corners = pts.flatMap((_, i) => (i % 2 ? [] : about(x + pts[i] * un, y + pts[i + 1] * un)))), xs = c.filter((_, i) => !(i % 2)), ys = c.filter((_, i) => i % 2);
       it.x = Math.min(...xs); it.y = Math.min(...ys); it.w = Math.max(...xs) - it.x; it.h = Math.max(...ys) - it.y;
     }
+    // Of what moves, only what is inside a `crop` is seen: of several, the one that holds most of it.
+    if (crops.length && world.has(id, 'vel') && !it.pinned && !turn && kind !== 'round') {
+      const [cx, cy, cr, cd] = crops.map((c) => [Math.max(it.x, c[0]), Math.max(it.y, c[1]), Math.min(it.x + it.w, c[0] + c[2]), Math.min(it.y + it.h, c[1] + c[3])]).reduce((a, b) => (Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]) > Math.max(0, a[2] - a[0]) * Math.max(0, a[3] - a[1]) ? b : a));
+      if (cr <= cx || cd <= cy) continue;
+      if (kind === 'box') { it.x = cx; it.y = cy; it.w = cr - cx; it.h = cd - cy; }
+    } else if (crops.length && world.has(id, 'vel') && !it.pinned && crops.every((c) => it.x >= c[0] + c[2] || it.y >= c[1] + c[3] || it.x + it.w <= c[0] || it.y + it.h <= c[1])) continue;
     items.push(it);
     if (sp?.glyph && !image && (!seen || seen.letter)) {
       const px = seen?.letter || Math.min(w, h) * 0.7, s = sp.glyph as string, [gx, gy] = pts.length ? middleOf(pts, x, y, un) : [x + w / 2, y + h / 2], [mx, my] = about(gx, gy);
@@ -342,7 +353,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
   scr.fog = fog;
   const skyC = world.get(world.query('sky')[0] ?? -1, 'sky');
   if (skyC) scr.sky = [...rgbOf(css(skyC.color as string)).map((c) => c / 255), u(skyC.light)];
-  scr.background = skyC ? css(skyC.color as string) : BG;
+  scr.background = skyC ? css(skyC.color as string) : '#6b87ad';
   // What stands in the scene as words or a picture (src/sign.ts).
   const found = signs(world, cam,
     (id): Stand => { const b = world.get(id, 'box'); return { c: middle(id), s: [u(b?.w), u(b?.h), u(b?.d)], q: turned(id) }; }, wideOf, (c) => rgbOf(css(c)).map((v) => v / 255));
@@ -493,7 +504,7 @@ export function colorAt(s: Screen, x: number, y: number): string {
     if (c === 'transparent') continue;
     if (it.alpha === undefined) under = c; else over.push([c, it.alpha]);
   }
-  under ??= hit(s, x, y)?.color ?? s.background;
+  under ??= hit(s, x, y)?.color ?? behindAt(s, y);
   return over.reduceRight((c, [top, a]) => mixed(c, top, a), under);
 }
 
@@ -513,10 +524,12 @@ export function hit(s: Screen, x: number, y: number): { item: Item; color: strin
   const item = best?.item;
   if (!item || !best) return undefined;
   const n = [bestN[0], -bestN[1], bestN[2]], sun = norm([0.45, 0.8, 0.4]), fill = Math.max(dot(n, norm([-0.5, 0.2, -0.6])), 0);
-  const color = best.sign ? gridAt(best, bestT, ray[0], ray[1]) : best.color, base = rgbOf(color).map((c) => c / 255), sky = s.sky ?? [0.078, 0.086, 0.102, 1];
+  const color = best.sign ? gridAt(best, bestT, ray[0], ray[1]) : best.color, base = rgbOf(color).map((c) => c / 255), sky = s.sky ?? [0.42, 0.53, 0.68, 1];
   const p = [ray[0][0] + ray[1][0] * bestT, ray[0][1] + ray[1][1] * bestT, ray[0][2] + ray[1][2] * bestT], e = s.camera.eye;
-  const fog = Math.min(Math.max(Math.hypot(p[0] - e[0], -p[1] - e[1], p[2] - e[2]) / (s.fog ?? 60), 0), 0.6);
-  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, best!.sign ? c * Math.min(1, sky[3]) * (1 - fog) + sky[i] * fog : (c * (0.30 + 0.66 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill) * sky[3]) * (1 - fog) + sky[i] * fog)));
+  const fog = Math.min((Math.hypot(p[0] - e[0], -p[1] - e[1], p[2] - e[2]) / (s.fog ?? 60)) ** 2, 0.6);
+  // The sides of a thing are a tenth lighter at its top and darker at its foot (web/gl.ts `v_q.z`).
+  const own = (v: number[]): number[] => (best!.q ? rotate([-best!.q[0], -best!.q[1], -best!.q[2], best!.q[3]], v) : v), up = 1 - (0.1 * own(sub(p, best.c))[1] / (best.half?.[1] || 1)) * (1 - Math.abs(own(bestN)[1]));
+  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, best!.sign ? c * Math.min(1, sky[3]) * (1 - fog) + sky[i] * fog : (c * up * (0.52 + 0.44 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill - 0.07 * n[2] * n[2]) * sky[3]) * (1 - fog) + sky[i] * fog)));
   return { item, color, t: bestT, normal: n, lit: shade(1), shadowed: shade(0) };
 }
 

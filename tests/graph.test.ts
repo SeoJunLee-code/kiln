@@ -154,9 +154,9 @@ test('graph: post effects change the renderer\'s own main shader, and say so if 
   assert.match(ao, /front: bool\) -> Lit \{/);
   assert.match(ao, /struct Lit \{ @location\(0\) light: vec4f, @location\(1\) ambient: vec4f \}/);
   assert.match(ao, /let l = mix\(linear, pow\(haze, vec3f\(2\.2\)\), fog\);\n  return Lit\(vec4f\(l, 1\.0\), vec4f\(dot\(ambient \* frame\.sky\.a \* \(1\.0 - fog\), Y\)/);
-  assert.match(ao, /let l = mix\(c, haze, fog\);\n  return Lit\(vec4f\(pow\(l, vec3f\(2\.2\)\), 0\.0\), vec4f\(dot\(f\.color \* 0\.30 \* frame\.sky\.a/);
+  assert.match(ao, /let l = mix\(c, haze, fog\);\n  return Lit\(vec4f\(pow\(l, vec3f\(2\.2\)\), 0\.0\), vec4f\(dot\(f\.color \* 0\.52 \* frame\.sky\.a/);
   assert.doesNotMatch(ao, /-> @location\(0\) vec4f \{\n  let base/);
-  assert.throws(() => linearMain(main.replace('vec3f(0.30 + ', 'vec3f(0.25 + '), true), /no longer has/);
+  assert.throws(() => linearMain(main.replace('vec3f(0.52 + ', 'vec3f(0.25 + '), true), /no longer has/);
   // With the motion (temporal upscaling) each end also returns how far the surface moved on screen, after the ambient share
   // if there is one, from the instance's matrix of the frame before (a third vertex buffer) and the camera's (`frame.was`).
   for (const [withAo, at] of [[false, 1], [true, 2]] as const) {

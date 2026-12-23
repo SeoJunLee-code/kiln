@@ -195,6 +195,7 @@ export interface Hooks {
   image: (id: number) => number[] | undefined;
 }
 
+let none = false;
 export function makeShader2() {
   const out = document.createElement('canvas');
   let plain = document.createElement('canvas'), s = plain.getContext('2d')!;
@@ -204,7 +205,7 @@ export function makeShader2() {
     if (!asked) {
       asked = true;
       gl = out.getContext('webgl2', { antialias: false, premultipliedAlpha: true });
-      if (gl) brush = painter(gl); else say('shaders need WebGL2, which this browser has not: the game is drawn without them');
+      if (gl) brush = painter(gl); else { none = true; say('shaders need WebGL2, which this browser has not: the game is drawn without them'); }
     }
     return !!gl;
   };
@@ -262,6 +263,8 @@ export function makeShader2() {
   const self = {
     /** That the world's own part of the view is drawn already, shaders for the whole of it too. */
     done: false,
+    /** Whether the game's shaders are drawn at all: not in a browser without WebGL2. */
+    works: (): boolean => !none,
     /**
      * The entities to draw, in the order `list` has, with those that have a shader first drawn plain on the sheet (the
      * player's drawing goes there meanwhile: `on`) and then put in their place by `drawn`.

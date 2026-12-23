@@ -297,10 +297,10 @@ export function linearMain(main: string, ao = false, motion = false): string {
     : 'return vec4f(mix(linear, pow(haze, vec3f(2.2)), fog), 1.0);');
   // The plain material's light is not linear: its share (of its constant term) is taken before the gamma.
   swap('return vec4f(mix(c, haze, fog), 1.0);', both
-    ? lit('mix(c, haze, fog)', 'pow(l, vec3f(2.2))', 0, 'f.color * 0.30 * frame.sky.a')
+    ? lit('mix(c, haze, fog)', 'pow(l, vec3f(2.2))', 0, 'f.color * 0.52 * frame.sky.a')
     : 'return vec4f(pow(mix(c, haze, fog), vec3f(2.2)), 0.0);');
   // The plain material's constant term, said above.
-  if (ao) swap('vec3f(0.30 + 0.66 * sun', 'vec3f(0.30 + 0.66 * sun');
+  if (ao) swap('vec3f(0.52 + 0.44 * sun', 'vec3f(0.52 + 0.44 * sun');
   if (both) {
     swap('front: bool) -> @location(0) vec4f {', 'front: bool) -> Lit {');
     main += `\nstruct Lit { @location(0) light: vec4f${ao ? ', @location(1) ambient: vec4f' : ''}${motion ? `, @location(${+ao + 1}) motion: vec4f` : ''} };\nconst Y = vec3f(0.2126, 0.7152, 0.0722);\n`;

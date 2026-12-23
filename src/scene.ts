@@ -127,6 +127,7 @@ export function paintOf(paint: string): Map<string, [color: string, image: strin
   return m;
 }
 
+/*play*/
 function lev(a: string, b: string): number {
   const d = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
@@ -140,6 +141,7 @@ function lev(a: string, b: string): number {
   }
   return d[b.length];
 }
+/*/play*/
 
 /** One action of a trigger, button, timer or `when`, and of an `anim` clip (actions are joined with +). */
 export const ACTION = /^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-]*|load:[\w.-]+\.kiln|emit:[A-Za-z_][\w-]*|reset:(all|#?[A-Za-z_][\w-]*)|anim:([A-Za-z_][\w-]*)?)$/;
@@ -153,6 +155,8 @@ const SPRITE_SAYS: [RegExp, { hint: string }][] = [
   [/^(visible|visibility|hidden|display|show|hide)$/i, { hint: 'color=transparent is not drawn' }],
   [/^(opacity|transparency|a)$/i, { hint: 'alpha=N, percent (2D); in 3D only alpha=0, not drawn' }],
 ];/*/play*/
+/*play*/
+// A built game says what is wrong and where; what would mend it (these, and the hints below) goes with `play` and `check` alone: its scenes were checked as it was built.
 /** Closest candidate within edit distance 2, as a "did you mean" hint. */
 export function suggest(word: string, candidates: Iterable<string>): string | undefined {
   let best: string | undefined, bd = 3;
@@ -163,7 +167,6 @@ export function suggest(word: string, candidates: Iterable<string>): string | un
   return best && `did you mean '${best}'?`;
 }
 
-/*play*/
 /**
  * The one candidate a misspelt name can have meant, or nothing when that is not certain: the
  * nearest is one edit away (two for a name of five letters or more) and no other is as near.
@@ -179,14 +182,13 @@ export function only(word: string, candidates: Iterable<string>): string | undef
   return best !== undefined && !tie && (bd === 1 || word.length >= 5) ? best : undefined;
 }
 
-/*/play*/
 /** A diagnostic's hint and, when the name could only have meant one thing, its fix. */
 export function meant(word: string, candidates: Iterable<string>): { hint?: string; fix?: { from: string; to: string } } {
   const list = [...candidates];
-  // A built game shows the hint: only `check` and `apply` use the fix.
-  /*play*/ const to = only(word, list); if (to !== undefined) return { hint: suggest(word, list), fix: { from: word, to } }; /*/play*/
+  const to = only(word, list); if (to !== undefined) return { hint: suggest(word, list), fix: { from: word, to } };
   return { hint: suggest(word, list) };
 }
+/*/play*/
 
 /*play*/
 // Where a name starts and ends on a scene line: `vell x=1`, `vel vx=1`, `like hero`, `spawn=o:coin`, `at 60 ball.pos.y`.
@@ -227,8 +229,10 @@ export function fixes(diags: Diag[], file: string, text: string, path = file): {
 }
 /*/play*/
 
+/*play*/
 const sig = (c: CompDef): string =>
   `${c.name}${c.fields.map((f) => ` ${f.def === undefined ? f.name : `[${f.name}=${f.type === 'fx' ? fmtFx(f.def as number) : f.def}]`}`).join('')}`;
+/*/play*/
 
 /** Filled in by kin.ts when a game that uses `parent` loads it: what is carried stands where it is held from the first tick. */
 export const held: { carry?: (w: World, loading: number) => void } = {};
@@ -304,25 +308,19 @@ export function parseScene(text: string, file = 'scene'): Scene {
         for (const kv of tok.slice(1)) {
           const [k, v] = kv.split('=');
           if (k === 'hz' || k === 'tick') {
-            if (!/^\d+$/.test(v ?? '') || (k === 'hz' && +v < 1)) err('K104', line, `world ${k} must be a positive integer`);
-            else world[k] = +v;
+            /*checks*/if (!/^\d+$/.test(v ?? '') || (k === 'hz' && +v < 1)) err('K104', line, `world ${k} must be a positive integer`); else /*/checks*/world[k] = +v;
           } else if (k === 'players') {
-            if (!/^\d+$/.test(v ?? '') || +v < 1 || +v > 64) err('K104', line, `world players must be 1 to 64`);
-            else { world.players = +v; at.set('players', line); }
+            /*checks*/if (!/^\d+$/.test(v ?? '') || +v < 1 || +v > 64) err('K104', line, `world players must be 1 to 64`); else /*/checks*/{ world.players = +v; at.set('players', line); }
           } else if (k === 'seed') {
-            if (!/^-?\d+$/.test(v ?? '')) err('K104', line, `world seed must be an integer`);
-            else world.seed = +v | 0;
+            /*checks*/if (!/^-?\d+$/.test(v ?? '')) err('K104', line, `world seed must be an integer`); else /*/checks*/world.seed = +v | 0;
           } else if (k === 'gravity') {
             const p = (v ?? '').split(',').map(parseFx);
-            if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`, 'e.g. gravity=0,20');
-            else { world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
+            /*checks*/if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`/*play*/, 'e.g. gravity=0,20'/*/play*/); else /*/checks*/{ world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
           } else if (k === 'substeps') {
-            if (!/^\d+$/.test(v ?? '') || +v < 4 || +v > MOST_SUBSTEPS) err('K104', line, `world substeps must be 4 to ${MOST_SUBSTEPS}`, 'how many steps the physics makes of a tick: 4 unless said, 8 for high stacks and long chains');
-            else { world.substeps = +v; at.set('substeps', line); }
+            /*checks*/if (!/^\d+$/.test(v ?? '') || +v < 4 || +v > MOST_SUBSTEPS) err('K104', line, `world substeps must be 4 to ${MOST_SUBSTEPS}`/*play*/, 'how many steps the physics makes of a tick: 4 unless said, 8 for high stacks and long chains'/*/play*/); else /*/checks*/{ world.substeps = +v; at.set('substeps', line); }
           } else if (k === 'physics') {
-            if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`, 'valid: physics=box3d (3D, the default), physics=box2d (2D, the default), physics=rapier (2D or 3D)');
-            else { world.physics = v; at.set('physics', line); }
-          } else err('K103', line, `unknown world setting '${k}'`, 'valid: hz, gravity, seed, tick, physics, substeps, players');
+            /*checks*/if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`/*play*/, 'valid: physics=box3d (3D, the default), physics=box2d (2D, the default), physics=rapier (2D or 3D)'/*/play*/); else /*/checks*/{ world.physics = v; at.set('physics', line); }
+          } else err('K103', line, `unknown world setting '${k}'`/*play*/, 'valid: hz, gravity, seed, tick, physics, substeps, players'/*/play*/);
         }
       } else if (tok[0] === 'state') {
         // Written by serialize: run-time state that is not a component.
@@ -333,7 +331,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
           else if (k === 'origin') world.origin = decodeURIComponent(v);
           else if (k === 'pointer') { const [x, y] = v.split(',').map(Number); world.pointer = { x: x | 0, y: y | 0 }; }
           /*pause*/else if (k === 'paused') world.paused = 1;/*/pause*/
-          else err('K103', line, `unknown state entry '${k}'`, 'valid: pressed, overlaps, origin, pointer');
+          else err('K103', line, `unknown state entry '${k}'`/*play*/, 'valid: pressed, overlaps, origin, pointer'/*/play*/);
         }
       } else if (tok[0] === 'use') {
         if (tok.length !== 2) return err('K100', line, `expected 'use PATH' (script path relative to the scene file)`);
@@ -341,16 +339,16 @@ export function parseScene(text: string, file = 'scene'): Scene {
       } else if (tok[0] === 'expect') {
         expects.push({ line, text: expectWords(body).slice(1).join(' ') });
       } else {
-        err('K108', line, `unknown directive '${tok[0]}'`,
+        err('K108', line, `unknown directive '${tok[0]}'`/*play*/,
           registry.has(tok[0]) ? 'components must be indented under an entity' : tok[0] === 'kiln' ? `'kiln N' must be the first line that is not blank or a comment` : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state', 'kiln'])
           // Before any entity (`sky` under the world line, three recorded games) it is one of its own that is missing.
-          /*play*/, cur < 0 && !curPrefab && registry.has(tok[0]) ? { from: tok[0], to: `entity ${tok[0]}1\n  ${tok[0]}` } : undefined/*/play*/);
+          , cur < 0 && !curPrefab && registry.has(tok[0]) ? { from: tok[0], to: `entity ${tok[0]}1\n  ${tok[0]}` } : undefined/*/play*/);
       }
       return;
     }
 
     if (curPrefab) {
-      if (tok[0] === 'like') return err('K109', line, `a prefab cannot have 'like'`, 'write its components here, or `like` under an entity');
+      if (tok[0] === 'like') return err('K109', line, `a prefab cannot have 'like'`/*play*/, 'write its components here, or `like` under an entity'/*/play*/);
       prefabs.get(curPrefab)!.push({ tok, line });
       return;
     }
@@ -365,7 +363,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     // Godot's and Unity's words for what blocks what.
     /*play*/if (!def && /^(collision_?)?(layers?|masks?)$|^(ignore|collide|collider|no_?clip|exclude)s?$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `a tag is the layer: 'pass #TAG' goes through what has 'tag TAG', everything else blocks (guide platform)`);/*/play*/
     /*play*/if (!def && /^(physics_?)?material(_?override)?$|^(ice|icy|slip|slippery|grip|traction|bouncy|trampoline|restitution)$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `on a solid or tiles: 'surface friction=0.05' is ice, 'surface bounce=0.9' a trampoline (guide ground); a rigid body has rigid friction= bounce=`);/*/play*/
-    if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
+    if (!def) { /*play*/const m = meant(tok[0], registry.keys());/*/play*/ return err('K102', line, `unknown component '${tok[0]}'`/*play*/, m.hint, m.fix/*/play*/); }
     // A second tween line goes after the first (src/widgets.ts, the part `chain`): read alone, then kept on the first.
     /*chain*/const was = def.name === 'tween' && checks.again && world.read(id, def.name);
     if (was) { world.drop(id, def.name); addComp(id, tok, line); return checks.again!(world, id, was); }/*/chain*/
@@ -380,12 +378,12 @@ export function parseScene(text: string, file = 'scene'): Scene {
       if (eq > 0 && field) val = t.slice(eq + 1);
       // A sprite's first value is its glyph, one character: NAME=VALUE there is a field it does not have, and was drawn as words.
       else if (eq > 0 && (def.fields[n]?.type !== 'str'/*play*/ || (def.name === 'sprite' && /^[a-z][\w-]*=./i.test(t))/*/play*/)) {
-        const m: ReturnType<typeof meant> = /*play*/def.name === 'sprite' && SPRITE_SAYS.find(([re]) => re.test(t.slice(0, eq)))?.[1] || /*/play*/meant(t.slice(0, eq), def.fields.map((f) => f.name));
-        err('K103', line, `unknown field '${t.slice(0, eq)}' on '${def.name}'`, m.hint ?? `usage: ${sig(def)}`, m.fix);
+        /*play*/const m: ReturnType<typeof meant> = def.name === 'sprite' && SPRITE_SAYS.find(([re]) => re.test(t.slice(0, eq)))?.[1] || meant(t.slice(0, eq), def.fields.map((f) => f.name));/*/play*/
+        err('K103', line, `unknown field '${t.slice(0, eq)}' on '${def.name}'`/*play*/, m.hint ?? `usage: ${sig(def)}`, m.fix/*/play*/);
         bad = true;
         continue;
       } else field = def.fields[n++];
-      if (!field) { err('K107', line, `too many values for '${def.name}'`, `usage: ${sig(def)}`); bad = true; break; }
+      if (!field) { err('K107', line, `too many values for '${def.name}'`/*play*/, `usage: ${sig(def)}`/*/play*/); bad = true; break; }
       if (field.type === 'str') data[field.name] = unquote(val);
       else {
         const v = field.type === 'fx' ? parseFx(val) : /^-?\d+$/.test(val) ? +val : null;
@@ -395,7 +393,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
     for (const fd of def.fields) {
       if (fd.name in data) continue;
-      if (fd.def === undefined) { if (!bad) err('K105', line, `'${def.name}' is missing '${fd.name}'`, `usage: ${sig(def)}`); bad = true; }
+      if (fd.def === undefined) { if (!bad) err('K105', line, `'${def.name}' is missing '${fd.name}'`/*play*/, `usage: ${sig(def)}`/*/play*/); bad = true; }
       else data[fd.name] = fd.def;
     }
     if (['tiles', 'ctrl', 'drive'].includes(def.name) && !bad && data.plane !== 'xy' && data.plane !== 'xz') {
@@ -408,19 +406,21 @@ export function parseScene(text: string, file = 'scene'): Scene {
     }
     if (def.name === 'tiles' && !bad && data.paint) {
       for (const p of data.paint.split(',')) {
-        if (p[1] !== ':' || !p[2]) { err('K104', line, `paint entry '${p}' must be CHAR:COLOR or CHAR:IMAGE`, 'e.g. paint=#:teal,.:grass.svg'); bad = true; }
+        if (p[1] !== ':' || !p[2]) { err('K104', line, `paint entry '${p}' must be CHAR:COLOR or CHAR:IMAGE`/*play*/, 'e.g. paint=#:teal,.:grass.svg'/*/play*/); bad = true; }
       }
     }
+    // (`build` holds the scenes of a game without scripts to these, and its page does not again: src/build.ts, `checks`.)
+    /*checks*/
     if (def.name === 'pace' && !bad && !['x', 'y', 'z'].includes(data.axis)) {
-      err('K104', line, `pace axis must be x, y or z, got '${data.axis}'`, 'usage: pace axis min max speed');
+      err('K104', line, `pace axis must be x, y or z, got '${data.axis}'`/*play*/, 'usage: pace axis min max speed'/*/play*/);
       bad = true;
     }
     if (def.name === 'rot' && !bad && !['x', 'y', 'z'].includes(data.axis)) {
-      err('K104', line, `rot axis must be x, y or z, got '${data.axis}'`, 'usage: rot angle [spin] [axis]');
+      err('K104', line, `rot axis must be x, y or z, got '${data.axis}'`/*play*/, 'usage: rot angle [spin] [axis]'/*/play*/);
       bad = true;
     }
     if (def.name === 'quat' && !bad && !data.x && !data.y && !data.z && !data.w) {
-      err('K104', line, `quat 0 0 0 0 is not an orientation`, 'no turn is quat 0 0 0 1');
+      err('K104', line, `quat 0 0 0 0 is not an orientation`/*play*/, 'no turn is quat 0 0 0 1'/*/play*/);
       bad = true;
     }
     if (def.name === 'rigid' && !bad && !SHAPES.includes(data.shape)) {
@@ -434,7 +434,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
       /*play*/ else if (data.break < 0 || !/^[A-Za-z_][\w-]*$/.test(data.event)) { err('K104', line, `joint break must be 0 (never) or more and event a name, got ${fmtFx(data.break)} and '${data.event}'`, 'e.g. joint rope world break=60 event=snapped'); bad = true; } /*/play*/
     }
     if (def.name === 'nav' && !bad && (!['xy', 'xz'].includes(data.plane) || data.cell < 4096 || data.avoid < 0)) {
-      err('K104', line, `nav plane must be xy or xz, cell at least 1/16, avoid not below 0`, 'e.g. nav hero 3 plane=xz avoid=0.4');
+      err('K104', line, `nav plane must be xy or xz, cell at least 1/16, avoid not below 0`/*play*/, 'e.g. nav hero 3 plane=xz avoid=0.4'/*/play*/);
       bad = true;
     }
     if (def.name === 'ctrl' && !bad && (data.player < 1 || data.player > 64)) {
@@ -444,11 +444,12 @@ export function parseScene(text: string, file = 'scene'): Scene {
     if (['trigger', 'button', 'timer', 'when'].includes(def.name) && !bad) {
       for (const act of data.action.split('+')) {
         if (!ACTION.test(act)/*pause*/ && act !== 'pause' && act !== 'resume'/*/pause*/) {
-          err('K104', line, `unknown ${def.name} action '${act}'`, suggest(act, ['none', 'despawn-self', 'despawn-other', 'reset:all']) ?? 'valid: none, despawn-self, despawn-other, despawn:NAME, despawn:#tag, load:FILE.kiln, emit:EVENT, reset:NAME, reset:#tag, reset:all, anim:CLIP; join with +');
+          err('K104', line, `unknown ${def.name} action '${act}'`/*play*/, suggest(act, ['none', 'despawn-self', 'despawn-other', 'reset:all']) ?? 'valid: none, despawn-self, despawn-other, despawn:NAME, despawn:#tag, load:FILE.kiln, emit:EVENT, reset:NAME, reset:#tag, reset:all, anim:CLIP; join with +'/*/play*/);
           bad = true;
         }
       }
     }
+    /*/checks*/
     if (bad) return;
     // What the world holds is a copy (src/store.ts): rows are written to that.
     const held: Vals = world.add(id, def.name, data);
@@ -463,22 +464,22 @@ export function parseScene(text: string, file = 'scene'): Scene {
   // An entity takes from a prefab what it did not write itself, wherever in the file the prefab is.
   for (const [id, name, line] of likes) {
     const from = prefabs.get(name);
-    if (!from) { const m = meant(name, prefabs.keys()); err('K110', line, `unknown prefab '${name}'`, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix); }
+    if (!from) { /*play*/const m = meant(name, prefabs.keys());/*/play*/ err('K110', line, `unknown prefab '${name}'`/*play*/, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix/*/play*/); }
     // An entity's own lines win over the prefab's; but an entity without a tween takes all the prefab's tween lines, a
     // chain (the part `chain`), as a spawned one does.
     else /*chain*/if (!world.has(id, 'tween')) for (const l of from) { if (l.tok[0] === 'tween' || !world.has(id, l.tok[0])) addComp(id, l.tok, l.line); }
     else /*/chain*/for (const l of from) if (!world.has(id, l.tok[0])) addComp(id, l.tok, l.line);
   }
   for (const [mapId, t, line] of tileLines) {
-    if (!t.rows) { err('K105', line, `'tiles' has no rows`, 'put the rows under it, each indented 4 spaces'); continue; }
+    if (!t.rows) { err('K105', line, `'tiles' has no rows`/*play*/, 'put the rows under it, each indented 4 spaces'/*/play*/); continue; }
     if (!t.spawn) continue;
     // Replace spawn characters with entities built from prefabs. Afterwards the scene is
     // plain entities, so saving and loading it does not spawn anything twice.
     const table = new Map<string, string>();
     for (const pair of t.spawn.split(',')) {
       const name = pair.slice(2);
-      if (pair[1] !== ':' || !name) err('K104', line, `spawn entry '${pair}' must be CHAR:PREFAB`, 'e.g. spawn=o:coin,@:hero');
-      else if (!prefabs.has(name)) { const m = meant(name, prefabs.keys()); err('K110', line, `unknown prefab '${name}'`, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix); }
+      if (pair[1] !== ':' || !name) err('K104', line, `spawn entry '${pair}' must be CHAR:PREFAB`/*play*/, 'e.g. spawn=o:coin,@:hero'/*/play*/);
+      else if (!prefabs.has(name)) { /*play*/const m = meant(name, prefabs.keys());/*/play*/ err('K110', line, `unknown prefab '${name}'`/*play*/, m.hint ?? `define it with a top-level 'prefab ${name}' block`, m.fix/*/play*/); }
       else table.set(pair[0], name);
     }
     const mp: Vals | undefined = world.get(mapId, 'pos');
