@@ -154,8 +154,9 @@ export const checks: Check[] = [
       if (!await s.until(() => { const f = frog(s); return !!f && rowOf(f.cy) === 11 && Math.abs(f.cx - 460) < 12; }, 240)) return `after a loss the frog is at ${at(frog(s))}`;
     }
     if (!await s.until(() => s.bar('magenta'), 240)) return 'no end screen after the third loss';
-    await s.press('Enter'); await s.step(12);
-    if (s.bar('magenta') || !frog(s)) return 'Enter does not begin a new game';
+    // As long as in the other five games: a game whose end is a scene of its own opens the next one meanwhile.
+    await s.press('Enter'); if (!await s.until(() => !s.bar('magenta') && !!frog(s), 90)) return 'Enter does not begin a new game';
+    await s.step(4);
     if (lives(s) !== 3) return `the new game has ${lives(s)} blue squares`;
   } },
   { says: 'the river without a log costs a life', async run(s) {

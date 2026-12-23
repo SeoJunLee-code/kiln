@@ -134,21 +134,21 @@ defineComponent('particles', 'dots from the box middle: rate a second, count on 
   [f('rate', 'int', 0), f('on', 'str', ''), f('count', 'int', 12), f('life', 'fx', 39322), f('speed', 'fx', 3 * 65536), f('angle', 'fx', 270 * 65536), f('spread', 'fx', 360 * 65536), f('gravity', 'fx', 0), f('size', 'fx', 9830), f('color', 'str', 'white'), f('to', 'str', ''), f('grow', 'fx', 65536), f('image', 'str', ''), f('add', 'int', 0), f('hit', 'fx', 0)], 'view');
 defineComponent('anim', 'the sprite image is FRAMES pictures side by side (cols to a row), shown in turn. idle=N: the first N while still, the rest while moving. face: 1 right, -1 left (drawn mirrored); the engine sets it from vel x. clips play from: guide view',
   [f('frames', 'int'), f('fps', 'int', 8), f('idle', 'int', 0), f('face', 'int', 1), f('cols', 'int', 0), f('clips', 'str', ''), f('play', 'str', ''), f('from', 'int', 0)], 'view');
-defineComponent('label', 'text above the entity; _ is a space. 3D: it faces the camera; flat=1: written on its box', [f('text', 'str'), f('color', 'str', 'white')/*sign*/, f('flat', 'int', 0)/*/sign*/], 'sign');
+defineComponent('label', 'text above the entity; _ is a space. 3D: it faces the camera; flat=1: written on its box', [f('text', 'str'), f('color', 'str', 'white')/*sign*/, f('flat', 'int', 0)/*/sign*/]);
 defineComponent('tally', 'a number that counts: n changes by `by` each time the event is emitted (a score; n=3 by=-1: lives). A label on the same entity shows n where it has %. then=EVENT: emitted when n reaches hit (lives at 0: then=dead)',
-  [f('event', 'str'), f('n', 'int', 0), f('by', 'int', 1), f('hit', 'int', 0), f('then', 'str', '')], 'levels');
+  [f('event', 'str'), f('n', 'int', 0), f('by', 'int', 1), f('hit', 'int', 0), f('then', 'str', '')]);
 /*rules*/
 defineComponent('timer', 'counts seconds down, then emits event and does action (as trigger). loop=1: again and again. A label on the same entity shows the seconds left where it has %. left (ticks) is set by the engine; on=0 holds it',
-  [f('seconds', 'fx'), f('event', 'str'), f('action', 'str', 'none'), f('loop', 'int', 0), f('left', 'int', -1), f('on', 'int', 1)], 'rules');
+  [f('seconds', 'fx'), f('event', 'str'), f('action', 'str', 'none'), f('loop', 'int', 0), f('left', 'int', -1), f('on', 'int', 1)]);
 defineComponent('when', 'does action each time event is emitted, by anything: a trigger, a button, a timer, a tally, a script. action as trigger, also emit:EVENT and reset:REF',
-  [f('event', 'str'), f('action', 'str')], 'rules');
+  [f('event', 'str'), f('action', 'str')]);
 /*/rules*/
 defineComponent('keep', 'what: component names joined by commas. When a load: opens this scene, this entity takes them from the entity of the same name in the scene that was left, if that one keeps them too',
   [f('what', 'str')], 'levels');
 defineComponent('sound', 'on: EVENT:FILE pairs, the file plays when the event is emitted; after FILE: @VOL ^PITCH ~SPREAD #BUS, ! from where the entity is. music loops. vol, mvol: 0..1. tracks: EVENT:FILE (or -) changes the music; fade: seconds. buses: NAME:VOL. Browser only, never state the game reads',
   [f('on', 'str', ''), f('music', 'str', ''), f('vol', 'fx', 65536), f('mvol', 'fx', 32768), f('tracks', 'str', ''), f('fade', 'fx', 0), f('buses', 'str', '')], 'audio');
 defineComponent('button', 'a click or tap on its box, or pressing `key`, emits event and does action (as trigger: despawn-self, despawn:REF, load:FILE). key: an action (a b enter ...) or a key (c, escape, 1, ...). Its label is drawn inside the box. In 3D it needs pin',
-  [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')], 'ui');
+  [f('event', 'str'), f('action', 'str', 'none'), f('key', 'str', '')]);
 /*net*/defineComponent('for', 'in a network game: a control or a label (or a grid with all in it) only player N sees, and only N\'s taps, typing and key= reach', [f('player', 'int')], 'net');
 /** The player an entity is `for`, itself or by the grid it is in; 0: everyone. */
 export const whose = (w: World, id: number): number => {
@@ -158,8 +158,8 @@ export const whose = (w: World, id: number): number => {
 // Only a game with the part `pause` carries it (src/build.ts, MARKED; the step, the scene text and the player are marked too).
 /*pause*/defineComponent('menu', 'drawn, and its button heard, only while the game is paused (actions pause, resume)', [], 'platform');/*/pause*/
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right, pos edge (guide sign). dx dy: offset; 1 = a twelfth of the shorter side of the view',
-  [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
-defineComponent('camera', '2D view: follows this entity, shows w x h units, drawn only. limit=1: kept in the level (or L,T,R,B)', [f('w', 'fx'), f('h', 'fx')/*limit*/, f('limit', 'str', '')/*/limit*/], 'view');
+  [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)]);
+defineComponent('camera', '2D view: follows this entity, shows w x h units, drawn only. limit=1: kept in the level (or L,T,R,B)', [f('w', 'fx'), f('h', 'fx')/*limit*/, f('limit', 'str', '')/*/limit*/]);
 // Only a game with the part `shaders` carries it (src/build.ts, MARKED; its files are read by src/shadertext.ts, drawn by web/shader2.ts and web/shader3.ts).
 /*shaders*/defineComponent('shader', 'draws the entity by FILE.gdshader. set: its uniforms, NAME:VALUE;... (X,Y #rrggbb FILE.png). amount: its `uniform float amount`, for tweens. grow: units of room round the box (2D). No box: the whole view, or the sky',
   [f('file', 'str'), f('set', 'str', ''), f('amount', 'fx', 65536), f('grow', 'fx', 0)], 'shader');/*/shaders*/

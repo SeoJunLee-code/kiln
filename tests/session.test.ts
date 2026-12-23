@@ -12,7 +12,7 @@ import { findChrome } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
 import { preflight } from '../src/preflight.ts';
 import { Session, digestFolder, signature } from '../src/session.ts';
-import { changedBox, crop, shrink } from '../src/png.ts';
+import { changedBox, crop, decodePng, shrink } from '../src/png.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ex = (f: string): string => join(root, 'examples', f);
@@ -211,6 +211,16 @@ test('mcp: look sends the frame at half size, then only what changed, and nothin
   assert.deepEqual(size(full.images[0].data), [fw, fh]);
   const part = await server.call({ cmd: 'look', file: scene, input_file: join(dir, 'maze.input'), ticks: 120, detail: '0,0,100,50' });
   assert.deepEqual(size(part.images[0].data), [100, 50]);
+});
+
+test('MCP look: the picture is what a player sees, the whole window, and a pixel of a 960 x 540 view is one of the picture', { skip: !findChrome() && 'no browser' }, async (t) => {
+  const dir = folder(), scene = join(dir, 'px.kiln'), server = client();
+  t.after(server.close);
+  writeFileSync(scene, 'entity view\n  pos 480 270\n  camera 960 540\nentity block\n  pos 100 200\n  box 60 40\n  sprite color=#ff2020\nexpect at 1 block.pos.x == 100\n');
+  const red = (b64: string): number[] => { const p = decodePng(Buffer.from(b64, 'base64')), x: number[] = [], y: number[] = []; for (let i = 0; i < p.rgba.length; i += 4) if (p.rgba[i] > 200 && p.rgba[i + 1] < 90) { x.push((i / 4) % p.width); y.push(Math.floor(i / 4 / p.width)); } const lo = (a: number[]): number => a.reduce((m, v) => Math.min(m, v)), hi = (a: number[]): number => a.reduce((m, v) => Math.max(m, v)); return [p.width, p.height, lo(x), lo(y), hi(x) - lo(x) + 1, hi(y) - lo(y) + 1]; };
+  assert.deepEqual(red((await server.call({ cmd: 'look', file: scene, detail: 'full' })).images[0].data), [960, 540, 100, 200, 60, 40]);
+  assert.deepEqual(red((await server.call({ cmd: 'look', file: scene, detail: 'full', size: '480x270' })).images[0].data), [480, 270, 50, 100, 30, 20]);
+  assert.match((await server.call({ cmd: 'look', file: scene, size: 'big' })).text, /^E K002 look size must be WxH/);
 });
 
 test('done: one verdict over check, expects, tests, loads and a play-through from the first scene', async () => {

@@ -292,7 +292,7 @@ test('guide: the core and its topics cover every component and command, and each
     assert.equal(t.code, 0);
     // guide find is read in place of the core guide (a sketch, not a scene), so it carries more
     assert.ok(t.text.length < (topic === 'find' ? 8000 : 2500), `guide ${topic} is ${t.text.length} characters`);
-    if (topic !== 'script' && topic !== 'net' && topic !== 'import' && topic !== 'prove' && topic !== 'checks' && topic !== 'find' && topic !== 'share' && topic !== 'rays' && topic !== 'effects') assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
+    if (topic !== 'script' && topic !== 'net' && topic !== 'import' && topic !== 'prove' && topic !== 'checks' && topic !== 'find' && topic !== 'share' && topic !== 'rays' && topic !== 'effects' && !['ui', 'rules', 'sign'].includes(topic)) assert.ok([...registry.values()].some((c) => c.topic === topic), `topic ${topic} has no component`); // the API, and the world setting players
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
@@ -319,12 +319,18 @@ test('guide: the core and its topics cover every component and command, and each
   // 6,680 since # check (2026-12-21, FORGE-PLAN decision 11): one line, how the spec's checks are
   // tied to expects, so that test says which of them it shows without a judge.
   // 6,800 since build runs scripts (2026-12-21, #322): one line saying so, an exposure a builder has to know of.
-  assert.ok(own.length > 5000 && own.length < 6800, `core guide is ${own.length} characters`);
+  // 12,000 since one read is enough (2026-12-23): all 21 recorded first builds read the core and then more, 4.2 calls and
+  // 24,000 characters each, nearly always script, ui, view and rules. Those are in the core now, which
+  // takes one call and 2 to 3% of the money out of the middle one (scripts/guideonce.ts). A topic holds what few games need.
+  assert.ok(own.length > 5000 && own.length < 12000, `core guide is ${own.length} characters`);
+  assert.ok(g.includes(TOPICS.script.text), 'the script API is in the core');
   for (const c of COMMANDS.filter((x) => x !== 'guide')) assert.match(g, new RegExp(`^${c} `, 'm'), `command ${c}`);
   // The scene shown in the guide has to be real.
   const sample = 'prefab hero\n  box 0.8 0.8\nprefab coin\n  box 0.5 0.5\n' + g.slice(g.indexOf('entity map'), g.indexOf('One spawned prefab'));
   assert.equal((await command('check', { scene: sample })).code, 0);
-  assert.ok(own.length < 6800, `guide is ${own.length} characters`);
+  // So have its screens: a title, a game with lives, an end.
+  const shown = (from: string, to: string): string => g.slice(g.indexOf(from), g.indexOf(to)).replace(/ {3,}in [^\n]*/g, '');
+  for (const part of [shown('entity start', 'entity lives'), shown('entity lives', 'Or one scene')]) assert.match((await command('check', { scene: part })).text, /^ok .*warnings=[0-2]$/m, part);
 });
 
 test('build: a static folder with js modules only, scripts converted, assets copied', async () => {
@@ -586,7 +592,7 @@ test('guide 3d: the view, lamps, sky and a third-person character, with an examp
   assert.match(core, /^3d: quat eye light sky clip face ik {2}-- /m);
   assert.match(core, /^prefab NAME .*tiles spawn= or like NAME$/m);
   const t = (await command('guide', { topic: '3d' })).text;
-  for (const said of [/\beye\b/, /sky #0b1230 light=0\.3/, /^ {2}face$/m, /^ {2}clip idle fade=0\.2$/m, /mesh=hero\.glb/, /color=transparent: not drawn/, /eye 0 0 0\.1/]) assert.match(t, said);
+  for (const said of [/\beye\b/, /without WebGPU no light/, /light=0\.3/, /^ {2}face$/m, /^ {2}clip idle fade=0\.2$/m, /mesh=hero\.glb/, /color=transparent: not drawn/, /eye 0 0 0\.1/]) assert.match(t, said);
   assert.doesNotMatch((await command('guide', { topic: 'view' })).text, /needs an entity with eye/, 'the 3D sentences moved out of view');
   // The character in the topic is a scene that checks clean (but for having no expect).
   const example = t.slice(t.indexOf('entity hero'), t.indexOf('face turns'));
