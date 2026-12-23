@@ -85,7 +85,7 @@ function startQuat(w: World, id: number): Record<string, number> {
   const r = w.get(id, 'rot'), link = w.link as Link, q = { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 };
   if (!r || ((link.flat || link.world.planar) && r.axis !== 'z')) return q;
   const [x, y, z, c] = turnOf(w, id), n = r.spin as number;
-  q.x = fxOf(x); q.y = fxOf(y); q.z = fxOf(z); q.w = fxOf(c);
+  q.x = toFx(x); q.y = toFx(y); q.z = toFx(z); q.w = toFx(c);
   if (r.axis === 'x') q.sx = n; else if (r.axis === 'y') q.sy = n; else q.sz = n;
   return q;
 }
