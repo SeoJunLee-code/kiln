@@ -352,7 +352,7 @@ still, too small.`,
   },
   '3d': {
     about: 'lamps, sky, characters',
-    text: `An entity with eye draws in 3D (look shows it). Words, pictures: guide sign.
+    text: `An entity with eye draws in 3D. Words, pictures: guide sign.
 sprite mesh=NAME.obj (.gltf, .glb): the box as that model; color=transparent: not drawn.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
