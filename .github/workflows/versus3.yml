@@ -4,7 +4,7 @@ name: versus3
 # run). workflow_dispatch only, on the repository's API key; at most SETS[set].cap + pairCap dollars (bench/versus3/run.ts), a third more with `first`.
 # fake: the real Claude Code with its real tools against a made-up API (bench/versus3/mock.ts). It costs nothing and asks no model.
 # One command: with fake=no it spends money. "Re-run failed jobs" goes on where it stopped: what was spent is read from what the first try kept.
-#   gh api -X POST repos/{owner}/{repo}/actions/workflows/versus3.yml/dispatches -f ref=main -f 'inputs[commit]=...' -f 'inputs[set]=small' -f 'inputs[fake]=no'
+#   gh api -X POST repos/{owner}/{repo}/actions/workflows/versus3.yml/dispatches -f ref=main -f 'inputs[commit]=...' -f 'inputs[set]=step' -f 'inputs[rep]=1' -f 'inputs[fake]=no'
 on:
   workflow_dispatch:
     inputs:
