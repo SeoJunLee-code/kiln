@@ -4,10 +4,10 @@
 |---|---|---|---|
 | #551 | 38841970 | 병합 | `review-551/` |
 | #543, #545 | 277a8891, 326b5791 | 앞 판정(be1707fb, 02dfcff9)이 이어짐 | `review-551/RESULT.ko.md` 끝 |
-| #554 | c9ca06d9 | 하나를 고치고 병합: 모델 바닥(`rigid mesh`) | `review-sink/` |
+| #554 | c2f41cc3 | 병합, #545 다음, CI 뒤 | `review-sink/` |
 
 **남은 일**
-1. #554의 새 head: `review-sink/tip.ts --mesh`와 `cost.sh ... box3d terrain 500 16 5`(p95 1.05 이하), `floor.ts --part T`(Box2D 0e692126은 그대로여야 한다, Box3D 6c9eafe8은 mesh가 없는 장면이라 그대로여야 한다), `review-526d/same.ts --old`(c9ca06d9와 0). (나)의 길로 고쳤으면 `mesh.ts` F·H와 `floor.ts` L도.
+1. 묶음 PR(아래 "더함"). 합친 판의 `floor.ts --part T`는 #554만의 값(0e692126, 6c9eafe8)과 다를 수 있다. 스레드 1·2·4와 compat이 서로 같은지를 본다.
 2. #536: 앞 검토자의 글과 서준의 답 뒤. 히어로가 승강기를 탄 채 맞는 것까지.
 3. 모두 들어간 main에서 짧게 한 번: `review-551/run.sh`, `review-sink/run.sh D|H|G`, 스레드별 해시.
 
