@@ -742,8 +742,8 @@ function grazes(world: Link['world'], go: number, a: number, b: number, c: numbe
   DIR[0] = DIR[1] = DIR[2] = 0; DIR[a] = sign;
   const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
   if (!by) return false;
-  if (by.dist <= go * sign) return true;
-  // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
+  // What its own face meets it pushes, and only what the face goes by is not to be struck. (Its own steps stop short of a body; the lift it
+  // rides takes it on into one: a crate on its head was not pushed up but gone into, 0.7 deep.)
   WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
   const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
   return !met || met.dist > dist + LEEWAY;

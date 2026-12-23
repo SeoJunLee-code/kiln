@@ -33,7 +33,7 @@ index 29cd7d2..cfb88c4 100644
  }
  
  // Make a sweep relative to a base position to keep TOI in float precision far from the origin.
-+// Kiln (k3/box3d.patch): a mover with `body` (a hero): the kinematic bodies glue.c makes without contact recycling.
++// Kiln (k3/box3d.patch): a mover (a hero, a lift): the kinematic bodies glue.c makes without contact recycling.
 +static inline bool b3IsWalker( const b3Body* body )
 +{
 +	return body->type == b3_kinematicBody && ( body->flags & b3_enableContactRecycling ) == 0;

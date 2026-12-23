@@ -44,6 +44,28 @@ for (const [phys, gate] of [['box2d', 'movergate'], ['box3d', 'movergate3'], ['r
   });
 }
 
+// A hero rides a lift up and a crate falls on its head, and one on the lift beside it. The lift took the hero on into the crate, which then lay
+// 0.1 to 0.7 inside it for the rest of the way: no blow ahead, it was taken for one that the hero goes by, and the hero was put there, not driven.
+for (const phys of ['box2d', 'box3d', 'rapier']) {
+  test(`${phys}: a crate that falls on a hero who rides a lift up goes up on its head, not into it, nor into the lift`, { skip: skip(phys) }, async () => {
+    const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+    await loadBackend(phys);
+    const z = phys === 'box2d' ? ['', '', '', ''] : [' -2', ' 4', ' -0.4', ' 0.8'];
+    for (const [speed, from] of [[1, -4], [2, -3], [3, -6], [4, -9]]) {
+      const crate = (name: string, x: number): string => `entity ${name}\n  pos ${x} ${from}${z[2]}\n  box 0.6 0.6${z[3]}\n  rigid density=2\n`;
+      const w = parseScene(`world gravity=0,30 physics=${phys}\nentity lift\n  pos -2 0${z[0]}\n  box 4 0.5${z[1]}\n  solid\n  vel\n  pace y -8 0 ${speed}\nentity hero\n  pos -0.4 -1${z[2]}\n  box 0.8 1${z[3]}\n  vel\n  body\n  ctrl 4 12\n${crate('head', -0.3)}${crate('side', 1)}`).world, keys = parseInput('');
+      const y = (n: string): number => (w.get(w.ids.get(n)!, 'pos')!.y as number) / 65536;
+      let head = -9, side = -9, last = 0;
+      for (let n = 0; n < 480 / speed!; n++) { step(w, keys); head = Math.max(head, y('head') + 0.6 - y('hero')); side = Math.max(side, y('side') + 0.6 - y('lift')); last = y('hero') - y('head') - 0.6; }
+      freeLink(w);
+      // (Rapier sweeps nothing at this speed: what falls is in what it falls on for a tick or two.)
+      const deep = phys === 'rapier' ? 0.2 : 0.05;
+      assert.ok(head < deep && side < deep, `lift at ${speed}: ${head.toFixed(3)} into the hero, ${side.toFixed(3)} into the lift`);
+      assert.ok(Math.abs(last) < 0.03, `lift at ${speed}: the crate ends ${last.toFixed(3)} over the hero's head`);
+    }
+  });
+}
+
 // On Box2D the hero sank into the crate it walked on, or through it: more than 0.1 deep in 200 of 360 runs, and in 72 of 300 rooms.
 test('box2d: a hero walks over a row of crates and through rooms of them without getting into one', () => {
   const gate = (only: string, runs: string): string[] => spawnSync(process.execPath, [here('../bench/physbench/movergate.ts'), '--only', only, '--runs', runs, '--seed', '4'], { encoding: 'utf8', timeout: 120_000 }).stdout.trim().split('\n');
