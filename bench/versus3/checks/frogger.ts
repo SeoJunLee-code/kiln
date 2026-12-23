@@ -185,3 +185,5 @@ export const checks: Check[] = [
     if (!await s.until(() => s.bar('magenta'), 180)) return 'no end screen with all five homes filled';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> { await begin(s); const v = (await speeds(s)).get(7); if (!v) throw new Unreached('no car is seen to move'); return 40 / Math.abs(v); }

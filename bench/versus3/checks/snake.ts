@@ -128,3 +128,5 @@ export const checks: Check[] = [
     await s.press('P'); await s.step(20); if (String(board(s).head) === String(was)) return 'the snake does not go on after the second P';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> { const g = new Snake(s); await g.begin(); const from = g.b.head![0], began = s.frames; while (board(s).head![0] < from + 5 && s.frames - began < 200) await s.step(1); return s.frames - began; }

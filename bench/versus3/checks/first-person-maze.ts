@@ -63,6 +63,8 @@ export const checks: Check[] = [
     await w.go(TO_KEY.slice(-2)); await s.step(10);
     if (!badge(s)) return 'no yellow square of 30 x 30 at (900, 20) in the cell of the key';
     if (loose(s) > 60) return 'the key is still there';
+    // In its cell the player's eyes are inside it: seen again from two cells away.
+    await w.go([[7, 1], [5, 1]]); await w.turn(0); await s.look(); if (loose(s) > 60) return 'the key is still there, seen from two cells away';
   } },
   { says: 'the red door is a wall without the key', async run(s) {
     const w = await begin(s); await w.go(TO_DOOR.slice(0, -1)); await w.turn(0); await s.look();
@@ -81,3 +83,9 @@ export const checks: Check[] = [
     await new Walker(s).go(TO_DOOR.slice(0, 3)); if (s.bar('magenta') || s.bar('cyan')) return 'the new game does not go on';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> {
+  await begin(s); const a = s.picture; await s.hold('Right'); let gone = false, best = 1, at = 0;
+  for (const began = s.frames; s.frames - began < 300;) { await s.step(4); const c = change(a, s.picture); if (c > 0.3) gone = true; if (gone && c < best) { best = c; at = s.frames - began; } if (gone && best < 0.05 && c > best + 0.1) break; }
+  await s.letGo('Right'); if (!at) throw new Unreached('the view does not come round'); return at;
+}

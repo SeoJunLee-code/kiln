@@ -99,3 +99,5 @@ export const checks: Check[] = [
     await s.step(10); if (pips(s)) return `the new game starts with ${pips(s)} green squares`;
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> { const { at } = await begin(s), t = await roll(s, at, 4); fine(t); return t.frames; }

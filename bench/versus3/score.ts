@@ -34,6 +34,16 @@ export async function score(game: string, way: Way, dir: string, o: { tools?: To
   return { starts, kept: out.filter((k) => k.v === 'pass').length, of: out.length, checks: out, errors: [...errors].slice(0, 20) };
 }
 
+/** Whether the game goes as fast on a screen of 120 pictures a second as on one of 60: its pace on both, in steps. Told apart from the checks: the request says how fast, not on which screen. */
+export async function sameSpeed(game: string, way: Way, dir: string, tools?: Tools): Promise<{ at60: number; at120: number; same: boolean } | { why: string }> {
+  const { pace } = await import(`./checks/${game}.ts`) as { pace: (s: Stage) => Promise<number> }, out: number[] = [];
+  for (const rate of [60, 120]) {
+    let it: Installed | undefined;
+    try { it = await install(way, dir, tools, rate); const stage = new Stage(it, 'pace'); try { out.push(Math.round(await pace(stage) * 10) / 10); } finally { try { await stage.close(); } catch { /* the number stands */ } } } catch (e) { if (e instanceof NoTool || e instanceof ReferenceError) throw e; return { why: (e as Error).message.split('\n')[0] }; } finally { await it?.close(); }
+  }
+  return { at60: out[0], at120: out[1], same: Math.abs(out[1] / out[0] - 1) < 0.2 };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), of = (k: string): string | undefined => { const i = a.indexOf(k); return i < 0 ? undefined : a.splice(i, 2)[1]; }, only = of('--only')?.split(',').map(Number), rate = Number(of('--rate') ?? 60), shots = of('--shots'), [game, way, dir] = a;
   if (!dir || !WAYS.includes(way as Way)) { console.log('node bench/versus3/score.ts GAME web|godot|kiln DIR [--only 3,5] [--rate 120] [--shots DIR]'); process.exit(2); }
