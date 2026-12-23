@@ -1162,7 +1162,7 @@
       "title": "What #555 costs, taken back: floors with holes, big floor maps, crates on a floor's edge, terrain meshes, a hundred heroes ($0)",
       "kind": "core",
       "lane": "physics-floor",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSQ9W2KMP5ct6GiBFS"
     },
     {
@@ -1199,6 +1199,19 @@
       "lane": "review",
       "state": "active",
       "id": "session_013tULnTCvrRmnv1WuhsT6q3"
+    },
+    {
+      "title": "Physics line 10: #564, #561, #565 and #498 as one tree on main, built again and measured together ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnRyWgHMHFoxyvsoYq1"
+    },
+    {
+      "title": "Why a game in Kiln cost an agent 2.5 times what it cost on the web: read the 18 runs, cut the waste at its cause ($0)",
+      "kind": "feature",
+      "lane": "agent-cost",
+      "state": "queued"
     }
   ]
 }
