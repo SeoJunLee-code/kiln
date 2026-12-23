@@ -1330,7 +1330,7 @@ function syncSpace(w: World, link: Link): void {
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
     if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
   }
-  const x = world.spaceFixed!();
+  let x = world.spaceFixed!();
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
   const PX = pT.read(0) as Int32Array, PY = pT.read(1) as Int32Array, PZ = pT.read(2) as Int32Array;
   const BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array, BD = bT.read(2) as Int32Array;
@@ -1356,6 +1356,8 @@ function syncSpace(w: World, link: Link): void {
     world.place(id,
       moved ? [(PX[rp] + hw) / ONE, (PY[rp] + hh) / ONE, (PZ[rp] + hd) / ONE] : null, rot,
       sped ? [VX[rv] / ONE, VY[rv] / ONE, VZ[rv] / ONE] : null, spun ? [(SX[rq] / ONE) * DEG, (SY[rq] / ONE) * DEG, (SZ[rq] / ONE) * DEG] : null);
+    // The backend's memory may have been made anew by that, and the block with it: the old array is then empty.
+    if (!x.length) x = world.spaceFixed!();
     // Written again by the backend after the step, and then into the components.
     sp.asleep[i] = 0;
   }
@@ -1483,11 +1485,12 @@ function checkSeen(w: World, link: Link): void {
   // A 3D block backend's block: what it holds of each body is what the backend holds now.
   const sp = link.space as Space | undefined;
   if (sp && sp.order === link.order && link.world.spaceFixed) {
-    const x = link.world.spaceFixed(), want = new Int32Array(13);
+    const want = new Int32Array(13);
     for (let i = 0; i < sp.ids.length; i++) {
       const id = sp.ids[i], o = sp.slots[i] * SS;
       link.world.read(id, fresh);
       fixedOf(fresh, want);
+      const x = link.world.spaceFixed();
       for (let k = 0; k < 13; k++) if (x[o + k] !== want[k]) throw mirrorError(w, `the 3D block's ${w.names[id]} is not what the backend holds (value ${k}: ${x[o + k]}, backend ${want[k]})`);
     }
   }

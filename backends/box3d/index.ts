@@ -11,8 +11,9 @@ import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets, TileGrid, TilePi
 import { KilnFail } from '../../src/scene.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-interface K3 {
-  HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; UTF8ToString(p: number): string;
+interface Heap { HEAPU8: Uint8Array; HEAP32: Int32Array; HEAPF32: Float32Array; HEAPF64: Float64Array }
+interface K3 extends Heap {
+  UTF8ToString(p: number): string;
   _k3_scratch(): number; _k3_build(): number;
   _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void; _k3_world_workers(w: number, n: number): void; _k3_threads?(n: number): void;
   _k3_world_step(w: number, dt: number, sub: number): void;
@@ -34,7 +35,7 @@ interface K3 {
   _k3_body_impulse(h: number, ix: number, iy: number, iz: number, px: number, py: number, pz: number, center: number): void;
   _k3_body_contacts(h: number): number;
   _k3_world_profile(w: number): void;
-  _malloc(n: number): number; _free(p: number): void; HEAPU8: Uint8Array;
+  _malloc(n: number): number; _free(p: number): void;
   _k3_shape_mesh(h: number, vertices: number, vertexCount: number, indices: number, triangleCount: number, friction: number, bounce: number): number;
   _k3_shape_tiles(h: number, cells: number, wide: number, a: number, b: number, n: number, deep: number, ground: number, size: number, depth: number, flat: number, friction: number, bounce: number): number;
   _k3_body_triangles(h: number): number;
@@ -45,19 +46,82 @@ interface K3 {
 }
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
-// The files a built game ships of this folder (src/build.ts writes the list here); null where the whole folder is at hand.
-const SHIPPED = null as string[] | null;
-// The build with threads needs shared memory: Node, or a page that is cross-origin isolated, and a game that ships it
-// (a build ships the compat one only, 2026-12-19). Elsewhere (or with KILN_BOX3D_BUILD=compat) the build without
-// threads, which gives the same bits.
-const deluxe = (isNode || isolated) && (!SHIPPED || SHIPPED.includes('kbox3d.wasm'));
-const compat = (env?.KILN_BOX3D_BUILD ?? (deluxe ? 'deluxe' : 'compat')) === 'compat';
-const NAME = compat ? 'kbox3d-compat.mjs' : 'kbox3d.mjs';
+// The build with threads runs on shared memory: in Node, and on a page that is cross-origin isolated. Any other page, and a
+// browser that cannot reserve that much shared memory, runs the same build alone: one thread, a memory of its own.
+// KILN_BOX3D_BUILD=alone does that in Node. A built game ships this build and no other (src/build.ts).
+// KILN_BOX3D_BUILD=compat loads the build made without threads: the same bits.
+const asked = env?.KILN_BOX3D_BUILD ?? (isNode || isolated ? 'deluxe' : 'alone');
+const compat = asked === 'compat';
+const NAME = compat ? 'kbox3d-compat' : 'kbox3d';
 // KILN_BOX3D_DIR: another build's folder (k3/build.sh with K3_OUT), for comparing two builds.
-const factory = (await import(env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}${NAME}` : new URL(`./${NAME}`, import.meta.url).href)).default as (opts: Record<string, unknown>) => Promise<K3>;
-const THREADS = compat ? 1 : Math.max(1, Number(env?.KILN_PHYS_THREADS ?? 1) | 0);
-// The pool's threads are started with the module (one less than the threads a step runs on: the caller is one).
-const M = await factory({ k3Threads: THREADS - 1 });
+const file = (ext: string): string => env?.KILN_BOX3D_DIR ? `file://${env.KILN_BOX3D_DIR.replace(/\/?$/, '/')}${NAME}.${ext}` : new URL(`./${NAME}.${ext}`, import.meta.url).href;
+// As k3/build.sh links it: 256 MiB at the start, 2 GiB at most.
+const LIMITS = { initial: 4096, maximum: 32768 };
+const sharedMemory = (): WebAssembly.Memory | null => {
+  try { return new WebAssembly.Memory({ ...LIMITS, shared: true } as WebAssembly.MemoryDescriptor); } catch { return null; }
+};
+/** A module whose memory import asks for shared memory, asking for a plain one instead (atomics on a plain memory are valid): null if it has no such import. */
+export function unshared(wasm: Uint8Array): Uint8Array | null {
+  const b = wasm.slice();
+  let p = 8;
+  const num = (): number => { let v = 0, by = 1, c: number; do { c = b[p++]; v += (c & 127) * by; by *= 128; } while (c & 128); return v; };
+  while (p < b.length) {
+    const id = b[p++], size = num(), end = p + size;
+    if (id !== 2) { p = end; continue; }
+    for (let n = num(); n > 0; n--) {
+      for (let i = 0; i < 2; i++) { const len = num(); p += len; }
+      const kind = b[p++];
+      if (kind === 2) { if (b[p] !== 3) return null; b[p] = 1; return b; }
+      if (kind !== 0) return null;
+      num();
+    }
+    return null;
+  }
+  return null;
+}
+let memory = asked === 'deluxe' ? sharedMemory() : null;
+/** Whether workers can share the module's memory. */
+const together = !!memory;
+const nav = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator;
+/**
+ * The threads a big world may step on: KILN_PHYS_THREADS in Node (1 unless set); on a cross-origin isolated page one fewer than
+ * the machine's cores, up to 4. Once started a worker looks for work at every step of a world on more than one thread, wanted or not, so one
+ * more than there are cores slows all of those from then on; and Safari says 4 on a machine of 3.
+ */
+export const THREADS = together ? Math.max(1, (isNode ? Number(env?.KILN_PHYS_THREADS ?? 1) : Math.min(4, (nav?.hardwareConcurrency ?? 1) - 1)) | 0) : 1;
+/** On a page: workers that are up and taking tasks. A world steps on this thread alone until then, to the same hash. */
+export let READY = 0;
+let refused = false;
+/**
+ * A page's worker for the pool. Where the page may not have one (its policy forbids workers, or the script does not come)
+ * the pool gets one that never answers, a warning is printed once, and the stepping thread does the work itself.
+ */
+function PageWorker(url: URL, options: WorkerOptions): object {
+  const no = (why: string): void => { if (!refused) console.warn(`kiln: box3d could not start a worker (${why}); stepping on ${READY + 1} thread${READY ? 's' : ''}`); refused = true; };
+  if (refused) return { postMessage() {}, terminate() {} };
+  try {
+    const w = new Worker(url, options);
+    w.addEventListener('message', (e) => { if ((e.data as { cmd?: string })?.cmd === 'loaded') READY++; });
+    w.addEventListener('error', (e) => { e.preventDefault(); no(e.message || 'its script did not load'); });
+    // Emscripten's own handler throws the error again, which would stop the page for a worker it can do without.
+    Object.defineProperty(w, 'onerror', { set() {} });
+    return w;
+  } catch (e) { no((e as Error).message ?? String(e)); return { postMessage() {}, terminate() {} }; }
+}
+const factory = (await import(file('mjs'))).default as (opts: Record<string, unknown>) => Promise<K3>;
+/** The module alone: its bytes asking for a plain memory; where the browser will not have atomics on one, a shared memory nobody shares. */
+async function alone(): Promise<Record<string, unknown>> {
+  const url = new URL(file('wasm'));
+  const bytes = new Uint8Array(isNode ? (await import('node:fs')).readFileSync(url) : await (await fetch(url)).arrayBuffer());
+  const plain = unshared(bytes);
+  let module = plain && await WebAssembly.compile(plain as BufferSource).catch(() => null);
+  if (module) memory = new WebAssembly.Memory(LIMITS);
+  else { module = await WebAssembly.compile(bytes); memory = sharedMemory(); }
+  return { k3Alone: true, instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) => { void WebAssembly.instantiate(module, imports).then((i) => done(i, module)); } };
+}
+// In Node the pool's threads are started with the module (one less than the threads a step runs on: the caller is one). A
+// page starts them with its first world that is big enough.
+const M = await factory(compat ? {} : { ...(together ? { k3Threads: isNode ? THREADS - 1 : 0, ...(isNode ? {} : { k3Worker: PageWorker }) } : await alone()), wasmMemory: memory });
 export const BUILD = M.UTF8ToString(M._k3_build());
 // KILN_BOX3D_PROFILE=1: Box3D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX3D_PROFILE ? new Float64Array(23) : null;
@@ -72,6 +136,24 @@ if (PROFILE) {
 /** Dynamic bodies from which a world is solved on the threads (KILN_BOX3D_PAR_MIN, for tests): a smaller one costs more to hand out than it saves. */
 const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
 /**
+ * How many threads a world steps on is tried out where nobody said it (a page, whose browser may say more cores than there are,
+ * as Safari does; and a world too small for all of them, in Node too): four steps on as many as now, eight on one more or one
+ * fewer, four as now, and the quicker stays, if it is quicker by a tenth. A try slower by a tenth ends after its fourth step,
+ * one with a step twice as slow at once. The first try comes after LOOK steps, the next one later each time nothing changed.
+ * Steps under BUSY ms (a running mean) are left as they are, and worlds of fewer than FEW bodies, which gained nothing from a
+ * second thread. A world whose steps fall under half of BUSY, as a pile that came to rest, goes back to one thread, where such
+ * steps are quickest, and is tried again from the start once they are over BUSY (between the two nothing changes back and forth).
+ * A big world is not tried on one thread while it is busy: two were quicker on every machine measured, also with other programs on all
+ * its cores, and one thread for a dozen steps in the middle of a collapse was the slowest tick of the run (docs/TICK3D-2026-12-19.ko.md).
+ * (A worker too many is not ended: `terminate` stops it some time later, in the middle of a task the step then waits for.)
+ * What a clock decides here is only how many threads run, which no hash sees. (KILN_BOX3D_TRY: 0 never tries, 1 tries big
+ * worlds in Node too, 2 tries whatever it takes, for tests.)
+ */
+const TRY = Number(env?.KILN_BOX3D_TRY ?? (env?.KILN_BOX3D_PAR_MIN ? 0 : isNode ? 0.5 : 1)), BUSY = TRY === 2 ? 0 : 1, LOOK = 4, LATEST = 3600, FEW = TRY === 2 ? 0 : 500;
+/** Threads a big world starts on: all of them in Node, where they were asked for; on a page two, until a world there found more or fewer quicker. */
+let first = isNode ? THREADS : Math.min(2, THREADS);
+interface Tries { other: number; at: number; now: number; then: number; wait: number; gap: number; fewer: boolean; whole: boolean; mean: number }
+/**
  * Box3D's B3_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
  * whatever is nearer than 1.25 of it at the start for touched (b3ShapeCast: target and tolerance).
  */
@@ -80,8 +162,19 @@ const SLOP = 0.005, NEAR = SLOP * 1.25;
 const SUBSTEPS = 4;
 export const STRIDE = 16;
 const S = M._k3_scratch() >> 3;
-// Memory can grow: the views are taken again each time.
-const f64 = (): Float64Array => M.HEAPF64;
+let views: Heap = M;
+/**
+ * The memory as arrays, made again when it grew (another thread may have grown it). A plain memory's old arrays are empty from then
+ * on, and on a page that runs alone from any allocation (k3/mem.c asks for its size by growing it by nothing): none is kept over a
+ * call into the module, here or in src/rigid.ts (tests/fixtures/shaken.ts).
+ */
+const heap = (): Heap => {
+  if (!memory) return M;
+  const b = memory.buffer;
+  if (views.HEAPU8.buffer !== b) views = { HEAPU8: new Uint8Array(b), HEAP32: new Int32Array(b), HEAPF32: new Float32Array(b), HEAPF64: new Float64Array(b) };
+  return views;
+};
+const f64 = (): Float64Array => heap().HEAPF64;
 
 const fail = (what: string): never => {
   throw new KilnFail([{ code: 'K130', file: 'scene', line: 0, msg: `physics=box3d cannot do ${what} yet (docs/EXP-TICK3D-2026-12-19.ko.md)`, hint: 'use physics=rapier' }]);
@@ -120,8 +213,8 @@ function roundPts(r: number, hy: number, top: number, sides = 16): number[] {
 function meshShape(h: number, b: BodyDesc): void {
   const { pts, tris } = b.mesh!, nv = Math.floor(pts.length / 3), nt = Math.floor(tris.length / 3);
   const pv = M._malloc(nv * 12), pi = M._malloc(nt * 12);
-  M.HEAPF32.set(pts.length === nv * 3 ? pts : pts.slice(0, nv * 3), pv >> 2);
-  M.HEAP32.set(tris.subarray(0, nt * 3), pi >> 2);
+  heap().HEAPF32.set(pts.length === nv * 3 ? pts : pts.slice(0, nv * 3), pv >> 2);
+  heap().HEAP32.set(tris.subarray(0, nt * 3), pi >> 2);
   const ok = M._k3_shape_mesh(h, pv, nv, pi, nt, b.friction, b.bounce);
   M._free(pi);
   if (!ok) fail('this triangle mesh');
@@ -137,10 +230,25 @@ function shapesOf(h: number, b: BodyDesc): void {
   else M._k3_shape_box(h, hx, hy, hz, b.density, b.friction, b.bounce);
 }
 
+/** From now on the world's steps run on n threads, which are started if they are not there yet. */
+function hand(world: number, n: number): number {
+  if (n > 1) M._k3_threads?.(n);
+  M._k3_world_workers(world, n);
+  return n;
+}
+
+/** The number to try next from n: one more, or one fewer where there is no more or that is whose turn it is. A big world is never tried on one (0: no try). */
+function tried(n: number, fewer: boolean, big: boolean): number {
+  const fewest = big ? 2 : 1;
+  return n > fewest && (n === THREADS || fewer) ? n - 1 : n < THREADS ? n + 1 : 0;
+}
+
+const untried = (): Tries => ({ other: 0, at: 0, now: 0, then: 0, wait: LOOK, gap: LOOK, fewer: false, whole: false, mean: BUSY });
+
 const JOINT_KIND: Record<string, number> = { fixed: 0, ball: 1, hinge: 2, slider: 3, rope: 4, spring: 5 };
 interface Joint { j: number; kind: number; a: number; b: number }
 interface State {
-  world: number; dt: number; substeps: number; threaded?: boolean; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>;
+  world: number; dt: number; substeps: number; threads: number; tries: Tries; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>;
   joints: Map<number, Joint>;
   /** A static body for joints that hold a body to a point in the world. */
   ground?: number;
@@ -161,7 +269,8 @@ function wrap(st: State): BackendWorld {
   const h = (key: number): number => handles.get(key)!;
   const blockOf = (): Float32Array => {
     const p = M._k3_block_data(world) >> 2;
-    return M.HEAPF32.subarray(p, p + M._k3_block_count(world) * STRIDE);
+    const n = M._k3_block_count(world) * STRIDE;
+    return heap().HEAPF32.subarray(p, p + n);
   };
   return {
     addBody(key: number, b: BodyDesc): void {
@@ -176,7 +285,7 @@ function wrap(st: State): BackendWorld {
     tiles(grid: TileGrid, pieces: TilePiece[]): void {
       if (!pieces.length) return;
       const p = M._malloc(grid.cells.length), [x, y, z] = grid.at;
-      M.HEAPU8.set(grid.cells, p);
+      heap().HEAPU8.set(grid.cells, p);
       for (const t of pieces) {
         const made = M._k3_body_create(world, 0, x, y, z, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         if (made < 0) fail(`tiles at (${grid.at.join(', ')}): Box3D refused them`);
@@ -186,7 +295,7 @@ function wrap(st: State): BackendWorld {
       M._free(p);
     },
     triangles(key: number): Float32Array {
-      const p = M._k3_body_triangles(h(key)), all = M.HEAPF32.slice(p >> 2, (p >> 2) + 12 * f64()[S]);
+      const p = M._k3_body_triangles(h(key)), all = heap().HEAPF32.slice(p >> 2, (p >> 2) + 12 * f64()[S]);
       M._free(p);
       return all;
     },
@@ -265,8 +374,9 @@ function wrap(st: State): BackendWorld {
       // It goes two slops on, as it finds what is round that much later than what is flat (glue.c castHit).
       const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late + 2 * SLOP;
       // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals. An overlap at the start is 0.
-      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2]), s = f64();
+      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2]);
       if (as) filterBy();
+      const s = f64(); // (after the last call into the module)
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const dist = Math.max(0, s[S + 2 * i + 1] * way - late), key = keyOf.get(s[S + 2 * i])!;
@@ -296,8 +406,42 @@ function wrap(st: State): BackendWorld {
     },
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
-      if (THREADS > 1 && !st.threaded && slots.size >= PAR_MIN) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); st.threaded = true; }
-      M._k3_world_step(world, st.dt, st.substeps);
+      const big = slots.size >= PAR_MIN;
+      // (A big world that was calm goes back to as many when it is busy again. Where big worlds are not timed there is no mean to ask.)
+      if (big && !st.tries.whole && THREADS > 1 && (TRY < 1 || st.tries.mean >= BUSY)) { st.threads = hand(world, first); st.tries = { ...untried(), whole: true }; }
+      else if (slots.size < FEW && st.threads > 1 && TRY >= 0.5) { st.threads = hand(world, 1); st.tries = untried(); }
+      // (Workers that are not up yet would make the more threads look slow.)
+      if (THREADS === 1 || slots.size < FEW || TRY < (big ? 1 : 0.5) || (!isNode && READY < Math.max(st.threads, st.tries.other) - 1)) M._k3_world_step(world, st.dt, st.substeps);
+      else {
+        const began = performance.now();
+        M._k3_world_step(world, st.dt, st.substeps);
+        const ms = performance.now() - began, n = st.tries;
+        n.mean += (ms - n.mean) / 16;
+        if (!n.other) {
+          if (n.mean < BUSY / 2 && (st.threads > 1 || n.gap > LOOK)) {
+            if (st.threads > 1) st.threads = hand(world, 1);
+            st.tries = { ...untried(), mean: n.mean };
+          } else if (--n.wait === 0) {
+            n.wait = n.gap; n.now = n.then = n.at = 0;
+            if (n.mean >= (st.threads > 1 ? BUSY / 2 : BUSY)) n.other = tried(st.threads, n.fewer, big);
+            // A page starts the worker it lacks now, and the try waits until it is up.
+            if (n.other > st.threads) M._k3_threads?.(n.other);
+          }
+        } else {
+          if (n.at >= 4 && n.at < 12) n.then += ms; else n.now += ms;
+          n.at++;
+          // (One step at twice the time of the four before is enough to leave more threads than the machine has cores.)
+          const slower = n.at === 8 && n.then > 1.1 * n.now || n.at > 4 && n.at < 8 && ms > n.now / 2;
+          if (n.at === 4) hand(world, n.other);
+          else if (n.at === 12 || slower) hand(world, st.threads);
+          if (n.at === 16 || slower) {
+            const better = n.then < 0.9 * n.now;
+            n.fewer = better === (n.other < st.threads);
+            if (better) { st.threads = hand(world, n.other); if (big) first = st.threads; }
+            n.gap = better ? LOOK : Math.min(LATEST, 4 * n.gap); n.wait = n.gap; n.now = n.other = 0;
+          }
+        }
+      }
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
     near: NEAR,
@@ -366,11 +510,11 @@ function wrap(st: State): BackendWorld {
     },
     save(): { bytes: number; state: unknown } {
       const p = M._k3_world_save(world), n = f64()[S];
-      const image = M.HEAPU8.slice(p, p + n);
+      const image = heap().HEAPU8.slice(p, p + n);
       M._free(p);
       return { bytes: n, state: { image, dt: st.dt, substeps: st.substeps, handles: new Map(handles), kinds: new Map(kinds), slots: new Map(slots), joints: new Map(st.joints), ground: st.ground, sent: copied(sent), moving: new Set(moving) } };
     },
-    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2; return M.HEAP32.subarray(p, p + M._k3_block_count(world) * STRIDE); },
+    spaceFixed: (): Int32Array => { const p = M._k3_block_fixed(world) >> 2, n = M._k3_block_count(world) * STRIDE; return heap().HEAP32.subarray(p, p + n); },
     slot: (key: number): number => slots.get(key) ?? -1,
     free(): void { M._k3_world_destroy(world); },
   };
@@ -380,12 +524,12 @@ const backend: Backend = {
   name: 'box3d',
   most: 128,   // B3_MAX_WORLDS
   create(gravity: number[], dt: number, substeps = SUBSTEPS): BackendWorld {
-    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, substeps, handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
+    return wrap({ world: M._k3_world_create(gravity[0], gravity[1], gravity[2], 1), dt, substeps, threads: 1, tries: untried(), handles: new Map(), kinds: new Map(), slots: new Map(), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
     const st = state as { image: Uint8Array; dt: number; substeps: number; handles: Map<number, number>; kinds: Map<number, BodyDesc['kind']>; slots: Map<number, number>; joints: Map<number, Joint>; ground?: number; sent: Map<number, Float32Array>; moving: Set<number> };
     const p = M._malloc(st.image.length);
-    M.HEAPU8.set(st.image, p);
+    heap().HEAPU8.set(st.image, p);
     const world = M._k3_world_restore(p, st.image.length);
     M._free(p);
     if (world < 0) fail('restoring this saved world (made by another build)');
@@ -395,9 +539,8 @@ const backend: Backend = {
     const joints = new Map([...st.joints].map(([k, jt]) => [k, { ...jt, j: move(jt.j) }]));
     let dynamic = 0;
     for (const kind of st.kinds.values()) if (kind === 'dynamic') dynamic++;
-    const threaded = THREADS > 1 && dynamic >= PAR_MIN;
-    if (threaded) { M._k3_threads?.(THREADS); M._k3_world_workers(world, THREADS); }
-    return wrap({ world, dt: st.dt, substeps: st.substeps, threaded, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground), sent: st.sent, moving: st.moving });
+    const threads = dynamic >= PAR_MIN && THREADS > 1 ? hand(world, first) : 1;
+    return wrap({ world, dt: st.dt, substeps: st.substeps, threads, tries: { ...untried(), whole: threads > 1 }, handles, kinds: new Map(st.kinds), slots: new Map(st.slots), joints, ground: st.ground === undefined ? undefined : move(st.ground), sent: st.sent, moving: st.moving });
   },
 };
 export default backend;
