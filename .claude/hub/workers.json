@@ -1038,7 +1038,7 @@
       "title": "Three-way comparison, ready to pay: right and broken Frogger and maze in Godot and Kiln, the graders checked on all, one dry step ($0)",
       "kind": "verify",
       "lane": "versus",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSRUP9U6ePcnhTRkDs"
     },
     {
@@ -1134,7 +1134,7 @@
       "title": "Physics line 6: one PR with #543, #545, #529 and #526 on main, ready to land; then #554 and the lift under a ceiling (#536) ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQ67z65PndLNGMarH4"
     },
     {
@@ -1150,6 +1150,13 @@
       "lane": "defects",
       "state": "active",
       "id": "session_013tULnPTTra6jHixh2ukqxZ"
+    },
+    {
+      "title": "Physics line 7: a bouncing crate goes the same to the left as to the right; then #554 and #536 onto main ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSJThbpoZmMD2ceeQt"
     }
   ]
 }
