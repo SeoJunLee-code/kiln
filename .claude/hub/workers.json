@@ -618,7 +618,7 @@
     {
       "title": "Box2D threaded wasm: add the memory.grow(0) size re-read #332 added for box3d (Liftoff atomic trap after another thread grows memory), and the same growth guard for the experimental phys3d wasm (box3d, jolt)",
       "kind": "core",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Checker gaps from the mutation score (#333): no checker reads .obj, no 2D image and sound size budget, truncated WAV and SVG pass, the hash sees only the last state; close the gaps that are real bugs and rerun proof/mutation/measure.ts",
@@ -1155,7 +1155,7 @@
       "title": "Physics line 7: a bouncing crate goes the same to the left as to the right; then #554 and #536 onto main ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSJThbpoZmMD2ceeQt"
     },
     {
@@ -1171,6 +1171,20 @@
       "lane": "web-threads",
       "state": "active",
       "id": "session_013tULnPQ3xkg2iQnU5ZqU5Y"
+    },
+    {
+      "title": "Physics line 8: lifts and the floor fix as one PR on main, then the mirror fix (#561) with the crate that speeds up under a hero ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnPpLi8uyNdu6EBZc21"
+    },
+    {
+      "title": "Physics reviewer 10: lifts with the floor fix (f550408), then the mirror fix #561 and what takes back the costs of #555 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnT3T5eB2YuLbGr1Yix"
     }
   ]
 }
