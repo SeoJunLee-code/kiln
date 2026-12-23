@@ -71,7 +71,7 @@ test('an argument no cmd has is an error that names the near one, and nothing is
     call({ cmd: 'new', file: 'c', view: false }),
   ]);
   assert.equal(form.result.isError, true);
-  assert.equal(form.result.content[0].text, "E K002 there is no argument 'form' (hint: did you mean 'from'? new takes file from)\nfail nothing was run\n");
+  assert.equal(form.result.content[0].text, "E K002 there is no argument 'form' (hint: did you mean 'from'? new takes file from)\ncall again: {\"cmd\":\"new\",\"file\":\"a\",\"from\":\"race\"}\nfail nothing was run\n");
   assert.equal(existsSync(join(cwd, 'a')), false);
   // One that this cmd does not read: the answer, and a line that says so.
   assert.equal(idle.result.isError, false);

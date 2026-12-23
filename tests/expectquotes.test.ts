@@ -1,6 +1,6 @@
 // An expect can hold a text with a space in it: `at 60 over.label.text == "Game Over"`. What a line without one
 // meant stays: every shape the parser took before quotes were read is split into the same words now, and every
-// expect in the repository is one of those. A comparison that fails (or passes) over quotes alone says the line to write.
+// expect in the repository is one of those. The text of a label is compared with what it shows on the screen.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -71,19 +71,40 @@ test('every expect in the repository is split as it was', () => {
   assert.ok(n > 1000, `${n} expects`);
 });
 
-test('a comparison that turns on quotes, _ or %20 alone says the line to write, and the verdict stays', () => {
+test('the text of a label is what it shows: `_`, %20 and quotes around a word do not make another text', () => {
   const note = (label: string, e: string): [boolean | undefined, string] => verdicts(scene(label, e))[0];
-  assert.deepEqual(note('GO', 'at 5 over.label.text == "GO"'), [false, 'actual GO; write expect at 5 over.label.text == GO']);
-  // This one passes for the wrong reason: the quote marks are what differs.
-  assert.deepEqual(note('GO', 'at 5 over.label.text != "GO"'), [true, 'actual GO; write expect at 5 over.label.text != GO']);
-  assert.deepEqual(note('Game_Over', 'at 5 over.label.text == "Game Over"'), [false, 'actual Game_Over; write expect at 5 over.label.text == Game_Over']);
-  assert.deepEqual(note(SPACED, 'at 5 over.label.text == Game_Over'), [false, 'actual Game Over; write expect at 5 over.label.text == "Game Over"']);
-  assert.deepEqual(note(SPACED, `at 5 over.label.text == ${SPACED}`), [false, 'actual Game Over; write expect at 5 over.label.text == "Game Over"']);
-  assert.match(note('GO', 'at 5 over.label.text != ""')[1], /^actual GO; "" is two quote marks here, not empty text/);
-  assert.match(note(SPACED, 'at 5 over.label.text == "Game # Over"')[1], /the quote does not close on the line/);
-  // Another text is only said, as before: the engine does not offer the answer it found as the one that was wanted.
+  const holds: [string, string][] = [['GO', 'GO'], ['GO', '"GO"'], ['Game_Over', '"Game Over"'], ['Game_Over', 'Game_Over'], [SPACED, 'Game_Over'], [SPACED, SPACED], ['"GO"', '"GO"'], ['_', '_']];
+  for (const [label, asked] of holds) {
+    assert.equal(note(label, `at 5 over.label.text == ${asked}`)[0], true, `${label} == ${asked}`);
+    // And a line that says it is another text does not pass over how it is written.
+    assert.equal(note(label, `at 5 over.label.text != ${asked}`)[0], false, `${label} != ${asked}`);
+  }
   assert.deepEqual(note('GO', 'at 5 over.label.text == STOP'), [false, 'actual GO']);
-  assert.deepEqual(note('"GO"', 'at 5 over.label.text == "GO"'), [true, 'actual "GO"']);
+  assert.deepEqual(note('Game_Over', 'at 5 over.label.text == game_over'), [false, 'actual Game_Over'], 'letters are as drawn');
+  assert.equal(note('GO', 'at 5 over.label.text != ""')[0], true);
+  assert.match(note(SPACED, 'at 5 over.label.text == "Game # Over"')[1], /the quote does not close on the line/);
+});
+
+test('a label with values in it is compared with the values, and a miss says what the screen shows', () => {
+  const s = (e: string): [boolean | undefined, string] => verdicts(`${scene('Best:_{bag.tally.n}_m', e)}entity bag\n  tally none\nentity n\n  pos 0 0\n  tally none\n  label Coins:_%\n`)[0];
+  assert.equal(s('at 5 over.label.text == "Best: 0 m"')[0], true);
+  assert.equal(s('at 5 over.label.text == Best:_0_m')[0], true);
+  assert.equal(s('at 5 n.label.text == Coins:_0')[0], true);
+  assert.equal(s('at 5 over.label.text == Best:_{bag.tally.n}_m')[0], true, 'as the scene writes it, as before');
+  assert.deepEqual(s('at 5 over.label.text == "Best: 7 m"'), [false, 'actual Best:_{bag.tally.n}_m; the screen shows Best: 0 m']);
+});
+
+test('two values are compared: a difference with a number, one value with another and an offset', async () => {
+  const two = (e: string): string => `world hz=60\nentity cam\n  pos 8 0\n  vel 6 0\nentity hero\n  pos 0 0\n  vel 6 0\n  tally none\nexpect ${e}\n`;
+  const at = (e: string): [boolean | undefined, string] => verdicts(two(e))[0];
+  assert.deepEqual(at('at 5 cam.pos.x - hero.pos.x == 8'), [true, 'actual 8.5 - 0.5 == 8']);
+  assert.equal(at('at 5 cam.pos.x < hero.pos.x + 8.1')[0], true);
+  assert.equal(at('at 5 cam.pos.x > hero.pos.x + 7.9')[0], true);
+  assert.equal(at('at 5 hero.pos.x == cam.pos.x')[0], false);
+  assert.equal(at('at 5 hero.tally.n + 8 == cam.pos.x - hero.pos.x')[0], true, 'a whole number and a length');
+  assert.match((await command('test', { scene: two('at 5 cam.pos.x - hero.pos.x == 8.1') })).text, /FAIL .* -- actual 8\.5 - 0\.5 == 8\.1; near: 0\.1 too low/);
+  assert.match((await command('test', { scene: two('at 5 cam.pos.x - her.pos.x == 8') })).text, /K110 .*'her' matches no entity .*did you mean 'hero'/);
+  for (const bad of ['at 5 cam.pos.x hero.pos.x == 8', 'at 5 cam.pos.x - hero.pos.q == 8', 'at 5 1 + 1 == 2']) assert.match((await command('test', { scene: two(bad) })).text, /K111 .*cannot parse/, bad);
 });
 
 test('spaces without quotes: the line that was meant, as an edit', async () => {
