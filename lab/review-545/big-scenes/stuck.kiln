@@ -1,0 +1,1617 @@
+world hz=60 gravity=0,20 physics=box2d
+entity floor
+  pos -100 0
+  box 200 1
+  solid
+entity b0
+  pos -27.450 -0.900
+  box 0.9 0.9
+  rigid
+entity b1
+  pos -26.350 -0.900
+  box 0.9 0.9
+  rigid
+entity b2
+  pos -25.250 -0.900
+  box 0.9 0.9
+  rigid
+entity b3
+  pos -24.150 -0.900
+  box 0.9 0.9
+  rigid
+entity b4
+  pos -23.050 -0.900
+  box 0.9 0.9
+  rigid
+entity b5
+  pos -21.950 -0.900
+  box 0.9 0.9
+  rigid
+entity b6
+  pos -20.850 -0.900
+  box 0.9 0.9
+  rigid
+entity b7
+  pos -19.750 -0.900
+  box 0.9 0.9
+  rigid
+entity b8
+  pos -18.650 -0.900
+  box 0.9 0.9
+  rigid
+entity b9
+  pos -17.550 -0.900
+  box 0.9 0.9
+  rigid
+entity b10
+  pos -16.450 -0.900
+  box 0.9 0.9
+  rigid
+entity b11
+  pos -15.350 -0.900
+  box 0.9 0.9
+  rigid
+entity b12
+  pos -14.250 -0.900
+  box 0.9 0.9
+  rigid
+entity b13
+  pos -13.150 -0.900
+  box 0.9 0.9
+  rigid
+entity b14
+  pos -12.050 -0.900
+  box 0.9 0.9
+  rigid
+entity b15
+  pos -10.950 -0.900
+  box 0.9 0.9
+  rigid
+entity b16
+  pos -9.850 -0.900
+  box 0.9 0.9
+  rigid
+entity b17
+  pos -8.750 -0.900
+  box 0.9 0.9
+  rigid
+entity b18
+  pos -7.650 -0.900
+  box 0.9 0.9
+  rigid
+entity b19
+  pos -6.550 -0.900
+  box 0.9 0.9
+  rigid
+entity b20
+  pos -5.450 -0.900
+  box 0.9 0.9
+  rigid
+entity b21
+  pos -4.350 -0.900
+  box 0.9 0.9
+  rigid
+entity b22
+  pos -3.250 -0.900
+  box 0.9 0.9
+  rigid
+entity b23
+  pos -2.150 -0.900
+  box 0.9 0.9
+  rigid
+entity b24
+  pos -1.050 -0.900
+  box 0.9 0.9
+  rigid
+entity b25
+  pos 0.050 -0.900
+  box 0.9 0.9
+  rigid
+entity b26
+  pos 1.150 -0.900
+  box 0.9 0.9
+  rigid
+entity b27
+  pos 2.250 -0.900
+  box 0.9 0.9
+  rigid
+entity b28
+  pos 3.350 -0.900
+  box 0.9 0.9
+  rigid
+entity b29
+  pos 4.450 -0.900
+  box 0.9 0.9
+  rigid
+entity b30
+  pos 5.550 -0.900
+  box 0.9 0.9
+  rigid
+entity b31
+  pos 6.650 -0.900
+  box 0.9 0.9
+  rigid
+entity b32
+  pos 7.750 -0.900
+  box 0.9 0.9
+  rigid
+entity b33
+  pos 8.850 -0.900
+  box 0.9 0.9
+  rigid
+entity b34
+  pos 9.950 -0.900
+  box 0.9 0.9
+  rigid
+entity b35
+  pos 11.050 -0.900
+  box 0.9 0.9
+  rigid
+entity b36
+  pos 12.150 -0.900
+  box 0.9 0.9
+  rigid
+entity b37
+  pos 13.250 -0.900
+  box 0.9 0.9
+  rigid
+entity b38
+  pos 14.350 -0.900
+  box 0.9 0.9
+  rigid
+entity b39
+  pos 15.450 -0.900
+  box 0.9 0.9
+  rigid
+entity b40
+  pos 16.550 -0.900
+  box 0.9 0.9
+  rigid
+entity b41
+  pos 17.650 -0.900
+  box 0.9 0.9
+  rigid
+entity b42
+  pos 18.750 -0.900
+  box 0.9 0.9
+  rigid
+entity b43
+  pos 19.850 -0.900
+  box 0.9 0.9
+  rigid
+entity b44
+  pos 20.950 -0.900
+  box 0.9 0.9
+  rigid
+entity b45
+  pos 22.050 -0.900
+  box 0.9 0.9
+  rigid
+entity b46
+  pos 23.150 -0.900
+  box 0.9 0.9
+  rigid
+entity b47
+  pos 24.250 -0.900
+  box 0.9 0.9
+  rigid
+entity b48
+  pos 25.350 -0.900
+  box 0.9 0.9
+  rigid
+entity b49
+  pos 26.450 -0.900
+  box 0.9 0.9
+  rigid
+entity b50
+  pos -27.450 -1.800
+  box 0.9 0.9
+  rigid
+entity b51
+  pos -26.350 -1.800
+  box 0.9 0.9
+  rigid
+entity b52
+  pos -25.250 -1.800
+  box 0.9 0.9
+  rigid
+entity b53
+  pos -24.150 -1.800
+  box 0.9 0.9
+  rigid
+entity b54
+  pos -23.050 -1.800
+  box 0.9 0.9
+  rigid
+entity b55
+  pos -21.950 -1.800
+  box 0.9 0.9
+  rigid
+entity b56
+  pos -20.850 -1.800
+  box 0.9 0.9
+  rigid
+entity b57
+  pos -19.750 -1.800
+  box 0.9 0.9
+  rigid
+entity b58
+  pos -18.650 -1.800
+  box 0.9 0.9
+  rigid
+entity b59
+  pos -17.550 -1.800
+  box 0.9 0.9
+  rigid
+entity b60
+  pos -16.450 -1.800
+  box 0.9 0.9
+  rigid
+entity b61
+  pos -15.350 -1.800
+  box 0.9 0.9
+  rigid
+entity b62
+  pos -14.250 -1.800
+  box 0.9 0.9
+  rigid
+entity b63
+  pos -13.150 -1.800
+  box 0.9 0.9
+  rigid
+entity b64
+  pos -12.050 -1.800
+  box 0.9 0.9
+  rigid
+entity b65
+  pos -10.950 -1.800
+  box 0.9 0.9
+  rigid
+entity b66
+  pos -9.850 -1.800
+  box 0.9 0.9
+  rigid
+entity b67
+  pos -8.750 -1.800
+  box 0.9 0.9
+  rigid
+entity b68
+  pos -7.650 -1.800
+  box 0.9 0.9
+  rigid
+entity b69
+  pos -6.550 -1.800
+  box 0.9 0.9
+  rigid
+entity b70
+  pos -5.450 -1.800
+  box 0.9 0.9
+  rigid
+entity b71
+  pos -4.350 -1.800
+  box 0.9 0.9
+  rigid
+entity b72
+  pos -3.250 -1.800
+  box 0.9 0.9
+  rigid
+entity b73
+  pos -2.150 -1.800
+  box 0.9 0.9
+  rigid
+entity b74
+  pos -1.050 -1.800
+  box 0.9 0.9
+  rigid
+entity b75
+  pos 0.050 -1.800
+  box 0.9 0.9
+  rigid
+entity b76
+  pos 1.150 -1.800
+  box 0.9 0.9
+  rigid
+entity b77
+  pos 2.250 -1.800
+  box 0.9 0.9
+  rigid
+entity b78
+  pos 3.350 -1.800
+  box 0.9 0.9
+  rigid
+entity b79
+  pos 4.450 -1.800
+  box 0.9 0.9
+  rigid
+entity b80
+  pos 5.550 -1.800
+  box 0.9 0.9
+  rigid
+entity b81
+  pos 6.650 -1.800
+  box 0.9 0.9
+  rigid
+entity b82
+  pos 7.750 -1.800
+  box 0.9 0.9
+  rigid
+entity b83
+  pos 8.850 -1.800
+  box 0.9 0.9
+  rigid
+entity b84
+  pos 9.950 -1.800
+  box 0.9 0.9
+  rigid
+entity b85
+  pos 11.050 -1.800
+  box 0.9 0.9
+  rigid
+entity b86
+  pos 12.150 -1.800
+  box 0.9 0.9
+  rigid
+entity b87
+  pos 13.250 -1.800
+  box 0.9 0.9
+  rigid
+entity b88
+  pos 14.350 -1.800
+  box 0.9 0.9
+  rigid
+entity b89
+  pos 15.450 -1.800
+  box 0.9 0.9
+  rigid
+entity b90
+  pos 16.550 -1.800
+  box 0.9 0.9
+  rigid
+entity b91
+  pos 17.650 -1.800
+  box 0.9 0.9
+  rigid
+entity b92
+  pos 18.750 -1.800
+  box 0.9 0.9
+  rigid
+entity b93
+  pos 19.850 -1.800
+  box 0.9 0.9
+  rigid
+entity b94
+  pos 20.950 -1.800
+  box 0.9 0.9
+  rigid
+entity b95
+  pos 22.050 -1.800
+  box 0.9 0.9
+  rigid
+entity b96
+  pos 23.150 -1.800
+  box 0.9 0.9
+  rigid
+entity b97
+  pos 24.250 -1.800
+  box 0.9 0.9
+  rigid
+entity b98
+  pos 25.350 -1.800
+  box 0.9 0.9
+  rigid
+entity b99
+  pos 26.450 -1.800
+  box 0.9 0.9
+  rigid
+entity b100
+  pos -27.450 -2.700
+  box 0.9 0.9
+  rigid
+entity b101
+  pos -26.350 -2.700
+  box 0.9 0.9
+  rigid
+entity b102
+  pos -25.250 -2.700
+  box 0.9 0.9
+  rigid
+entity b103
+  pos -24.150 -2.700
+  box 0.9 0.9
+  rigid
+entity b104
+  pos -23.050 -2.700
+  box 0.9 0.9
+  rigid
+entity b105
+  pos -21.950 -2.700
+  box 0.9 0.9
+  rigid
+entity b106
+  pos -20.850 -2.700
+  box 0.9 0.9
+  rigid
+entity b107
+  pos -19.750 -2.700
+  box 0.9 0.9
+  rigid
+entity b108
+  pos -18.650 -2.700
+  box 0.9 0.9
+  rigid
+entity b109
+  pos -17.550 -2.700
+  box 0.9 0.9
+  rigid
+entity b110
+  pos -16.450 -2.700
+  box 0.9 0.9
+  rigid
+entity b111
+  pos -15.350 -2.700
+  box 0.9 0.9
+  rigid
+entity b112
+  pos -14.250 -2.700
+  box 0.9 0.9
+  rigid
+entity b113
+  pos -13.150 -2.700
+  box 0.9 0.9
+  rigid
+entity b114
+  pos -12.050 -2.700
+  box 0.9 0.9
+  rigid
+entity b115
+  pos -10.950 -2.700
+  box 0.9 0.9
+  rigid
+entity b116
+  pos -9.850 -2.700
+  box 0.9 0.9
+  rigid
+entity b117
+  pos -8.750 -2.700
+  box 0.9 0.9
+  rigid
+entity b118
+  pos -7.650 -2.700
+  box 0.9 0.9
+  rigid
+entity b119
+  pos -6.550 -2.700
+  box 0.9 0.9
+  rigid
+entity b120
+  pos -5.450 -2.700
+  box 0.9 0.9
+  rigid
+entity b121
+  pos -4.350 -2.700
+  box 0.9 0.9
+  rigid
+entity b122
+  pos -3.250 -2.700
+  box 0.9 0.9
+  rigid
+entity b123
+  pos -2.150 -2.700
+  box 0.9 0.9
+  rigid
+entity b124
+  pos -1.050 -2.700
+  box 0.9 0.9
+  rigid
+entity b125
+  pos 0.050 -2.700
+  box 0.9 0.9
+  rigid
+entity b126
+  pos 1.150 -2.700
+  box 0.9 0.9
+  rigid
+entity b127
+  pos 2.250 -2.700
+  box 0.9 0.9
+  rigid
+entity b128
+  pos 3.350 -2.700
+  box 0.9 0.9
+  rigid
+entity b129
+  pos 4.450 -2.700
+  box 0.9 0.9
+  rigid
+entity b130
+  pos 5.550 -2.700
+  box 0.9 0.9
+  rigid
+entity b131
+  pos 6.650 -2.700
+  box 0.9 0.9
+  rigid
+entity b132
+  pos 7.750 -2.700
+  box 0.9 0.9
+  rigid
+entity b133
+  pos 8.850 -2.700
+  box 0.9 0.9
+  rigid
+entity b134
+  pos 9.950 -2.700
+  box 0.9 0.9
+  rigid
+entity b135
+  pos 11.050 -2.700
+  box 0.9 0.9
+  rigid
+entity b136
+  pos 12.150 -2.700
+  box 0.9 0.9
+  rigid
+entity b137
+  pos 13.250 -2.700
+  box 0.9 0.9
+  rigid
+entity b138
+  pos 14.350 -2.700
+  box 0.9 0.9
+  rigid
+entity b139
+  pos 15.450 -2.700
+  box 0.9 0.9
+  rigid
+entity b140
+  pos 16.550 -2.700
+  box 0.9 0.9
+  rigid
+entity b141
+  pos 17.650 -2.700
+  box 0.9 0.9
+  rigid
+entity b142
+  pos 18.750 -2.700
+  box 0.9 0.9
+  rigid
+entity b143
+  pos 19.850 -2.700
+  box 0.9 0.9
+  rigid
+entity b144
+  pos 20.950 -2.700
+  box 0.9 0.9
+  rigid
+entity b145
+  pos 22.050 -2.700
+  box 0.9 0.9
+  rigid
+entity b146
+  pos 23.150 -2.700
+  box 0.9 0.9
+  rigid
+entity b147
+  pos 24.250 -2.700
+  box 0.9 0.9
+  rigid
+entity b148
+  pos 25.350 -2.700
+  box 0.9 0.9
+  rigid
+entity b149
+  pos 26.450 -2.700
+  box 0.9 0.9
+  rigid
+entity b150
+  pos -27.450 -3.600
+  box 0.9 0.9
+  rigid
+entity b151
+  pos -26.350 -3.600
+  box 0.9 0.9
+  rigid
+entity b152
+  pos -25.250 -3.600
+  box 0.9 0.9
+  rigid
+entity b153
+  pos -24.150 -3.600
+  box 0.9 0.9
+  rigid
+entity b154
+  pos -23.050 -3.600
+  box 0.9 0.9
+  rigid
+entity b155
+  pos -21.950 -3.600
+  box 0.9 0.9
+  rigid
+entity b156
+  pos -20.850 -3.600
+  box 0.9 0.9
+  rigid
+entity b157
+  pos -19.750 -3.600
+  box 0.9 0.9
+  rigid
+entity b158
+  pos -18.650 -3.600
+  box 0.9 0.9
+  rigid
+entity b159
+  pos -17.550 -3.600
+  box 0.9 0.9
+  rigid
+entity b160
+  pos -16.450 -3.600
+  box 0.9 0.9
+  rigid
+entity b161
+  pos -15.350 -3.600
+  box 0.9 0.9
+  rigid
+entity b162
+  pos -14.250 -3.600
+  box 0.9 0.9
+  rigid
+entity b163
+  pos -13.150 -3.600
+  box 0.9 0.9
+  rigid
+entity b164
+  pos -12.050 -3.600
+  box 0.9 0.9
+  rigid
+entity b165
+  pos -10.950 -3.600
+  box 0.9 0.9
+  rigid
+entity b166
+  pos -9.850 -3.600
+  box 0.9 0.9
+  rigid
+entity b167
+  pos -8.750 -3.600
+  box 0.9 0.9
+  rigid
+entity b168
+  pos -7.650 -3.600
+  box 0.9 0.9
+  rigid
+entity b169
+  pos -6.550 -3.600
+  box 0.9 0.9
+  rigid
+entity b170
+  pos -5.450 -3.600
+  box 0.9 0.9
+  rigid
+entity b171
+  pos -4.350 -3.600
+  box 0.9 0.9
+  rigid
+entity b172
+  pos -3.250 -3.600
+  box 0.9 0.9
+  rigid
+entity b173
+  pos -2.150 -3.600
+  box 0.9 0.9
+  rigid
+entity b174
+  pos -1.050 -3.600
+  box 0.9 0.9
+  rigid
+entity b175
+  pos 0.050 -3.600
+  box 0.9 0.9
+  rigid
+entity b176
+  pos 1.150 -3.600
+  box 0.9 0.9
+  rigid
+entity b177
+  pos 2.250 -3.600
+  box 0.9 0.9
+  rigid
+entity b178
+  pos 3.350 -3.600
+  box 0.9 0.9
+  rigid
+entity b179
+  pos 4.450 -3.600
+  box 0.9 0.9
+  rigid
+entity b180
+  pos 5.550 -3.600
+  box 0.9 0.9
+  rigid
+entity b181
+  pos 6.650 -3.600
+  box 0.9 0.9
+  rigid
+entity b182
+  pos 7.750 -3.600
+  box 0.9 0.9
+  rigid
+entity b183
+  pos 8.850 -3.600
+  box 0.9 0.9
+  rigid
+entity b184
+  pos 9.950 -3.600
+  box 0.9 0.9
+  rigid
+entity b185
+  pos 11.050 -3.600
+  box 0.9 0.9
+  rigid
+entity b186
+  pos 12.150 -3.600
+  box 0.9 0.9
+  rigid
+entity b187
+  pos 13.250 -3.600
+  box 0.9 0.9
+  rigid
+entity b188
+  pos 14.350 -3.600
+  box 0.9 0.9
+  rigid
+entity b189
+  pos 15.450 -3.600
+  box 0.9 0.9
+  rigid
+entity b190
+  pos 16.550 -3.600
+  box 0.9 0.9
+  rigid
+entity b191
+  pos 17.650 -3.600
+  box 0.9 0.9
+  rigid
+entity b192
+  pos 18.750 -3.600
+  box 0.9 0.9
+  rigid
+entity b193
+  pos 19.850 -3.600
+  box 0.9 0.9
+  rigid
+entity b194
+  pos 20.950 -3.600
+  box 0.9 0.9
+  rigid
+entity b195
+  pos 22.050 -3.600
+  box 0.9 0.9
+  rigid
+entity b196
+  pos 23.150 -3.600
+  box 0.9 0.9
+  rigid
+entity b197
+  pos 24.250 -3.600
+  box 0.9 0.9
+  rigid
+entity b198
+  pos 25.350 -3.600
+  box 0.9 0.9
+  rigid
+entity b199
+  pos 26.450 -3.600
+  box 0.9 0.9
+  rigid
+entity b200
+  pos -27.450 -4.500
+  box 0.9 0.9
+  rigid
+entity b201
+  pos -26.350 -4.500
+  box 0.9 0.9
+  rigid
+entity b202
+  pos -25.250 -4.500
+  box 0.9 0.9
+  rigid
+entity b203
+  pos -24.150 -4.500
+  box 0.9 0.9
+  rigid
+entity b204
+  pos -23.050 -4.500
+  box 0.9 0.9
+  rigid
+entity b205
+  pos -21.950 -4.500
+  box 0.9 0.9
+  rigid
+entity b206
+  pos -20.850 -4.500
+  box 0.9 0.9
+  rigid
+entity b207
+  pos -19.750 -4.500
+  box 0.9 0.9
+  rigid
+entity b208
+  pos -18.650 -4.500
+  box 0.9 0.9
+  rigid
+entity b209
+  pos -17.550 -4.500
+  box 0.9 0.9
+  rigid
+entity b210
+  pos -16.450 -4.500
+  box 0.9 0.9
+  rigid
+entity b211
+  pos -15.350 -4.500
+  box 0.9 0.9
+  rigid
+entity b212
+  pos -14.250 -4.500
+  box 0.9 0.9
+  rigid
+entity b213
+  pos -13.150 -4.500
+  box 0.9 0.9
+  rigid
+entity b214
+  pos -12.050 -4.500
+  box 0.9 0.9
+  rigid
+entity b215
+  pos -10.950 -4.500
+  box 0.9 0.9
+  rigid
+entity b216
+  pos -9.850 -4.500
+  box 0.9 0.9
+  rigid
+entity b217
+  pos -8.750 -4.500
+  box 0.9 0.9
+  rigid
+entity b218
+  pos -7.650 -4.500
+  box 0.9 0.9
+  rigid
+entity b219
+  pos -6.550 -4.500
+  box 0.9 0.9
+  rigid
+entity b220
+  pos -5.450 -4.500
+  box 0.9 0.9
+  rigid
+entity b221
+  pos -4.350 -4.500
+  box 0.9 0.9
+  rigid
+entity b222
+  pos -3.250 -4.500
+  box 0.9 0.9
+  rigid
+entity b223
+  pos -2.150 -4.500
+  box 0.9 0.9
+  rigid
+entity b224
+  pos -1.050 -4.500
+  box 0.9 0.9
+  rigid
+entity b225
+  pos 0.050 -4.500
+  box 0.9 0.9
+  rigid
+entity b226
+  pos 1.150 -4.500
+  box 0.9 0.9
+  rigid
+entity b227
+  pos 2.250 -4.500
+  box 0.9 0.9
+  rigid
+entity b228
+  pos 3.350 -4.500
+  box 0.9 0.9
+  rigid
+entity b229
+  pos 4.450 -4.500
+  box 0.9 0.9
+  rigid
+entity b230
+  pos 5.550 -4.500
+  box 0.9 0.9
+  rigid
+entity b231
+  pos 6.650 -4.500
+  box 0.9 0.9
+  rigid
+entity b232
+  pos 7.750 -4.500
+  box 0.9 0.9
+  rigid
+entity b233
+  pos 8.850 -4.500
+  box 0.9 0.9
+  rigid
+entity b234
+  pos 9.950 -4.500
+  box 0.9 0.9
+  rigid
+entity b235
+  pos 11.050 -4.500
+  box 0.9 0.9
+  rigid
+entity b236
+  pos 12.150 -4.500
+  box 0.9 0.9
+  rigid
+entity b237
+  pos 13.250 -4.500
+  box 0.9 0.9
+  rigid
+entity b238
+  pos 14.350 -4.500
+  box 0.9 0.9
+  rigid
+entity b239
+  pos 15.450 -4.500
+  box 0.9 0.9
+  rigid
+entity b240
+  pos 16.550 -4.500
+  box 0.9 0.9
+  rigid
+entity b241
+  pos 17.650 -4.500
+  box 0.9 0.9
+  rigid
+entity b242
+  pos 18.750 -4.500
+  box 0.9 0.9
+  rigid
+entity b243
+  pos 19.850 -4.500
+  box 0.9 0.9
+  rigid
+entity b244
+  pos 20.950 -4.500
+  box 0.9 0.9
+  rigid
+entity b245
+  pos 22.050 -4.500
+  box 0.9 0.9
+  rigid
+entity b246
+  pos 23.150 -4.500
+  box 0.9 0.9
+  rigid
+entity b247
+  pos 24.250 -4.500
+  box 0.9 0.9
+  rigid
+entity b248
+  pos 25.350 -4.500
+  box 0.9 0.9
+  rigid
+entity b249
+  pos 26.450 -4.500
+  box 0.9 0.9
+  rigid
+entity b250
+  pos -27.450 -5.400
+  box 0.9 0.9
+  rigid
+entity b251
+  pos -26.350 -5.400
+  box 0.9 0.9
+  rigid
+entity b252
+  pos -25.250 -5.400
+  box 0.9 0.9
+  rigid
+entity b253
+  pos -24.150 -5.400
+  box 0.9 0.9
+  rigid
+entity b254
+  pos -23.050 -5.400
+  box 0.9 0.9
+  rigid
+entity b255
+  pos -21.950 -5.400
+  box 0.9 0.9
+  rigid
+entity b256
+  pos -20.850 -5.400
+  box 0.9 0.9
+  rigid
+entity b257
+  pos -19.750 -5.400
+  box 0.9 0.9
+  rigid
+entity b258
+  pos -18.650 -5.400
+  box 0.9 0.9
+  rigid
+entity b259
+  pos -17.550 -5.400
+  box 0.9 0.9
+  rigid
+entity b260
+  pos -16.450 -5.400
+  box 0.9 0.9
+  rigid
+entity b261
+  pos -15.350 -5.400
+  box 0.9 0.9
+  rigid
+entity b262
+  pos -14.250 -5.400
+  box 0.9 0.9
+  rigid
+entity b263
+  pos -13.150 -5.400
+  box 0.9 0.9
+  rigid
+entity b264
+  pos -12.050 -5.400
+  box 0.9 0.9
+  rigid
+entity b265
+  pos -10.950 -5.400
+  box 0.9 0.9
+  rigid
+entity b266
+  pos -9.850 -5.400
+  box 0.9 0.9
+  rigid
+entity b267
+  pos -8.750 -5.400
+  box 0.9 0.9
+  rigid
+entity b268
+  pos -7.650 -5.400
+  box 0.9 0.9
+  rigid
+entity b269
+  pos -6.550 -5.400
+  box 0.9 0.9
+  rigid
+entity b270
+  pos -5.450 -5.400
+  box 0.9 0.9
+  rigid
+entity b271
+  pos -4.350 -5.400
+  box 0.9 0.9
+  rigid
+entity b272
+  pos -3.250 -5.400
+  box 0.9 0.9
+  rigid
+entity b273
+  pos -2.150 -5.400
+  box 0.9 0.9
+  rigid
+entity b274
+  pos -1.050 -5.400
+  box 0.9 0.9
+  rigid
+entity b275
+  pos 0.050 -5.400
+  box 0.9 0.9
+  rigid
+entity b276
+  pos 1.150 -5.400
+  box 0.9 0.9
+  rigid
+entity b277
+  pos 2.250 -5.400
+  box 0.9 0.9
+  rigid
+entity b278
+  pos 3.350 -5.400
+  box 0.9 0.9
+  rigid
+entity b279
+  pos 4.450 -5.400
+  box 0.9 0.9
+  rigid
+entity b280
+  pos 5.550 -5.400
+  box 0.9 0.9
+  rigid
+entity b281
+  pos 6.650 -5.400
+  box 0.9 0.9
+  rigid
+entity b282
+  pos 7.750 -5.400
+  box 0.9 0.9
+  rigid
+entity b283
+  pos 8.850 -5.400
+  box 0.9 0.9
+  rigid
+entity b284
+  pos 9.950 -5.400
+  box 0.9 0.9
+  rigid
+entity b285
+  pos 11.050 -5.400
+  box 0.9 0.9
+  rigid
+entity b286
+  pos 12.150 -5.400
+  box 0.9 0.9
+  rigid
+entity b287
+  pos 13.250 -5.400
+  box 0.9 0.9
+  rigid
+entity b288
+  pos 14.350 -5.400
+  box 0.9 0.9
+  rigid
+entity b289
+  pos 15.450 -5.400
+  box 0.9 0.9
+  rigid
+entity b290
+  pos 16.550 -5.400
+  box 0.9 0.9
+  rigid
+entity b291
+  pos 17.650 -5.400
+  box 0.9 0.9
+  rigid
+entity b292
+  pos 18.750 -5.400
+  box 0.9 0.9
+  rigid
+entity b293
+  pos 19.850 -5.400
+  box 0.9 0.9
+  rigid
+entity b294
+  pos 20.950 -5.400
+  box 0.9 0.9
+  rigid
+entity b295
+  pos 22.050 -5.400
+  box 0.9 0.9
+  rigid
+entity b296
+  pos 23.150 -5.400
+  box 0.9 0.9
+  rigid
+entity b297
+  pos 24.250 -5.400
+  box 0.9 0.9
+  rigid
+entity b298
+  pos 25.350 -5.400
+  box 0.9 0.9
+  rigid
+entity b299
+  pos 26.450 -5.400
+  box 0.9 0.9
+  rigid
+entity b300
+  pos -27.450 -6.300
+  box 0.9 0.9
+  rigid
+entity b301
+  pos -26.350 -6.300
+  box 0.9 0.9
+  rigid
+entity b302
+  pos -25.250 -6.300
+  box 0.9 0.9
+  rigid
+entity b303
+  pos -24.150 -6.300
+  box 0.9 0.9
+  rigid
+entity b304
+  pos -23.050 -6.300
+  box 0.9 0.9
+  rigid
+entity b305
+  pos -21.950 -6.300
+  box 0.9 0.9
+  rigid
+entity b306
+  pos -20.850 -6.300
+  box 0.9 0.9
+  rigid
+entity b307
+  pos -19.750 -6.300
+  box 0.9 0.9
+  rigid
+entity b308
+  pos -18.650 -6.300
+  box 0.9 0.9
+  rigid
+entity b309
+  pos -17.550 -6.300
+  box 0.9 0.9
+  rigid
+entity b310
+  pos -16.450 -6.300
+  box 0.9 0.9
+  rigid
+entity b311
+  pos -15.350 -6.300
+  box 0.9 0.9
+  rigid
+entity b312
+  pos -14.250 -6.300
+  box 0.9 0.9
+  rigid
+entity b313
+  pos -13.150 -6.300
+  box 0.9 0.9
+  rigid
+entity b314
+  pos -12.050 -6.300
+  box 0.9 0.9
+  rigid
+entity b315
+  pos -10.950 -6.300
+  box 0.9 0.9
+  rigid
+entity b316
+  pos -9.850 -6.300
+  box 0.9 0.9
+  rigid
+entity b317
+  pos -8.750 -6.300
+  box 0.9 0.9
+  rigid
+entity b318
+  pos -7.650 -6.300
+  box 0.9 0.9
+  rigid
+entity b319
+  pos -6.550 -6.300
+  box 0.9 0.9
+  rigid
+entity b320
+  pos -5.450 -6.300
+  box 0.9 0.9
+  rigid
+entity b321
+  pos -4.350 -6.300
+  box 0.9 0.9
+  rigid
+entity b322
+  pos -3.250 -6.300
+  box 0.9 0.9
+  rigid
+entity b323
+  pos -2.150 -6.300
+  box 0.9 0.9
+  rigid
+entity b324
+  pos -1.050 -6.300
+  box 0.9 0.9
+  rigid
+entity b325
+  pos 0.050 -6.300
+  box 0.9 0.9
+  rigid
+entity b326
+  pos 1.150 -6.300
+  box 0.9 0.9
+  rigid
+entity b327
+  pos 2.250 -6.300
+  box 0.9 0.9
+  rigid
+entity b328
+  pos 3.350 -6.300
+  box 0.9 0.9
+  rigid
+entity b329
+  pos 4.450 -6.300
+  box 0.9 0.9
+  rigid
+entity b330
+  pos 5.550 -6.300
+  box 0.9 0.9
+  rigid
+entity b331
+  pos 6.650 -6.300
+  box 0.9 0.9
+  rigid
+entity b332
+  pos 7.750 -6.300
+  box 0.9 0.9
+  rigid
+entity b333
+  pos 8.850 -6.300
+  box 0.9 0.9
+  rigid
+entity b334
+  pos 9.950 -6.300
+  box 0.9 0.9
+  rigid
+entity b335
+  pos 11.050 -6.300
+  box 0.9 0.9
+  rigid
+entity b336
+  pos 12.150 -6.300
+  box 0.9 0.9
+  rigid
+entity b337
+  pos 13.250 -6.300
+  box 0.9 0.9
+  rigid
+entity b338
+  pos 14.350 -6.300
+  box 0.9 0.9
+  rigid
+entity b339
+  pos 15.450 -6.300
+  box 0.9 0.9
+  rigid
+entity b340
+  pos 16.550 -6.300
+  box 0.9 0.9
+  rigid
+entity b341
+  pos 17.650 -6.300
+  box 0.9 0.9
+  rigid
+entity b342
+  pos 18.750 -6.300
+  box 0.9 0.9
+  rigid
+entity b343
+  pos 19.850 -6.300
+  box 0.9 0.9
+  rigid
+entity b344
+  pos 20.950 -6.300
+  box 0.9 0.9
+  rigid
+entity b345
+  pos 22.050 -6.300
+  box 0.9 0.9
+  rigid
+entity b346
+  pos 23.150 -6.300
+  box 0.9 0.9
+  rigid
+entity b347
+  pos 24.250 -6.300
+  box 0.9 0.9
+  rigid
+entity b348
+  pos 25.350 -6.300
+  box 0.9 0.9
+  rigid
+entity b349
+  pos 26.450 -6.300
+  box 0.9 0.9
+  rigid
+entity b350
+  pos -27.450 -7.200
+  box 0.9 0.9
+  rigid
+entity b351
+  pos -26.350 -7.200
+  box 0.9 0.9
+  rigid
+entity b352
+  pos -25.250 -7.200
+  box 0.9 0.9
+  rigid
+entity b353
+  pos -24.150 -7.200
+  box 0.9 0.9
+  rigid
+entity b354
+  pos -23.050 -7.200
+  box 0.9 0.9
+  rigid
+entity b355
+  pos -21.950 -7.200
+  box 0.9 0.9
+  rigid
+entity b356
+  pos -20.850 -7.200
+  box 0.9 0.9
+  rigid
+entity b357
+  pos -19.750 -7.200
+  box 0.9 0.9
+  rigid
+entity b358
+  pos -18.650 -7.200
+  box 0.9 0.9
+  rigid
+entity b359
+  pos -17.550 -7.200
+  box 0.9 0.9
+  rigid
+entity b360
+  pos -16.450 -7.200
+  box 0.9 0.9
+  rigid
+entity b361
+  pos -15.350 -7.200
+  box 0.9 0.9
+  rigid
+entity b362
+  pos -14.250 -7.200
+  box 0.9 0.9
+  rigid
+entity b363
+  pos -13.150 -7.200
+  box 0.9 0.9
+  rigid
+entity b364
+  pos -12.050 -7.200
+  box 0.9 0.9
+  rigid
+entity b365
+  pos -10.950 -7.200
+  box 0.9 0.9
+  rigid
+entity b366
+  pos -9.850 -7.200
+  box 0.9 0.9
+  rigid
+entity b367
+  pos -8.750 -7.200
+  box 0.9 0.9
+  rigid
+entity b368
+  pos -7.650 -7.200
+  box 0.9 0.9
+  rigid
+entity b369
+  pos -6.550 -7.200
+  box 0.9 0.9
+  rigid
+entity b370
+  pos -5.450 -7.200
+  box 0.9 0.9
+  rigid
+entity b371
+  pos -4.350 -7.200
+  box 0.9 0.9
+  rigid
+entity b372
+  pos -3.250 -7.200
+  box 0.9 0.9
+  rigid
+entity b373
+  pos -2.150 -7.200
+  box 0.9 0.9
+  rigid
+entity b374
+  pos -1.050 -7.200
+  box 0.9 0.9
+  rigid
+entity b375
+  pos 0.050 -7.200
+  box 0.9 0.9
+  rigid
+entity b376
+  pos 1.150 -7.200
+  box 0.9 0.9
+  rigid
+entity b377
+  pos 2.250 -7.200
+  box 0.9 0.9
+  rigid
+entity b378
+  pos 3.350 -7.200
+  box 0.9 0.9
+  rigid
+entity b379
+  pos 4.450 -7.200
+  box 0.9 0.9
+  rigid
+entity b380
+  pos 5.550 -7.200
+  box 0.9 0.9
+  rigid
+entity b381
+  pos 6.650 -7.200
+  box 0.9 0.9
+  rigid
+entity b382
+  pos 7.750 -7.200
+  box 0.9 0.9
+  rigid
+entity b383
+  pos 8.850 -7.200
+  box 0.9 0.9
+  rigid
+entity b384
+  pos 9.950 -7.200
+  box 0.9 0.9
+  rigid
+entity b385
+  pos 11.050 -7.200
+  box 0.9 0.9
+  rigid
+entity b386
+  pos 12.150 -7.200
+  box 0.9 0.9
+  rigid
+entity b387
+  pos 13.250 -7.200
+  box 0.9 0.9
+  rigid
+entity b388
+  pos 14.350 -7.200
+  box 0.9 0.9
+  rigid
+entity b389
+  pos 15.450 -7.200
+  box 0.9 0.9
+  rigid
+entity b390
+  pos 16.550 -7.200
+  box 0.9 0.9
+  rigid
+entity b391
+  pos 17.650 -7.200
+  box 0.9 0.9
+  rigid
+entity b392
+  pos 18.750 -7.200
+  box 0.9 0.9
+  rigid
+entity b393
+  pos 19.850 -7.200
+  box 0.9 0.9
+  rigid
+entity b394
+  pos 20.950 -7.200
+  box 0.9 0.9
+  rigid
+entity b395
+  pos 22.050 -7.200
+  box 0.9 0.9
+  rigid
+entity b396
+  pos 23.150 -7.200
+  box 0.9 0.9
+  rigid
+entity b397
+  pos 24.250 -7.200
+  box 0.9 0.9
+  rigid
+entity b398
+  pos 25.350 -7.200
+  box 0.9 0.9
+  rigid
+entity b399
+  pos 26.450 -7.200
+  box 0.9 0.9
+  rigid
+entity wl
+  pos 79.700 -4.000
+  box 0.6 4
+  solid
+entity wr
+  pos 81.150 -4.000
+  box 0.6 4
+  solid
+entity w0
+  pos 80.225 -1.000
+  box 1 1
+  rigid

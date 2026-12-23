@@ -1,0 +1,1505 @@
+world hz=60 gravity=0,20 physics=box2d
+entity floor
+  pos -100 0
+  box 200 1
+  solid
+entity b0
+  pos -60.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b1
+  pos -58.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b2
+  pos -56.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b3
+  pos -54.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b4
+  pos -52.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b5
+  pos -50.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b6
+  pos -48.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b7
+  pos -46.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b8
+  pos -44.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b9
+  pos -42.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b10
+  pos -40.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b11
+  pos -38.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b12
+  pos -36.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b13
+  pos -34.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b14
+  pos -32.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b15
+  pos -30.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b16
+  pos -28.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b17
+  pos -26.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b18
+  pos -24.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b19
+  pos -22.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b20
+  pos -20.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b21
+  pos -18.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b22
+  pos -16.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b23
+  pos -14.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b24
+  pos -12.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b25
+  pos -10.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b26
+  pos -8.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b27
+  pos -6.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b28
+  pos -4.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b29
+  pos -2.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b30
+  pos -0.300 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b31
+  pos 1.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b32
+  pos 3.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b33
+  pos 5.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b34
+  pos 7.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b35
+  pos 9.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b36
+  pos 11.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b37
+  pos 13.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b38
+  pos 15.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b39
+  pos 17.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b40
+  pos 19.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b41
+  pos 21.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b42
+  pos 23.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b43
+  pos 25.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b44
+  pos 27.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b45
+  pos 29.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b46
+  pos 31.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b47
+  pos 33.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b48
+  pos 35.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b49
+  pos 37.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b50
+  pos 39.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b51
+  pos 41.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b52
+  pos 43.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b53
+  pos 45.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b54
+  pos 47.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b55
+  pos 49.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b56
+  pos 51.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b57
+  pos 53.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b58
+  pos 55.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b59
+  pos 57.700 -6.300
+  box 0.6 0.6
+  rigid
+  joint ball world 0 -0.5
+entity b60
+  pos -60.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b0 0 -0.5
+entity b61
+  pos -58.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b1 0 -0.5
+entity b62
+  pos -56.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b2 0 -0.5
+entity b63
+  pos -54.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b3 0 -0.5
+entity b64
+  pos -52.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b4 0 -0.5
+entity b65
+  pos -50.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b5 0 -0.5
+entity b66
+  pos -48.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b6 0 -0.5
+entity b67
+  pos -46.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b7 0 -0.5
+entity b68
+  pos -44.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b8 0 -0.5
+entity b69
+  pos -42.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b9 0 -0.5
+entity b70
+  pos -40.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b10 0 -0.5
+entity b71
+  pos -38.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b11 0 -0.5
+entity b72
+  pos -36.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b12 0 -0.5
+entity b73
+  pos -34.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b13 0 -0.5
+entity b74
+  pos -32.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b14 0 -0.5
+entity b75
+  pos -30.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b15 0 -0.5
+entity b76
+  pos -28.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b16 0 -0.5
+entity b77
+  pos -26.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b17 0 -0.5
+entity b78
+  pos -24.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b18 0 -0.5
+entity b79
+  pos -22.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b19 0 -0.5
+entity b80
+  pos -20.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b20 0 -0.5
+entity b81
+  pos -18.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b21 0 -0.5
+entity b82
+  pos -16.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b22 0 -0.5
+entity b83
+  pos -14.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b23 0 -0.5
+entity b84
+  pos -12.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b24 0 -0.5
+entity b85
+  pos -10.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b25 0 -0.5
+entity b86
+  pos -8.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b26 0 -0.5
+entity b87
+  pos -6.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b27 0 -0.5
+entity b88
+  pos -4.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b28 0 -0.5
+entity b89
+  pos -2.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b29 0 -0.5
+entity b90
+  pos -0.300 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b30 0 -0.5
+entity b91
+  pos 1.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b31 0 -0.5
+entity b92
+  pos 3.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b32 0 -0.5
+entity b93
+  pos 5.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b33 0 -0.5
+entity b94
+  pos 7.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b34 0 -0.5
+entity b95
+  pos 9.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b35 0 -0.5
+entity b96
+  pos 11.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b36 0 -0.5
+entity b97
+  pos 13.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b37 0 -0.5
+entity b98
+  pos 15.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b38 0 -0.5
+entity b99
+  pos 17.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b39 0 -0.5
+entity b100
+  pos 19.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b40 0 -0.5
+entity b101
+  pos 21.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b41 0 -0.5
+entity b102
+  pos 23.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b42 0 -0.5
+entity b103
+  pos 25.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b43 0 -0.5
+entity b104
+  pos 27.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b44 0 -0.5
+entity b105
+  pos 29.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b45 0 -0.5
+entity b106
+  pos 31.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b46 0 -0.5
+entity b107
+  pos 33.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b47 0 -0.5
+entity b108
+  pos 35.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b48 0 -0.5
+entity b109
+  pos 37.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b49 0 -0.5
+entity b110
+  pos 39.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b50 0 -0.5
+entity b111
+  pos 41.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b51 0 -0.5
+entity b112
+  pos 43.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b52 0 -0.5
+entity b113
+  pos 45.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b53 0 -0.5
+entity b114
+  pos 47.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b54 0 -0.5
+entity b115
+  pos 49.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b55 0 -0.5
+entity b116
+  pos 51.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b56 0 -0.5
+entity b117
+  pos 53.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b57 0 -0.5
+entity b118
+  pos 55.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b58 0 -0.5
+entity b119
+  pos 57.700 -5.300
+  box 0.6 0.6
+  rigid
+  joint ball b59 0 -0.5
+entity b120
+  pos -60.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b60 0 -0.5
+entity b121
+  pos -58.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b61 0 -0.5
+entity b122
+  pos -56.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b62 0 -0.5
+entity b123
+  pos -54.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b63 0 -0.5
+entity b124
+  pos -52.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b64 0 -0.5
+entity b125
+  pos -50.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b65 0 -0.5
+entity b126
+  pos -48.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b66 0 -0.5
+entity b127
+  pos -46.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b67 0 -0.5
+entity b128
+  pos -44.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b68 0 -0.5
+entity b129
+  pos -42.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b69 0 -0.5
+entity b130
+  pos -40.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b70 0 -0.5
+entity b131
+  pos -38.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b71 0 -0.5
+entity b132
+  pos -36.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b72 0 -0.5
+entity b133
+  pos -34.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b73 0 -0.5
+entity b134
+  pos -32.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b74 0 -0.5
+entity b135
+  pos -30.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b75 0 -0.5
+entity b136
+  pos -28.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b76 0 -0.5
+entity b137
+  pos -26.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b77 0 -0.5
+entity b138
+  pos -24.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b78 0 -0.5
+entity b139
+  pos -22.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b79 0 -0.5
+entity b140
+  pos -20.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b80 0 -0.5
+entity b141
+  pos -18.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b81 0 -0.5
+entity b142
+  pos -16.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b82 0 -0.5
+entity b143
+  pos -14.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b83 0 -0.5
+entity b144
+  pos -12.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b84 0 -0.5
+entity b145
+  pos -10.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b85 0 -0.5
+entity b146
+  pos -8.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b86 0 -0.5
+entity b147
+  pos -6.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b87 0 -0.5
+entity b148
+  pos -4.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b88 0 -0.5
+entity b149
+  pos -2.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b89 0 -0.5
+entity b150
+  pos -0.300 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b90 0 -0.5
+entity b151
+  pos 1.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b91 0 -0.5
+entity b152
+  pos 3.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b92 0 -0.5
+entity b153
+  pos 5.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b93 0 -0.5
+entity b154
+  pos 7.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b94 0 -0.5
+entity b155
+  pos 9.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b95 0 -0.5
+entity b156
+  pos 11.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b96 0 -0.5
+entity b157
+  pos 13.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b97 0 -0.5
+entity b158
+  pos 15.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b98 0 -0.5
+entity b159
+  pos 17.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b99 0 -0.5
+entity b160
+  pos 19.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b100 0 -0.5
+entity b161
+  pos 21.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b101 0 -0.5
+entity b162
+  pos 23.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b102 0 -0.5
+entity b163
+  pos 25.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b103 0 -0.5
+entity b164
+  pos 27.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b104 0 -0.5
+entity b165
+  pos 29.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b105 0 -0.5
+entity b166
+  pos 31.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b106 0 -0.5
+entity b167
+  pos 33.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b107 0 -0.5
+entity b168
+  pos 35.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b108 0 -0.5
+entity b169
+  pos 37.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b109 0 -0.5
+entity b170
+  pos 39.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b110 0 -0.5
+entity b171
+  pos 41.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b111 0 -0.5
+entity b172
+  pos 43.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b112 0 -0.5
+entity b173
+  pos 45.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b113 0 -0.5
+entity b174
+  pos 47.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b114 0 -0.5
+entity b175
+  pos 49.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b115 0 -0.5
+entity b176
+  pos 51.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b116 0 -0.5
+entity b177
+  pos 53.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b117 0 -0.5
+entity b178
+  pos 55.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b118 0 -0.5
+entity b179
+  pos 57.700 -4.300
+  box 0.6 0.6
+  rigid
+  joint ball b119 0 -0.5
+entity b180
+  pos -60.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b120 0 -0.5
+entity b181
+  pos -58.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b121 0 -0.5
+entity b182
+  pos -56.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b122 0 -0.5
+entity b183
+  pos -54.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b123 0 -0.5
+entity b184
+  pos -52.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b124 0 -0.5
+entity b185
+  pos -50.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b125 0 -0.5
+entity b186
+  pos -48.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b126 0 -0.5
+entity b187
+  pos -46.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b127 0 -0.5
+entity b188
+  pos -44.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b128 0 -0.5
+entity b189
+  pos -42.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b129 0 -0.5
+entity b190
+  pos -40.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b130 0 -0.5
+entity b191
+  pos -38.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b131 0 -0.5
+entity b192
+  pos -36.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b132 0 -0.5
+entity b193
+  pos -34.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b133 0 -0.5
+entity b194
+  pos -32.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b134 0 -0.5
+entity b195
+  pos -30.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b135 0 -0.5
+entity b196
+  pos -28.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b136 0 -0.5
+entity b197
+  pos -26.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b137 0 -0.5
+entity b198
+  pos -24.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b138 0 -0.5
+entity b199
+  pos -22.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b139 0 -0.5
+entity b200
+  pos -20.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b140 0 -0.5
+entity b201
+  pos -18.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b141 0 -0.5
+entity b202
+  pos -16.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b142 0 -0.5
+entity b203
+  pos -14.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b143 0 -0.5
+entity b204
+  pos -12.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b144 0 -0.5
+entity b205
+  pos -10.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b145 0 -0.5
+entity b206
+  pos -8.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b146 0 -0.5
+entity b207
+  pos -6.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b147 0 -0.5
+entity b208
+  pos -4.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b148 0 -0.5
+entity b209
+  pos -2.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b149 0 -0.5
+entity b210
+  pos -0.300 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b150 0 -0.5
+entity b211
+  pos 1.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b151 0 -0.5
+entity b212
+  pos 3.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b152 0 -0.5
+entity b213
+  pos 5.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b153 0 -0.5
+entity b214
+  pos 7.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b154 0 -0.5
+entity b215
+  pos 9.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b155 0 -0.5
+entity b216
+  pos 11.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b156 0 -0.5
+entity b217
+  pos 13.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b157 0 -0.5
+entity b218
+  pos 15.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b158 0 -0.5
+entity b219
+  pos 17.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b159 0 -0.5
+entity b220
+  pos 19.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b160 0 -0.5
+entity b221
+  pos 21.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b161 0 -0.5
+entity b222
+  pos 23.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b162 0 -0.5
+entity b223
+  pos 25.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b163 0 -0.5
+entity b224
+  pos 27.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b164 0 -0.5
+entity b225
+  pos 29.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b165 0 -0.5
+entity b226
+  pos 31.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b166 0 -0.5
+entity b227
+  pos 33.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b167 0 -0.5
+entity b228
+  pos 35.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b168 0 -0.5
+entity b229
+  pos 37.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b169 0 -0.5
+entity b230
+  pos 39.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b170 0 -0.5
+entity b231
+  pos 41.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b171 0 -0.5
+entity b232
+  pos 43.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b172 0 -0.5
+entity b233
+  pos 45.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b173 0 -0.5
+entity b234
+  pos 47.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b174 0 -0.5
+entity b235
+  pos 49.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b175 0 -0.5
+entity b236
+  pos 51.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b176 0 -0.5
+entity b237
+  pos 53.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b177 0 -0.5
+entity b238
+  pos 55.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b178 0 -0.5
+entity b239
+  pos 57.700 -3.300
+  box 0.6 0.6
+  rigid
+  joint ball b179 0 -0.5
+entity b240
+  pos -60.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b180 0 -0.5
+entity b241
+  pos -58.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b181 0 -0.5
+entity b242
+  pos -56.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b182 0 -0.5
+entity b243
+  pos -54.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b183 0 -0.5
+entity b244
+  pos -52.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b184 0 -0.5
+entity b245
+  pos -50.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b185 0 -0.5
+entity b246
+  pos -48.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b186 0 -0.5
+entity b247
+  pos -46.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b187 0 -0.5
+entity b248
+  pos -44.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b188 0 -0.5
+entity b249
+  pos -42.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b189 0 -0.5
+entity b250
+  pos -40.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b190 0 -0.5
+entity b251
+  pos -38.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b191 0 -0.5
+entity b252
+  pos -36.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b192 0 -0.5
+entity b253
+  pos -34.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b193 0 -0.5
+entity b254
+  pos -32.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b194 0 -0.5
+entity b255
+  pos -30.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b195 0 -0.5
+entity b256
+  pos -28.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b196 0 -0.5
+entity b257
+  pos -26.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b197 0 -0.5
+entity b258
+  pos -24.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b198 0 -0.5
+entity b259
+  pos -22.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b199 0 -0.5
+entity b260
+  pos -20.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b200 0 -0.5
+entity b261
+  pos -18.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b201 0 -0.5
+entity b262
+  pos -16.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b202 0 -0.5
+entity b263
+  pos -14.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b203 0 -0.5
+entity b264
+  pos -12.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b204 0 -0.5
+entity b265
+  pos -10.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b205 0 -0.5
+entity b266
+  pos -8.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b206 0 -0.5
+entity b267
+  pos -6.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b207 0 -0.5
+entity b268
+  pos -4.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b208 0 -0.5
+entity b269
+  pos -2.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b209 0 -0.5
+entity b270
+  pos -0.300 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b210 0 -0.5
+entity b271
+  pos 1.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b211 0 -0.5
+entity b272
+  pos 3.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b212 0 -0.5
+entity b273
+  pos 5.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b213 0 -0.5
+entity b274
+  pos 7.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b214 0 -0.5
+entity b275
+  pos 9.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b215 0 -0.5
+entity b276
+  pos 11.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b216 0 -0.5
+entity b277
+  pos 13.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b217 0 -0.5
+entity b278
+  pos 15.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b218 0 -0.5
+entity b279
+  pos 17.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b219 0 -0.5
+entity b280
+  pos 19.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b220 0 -0.5
+entity b281
+  pos 21.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b221 0 -0.5
+entity b282
+  pos 23.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b222 0 -0.5
+entity b283
+  pos 25.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b223 0 -0.5
+entity b284
+  pos 27.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b224 0 -0.5
+entity b285
+  pos 29.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b225 0 -0.5
+entity b286
+  pos 31.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b226 0 -0.5
+entity b287
+  pos 33.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b227 0 -0.5
+entity b288
+  pos 35.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b228 0 -0.5
+entity b289
+  pos 37.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b229 0 -0.5
+entity b290
+  pos 39.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b230 0 -0.5
+entity b291
+  pos 41.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b231 0 -0.5
+entity b292
+  pos 43.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b232 0 -0.5
+entity b293
+  pos 45.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b233 0 -0.5
+entity b294
+  pos 47.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b234 0 -0.5
+entity b295
+  pos 49.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b235 0 -0.5
+entity b296
+  pos 51.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b236 0 -0.5
+entity b297
+  pos 53.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b237 0 -0.5
+entity b298
+  pos 55.700 -2.300
+  box 0.6 0.6
+  rigid
+  joint ball b238 0 -0.5
+entity b299
+  pos 57.700 -2.300
+  box 0.6 0.6
+  rigid density=80
+  joint ball b239 0 -0.5
