@@ -216,7 +216,7 @@ const HEAP = (b: string): string => {
   return `world hz=60 gravity=0,20${b ? ` physics=${b}` : ''} seed=5\nuse ./scan.ts\n${thing('hero', `4 2${z(2)}`, '1 1', '  scan\n')}${thing('floor', `-10 10${z(-10)}`, d3 ? '40 1 40' : '40 1')}${thing('ramp', `8 7${z(0)}`, '4 3', '  solid\n  poly 0,3,4,0,4,3\n')}${thing('slab', `-4 4${z(0)}`, '3 1', '  solid\n  rot 30 spin=40\n')}${d3 ? EYE : ''}`
     + (b ? Array.from({ length: 40 }, (_, i) => thing(`r${i}`, `${(i * 7) % 11} ${-i / 2}${z((i * 3) % 5)}`, `1 1.4${z(1)}`, `  rigid ${['box', 'ball', 'capsule', 'cylinder', 'cone'][i % 5]}\n`)).join('') : '');
 };
-const PINNED: Record<string, string> = { '': '914180ea', box2d: 'fc484cea', box3d: '36a8046c' };
+const PINNED: Record<string, string> = { '': '914180ea', box2d: 'a91f0e2a', box3d: '36a8046c' };
 
 test('ray: what 24 rays before and 24 after each tick met is pinned for every OS, with 1, 2 and 4 threads and without SIMD', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-ray-')), file = join(dir, 'heap.kiln');

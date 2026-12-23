@@ -209,7 +209,7 @@ function jointDesc(w: World, link: Link, id: number, to: number | null): JointDe
   const endB = tied ? (to === null ? a.at : b.at).map((x, i) => x + offset[i]) : endA;
   const axis = kind === 'fixed' ? [0, 0, 0, 1] : FRAMES[j.axis as string];
   const dx = endA[0] - endB[0], dy = endA[1] - endB[1], dz = endA[2] - endB[2];
-  // Left out, `stiff` goes by the heavier body, and a backend that asks how fast that swings is told what the two are against each other.
+  // Left out, `stiff` goes by the heavier body.
   const bare = kind === 'spring' && !j.stiff, m = bare ? link.world.mass(id) || 1 : 0;
   const other = bare && to !== null && link.kinds.get(to) === 'dynamic' ? link.world.mass(to) || 1 : 0, most = Math.max(m, other);
   return {
@@ -220,7 +220,6 @@ function jointDesc(w: World, link: Link, id: number, to: number | null): JointDe
     // Math.sqrt, not hypot: it rounds the same way everywhere.
     length: num(j, 'length') || Math.sqrt(dx * dx + dy * dy + dz * dz),
     stiff: bare ? SPRING * most : num(j, 'stiff'), damp: num(j, 'damp') || SPRING_DAMP * most,
-    moves: bare ? (other ? (m * other) / (m + other) : m) : undefined,
   };
 }
 
@@ -447,17 +446,23 @@ function passSync(w: World, link: Link): void {
   const now = [w.version, changes.n, pass?.writes, tags?.writes];
   if (now.every((v, i) => v === stamp[i])) return;
   Object.assign(stamp, now);
-  for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
   const names = tags?.cols[tags.schema.at.get('name')!], hashed = new Map<string, string>();
-  for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  const list = (): void => {
+    for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
+    for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  };
+  list();
   // A body's group is what of it some `pass` lists: NAME, #TAG or NAME#TAG.
   const groupOf = (id: number): number => {
     const n = w.names[id]!, r = names ? tags!.at(id) : -1, by = (refs.has(n) ? n : '') + (r < 0 ? '' : hashed.get(names![r]) ?? ''), g = groups.indexOf(by);
     return g < 0 ? groups.push(by) - 1 : g;
   };
   const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
-  const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
-  if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
+  const all = [...new Set([...kinds.keys(), ...maps])];
+  let group = all.map(groupOf);
+  // No number is left: what nothing lists or is any more gives its up, and the rest are numbered again.
+  if (groups.length > world.groups) { refs.clear(); hashed.clear(); groups.length = 1; list(); group = all.map(groupOf); }
+  if (groups.length > world.groups) fail(`pass lists more than ${world.groups - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
     const had = of.get(id), own = pass?.has(id) ? refsOf(w.get(id, 'pass')!.what as string) : [];
     let low = -1, high = -1;
@@ -468,11 +473,10 @@ function passSync(w: World, link: Link): void {
     });
     if (had ? had.group === group[i] && had.low === low && had.high === high : !group[i] && low === high && low === -1) return;
     // (Movers, solids and tiles go through each other in the step itself: only what a rigid body meets is the backend's.)
-    if (!world.filter) return kinds.get(id) === 'dynamic' ? fail(`'${w.names[id]}' is rigid and has pass or is listed by one, which physics=${w.physics} cannot do yet`, 'write physics=rapier on the world line, or drop the pass') : undefined;
     const as: Lets = { group: group[i], low, high };
     of.set(id, as);
     if (kinds.has(id)) world.filter(id, as);
-    if (maps.has(id)) eachCell(w, id, (key) => world.filter!(key, as));
+    if (maps.has(id)) eachCell(w, id, (key) => world.filter(key, as));
   });
 }
 

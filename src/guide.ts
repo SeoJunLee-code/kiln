@@ -93,7 +93,8 @@ A ctrl body standing on one-way solids alone drops through with down and up held
 one that sinks). One that moves (pace) lifts what stands on it but pushes nothing aside.
 check warns of oneway on what is not solid, or on tiles with no chars (K369).
 LAYERS (Godot's collision_layer and mask, Unity's matrix): a tag is the layer, and pass lists
-who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates.
+who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates,
+rigid bodies (up to 63 kinds of names and tags listed).
 entity gate               ghosts go through it, all others are stopped
   pos 5 0
   box 1 4
@@ -102,7 +103,7 @@ entity gate               ghosts go through it, all others are stopped
 One side saying it is enough (or pass gate on the hero). To nav, what its walker passes is open
 ground: a ghost's way leads through the gate, a guard's round it. A trigger still sees both.
 Movers without solid never block each other: no pass. In a script: w.add(id, 'pass', { what: 'hero' }).
-Rigid bodies: physics=rapier only, so far; on Box2D and Box3D the run stops and says so.
+
 check warns of a name or #tag that nothing has (K386).
 PAUSE (Godot's tree.paused): the action pause pauses the game (or, paused, goes on); resume
 goes on. It is state: saved, hashed, replayed. Paused, the tick counts on but nothing moves
@@ -194,8 +195,8 @@ pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
 is emitted once, for when/tally.
-Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
-the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
+Joints have no friction, but that a ball joint on Box3D stops a body's turning about its own
+length in seconds, so that a doll comes to rest. On Rapier give a doll's parts rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',
