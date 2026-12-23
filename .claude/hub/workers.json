@@ -1066,7 +1066,7 @@
       "title": "Physics line 2: bring #543, the substeps word, lifts and #498 into main, then measure the versus tables, limits and PARITY again, so v0.1 can go ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnStTbfXC7Ngj5Kgrcv"
     },
     {
@@ -1075,6 +1075,13 @@
       "lane": "review",
       "state": "active",
       "id": "session_013tULnPTdXWkeqagzr5WFE2"
+    },
+    {
+      "title": "Physics line 3: the hero sunk in crates from its cause, then #543, #545, #529 and lifts into main ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSywFB2Fc9rTLV6L5L"
     }
   ]
 }
