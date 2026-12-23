@@ -103,16 +103,20 @@ export const checks: Check[] = [
   { says: 'a flipper shoots the ball back up', async run(s) {
     await begin(s); const [l, r] = flippers(s), top = Math.min(l.y, r.y);
     if (!l || !r) throw new Unreached('no two cyan flippers');
-    const over = (b: Patch): boolean => b.cx > l.x + 4 && b.cx < r.x + r.w - 4, b0 = ball(s)!;
+    const over = (b: Patch): boolean => b.cx > l.x + 0.35 * l.w && b.cx < r.x + 0.65 * r.w, b0 = ball(s)!;
     let best = 0;
     for (let n = 0; n < 3 && best < 100; n++) {
-      let up = 0, low = b0;
+      let up = 0, low = b0, was = b0, aside = false;
       await shoot(s, 1500, 2, async (b) => {
         const near = b.cy > top - 40 && b.cy < Math.max(l.y + l.h, r.y + r.h) + 10 && over(b);
-        if (near && !up) { for (const k of ['Left', 'Right']) await s.hold(k); up = s.frames; low = b; }
+        // Only a ball on its way down: one that rises already, off a wall, would go on without a flipper.
+        const down = b.cy > was.cy; was = b;
+        if (near && down && !up) { for (const k of ['Left', 'Right']) await s.hold(k); up = s.frames; low = b; aside = false; }
         if (up && b.cy > low.cy) low = b;
-        // Thrown up from over a flipper: beside them it may bounce off a wall as high, whatever they do.
-        if (up && over(low)) best = Math.max(best, low.cy - b.cy);
+        // Thrown up from over the inner two thirds of the flippers. One that rolls over them, still or held up like a ramp, and leaves them to the side
+        // before it has risen 60 pixels goes as high off the wall there, whatever they do.
+        if (up && low.cy - b.cy < 60 && !over(b)) aside = true;
+        if (up && !aside && over(low)) best = Math.max(best, low.cy - b.cy);
         if (up && s.frames - up > 24) { for (const k of ['Left', 'Right']) await s.letGo(k); up = 0; }
         return best >= 100;
       });
