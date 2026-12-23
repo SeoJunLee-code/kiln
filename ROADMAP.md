@@ -6,6 +6,8 @@ The next goal is not ten more features. It is a project that someone from outsid
 
 Kiln has two editions over one core, **Lite** and **Standard** ([`docs/EDITIONS.md`](docs/EDITIONS.md)). Ultra, an Unreal-class edition, was removed on 2026-12-02; what only Unreal has is listed under "Left with Ultra" in the scoreboard; on 2026-12-09 the owner put it back in the goal (below).
 
+**The goal is one document: [`docs/GOAL.ko.md`](docs/GOAL.ko.md) (owner, 2026-12-23, Korean), measured by the six lines in [`docs/PROGRESS.ko.md`](docs/PROGRESS.ko.md).** Where this file sets another goal, including the North Star and "Ambition" below, it is kept as a record.
+
 **North Star (owner, 2026-12-09): an AI-first game engine that surpasses Unreal.** Godot-class is a milestone on the way, not the destination. The rows under "Left with Ultra" in the scoreboard are part of the destination again; which edition each one lands in is decided row by row. See [`docs/AMBITION-2026-12-08.ko.md`](docs/AMBITION-2026-12-08.ko.md).
 
 ## Now

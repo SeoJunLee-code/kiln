@@ -60,15 +60,39 @@ test('box3d: a pile with movers runs with the cache check on, and the check chan
   for (const w of [plain, checked]) freeLink(w);
 });
 
-test('box3d: one thread, two and four, and the build without threads, give the same hash', { skip }, () => {
+test('box3d: one thread, two and four, the same build alone on a memory of its own, and the build without threads, give the same hash', { skip }, () => {
   const file = join(mkdtempSync(join(tmpdir(), 'kiln-box3d-')), 'pile.kiln');
   writeFileSync(file, PILE);
-  const runs = [{}, { KILN_PHYS_THREADS: '4', KILN_BOX3D_PAR_MIN: '1' }, { KILN_PHYS_THREADS: '2', KILN_BOX3D_PAR_MIN: '1' }, { KILN_BOX3D_BUILD: 'compat' }].map((extra) => {
+  const runs = [{}, { KILN_PHYS_THREADS: '4', KILN_BOX3D_PAR_MIN: '1' }, { KILN_PHYS_THREADS: '2', KILN_BOX3D_PAR_MIN: '1' }, { KILN_PHYS_THREADS: '4', KILN_BOX3D_TRY: '2' }, { KILN_BOX3D_BUILD: 'alone' }, { KILN_BOX3D_BUILD: 'compat' }].map((extra) => {
     const r = spawnSync(process.execPath, [root('tests/fixtures/box3d-hash.ts'), file, '240'], { encoding: 'utf8', env: { ...process.env, ...extra } });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();
   });
   assert.equal(new Set(runs).size, 1, runs.join(' '));
+});
+
+// 2026-12-22 (#498's review): a pile that fell on three threads stayed on them at rest, where each step was then slower than on one.
+test('box3d: a world whose steps became short goes back to one thread and stays there, and gets more when they are long again', { skip }, () => {
+  // (The second: a world that counts as big, timed as on a page.)
+  // 2026-12-23: that one is never tried on one thread while it is busy: in Safari those steps were the slowest of a collapse.
+  for (const [env, fewest] of [[{}, 1], [{ KILN_BOX3D_PAR_MIN: '600', KILN_BOX3D_TRY: '1' }, 2]] as const) {
+    const r = spawnSync(process.execPath, [root('tests/fixtures/calm3d.ts')], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, KILN_PHYS_THREADS: '3', ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`^shared 2 \\d+ ${fewest}\\ncalm 1 0 1\\nbusy 3 \\d+ 1\\ncalm 1 0 1\\n$`));
+  }
+});
+
+// 2026-12-22 (#498's review): a plain memory's arrays are empty once it is made anew, and a tick that kept one over a call into the
+// module read nothing from then on: a page's game went another way than headless.
+test('box3d: no array of the module\'s memory is kept over a call into it (made anew after every call, the same hash)', { skip }, () => {
+  const of = (env: Record<string, string>): string => {
+    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box3d'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const want = of({});
+  assert.match(want, /^(\w{8}) \1$/, 'the run and one from its saved state');
+  assert.equal(of({ KILN_BOX3D_BUILD: 'alone', SHAKE: '1' }), want);
 });
 
 test('box3d: a saved state continues exactly', { skip }, () => {

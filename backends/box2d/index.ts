@@ -11,7 +11,7 @@
 // memory; a world with PAR_MIN dynamic bodies or more then solves each step on all K (a smaller one costs more
 // to hand out than it saves). The hash does not change. KILN_BOX2D_BUILD=compat loads the build without SIMD
 // or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
-// both (src/build.ts): a cross-origin isolated page (kiln serve, kiln desktop, a host that sends COOP and COEP)
+// both (src/build.ts): a cross-origin isolated page (kiln desktop, kiln build --isolate, a host that sends COOP and COEP)
 // runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
 import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 
@@ -413,8 +413,9 @@ function wrap(s: State): BackendWorld {
       const x = Math.min(NEAR, half[0] / 2), y = Math.min(NEAR, half[1] / 2), late = Math.max(0, (dir[0] ? x : y) - SLOP), way = max + late + 2 * SLOP;
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
-      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1]), h = scratch();
+      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1]);
       if (as) filterBy();
+      const h = scratch(); // (after the last call into the module)
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;

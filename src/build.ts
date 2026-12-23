@@ -78,9 +78,9 @@ const BACKEND_FILES: Record<string, string[]> = {
   rapier: ['node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE'], // and its module, by INLINED
   // Kiln's own Box2D build (backends/box2d/kb/build.sh): threads where the page is cross-origin isolated, else compat.
   box2d: ['kbox2d.wasm', 'kbox2d-compat.wasm', 'LICENSE'],
-  // Kiln's own Box3D build (backends/box3d/k3/build.sh): the compat one only (no threads, any page), 2026-12-19 within
-  // the budget of decision 7; the threaded one (kbox3d.mjs, kbox3d.wasm: 4 threads on an isolated page) is not shipped.
-  box3d: ['kbox3d-compat.mjs', 'kbox3d-compat.wasm', 'LICENSE'],
+  // Kiln's own Box3D build (backends/box3d/k3/build.sh): the threaded one only. Up to 4 threads where the page is cross-origin
+  // isolated; any other page runs the same build on one thread (backends/box3d/index.ts `alone`).
+  box3d: ['kbox3d.mjs', 'kbox3d.wasm', 'LICENSE'],
 };
 /** A backend's module that carries its WebAssembly as base64 text inside: shipped as two files (`outlined`). */
 const INLINED: Record<string, string> = { rapier: 'node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs' };
@@ -91,8 +91,18 @@ const BACKEND_SOURCE: Record<string, { source: string; license: string }> = {
   box2d: { source: 'box2d@e79427d (Birch-san/box2d, built by backends/box2d/kb/build.sh)', license: 'MIT' },
   box3d: { source: 'box3d@804557e (erincatto/box3d, built by backends/box3d/k3/build.sh)', license: 'MIT' },
 };
-/** A backend's index that declares `const SHIPPED = null` is told which of its files the build ships. */
-const SHIPPED = /const SHIPPED = null\s*;/;
+/** A WebAssembly module without its functions' names, which only a stack trace reads. */
+export function unnamed(wasm: Uint8Array): Uint8Array {
+  const keep: Uint8Array[] = [wasm.subarray(0, 8)];
+  for (let p = 8; p < wasm.length;) {
+    const from = p++;
+    const num = (): number => { let v = 0, by = 1, c: number; do { c = wasm[p++]; v += (c & 127) * by; by *= 128; } while (c & 128); return v; };
+    const size = num(), end = p + size, name = wasm[from] === 0 && num() === 4 && Buffer.from(wasm.subarray(p, p + 4)).toString('latin1') === 'name';
+    if (!name) keep.push(wasm.subarray(from, end));
+    p = end;
+  }
+  return Buffer.concat(keep);
+}
 
 /**
  * A wasm-bindgen module that carries its WebAssembly as base64 text (Rapier's compat package), as two files: the same
@@ -775,12 +785,13 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
 
   for (const name of backends) {
     const index = unplay(`backends/${name}/index.ts`, toJs(readFileSync(join(ROOT, `backends/${name}/index.ts`), 'utf8')), marks);
-    put(`engine/backends/${name}/index.js`, squeezed(index.replace(SHIPPED, `const SHIPPED = ${JSON.stringify(BACKEND_FILES[name])};`)));
+    put(`engine/backends/${name}/index.js`, squeezed(index));
     for (const rel of BACKEND_SCRIPTS[name] ?? []) put(`engine/backends/${name}/${rel.replace(/\.ts$/, '.js')}`, squeezed(toJs(readFileSync(join(ROOT, 'backends', name, rel), 'utf8'))));
     for (const rel of BACKEND_FILES[name]) {
       const from = join(ROOT, 'backends', name, rel);
       if (!existsSync(from)) throw new Error(`physics backend '${name}' is not installed (install it once: npm ci --prefix backends/${name})`);
-      put(`engine/backends/${name}/${rel}`, readFileSync(from));
+      const bytes = readFileSync(from);
+      put(`engine/backends/${name}/${rel}`, rel.endsWith('.wasm') ? unnamed(bytes) : bytes);
     }
     if (name in INLINED) {
       const rel = INLINED[name]!, file = `${basename(rel, '.mjs')}.wasm`, { js, wasm } = outlined(readFileSync(join(ROOT, 'backends', name, rel), 'utf8'), file);

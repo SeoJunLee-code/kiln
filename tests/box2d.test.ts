@@ -129,6 +129,19 @@ test('box2d: one thread and four, and the build without SIMD, give the same hash
   assert.deepEqual(runs, [PINNED, PINNED, PINNED, PINNED]);
 });
 
+// 2026-12-22 (#498's review): a plain memory's arrays are empty once it is made anew, and a tick that kept one over a call into the
+// module read nothing from then on: a page's game went another way than headless.
+test('box2d: no array of the module\'s memory is kept over a call into it (made anew after every second call, the same hash)', { skip }, () => {
+  const of = (env: Record<string, string>): string => {
+    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box2d'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const want = of({});
+  assert.match(want, /^(\w{8}) \1$/, 'the run and one from its saved state');
+  assert.equal(of({ KILN_BOX2D_BUILD: 'compat', SHAKE: '1' }), want);
+});
+
 test('box2d: a crate given a speed along the floor slides to a stop', { skip }, () => {
   const scene = 'world gravity=0,30 physics=box2d\nentity floor\n  pos 0 10\n  box 40 1\n  solid\nentity crate\n  pos 5 9\n  box 1 1\n  rigid\n  vel 6 0\n';
   const w = run(scene, { ticks: 120 }).world;

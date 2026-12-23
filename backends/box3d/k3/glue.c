@@ -110,6 +110,7 @@ static double scratch[512];
 // and look for work a while before they sleep: a step hands out a few dozen tasks in quick succession.
 #ifdef __EMSCRIPTEN_PTHREADS__
 #include "mem.h"
+#include "platform.h"
 
 #include <pthread.h>
 #define K3_TASKS 256
@@ -125,9 +126,43 @@ static _Atomic int taskCount;
 static _Atomic int epoch;
 static _Atomic int sleepers;
 static int poolSize = 1;
+// Threads the world now stepping runs on. With one, a task runs in its enqueue: the pool, there for other worlds or for
+// this one's busier steps, is not woken.
+static int stepWorkers = 1;
 #ifndef K3_SPIN
 #define K3_SPIN 20000
 #endif
+
+// The thread in the step: on a page the main one, which may not wait.
+static pthread_t stepThread;
+// Workers asleep between two stages of the solver, and the word they sleep on, bumped to wake them. (Not the solver's own word: that
+// is in memory a worker may not have seen grow, where a wait traps, mem.c.)
+static _Atomic int nappers;
+static _Atomic int stages;
+
+/** k3/box3d.patch: a solver worker that waited long for `at` to change sleeps until b3KilnRouse. One that lost its core with a block in
+ * hand keeps all others waiting, and gets a core back sooner when they do not all hold theirs. */
+void b3KilnNap( b3AtomicU32* at, uint32_t seen )
+{
+	if ( pthread_equal( pthread_self(), stepThread ) )
+		return;
+	nappers += 1;
+	int stage = stages;
+	// (A change after this look finds a napper counted, and bumps `stages`.)
+	if ( b3AtomicLoadU32( at ) == seen )
+		__builtin_wasm_memory_atomic_wait32( (int*)&stages, stage, -1 );
+	nappers -= 1;
+}
+
+/** The solver's word has changed. */
+void b3KilnRouse( void )
+{
+	if ( nappers > 0 )
+	{
+		stages += 1;
+		__builtin_wasm_memory_atomic_notify( (int*)&stages, 32 );
+	}
+}
 
 static int runOne( void )
 {
@@ -171,7 +206,7 @@ static void* enqueueTask( b3TaskCallback* fcn, void* ctx, void* user, b3TaskType
 {
 	(void)user, (void)type;
 	int i = taskCount;
-	if ( poolSize <= 1 || i >= K3_TASKS )
+	if ( stepWorkers <= 1 || poolSize <= 1 || i >= K3_TASKS )
 	{
 		fcn( ctx );
 		return NULL;
@@ -390,6 +425,8 @@ K3 void k3_world_step( int w, float dt, int substeps )
 #ifdef __EMSCRIPTEN_PTHREADS__
 	// Every task of the last step has finished: the slots are used again.
 	taskCount = 0;
+	stepThread = pthread_self();
+	stepWorkers = b3World_GetWorkerCount( world->id );
 #endif
 	// The block follows the bodies that moved, written by Box3D's step itself (kilnMoved); a body asleep did not
 	// move, and its slot still holds it.
