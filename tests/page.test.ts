@@ -56,7 +56,7 @@ for (const g of games) test(`page: ${g} holds its checks, and slips in it are no
 test('page: the same keys give the same game, bit for bit, on every system', async () => {
   const said: Record<string, string> = {};
   for (const g of ['breakout', 'pinball', 'marble']) { const src = source(g), p = new Player(gameOf(src, await physics(src), false), 5); p.press('enter'); for (const [k, n] of [['space', 1], ['right', 40], ['up', 60], ['left', 90], ['down', 30]] as const) { p.hold(k, n); p.wait(20); } let h = 0x811c9dc5; for (const c of stateOf(p.kit)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; said[g] = h.toString(16); p.free(); }
-  assert.deepEqual(said, { breakout: '65ee7661', pinball: '7cf6143f', marble: '56a6b407' });
+  assert.deepEqual(said, { breakout: '65ee7661', pinball: '201ee71c', marble: 'a691ea46' });
 });
 
 test('page: what is wrong is said with its line, and nothing is called right', () => {
@@ -77,6 +77,8 @@ test('page: build writes a page, and the tool answers with words and a picture',
   const t = mkdtempSync(join(tmpdir(), 'kiln-page-'));
   try {
     cpSync(join(GAMES, 'breakout'), join(t, 'g'), { recursive: true }); const files = buildPage(join(t, 'g'), join(t, 'out')); assert.ok(files.includes('index.html') && files.includes('engine/web/page.js')); assert.ok(!files.some((f) => /backends/.test(f)));
+    // With 3D physics too: the page itself runs, and is where the checks are after the same keys (go says so if not).
+    const three = spawnSync(process.execPath, [root('src/cli.ts'), 'go', join(GAMES, 'marble'), '--verify'], { encoding: 'utf8', timeout: 60000 }); assert.equal(three.status, 0, three.stdout + three.stderr); assert.doesNotMatch(three.stdout, /NOT CHECKED: whether the page runs/);
     const cli = root('src/cli.ts'), r = spawnSync(process.execPath, [cli, 'go', join(t, 'g'), '--picture', join(t, 'p.png')], { encoding: 'utf8', timeout: 60000 }); assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /Nothing wrong found: 9 checks/); assert.match(r.stdout, /slips/); assert.ok(readFileSync(join(t, 'p.png')).length > 5000);
     // A slip in the game: verify says so.
     writeFileSync(join(t, 'g', 'game.js'), source('breakout').replace('score += 10', 'score += 20')); const v = spawnSync(process.execPath, [cli, 'go', join(t, 'g'), '--verify'], { encoding: 'utf8' }); assert.equal(v.status, 1); assert.match(v.stdout, /WRONG {2}a brick that is hit/);

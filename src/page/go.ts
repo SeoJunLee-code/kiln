@@ -57,7 +57,8 @@ document.body.dataset.done = 1;
   /** What the page itself holds after some steps with some keys. */
   async state(files: Map<string, string | Buffer>, seed: number, steps: number, keys: [string, number, number][]): Promise<string> {
     const b = await this.browser!, page = await b.open(`${await this.at(files)}?seed=${seed}&steps=${steps}&keys=${keys.map((k) => k.join(':')).join(',')}`, { width: 960, height: 540 });
-    try { return await page.eval<string>(`new Promise((ok) => { const t = Date.now(), f = () => { const d = document.body.dataset; if (d.error) ok('error ' + d.error); else if (d.state) ok(d.state); else if (Date.now() - t > 10000) ok('late'); else setTimeout(f, 10); }; f(); })`); } finally { await page.close(); }
+    // A page that says nothing is asked now and then whether something broke in it.
+    try { for (let n = 0; n < 5; n++) { const said = await page.eval<string>(`new Promise((ok) => { const t = Date.now(), f = () => { const d = document.body.dataset; if (d.error) ok('error ' + d.error); else if (d.state) ok(d.state); else if (Date.now() - t > 2000) ok('late'); else setTimeout(f, 10); }; f(); })`); if (said !== 'late') return said; const wrong = page.errors(); if (wrong.length) return `error ${wrong[0]}`; } return 'late'; } finally { await page.close(); }
   }
   async end(): Promise<void> { try { await (await this.browser)?.close(); } catch { /* it never started */ } this.server?.close(); this.browser = this.server = undefined; }
 }
@@ -91,7 +92,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     const shots = [...part((of) => /^where line/.test(of)), ...part((of) => of === 'title'), ...part((of) => /^play/.test(of)), ...part((of) => !usual(of)), ...part((of) => of === 'over')].slice(0, 9), wants = !!o.eyes && o.picture !== false && shots.length > 0;
     let blind = '';
     const looks = (async (): Promise<Buffer | undefined> => {
-      if (!o.eyes || !wants && !o.page) return undefined;
+      if (!o.eyes || (!wants && o.page === false)) return undefined;
       const image = wants ? await o.eyes.sheet(files, shots) : undefined;
       if (o.page !== false) { const [there, here] = [await o.eyes.state(files, SEED, STEPS, script), await threads[0].ask<string>({ kind: 'state', src, seed: SEED, steps: STEPS, keys: script }, 5000)]; if (there.startsWith('error')) j.own.push({ name: 'the page runs in a browser', line: 0, ok: false, why: there, steps: STEPS }); else if (there === 'late') blind = 'NOT CHECKED: whether the page runs in a browser (it did not answer within 10 s)'; else if (typeof here === 'string' && there !== here) j.own.push({ name: 'the page plays as the checks do', line: 0, ok: false, why: `after ${STEPS} steps a browser is elsewhere than the checks: ${firstOdd(here, there)}`, steps: STEPS }); }
       return image;
