@@ -89,6 +89,22 @@ for (const phys of ['box2d', 'box3d', 'rapier']) {
   });
 }
 
+// A lift goes where its `pace` says. A load that leant on the lip of a gap in the floor pushed it aside by up to 0.43, and in 36 of 200 runs
+// the lift then caught on the floor at one side of the gap and never came through again.
+for (const phys of ['rapier', 'box2d', 'box3d']) {
+  test(`${phys}: a load over the lip of a gap does not push a pacing lift aside`, { skip: skip(phys) }, async () => {
+    await loadBackend(phys);
+    const deep = phys !== 'box2d', z = (v: number): string => (deep ? ` ${v}` : '');
+    for (let k = 0; k < 20; k++) {
+      const a = 0.6 + 0.045 * k, x = 1.5 - 0.4 * a - 0.02 * a * (k % 4);
+      const w = parseScene(`world gravity=0,20 physics=${phys}\n${deep ? 'entity view\n  pos 0 -90 0\n  eye 0 -20 40\n' : ''}entity fa\n  pos -11.5 0${z(-6)}\n  box 10 1${z(12)}\n  solid\nentity fb\n  pos 1.5 0${z(-6)}\n  box 10 1${z(12)}\n  solid\nentity l\n  pos -1.49 -3${z(-5.5)}\n  box 2.98 0.5${z(11)}\n  vel\n  pace y -3 1 ${(0.6 + (k % 7) * 0.6).toFixed(1)}\nentity c\n  pos ${x.toFixed(3)} -3.71${z(-0.35)}\n  box ${a.toFixed(3)} 0.7${z(0.7)}\n  rigid\n`).world;
+      const l = w.ids.get('l')!, from = w.get(l, 'pos')!.x;
+      for (let n = 0; n < 300; n++) { step(w); assert.equal(w.get(l, 'pos')!.x, from, `lift ${k} is aside at tick ${n}`); }
+      freeLink(w);
+    }
+  });
+}
+
 // A `push` crate has no `body`, so what lies on it is its load, and is asked how far up it can go. Where things fall along x, a hero
 // pushes such a crate up: what tells how far was not handed on there, and the tick threw.
 for (const phys of ['rapier', 'box2d', 'box3d']) {

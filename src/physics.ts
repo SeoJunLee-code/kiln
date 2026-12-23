@@ -30,7 +30,7 @@ export interface BodyDesc {
   spinDamp?: number;
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
-  /** A mover, with `body` or without: its contacts are found afresh every step, not kept while it hardly moves, and what falls on it is stopped at it within the step (Box2D, Box3D). */
+  /** A walker (a kinematic body with `body`): its contacts are found afresh every step, not kept while it hardly moves. */
   walker?: boolean;
   /** A body of a 2D scene: it turns about z only (src/flat.ts). */
   flat?: boolean;

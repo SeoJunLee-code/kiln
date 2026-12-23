@@ -166,7 +166,7 @@ function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
     vel: kind === 'dynamic' ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : [0, 0, 0],
     spin: kind === 'dynamic' ? [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG] : [0, 0, 0],
     density: r ? num(r, 'density') : 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,
-    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd, walker: kind === 'kinematic',
+    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd, walker: kind === 'kinematic' && w.has(id, 'body'),
   };
 }
 
@@ -1438,12 +1438,17 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
   // A mover without `body` (a lift, a plate that paces) does not fall: what holds it against gravity holds what lies on it
   // too, so nothing moves it along gravity. Sideways it gives way as any other.
   const hangs = !w.has(id, 'body'), walker = !!world.braced && !hangs;
+  // One that paces keeps to its axis. (Pushed aside by a crate over the lip of a gap, a lift caught on the floor and never came through again.)
+  const rail = hangs ? w.get(id, 'pace')?.axis : undefined;
+  if (hangs) upOf(w);
   for (let i = 0; i < touched.length; i++) {
     const t = touched[i], its = world.mass(t.key), back = VEC, held = walker ? world.braced!(t.key) : undefined;
     back[0] = back[1] = back[2] = 0;
+    // Nor does what lies on it drag it along by its friction.
+    if (hangs && up && onTop(t)) continue;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      if (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz)) continue;
+      if ((rail && rail !== 'xyz'[a]) || (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz))) continue;
       let j = t.j[a], out = 0;
       // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
       // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
