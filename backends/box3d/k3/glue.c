@@ -10,9 +10,11 @@
 #include "box3d/math_functions.h"
 
 // Box3D's own snapshot of a world (src/world_snapshot.c), for saving and restoring one.
+#include "core.h"
 #include "physics_world.h"
 #include "recording.h"
 #include "replay.h"
+#include "shape.h"
 #include "world_snapshot.h"
 
 #include <math.h>
@@ -57,7 +59,17 @@ typedef struct World
 	int count, cap;
 	int* freeSlots;
 	int freeCount, freeCap;
+	// The meshes made for each body here, which go with it (Box3D keeps a pointer to them only). Not in an image: what a world is put back
+	// with is the registry's (`k3_world_save`).
+	struct Kept** kept;
+	int keptCap;
 } World;
+
+typedef struct Kept
+{
+	b3MeshData* mesh;
+	struct Kept* next;
+} Kept;
 
 static World* worlds;
 static int worldCount, worldCap;
@@ -238,8 +250,40 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 	return w;
 }
 
+/** Mesh `mesh` goes when body h does. */
+static void keep( int h, b3MeshData* mesh )
+{
+	World* world = worldOf( h );
+	int local = h & LOCAL_MASK;
+	if ( local >= world->keptCap )
+	{
+		int cap = b3MaxInt( 2 * world->keptCap, local + 64 );
+		world->kept = (Kept**)realloc( world->kept, sizeof( Kept* ) * (size_t)cap );
+		memset( world->kept + world->keptCap, 0, sizeof( Kept* ) * (size_t)( cap - world->keptCap ) );
+		world->keptCap = cap;
+	}
+	Kept* k = (Kept*)malloc( sizeof( Kept ) );
+	*k = (Kept){ mesh, world->kept[local] };
+	world->kept[local] = k;
+}
+static void letGo( World* world, int local )
+{
+	if ( local >= world->keptCap )
+		return;
+	for ( Kept *k = world->kept[local], *next; k != NULL; k = next )
+	{
+		next = k->next;
+		b3DestroyMesh( k->mesh );
+		free( k );
+	}
+	world->kept[local] = NULL;
+}
+
 static void freeWorld( World* world )
 {
+	for ( int i = 0; i < world->keptCap; ++i )
+		letGo( world, i );
+	free( world->kept );
 	free( world->bodies );
 	free( world->freeBodies );
 	free( world->joints );
@@ -497,6 +541,7 @@ K3 void k3_body_destroy( int h )
 		pushInt( &world->freeSlots, &world->freeCount, &world->freeCap, b->slot );
 	}
 	b3DestroyBody( b->id );
+	letGo( world, h & LOCAL_MASK );
 	b->alive = 0;
 	b->slot = -1;
 	pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, h & LOCAL_MASK );
@@ -749,17 +794,16 @@ static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fract
 	return on < 1.0 ? (float)on : 1.0f;
 }
 
-/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. `round`: what is
-round is told where it is (see castHit). */
+/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. */
 K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float oy, float oz, float tx, float ty, float tz, double dx,
-						  double dy, double dz, int round )
+						  double dy, double dz )
 {
 	b3Vec3 pts[8];
 	for ( int i = 0; i < 8; ++i )
 		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
 	double way = sqrt( (double)tx * tx + (double)ty * ty + (double)tz * tz );
-	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, round && way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
+	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
 	b3QueryFilter filter = b3DefaultQueryFilter();
 	filter.categoryBits = filterCategory;
 	filter.maskBits = filterMask;
@@ -769,7 +813,7 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 
 
 // ---- Meshes (a fixed body's triangles) ---------------------------------------------------------------------------
-// Box3D keeps a pointer to the mesh it is given, so meshes live as long as the module: a scene has few.
+// Box3D keeps a pointer to the mesh it is given: `keep` holds it as long as the body.
 
 static int byEdge( const void* a, const void* b )
 {
@@ -780,16 +824,23 @@ static int byEdge( const void* a, const void* b )
 /** Whether some edge of the mesh belongs to one triangle alone: a sheet, not the skin of a solid. */
 static bool isSheet( const b3MeshData* mesh )
 {
+	// Box3D has marked each edge that does not lie between two triangles: between more there may be, or by one alone.
 	const b3MeshTriangle* triangles = b3GetMeshTriangles( mesh );
-	int count = 3 * mesh->triangleCount;
-	uint64_t* edges = malloc( sizeof( uint64_t ) * (size_t)count );
+	const int8_t* angles = b3GetMeshEdgeAngles( mesh );
+	int marked = 0;
+	for ( int i = 0; i < 3 * mesh->triangleCount; ++i )
+		marked += angles[i] == B3_BOUNDARY_EDGE_ANGLE;
+	uint64_t* edges = malloc( sizeof( uint64_t ) * (size_t)( marked + 1 ) );
+	int count = 0;
 	for ( int i = 0; i < mesh->triangleCount; ++i )
 	{
 		int v[3] = { triangles[i].index1, triangles[i].index2, triangles[i].index3 };
 		for ( int k = 0; k < 3; ++k )
 		{
+			if ( angles[3 * i + k] != B3_BOUNDARY_EDGE_ANGLE )
+				continue;
 			uint32_t a = (uint32_t)v[k], b = (uint32_t)v[( k + 1 ) % 3];
-			edges[3 * i + k] = a < b ? (uint64_t)a << 32 | b : (uint64_t)b << 32 | a;
+			edges[count++] = a < b ? (uint64_t)a << 32 | b : (uint64_t)b << 32 | a;
 		}
 	}
 	qsort( edges, (size_t)count, sizeof( uint64_t ), byEdge );
@@ -804,6 +855,88 @@ static bool isSheet( const b3MeshData* mesh )
 	}
 	free( edges );
 	return sheet;
+}
+
+/** The code of the opposite direction of a ring's (Box3D's eight bits each way of a direction folded on a square). */
+static uint16_t opposite( uint16_t code )
+{
+	float x = (float)( code & 0xFF ) * ( 2.0f / 255.0f ) - 1.0f, y = (float)( code >> 8 ) * ( 2.0f / 255.0f ) - 1.0f;
+	// Folded over along the diagonals, and through the middle.
+	float u = -( 1.0f - b3AbsFloat( y ) ) * ( x >= 0.0f ? 1.0f : -1.0f ), v = -( 1.0f - b3AbsFloat( x ) ) * ( y >= 0.0f ? 1.0f : -1.0f );
+	int a = b3ClampInt( (int)( 127.5f * ( u + 1.0f ) + 0.5f ), 0, 255 ), b = b3ClampInt( (int)( 127.5f * ( v + 1.0f ) + 0.5f ), 0, 255 );
+	return (uint16_t)( a | b << 8 );
+}
+
+/**
+ * The mesh of a sheet with its other side: Box3D's triangles stop what comes at their front alone, so each is there twice, the second time
+ * the other way about. The tree holds the first ones only; what is behind one of them meets the second, as many on in the list (box3d.patch,
+ * b3MeshBackOffset). The two sides know nothing of each other: the second has corners of its own, and each edge that bends out on the
+ * one bends in on the other.
+ */
+static b3MeshData* twoSided( const b3MeshData* m )
+{
+	const uint8_t* from = (const uint8_t*)m;
+	const int* starts = (const int*)( from + m->vertexRingOffset );
+	int nv = m->vertexCount, nt = m->triangleCount, ringBytes = starts[nv] - starts[0];
+#define UP8( x ) ( ( ( x ) + 7 ) & ~7 )
+	int triangleOffset = m->vertexOffset + UP8( 2 * nv * (int)sizeof( b3Vec3 ) ), materialOffset = triangleOffset + UP8( 2 * nt * (int)sizeof( b3MeshTriangle ) );
+	int flagsOffset = materialOffset + UP8( 2 * nt ), angleOffset = flagsOffset + UP8( 2 * nt ), vertexFlagOffset = angleOffset + UP8( 6 * nt );
+	int ringOffset = vertexFlagOffset + UP8( 2 * nv ), firstRing = ringOffset + UP8( ( 2 * nv + 1 ) * (int)sizeof( int ) ), byteCount = firstRing + UP8( 2 * ringBytes );
+#undef UP8
+	uint8_t* to = (uint8_t*)b3Alloc( (size_t)byteCount );
+	memset( to, 0, (size_t)byteCount );
+	memcpy( to, from, (size_t)m->vertexOffset );
+	b3MeshData* out = (b3MeshData*)to;
+	out->byteCount = byteCount;
+	out->vertexCount = 2 * nv, out->triangleCount = 2 * nt;
+	out->degenerateCount = B3_TWO_SIDED;
+	out->triangleOffset = triangleOffset, out->materialOffset = materialOffset, out->flagsOffset = flagsOffset;
+	out->edgeAngleOffset = angleOffset, out->vertexFlagOffset = vertexFlagOffset, out->vertexRingOffset = ringOffset;
+	memcpy( to + m->vertexOffset, from + m->vertexOffset, sizeof( b3Vec3 ) * (size_t)nv );
+	memcpy( to + m->vertexOffset + sizeof( b3Vec3 ) * (size_t)nv, from + m->vertexOffset, sizeof( b3Vec3 ) * (size_t)nv );
+	const b3MeshTriangle* triangles = b3GetMeshTriangles( m );
+	const int8_t* angles = b3GetMeshEdgeAngles( m );
+	b3MeshTriangle* outTriangles = (b3MeshTriangle*)( to + triangleOffset );
+	int8_t* outAngles = (int8_t*)( to + angleOffset );
+	for ( int one = 0; one < nt; ++one )
+	{
+		b3MeshTriangle t = triangles[one];
+		const int8_t* a = angles + 3 * one;
+		int two = nt + one;
+		outTriangles[one] = t;
+		outTriangles[two] = (b3MeshTriangle){ nv + t.index1, nv + t.index3, nv + t.index2 };
+		for ( int e = 0; e < 3; ++e )
+		{
+			outAngles[3 * one + e] = a[e];
+			outAngles[3 * two + e] = a[2 - e] == B3_BOUNDARY_EDGE_ANGLE ? B3_BOUNDARY_EDGE_ANGLE : (int8_t)-a[2 - e];
+			// (A corner some edge of which bends in: Box3D's `b3_concaveVertex`.)
+			if ( outAngles[3 * two + e] < 0 && outAngles[3 * two + e] != B3_BOUNDARY_EDGE_ANGLE )
+			{
+				to[vertexFlagOffset + ( &outTriangles[two].index1 )[e]] |= b3_concaveVertex;
+				to[vertexFlagOffset + ( &outTriangles[two].index1 )[e < 2 ? e + 1 : 0]] |= b3_concaveVertex;
+			}
+		}
+	}
+	const uint8_t* vertexFlags = b3GetMeshVertexFlags( m );
+	int* outStarts = (int*)( to + ringOffset );
+	for ( int i = 0; i < nv; ++i )
+	{
+		to[vertexFlagOffset + i] = vertexFlags[i];
+		to[vertexFlagOffset + nv + i] |= vertexFlags[i] & b3_flatVertex;
+		int at = starts[i] - starts[0], bytes = starts[i + 1] - starts[i];
+		outStarts[i] = firstRing + at;
+		outStarts[nv + i] = firstRing + ringBytes + at;
+		memcpy( to + firstRing + at, from + starts[i], (size_t)bytes );
+		memcpy( to + firstRing + ringBytes + at, from + starts[i], (size_t)bytes );
+		// Its edges go the same ways; where the sheet ends, down its side is the other way.
+		uint16_t* ring = (uint16_t*)( to + firstRing + ringBytes + at );
+		for ( int k = bytes / 2 - ( bytes ? ring[0] : 0 ); k < bytes / 2; ++k )
+			ring[k] = opposite( ring[k] );
+	}
+	outStarts[2 * nv] = firstRing + 2 * ringBytes;
+	out->hash = 0;
+	out->hash = b3Hash64NonZero( to, byteCount );
+	return out;
 }
 
 /** Whether the triangles of a closed mesh face inwards: the volume they enclose, signed, is under 0. */
@@ -836,6 +969,17 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 	def.identifyEdges = true;
 	def.weldVertices = true;
 	def.weldTolerance = 1.0e-4f;
+	// Where the triangles are much of a size, as those of a terrain, the tree is as good made the quick way.
+	float longest = 0.0f, sum = 0.0f;
+	for ( int i = 0; i < triangleCount; ++i )
+	{
+		b3Vec3 a = def.vertices[indices[3 * i]], b = def.vertices[indices[3 * i + 1]], c = def.vertices[indices[3 * i + 2]];
+		b3Vec3 size = b3Sub( b3Max( a, b3Max( b, c ) ), b3Min( a, b3Min( b, c ) ) );
+		float side = b3MaxFloat( size.x, b3MaxFloat( size.y, size.z ) );
+		longest = b3MaxFloat( longest, side );
+		sum += side;
+	}
+	def.useMedianSplit = longest * (float)triangleCount < 4.0f * sum;
 	b3MeshData* mesh = b3CreateMesh( &def, NULL, 0 );
 	if ( mesh == NULL )
 		return 0;
@@ -850,17 +994,71 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 		if ( mesh == NULL )
 			return 0;
 	}
-	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
-	// Box3D's triangles stop what comes at their front alone. A sheet (a bowl, a piece of ground) has no inside to say which that is, and what
-	// came at the other side fell through: it is put in once more the other way about.
+	// A sheet (a bowl, a piece of ground) has no inside to say which side of it is the front, and what came at the other side fell through.
 	if ( sheet )
 	{
-		def.clockWiseWinding = true;
-		b3MeshData* back = b3CreateMesh( &def, NULL, 0 );
-		if ( back != NULL )
-			b3CreateMeshShape( idOf( h ), &sd, back, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+		b3MeshData* both = twoSided( mesh );
+		b3DestroyMesh( mesh );
+		mesh = both;
 	}
+	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	keep( h, mesh );
 	return 1;
+}
+
+#include "tiles.h"
+
+/** Body h gets the shape of n by h cells of a tile map from the cell (a0, b0) on, those of ground `ground` (tiles.h): 0 if there are none. */
+K3 int k3_shape_tiles( int h, const uint8_t* cells, int wide, int a0, int b0, int n, int deep, int ground, float size, float depth, int flat, float friction, float bounce )
+{
+	TilePiece piece = { cells, wide, a0, b0, n, deep, ground, size, depth, flat };
+	TileRect* rects;
+	int count;
+	b3MeshData* mesh = tileSkin( &piece, &rects, &count );
+	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
+	sd.updateBodyMass = false;
+	if ( mesh != NULL )
+	{
+		b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+		keep( h, mesh );
+	}
+	for ( int i = 0; i < count; ++i )
+	{
+		b3BoxHull core = tileCore( &piece, rects[i] );
+		sd.explosionScale = -coreIn( &piece ); // (box3d.patch b3CoreDepth: what falls stops at the skin, not at the block)
+		b3CreateHullShape( idOf( h ), &sd, &core.base );
+	}
+	free( rects );
+	return count;
+}
+
+/** The triangles of body h, for tests: 12 floats each into memory of the caller's to free, three corners from the body and Box3D's code of
+ * the angle at each side; how many in the scratch buffer. */
+K3 float* k3_body_triangles( int h )
+{
+	scratch[0] = 0.0;
+	b3ShapeId all[300]; // (A piece of a map has a block for each two cells at most.)
+	int count = b3Body_GetShapes( idOf( h ), all, 300 );
+	for ( int k = 0; k < count; ++k )
+	{
+		if ( b3Shape_GetType( all[k] ) != b3_meshShape )
+			continue;
+		const b3MeshData* mesh = b3Shape_GetMesh( all[k] ).data;
+		const b3Vec3* v = b3GetMeshVertices( mesh );
+		const b3MeshTriangle* t = b3GetMeshTriangles( mesh );
+		const int8_t* angles = b3GetMeshEdgeAngles( mesh );
+		float *out = (float*)malloc( sizeof( float ) * 12 * (size_t)mesh->triangleCount ), *o = out;
+		for ( int i = 0; i < mesh->triangleCount; ++i, o += 12 )
+		{
+			b3Vec3 p[3] = { v[t[i].index1], v[t[i].index2], v[t[i].index3] };
+			memcpy( o, p, sizeof( p ) );
+			for ( int e = 0; e < 3; ++e )
+				o[9 + e] = angles == NULL ? 0.0f : angles[3 * i + e];
+		}
+		scratch[0] = mesh->triangleCount;
+		return out;
+	}
+	return NULL;
 }
 
 // ---- Joints ------------------------------------------------------------------------------------------------------
