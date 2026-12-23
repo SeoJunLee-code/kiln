@@ -1068,6 +1068,13 @@
       "lane": "physics-wasm",
       "state": "active",
       "id": "session_013tULnStTbfXC7Ngj5Kgrcv"
+    },
+    {
+      "title": "Physics reviewer 6: #543 be1707fb, then #545, #529, the hero in crates, and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnPTdXWkeqagzr5WFE2"
     }
   ]
 }
