@@ -120,4 +120,4 @@ export const checks: Check[] = [
   } },
 ];
 /** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
-export async function pace(s: Stage): Promise<number> { await begin(s); const { seen } = await shoot(s, 300, 2), top = Math.min(...seen.map((p) => p.y)); return seen.find((p) => p.y <= top + 1)!.frame - seen[0].frame; }
+export async function pace(s: Stage): Promise<number> { await begin(s); const at = ball(s)!, { seen } = await shoot(s, 300, 1), i = seen.findIndex((p, n) => n > 0 && p.y < at.cy - 60 && p.y > seen[n - 1].y); if (i < 0) throw new Unreached('the ball is not seen to turn back down'); return seen[i].frame - seen[0].frame; /* up to where it first turns: what follows is another way every time */ }

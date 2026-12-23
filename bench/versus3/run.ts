@@ -161,7 +161,7 @@ async function scoreAll(out: string, want: number, o: { only?: string[]; ways?: 
     if (sheet.length) writeFileSync(join(dir, 'sheet.png'), encodePng(sheetOf(sheet)));
     const snaps = existsSync(join(dir, 'snaps')) ? readdirSync(join(dir, 'snaps')).sort() : [];
     let playable: number | null = null, firstKept: number | null = null;
-    for (const t of snaps) { lend(game, join(dir, 'snaps', t)); const r = await score(run.game, run.way, join(dir, 'snaps', t), { tools, only: [1] }); if (r.kept) { playable = Number(t); firstKept = (await score(run.game, run.way, join(dir, 'snaps', t), { tools })).kept; break; } }
+    for (const t of snaps) { lend(game, join(dir, 'snaps', t)); const r = await score(run.game, run.way, join(dir, 'snaps', t), { tools, only: [1] }); if (r.kept) { /* A copy is taken when nothing changed for two seconds, which may be after the last answer. */ playable = Math.min(Number(t), run.seconds); firstKept = (await score(run.game, run.way, join(dir, 'snaps', t), { tools })).kept; break; } }
     const said = verify(game, bin), rec: GameScore = { ...s, playable, firstKept, ...(run.way === 'kiln' ? { expects: { first: snaps.map((t) => expects(join(dir, 'snaps', t))).find((n) => n !== undefined) ?? 0, end: expects(game) ?? 0 } } : {}), verify: said ? (said.code === 0 ? 'ok' : 'wrong') : 'none' };
     if (s.kept) rec.speed = await sameSpeed(run.game, run.way, game, tools);
     // Kept before the planting, which takes the longest: a machine whose time is up has the score all the same.
