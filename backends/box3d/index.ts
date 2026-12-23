@@ -7,7 +7,7 @@
 //
 // Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
 // k3/glue.c, on Emscripten's pthreads). The hash does not change with K.
-import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -18,7 +18,7 @@ interface K3 {
   _k3_world_step(w: number, dt: number, sub: number): void;
   _k3_block_update(w: number): void; _k3_block_update_slot(w: number, slot: number): void; _k3_block_data(w: number): number; _k3_block_fixed(w: number): number; _k3_block_count(w: number): number;
   _k3_body_create(w: number, type: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number,
-    vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, damp: number, spinDamp: number, bullet: number): number;
+    vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, damp: number, spinDamp: number, bullet: number, walker: number): number;
   _k3_body_slot(h: number): number; _k3_body_destroy(h: number): void;
   _k3_shape_box(h: number, hx: number, hy: number, hz: number, density: number, friction: number, bounce: number): void;
   _k3_shape_sphere(h: number, r: number, density: number, friction: number, bounce: number): void;
@@ -38,7 +38,7 @@ interface K3 {
   _k3_joint_create(w: number, kind: number, a: number, b: number, ground: number): number; _k3_joint_destroy(j: number): void;
   _k3_joint_drive(j: number, kind: number, lo: number, hi: number, speed: number, power: number): void;
   _k3_world_save(w: number): number; _k3_world_restore(image: number, size: number): number;
-  _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number): number;
+  _k3_world_cast_box(w: number, hx: number, hy: number, hz: number, ox: number, oy: number, oz: number, tx: number, ty: number, tz: number, dx: number, dy: number, dz: number, round: number): number;
 }
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
 const isolated = (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated;
@@ -87,6 +87,7 @@ function fnv(bytes: Uint8Array, h = 0x811c9dc5): number {
   for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193); }
   return h >>> 0;
 }
+const BRACED = [0, 0, 0];
 const NONE: { key: number; j: number[] }[] = [];
 const DYNAMIC = 2;
 
@@ -158,7 +159,7 @@ function wrap(st: State): BackendWorld {
     addBody(key: number, b: BodyDesc): void {
       const type = b.kind === 'dynamic' ? 2 : b.kind === 'kinematic' ? 1 : 0;
       const made = M._k3_body_create(world, type, b.at[0], b.at[1], b.at[2], b.rot[0], b.rot[1], b.rot[2], b.rot[3],
-        b.vel[0], b.vel[1], b.vel[2], b.spin[0], b.spin[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0);
+        b.vel[0], b.vel[1], b.vel[2], b.spin[0], b.spin[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0, b.walker ? 1 : 0);
       if (made < 0) fail(`a body at (${b.at.join(', ')}) with speed (${b.vel.join(', ')}): Box3D refused it`);
       shapesOf(made, b);
       handles.set(key, made); kinds.set(key, b.kind); keyOf.set(made, key);
@@ -174,7 +175,7 @@ function wrap(st: State): BackendWorld {
       sent.delete(key); moving.delete(key);
     },
     addJoint(key: number, j: JointDesc): void {
-      if (j.b === null && st.ground === undefined) st.ground = M._k3_body_create(world, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+      if (j.b === null && st.ground === undefined) st.ground = M._k3_body_create(world, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
       const kind = JOINT_KIND[j.kind] ?? 0, s = f64();
       // Frame A is the other body's (or the world's), frame B the joint's own body's.
       s[S] = j.anchorB[0]; s[S + 1] = j.anchorB[1]; s[S + 2] = j.anchorB[2];
@@ -222,17 +223,19 @@ function wrap(st: State): BackendWorld {
       M._k3_body_set_target(hb, at[0], at[1], at[2], q[0], q[1], q[2], q[3], st.dt);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, _as?: Lets, lift = false): { dist: number; key: number } | null {
       // The box is cast `NEAR` smaller all round, so that what Box3D takes for touched is what touches the box: with the box as it is,
       // it met bodies that lay beside or under it a few thousandths off, and a hero on a row of crates stopped at the next one for good.
       // The face ahead then stops `NEAR - SLOP` too late (exact for a face met head on), which the way is made longer by and the answer less.
       const x = Math.min(NEAR, half[0] / 2), y = Math.min(NEAR, half[1] / 2), z = Math.min(NEAR, half[2] / 2);
-      const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late;
+      // It goes two slops on, as it finds what is round that much later than what is flat (glue.c castHit).
+      const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late + (lift ? 0 : 2 * SLOP);
       // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals. An overlap at the start is 0.
-      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2]), s = f64();
+      const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2], +!lift), s = f64();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const dist = Math.max(0, s[S + 2 * i + 1] * way - late), key = keyOf.get(s[S + 2 * i])!;
+        if (dist > max) continue;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
@@ -263,6 +266,19 @@ function wrap(st: State): BackendWorld {
       if (PROFILE) { M._k3_world_profile(world); const s = f64(); for (let i = 0; i < 23; i++) PROFILE[i] += s[S + i]; profiled++; if (env?.KILN_BOX3D_PROFILE === 'steps') { const err = (globalThis as unknown as { process: { stderr: { write(s: string): void } } }).process.stderr; err.write(`step ${profiled}: ${[...s.subarray(S, S + 23)].map((v) => v.toFixed(2)).join(' ')}\n`); const c = M as unknown as { _k3_world_colors?(w: number): void }; if (c._k3_world_colors) { c._k3_world_colors(world); err.write(`colors ${[...f64().subarray(S, S + 24)].join(' ')}\n`); } } }
     },
     loadLifts: true,
+    near: NEAR,
+    braced(key: number): number[] {
+      const me = h(key), n = M._k3_body_contacts(me), s = f64(), sum = BRACED;
+      sum[0] = sum[1] = sum[2] = 0;
+      for (let i = 0; i < n; i++) {
+        const o = S + 8 * i, first = s[o] === me;
+        if (s[o + (first ? 3 : 2)] !== 0) continue;
+        // The normal goes from A to B: what A gives B goes along it, what B gives A against it.
+        const k = first ? -s[o + 7] : s[o + 7];
+        sum[0] += k * s[o + 4]; sum[1] += k * s[o + 5]; sum[2] += k * s[o + 6];
+      }
+      return sum;
+    },
     touching(key: number): { key: number; j: number[] }[] {
       const n = M._k3_body_contacts(h(key));
       if (!n) return NONE;
