@@ -1,10 +1,10 @@
-# 물리 줄의 인계 7 (2026-12-23 07:2x UTC, session_013tULnSJThbpoZmMD2ceeQt): 여기서 시작
+# 물리 줄의 인계 7 (2026-12-23 06:48 UTC, session_013tULnSJThbpoZmMD2ceeQt): 여기서 시작
 
 문맥이 513k에 닿아 넘긴다(한도 340k를 늦게 보았다). 제 말이고 확인할 정보다. 아래 "인계 6"의 "#555가 main에 들어간 뒤"는 이것이 대신한다.
 
 ## 지금 (병합 차례대로)
 
-1. **#555** `claude/phys-four` d789a5a: 허브의 말로는 서준이 06:34 UTC에 병합을 허락했고 열차를 기다린다. 07:20쯤에는 아직 병합 전이었다.
+1. **#555** `claude/phys-four` d789a5a: 허브의 말로는 서준이 06:34 UTC에 병합을 허락했고 열차를 기다린다. 06:48에는 아직 병합 전이었다.
 2. **#554**: #555(d789a5a)와 합친 나무는 606376e(`f550408^1`)이다. 충돌이 없었다. main에 #555가 들어가면 main을 합치고(squash라 나는 충돌은 이쪽 것), 밑을 main으로 바꾸고 `claude/floor-sink`로 민다.
 3. **#536**: `claude/lifts-sink` f550408 = 2번 + `claude/lifts-last` dda3baa + 고정 관절 고침. 엔진은 C 나무에서 합쳐 다시 지었다. 물리 시험 18파일 통과, 고정 해시는 인계 5의 표와 같다(1387c8f5, 54605f0d). **안 한 것**: 전체 시험, #555와 견준 틱, 검토자의 `hero.ts`·`same.ts`·`floor.ts`를 합친 판에서.
    - `b3_isFast`는 `onlyWalkers && nearWalker`일 때만 내린다. 바로 돌린 몸체에서 내리면 `b3FinalizeBodiesTask`가 경계를 다시 넓힌다.
