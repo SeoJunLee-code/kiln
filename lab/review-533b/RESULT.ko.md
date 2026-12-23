@@ -53,4 +53,6 @@ B를 권한다. 잃는 것은 Q의 열 판인데 main보다는 낫다. Box3D에�
 
 ## 확인하지 못한 것
 
-Box3D의 `build.sh --check`(CI가 한다), 비공개 관절 장면(열쇠가 아직 안 옴), 브라우저, macOS와 Windows.
+Box3D의 `build.sh --check`(CI가 한다), 브라우저, macOS와 Windows.
+
+비공개 관절 장면은 뒤에 돌렸다: 412개 값에서 #532와 main보다 나빠진 것 0(`review-543/RESULT.ko.md`의 덧붙임).

@@ -46,4 +46,6 @@
 
 ## 확인하지 못한 것
 
-비공개 `flat.ts`의 `joint/`와 `break/`(열쇠가 아직 안 옴), 새 head의 시간(접촉은 그대로이고 관성을 더하는 고리만 준다), 브라우저, macOS와 Windows.
+새 head의 시간(접촉은 그대로이고 관성을 더하는 고리만 준다), 브라우저, macOS와 Windows.
+
+비공개 `flat.ts`의 `joint/`와 `break/`는 뒤에 돌렸다: 39개 값에서 main보다 나빠진 것 0(`review-543/RESULT.ko.md`의 덧붙임).

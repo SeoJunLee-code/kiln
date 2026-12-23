@@ -12,7 +12,7 @@
 - #543이 #533~#535를 다 담은 모은 가지(`claude/phys-bundle`)다. 고친 head에서 달라져야 할 것은 `joint spring`과 팽팽한 고리가 있는 장면뿐이다: `springs.ts --part G`(Box2D ca3edf0a, Box3D 9d8102fb. Box2D는 팽팽한 고리의 식이 바뀌면 달라질 수 있다), `layers.ts --part F`(2D 24359be2, 3D db88eaa2), `mesh.ts --part R`(Box3D 8bf55510)이 b3519bd3과 같으면 나머지는 이어진다.
 - #529와 합친 판에서 `layers.ts --part T`가 0이어야 한다(지금은 33 / 360, #529가 고치는 것).
 - #536은 서준의 답을 기다려 맨 뒤다. 3c의 글(`review-536/`)을 본다.
-- 아직 못 돌린 것: 비공개 `review-399-private/joints.ts`, `flat.ts`의 `joint/`와 `break/`. 열쇠가 오지 않았다.
+- 비공개 `joints.ts`(3D, 412값)와 `flat.ts`의 `joint/`, `break/`(39값)는 b3519bd3에서 나빠진 것 0. 씨앗 `4b1`, `4b2`는 썼다. 2D의 관절 식이 고쳐지면 `flat.ts` 쪽만 다시. 열쇠는 앞의 두 검토자가 직접 준다. `joints.ts`는 `--runs 20` 하나가 1분쯤이니 넷으로 나눠 뒤에서 돌린다.
 
 ## 걸려 넘어진 곳 (보탬)
 
