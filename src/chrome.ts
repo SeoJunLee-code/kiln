@@ -159,7 +159,11 @@ export function launchArgs(options: LaunchOptions, profile: string): string[] {
     '--force-device-scale-factor=1', '--force-color-profile=srgb', ...AWAKE,
     // A page answered over DevTools (OpenOptions `serve`) has no address of its own, and Chrome kept it from
     // opening a socket to 127.0.0.1 (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS): the relay of a network game.
-    '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets',
+    // On macOS Chrome makes a copy of itself as it starts and removes it as it ends, and the copy's program is a second name
+    // (hard link) of the one in /Applications. macOS checks a program's signature by a name it has, and when that was the copy's
+    // and just gone it ended the browser that was starting: SIGKILL in 7 starts of 60 with a second name that came and went, in
+    // none of 60 without (macos-latest, 2026-12-23). The copy is for a Chrome that is updated while it runs; these run briefly.
+    '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,MacAppCodeSignClone',
     // A CI container has no user namespace for the sandbox; the pages opened here are the engine's own.
     ...(process.env.CI ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
@@ -186,10 +190,9 @@ export const launches = (): readonly Started[] => starts;
 class Died extends Error {}
 
 /**
- * Starts a browser. One that a signal ends before it is up is started once more, and that is said on stderr: on macOS CI it
- * was seen twice in 846 runs (2026-12-21 and 22), the second time within 125 ms; nothing of ours was found that could have sent the
- * signal, and 1,772 starts made there to find out why all came up. Nothing else is tried again: not a browser that exits with a code, is too slow, or
- * is asked to stop (Ctrl-C reaches it too).
+ * Starts a browser. One that a signal ends before it is up is started once more, and that is said on stderr: macOS does it to a
+ * Chrome that starts while another's copy of itself goes (`launchArgs`); ours make none, but a person's own Chrome does.
+ * Nothing else is tried again: not a browser that exits with a code, is too slow, or is asked to stop (Ctrl-C reaches it too).
  */
 export async function launch(options: LaunchOptions = {}): Promise<Browser> {
   try { return await startOne(options); } catch (e) {
@@ -198,6 +201,12 @@ export async function launch(options: LaunchOptions = {}): Promise<Browser> {
     return startOne(options);
   }
 }
+
+/** On macOS, whether the browser's program has a second name now, that of a running Chrome's copy of itself (`launchArgs`): for a start that a signal ended. */
+const copied = (exe: string): string => {
+  if (process.platform !== 'darwin') return '';
+  try { const n = statSync(exe).nlink; return ` (its program has ${n} name${n === 1 ? '' : 's: a copy that a running Chrome made of itself shares it'})`; } catch { return ' (its program is gone)'; }
+};
 
 async function startOne(options: LaunchOptions): Promise<Browser> {
   const exe = findChrome();
@@ -255,7 +264,7 @@ async function startOne(options: LaunchOptions): Promise<Browser> {
     // Which signal: SIGTRAP, SIGABRT and SIGSEGV are the browser's own, SIGKILL is another's or the system's.
     child.once('exit', (code, signal) => {
       clearTimeout(timer);
-      const said = `browser ${signal ? `ended by ${signal}` : `exited with ${code}`} ${Math.round(performance.now() - spawned)} ms after it was started: ${seen.slice(-300) || 'it printed nothing'}`;
+      const said = `browser ${signal ? `ended by ${signal}` : `exited with ${code}`} ${Math.round(performance.now() - spawned)} ms after it was started${signal ? copied(exe) : ''}: ${seen.slice(-300) || 'it printed nothing'}`;
       fail(signal && !['SIGINT', 'SIGTERM', 'SIGHUP'].includes(signal) ? new Died(said) : new Error(said));
     });
   }).catch(abandon);

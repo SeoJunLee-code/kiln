@@ -136,7 +136,7 @@ async function main(): Promise<void> {
         const row: Row = { game: name, kind: `${three ? '3D' : '2D'}${physics && ` ${physics}`}`, link: link.length, net, ready: [], picture: [], played: [] };
         for (let r = 0; r < rounds; r++) {
           process.stderr.write(`\r${name} ${net} ${r + 1}/${rounds}        `);
-          const browser = await launch({ timeout: 120000, args: ['--ignore-certificate-errors', '--enable-unsafe-swiftshader', '--disable-background-networking', '--disable-features=LocalNetworkAccessChecks,IsolateSandboxedIframes', ...process.getuid?.() === 0 ? ['--no-sandbox'] : []] });
+          const browser = await launch({ timeout: 120000, args: ['--ignore-certificate-errors', '--enable-unsafe-swiftshader', '--disable-background-networking', '--disable-features=LocalNetworkAccessChecks,IsolateSandboxedIframes,MacAppCodeSignClone', ...process.getuid?.() === 0 ? ['--no-sandbox'] : []] });
           try {
             const p = await browser.open('about:blank', null, { init: INIT(three) });
             await p.send('Emulation.setDeviceMetricsOverride', SCREEN);

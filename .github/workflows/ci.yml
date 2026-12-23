@@ -136,6 +136,14 @@ jobs:
         # How long each browser start took (src/chrome.ts), for the next start that is slow.
         env:
           KILN_LAUNCH_TIMES: ${{ github.workspace }}/launches.jsonl
+      # A browser that a signal ended as it started (src/chrome.ts says so): what macOS wrote of it. Its kernel names a program whose
+      # signature it refused (AMFI) and one it ended for memory (memorystatus).
+      - name: What macOS says of a browser it ended
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          grep "browser ended by SIG" part/tests.log || exit 0
+          log show --last 20m --style compact --info --predicate '(process == "kernel" OR process == "amfid") AND (eventMessage CONTAINS "AMFI: " OR eventMessage CONTAINS "not valid" OR eventMessage CONTAINS "signature validation failed" OR eventMessage CONTAINS "memorystatus: kill")' | { grep -v 'non-fatal' || echo 'nothing'; } | tail -60 | cut -c1-400
       - name: Slowest browser starts
         if: ${{ !cancelled() }}
         shell: bash
