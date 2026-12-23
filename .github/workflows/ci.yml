@@ -143,7 +143,7 @@ jobs:
         shell: bash
         run: |
           grep "browser ended by SIG" part/tests.log || exit 0
-          log show --last 20m --style compact --info --predicate '(process == "kernel" OR process == "amfid") AND (eventMessage CONTAINS "AMFI: " OR eventMessage CONTAINS "not valid" OR eventMessage CONTAINS "signature validation failed" OR eventMessage CONTAINS "memorystatus: kill")' | grep -v 'non-fatal' | tail -60 | cut -c1-400
+          log show --last 20m --style compact --info --predicate '(process == "kernel" OR process == "amfid") AND (eventMessage CONTAINS "AMFI: " OR eventMessage CONTAINS "not valid" OR eventMessage CONTAINS "signature validation failed" OR eventMessage CONTAINS "memorystatus: kill")' | { grep -v 'non-fatal' || echo 'nothing'; } | tail -60 | cut -c1-400
       - name: Slowest browser starts
         if: ${{ !cancelled() }}
         shell: bash
