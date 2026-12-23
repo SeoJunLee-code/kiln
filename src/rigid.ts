@@ -592,8 +592,9 @@ function lay(w: World, link: Link, m: number): void {
   /*surface*/
   // How far a body falls in the half cell it goes on under other ground beside it. Too little is not under what a crate sinks in, or is
   // taken for a straight line; too much throws the crate up. Measured: 0.03 is best on Box2D (no crate of 48 was off by 5%), else 0.08.
-  // `beyond`: how far, in cells, a broad piece slopes away under other ground; wider where it falls as far as that.
-  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s), beyond = depth > 4 * (world.boxes ? fall : LOW * s) ? (world.boxes ? 0.4 : SLOPE) : 0;
+  // `beyond`: how far, in cells, a broad piece goes on under other ground: its slope (wider where it falls as far as `fall`), and first
+  // 0.05 level, so that by an edge both lie level for a tenth of a cell: where they only met there, a crate tipped into the floor for some ticks.
+  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s), beyond = depth > 4 * (world.boxes ? fall : LOW * s) ? (world.boxes ? 0.4 : SLOPE + RIM[1]) : 0;
   /** Whether a broad piece slopes at a side with this mark: where a backend takes boxes alone, only under other ground. */
   const sloped = (mark: number): boolean => slopes || (mark & 3) === 3;
   /*/surface*/

@@ -248,7 +248,7 @@ test('surface: on tiles the ice is where its characters are', () => {
 });
 
 // The bodies themselves, taken from a backend that only writes them down: random floor plans of ice (~) and other ground (#).
-test('surface: on a floor plan each place is under the level part of a body of its own ground, and under none of the other', () => {
+test('surface: on a floor plan each place is under the level part of a body of its own ground, and of the other only within 0.05 of an edge', () => {
   let seed = 5;
   const rnd = (n: number): number => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % 65521) % n;
   for (const boxes of [false, true]) for (let run = 0; run < 150; run++) {
@@ -273,7 +273,10 @@ test('surface: on a floor plan each place is under the level part of a body of i
       for (let z = 0.03; z < R; z += 0.094) for (let x = 0.03; x < C; x += 0.094) {
         const ch = at(x, z), on = level.filter((l) => x > l.x0 - 1e-6 && x < l.x1 + 1e-6 && z > l.z0 - 1e-6 && z < l.z1 + 1e-6);
         if (ch === '.') continue;
-        for (const l of on) assert.equal(l.ch, ch, `${says}${l.ch} is level on ${ch} at ${x}, ${z}`);
+        const by = (d: number): string => [-d, 0, d].flatMap((a) => [-d, 0, d].map((b) => at(x + a, z + b))).join('');
+        for (const l of on) assert.ok(l.ch === ch || by(0.0501).includes(l.ch), `${says}${l.ch} is level on ${ch} at ${x}, ${z}`);
+        // By an edge between two whole cells both are: where they only met there, a slow crate tipped into the floor as it went over (12 of 12,000).
+        if (!boxes && !by(0.3).includes('.')) for (const other of ['~', '#']) if ([[0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]].some(([a, b]) => at(x + a, z + b) === other)) assert.ok(on.some((l) => l.ch === other), `${says}${other} ends before ${x}, ${z}`);
         // (The rim is 0.05 of a cell in.)
         if (!boxes && [-0.06, 0, 0.06].every((a) => [-0.06, 0, 0.06].every((b) => at(x + a, z + b) !== '.'))) assert.ok(on.length, `${says}nothing level at ${x}, ${z}`);
       }
