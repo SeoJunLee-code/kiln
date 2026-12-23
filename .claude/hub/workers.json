@@ -1157,6 +1157,20 @@
       "lane": "physics-wasm",
       "state": "active",
       "id": "session_013tULnSJThbpoZmMD2ceeQt"
+    },
+    {
+      "title": "What #555 costs, taken back: floors with holes, big floor maps, crates on a floor's edge, terrain meshes, a hundred heroes ($0)",
+      "kind": "core",
+      "lane": "physics-floor",
+      "state": "active",
+      "id": "session_013tULnSQ9W2KMP5ct6GiBFS"
+    },
+    {
+      "title": "3D threads in the browser (#498) on the new physics, and why Safari's slowest tick grows ($0)",
+      "kind": "core",
+      "lane": "web-threads",
+      "state": "active",
+      "id": "session_013tULnPQ3xkg2iQnU5ZqU5Y"
     }
   ]
 }
