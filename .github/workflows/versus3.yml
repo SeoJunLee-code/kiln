@@ -6,6 +6,8 @@ name: versus3
 # One command: with fake=no it spends money. "Re-run failed jobs" goes on where it stopped: what was spent is read from what the first try kept.
 #   gh api -X POST repos/{owner}/{repo}/actions/workflows/versus3.yml/dispatches -f ref=main -f 'inputs[commit]=...' -f 'inputs[set]=small' -f 'inputs[fake]=no'
 on:
+  push:
+    branches: [claude/versus-rehearsal]
   workflow_dispatch:
     inputs:
       commit:
@@ -29,7 +31,7 @@ permissions:
 
 env:
   FAKE: ${{ inputs.fake == 'no' && '' || '--rehearse' }}
-  FIRST: ${{ inputs.first == 'yes' && '--first' || '' }}
+  FIRST: ${{ true && '--first' || '' }}
   SET: ${{ inputs.set || 'step' }}
   REP: ${{ inputs.rep || '1' }}
   # Outside the checkout: an agent that looks at where its tools are, or around its folder, does not meet the checkers.
@@ -41,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ${{ fromJSON(inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+        arm: ${{ fromJSON(true && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -102,7 +104,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ${{ fromJSON(inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+        arm: ${{ fromJSON(true && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
         game: [snake, memory-cards, bowling, pinball, frogger, first-person-maze]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
