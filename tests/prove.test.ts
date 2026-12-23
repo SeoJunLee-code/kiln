@@ -103,7 +103,7 @@ test('prove: the key tables are the player page\'s, and the page takes no key fo
   assert.doesNotMatch(src, /e\.key === 'p'/);
 });
 
-test('prove: a click reaches a button, a scene opens 0.6 s after it is asked for, and each stretch replays with run', async () => {
+test('prove: a click reaches a button, a scene opens 0.1 s after its button is pressed, and each stretch replays with run', async () => {
   const dir = folder({ 'title.kiln': TITLE, 'level.kiln': LEVEL });
   const g = await Game.open(dir);
   assert.equal(g.entry, 'title.kiln');
@@ -112,9 +112,9 @@ test('prove: a click reaches a button, a scene opens 0.6 s after it is asked for
   p.click(10, 10); // nothing there
   p.wait(0.1);
   p.click('Start');
-  p.wait(0.3);
+  p.wait(0.05);
   assert.ok(p.screen().has('Start'), 'the old scene is still shown for a moment');
-  p.wait(0.5);
+  p.wait(0.1);
   assert.ok(p.screen().has('Coins: 0'), p.screen().read());
   const ev = p.evidence();
   assert.equal(ev.segments.length, 2);
@@ -124,6 +124,27 @@ test('prove: a click reaches a button, a scene opens 0.6 s after it is asked for
   assert.equal(r.hash, ev.segments[0].hash);
   const again = await replay(ev, dir);
   assert.ok(again.ok, again.lines.join('\n'));
+});
+
+test('prove: what is not a button shows its scene 0.6 s longer, and a key held on is pressed in the next scene once the keyboard repeats it', async () => {
+  const g = await Game.open(folder({
+    'a.kiln': 'world hz=60\nentity go\n  pos 0 0\n  box 2 1\n  label A\n  button on load:b.kiln key=enter\n',
+    'b.kiln': 'world hz=60\nentity word\n  pin center\n  label B\nentity go\n  pos 0 2\n  box 2 1\n  button on emit:end key=enter\nentity out\n  when end load:c.kiln\n',
+    'c.kiln': 'world hz=60\nentity word\n  pin center\n  label C\n',
+    'kiln.json': '{"start":"a.kiln"}',
+  }));
+  const p = Player.open(g);
+  p.tap('Enter').wait(0.5);
+  assert.ok(p.screen().has('B'), `one press goes on by one scene: ${p.screen().read()}`);
+  p.tap('Enter').wait(0.3);
+  assert.ok(p.screen().has('B'), 'time to see why');
+  p.wait(0.3);
+  assert.ok(p.screen().has('C'));
+  const q = Player.open(g);
+  q.keyDown('Enter').wait(0.4);
+  assert.ok(q.screen().has('B') && !q.evidence().segments.at(-1)!.input, 'not repeated yet');
+  q.wait(0.2);
+  assert.match(q.evidence().segments.at(-1)!.input, /enter down/);
 });
 
 test('prove, page v1 (before #146): P pauses the page (the game is not told), R starts the scene again, keys off the table send nothing', async () => {

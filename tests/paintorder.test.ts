@@ -31,12 +31,14 @@ const check = async (sprite: string): Promise<string> => (await command('check',
 
 // ---- 3D: a box that is not drawn ----
 
-/** The eye is inside the player's own box, 0.1 behind its middle, and looks at an orange crate. */
+/** The eye is a thing of its own inside the player's box, 0.1 behind its middle, and looks at an orange crate. (Of an eye inside its own box that box is never drawn: tests/screen.test.ts.) */
 const FIRST = (player: string): string => `world hz=60
 entity player
   pos -0.5 -1.5 -0.5
   box 1 1 1
   ${player}
+entity head
+  pos 0 -1 0
   eye 0 0 0.1
 entity crate
   pos -2 -2 -6
