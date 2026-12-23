@@ -30,7 +30,7 @@ if (cmd === 'score') {
   const bin = mkdtempSync(join(tmpdir(), 'page-bin-')); writeFileSync(join(bin, 'kiln'), `#!/bin/sh\nexec '${process.execPath}' '${join(here, '../../src/cli.ts')}' "$@"\n`, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CHROME: findChrome() }, ask = (d: string): [boolean, number] => { const t = performance.now(), r = spawnSync('timeout', ['60', './verify'], { cwd: d, env, stdio: 'ignore' }); return [r.status !== 0, (performance.now() - t) / 1000]; };
   const [wrong, first] = ask(dir); if (wrong) throw new Error('verify says the game as it is is wrong');
-  const lines = [...Map.groupBy(sources(dir, way).flatMap((f) => defects(f, readFileSync(join(dir, f), 'utf8'))), (d) => `${d.file} ${d.line}`).values()], next = rng(`${SEED} slips`), secs: number[] = [first]; let caught = 0, n = 0;
+  const lines = [...Map.groupBy(sources(dir, way).flatMap((f) => defects(f, readFileSync(join(dir, f), 'utf8'), way)), (d) => `${d.file} ${d.line}`).values()], next = rng(`${SEED} slips`), secs: number[] = [first]; let caught = 0, n = 0;
   for (const want = Number(flag('--n') ?? 30); n < want && lines.length; n++) {
     const l = lines.splice(Math.floor(next() * lines.length), 1)[0], d = l[Math.floor(next() * l.length)], t = mkdtempSync(join(tmpdir(), 'page-slip-'));
     try { cpSync(dir, t, { recursive: true }); const text = readFileSync(join(t, d.file), 'utf8').split('\n'); text[d.line - 1] = d.to; writeFileSync(join(t, d.file), text.join('\n')); const [no, s] = ask(t); secs.push(s); if (no) caught++; else if (process.argv.includes('--say')) console.log(`  ${d.from.trim().slice(0, 100)} => ${d.to.trim().slice(0, 100)}`); } finally { rmSync(t, { recursive: true, force: true }); }

@@ -27,7 +27,7 @@ export const hueOf = ([r, g, b]: number[]): [number, number] => { const hi = Mat
 export const SOLID = 2048;
 interface Shape { subs: number[][]; id: number; odd?: boolean; clip?: number }
 /** Words as they are on the screen, in its pixels: the middle of the box they take. */
-export interface Said { text: string; x: number; y: number; w: number; h: number; color: string }
+export interface Said { text: string; x: number; y: number; w: number; h: number; color: string; /** The number of its colour. */ id: number }
 /** Every call on the pen and every value set, to be done again on a real canvas. */
 export type Call = [string, ...unknown[]];
 
@@ -122,7 +122,7 @@ export class Pen {
     let at = al === 'center' ? x - w / 2 : al === 'right' || al === 'end' ? x - w : x; const top = base === 'middle' ? y - z * 0.36 : /top|hanging/.test(base as string) ? y + z * 0.1 : base === 'bottom' ? y - z * 0.92 : y - z * 0.72;
     const mid = this.to(at + w / 2, top + z * 0.36), k = Math.abs(this.m[0]) + Math.abs(this.m[1]);
     if (!s.trim()) return;
-    if (this.ink(style) > 0) this.said.push({ text: s, x: mid[0], y: mid[1], w: w * k, h: z * 0.72 * k, color: String(style) });
+    const id = this.ink(style); if (id > 0) this.said.push({ id, text: s, x: mid[0], y: mid[1], w: w * k, h: z * 0.72 * k, color: String(style) });
     const strokes: number[][] = [];
     for (const c of s) { const a = wide(c) * z; if (c.trim()) { const t = Math.max(1, z * 0.09); strokes.push(this.quad(at + a * 0.12, top, t, z * 0.72)); if (a > z * 0.3) strokes.push(this.quad(at + a * 0.72, top, t, z * 0.72)); } at += a; }
     if (strokes.length) this.put(strokes, style);
@@ -145,8 +145,22 @@ export class Pen {
     }
     this.fresh = true; return ids;
   }
+  /** The words a player can read now: within the view by more than half, and not painted over. After look(). */
+  read(): Said[] {
+    return this.said.filter((s) => {
+      const [a, b, c, d] = [Math.max(0, Math.floor(s.x - s.w / 2)), Math.max(0, Math.floor(s.y - s.h / 2)), Math.min(W, Math.ceil(s.x + s.w / 2)), Math.min(H, Math.ceil(s.y + s.h / 2))];
+      if (c - a <= s.w / 2 || d - b <= s.h / 2) return false; let n = 0; for (let y = b; y < d; y++) for (let i = y * W + a; i < y * W + c; i++) if (this.ids[i] === s.id) n++; return n > 0.04 * (c - a) * (d - b);
+    });
+  }
+  /** The middle of the one shape that a patch is, not rounded to pixels. */
+  middle(s: Spot): number[] | undefined {
+    for (const { subs } of this.shapes) { let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity]; for (const q of subs) for (let i = 0; i < q.length; i += 2) { a = Math.min(a, q[i]); c = Math.max(c, q[i]); b = Math.min(b, q[i + 1]); d = Math.max(d, q[i + 1]); } if (Math.abs(a - s.x) < 1 && Math.abs(b - s.y) < 1 && Math.abs(c - s.x - s.w) < 1 && Math.abs(d - s.y - s.h) < 1) return [(a + c) / 2, (b + d) / 2]; }
+    return undefined;
+  }
   /** Something else than this pen changed what is to be seen (the solids). */
   stale(): void { this.fresh = false; }
+  /** What was painted is what was there before. */
+  keep(): void { this.fresh = true; }
 }
 for (const f of FIELDS) Object.defineProperty(Pen.prototype, f, { get(this: Pen) { return this.get(f); }, set(this: Pen, v) { this.set(f, v); } });
 
@@ -194,15 +208,18 @@ export function view(eye: Eye): (p: number[]) => [number, number, number] {
 const depth = new Float32Array(W * H);
 /** The solids as the eye sees them, nearest first: which one is at each pixel. */
 function render(ids: Uint16Array, solids: Solid[], eye: Eye, meshes: Meshes): void {
-  depth.fill(0); const see = view(eye), NEAR = 0.05;
+  depth.fill(0); const see = view(eye), NEAR = 0.05, half = (eye.fov * PI) / 360, slope = sin(half) / cos(half);
   solids.forEach((s, n) => {
-    const q = s.rot, faces = s.mesh ? facesOf(meshes.get(s.mesh)!) : CUBE;
-    const put = (p: number[]): number[] => { let [x, y, z] = [p[0] * s.size[0], p[1] * s.size[1], p[2] * s.size[2]]; if (q) { const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x); [x, y, z] = [x + q[3] * tx + q[1] * tz - q[2] * ty, y + q[3] * ty + q[2] * tx - q[0] * tz, z + q[3] * tz + q[0] * ty - q[1] * tx]; } return [x + s.p[0], y + s.p[1], z + s.p[2]]; };
+    // Wholly behind the eye, or beside what it sees: a ball round the thing is.
+    const [mx, my, mz] = see(s.p), big = Math.sqrt(s.size[0] ** 2 + s.size[1] ** 2 + s.size[2] ** 2) / 2;
+    if (mz < NEAR - big) return;
+    if (mz > big + NEAR) { const k = H / 2 / slope / mz, r = (big * k * Math.sqrt(1 + slope * slope * (W * W / H / H + 1)) * mz) / (mz - big) + 2; if (mx + r < 0 || mx - r > W || my + r < 0 || my - r > H) return; }
+    const q = s.rot, faces = s.mesh ? facesOf(meshes.get(s.mesh)!) : CUBE, [sx, sy, sz] = s.size, [px, py, pz] = s.p;
+    const put = (p: number[]): number[] => { let x = p[0] * sx, y = p[1] * sy, z = p[2] * sz; if (q) { const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x); x += q[3] * tx + q[1] * tz - q[2] * ty; y += q[3] * ty + q[2] * tx - q[0] * tz; z += q[3] * tz + q[0] * ty - q[1] * tx; } return [x + px, y + py, z + pz]; };
     for (const face of faces) {
-      let pts = face.map(put); const z = pts.map((p) => see(p)[2]);
-      if (z.every((v) => v < NEAR)) continue;
-      if (z.some((v) => v < NEAR)) { const cut: number[][] = []; pts.forEach((p, i) => { const j = (i + 1) % pts.length; if (z[i] >= NEAR) cut.push(p); if ((z[i] >= NEAR) !== (z[j] >= NEAR)) { const t = (NEAR - z[i]) / (z[j] - z[i]); cut.push(p.map((v, a) => v + (pts[j][a] - v) * t)); } }); pts = cut; }
-      const v = pts.map(see);
+      const pts = face.map(put); let v = pts.map(see), behind = 0; for (const p of v) if (p[2] < NEAR) behind++;
+      if (behind === v.length) continue;
+      if (behind) { const cut: number[][] = []; pts.forEach((p, i) => { const j = (i + 1) % pts.length, a = v[i][2], b = v[j][2]; if (a >= NEAR) cut.push(p); if ((a >= NEAR) !== (b >= NEAR)) { const t = (NEAR - a) / (b - a); cut.push(p.map((w, k) => w + (pts[j][k] - w) * t)); } }); v = cut.map(see); }
       for (let i = 1; i + 1 < v.length; i++) triangle(ids, v[0], v[i], v[i + 1], SOLID + n);
     }
   });

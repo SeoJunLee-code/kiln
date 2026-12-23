@@ -47,7 +47,9 @@ export async function mock(script: (n: number, tools: string[]) => Say, tokens =
 export function rehearsal(g: Go, run: string): (n: number) => Say {
   const right = join(run, '..', 'right'), sh = (command: string, more: object = {}): Say => ({ tool: 'Bash', input: { command, ...more } }), game = join(run, 'game');
   const page = PAGE && g.way === 'kiln';
-  cpSync(page ? join(import.meta.dirname, '..', 'page', existsSync(join(import.meta.dirname, '..', 'page', g.game)) ? g.game : 'snake') : refDir(g.game, g.way), right, { recursive: true });
+  // A game nobody wrote this way beforehand (those of an exam are not to be): any other stands in. It tries the tools; what it scores says nothing.
+  const pages = join(import.meta.dirname, '..', 'page'), own = join(pages, g.game);
+  cpSync(page ? (existsSync(own) ? own : join(pages, 'snake')) : refDir(g.game, g.way), right, { recursive: true });
   const scene = readdirSync(right).find((f) => f.endsWith('.kiln')) ?? '', way: Record<string, Say[]> = {
     web: [sh('npm view three version && command -v chrome'), sh(`python3 -m http.server 8123 --directory ${game}`, { run_in_background: true }), sh('for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf --noproxy "*" http://localhost:8123/ >/dev/null && exit 0; sleep 0.5; done; exit 1'),
       { tool: 'mcp__browser__browser_navigate', input: { url: 'http://localhost:8123/' } }, { tool: 'mcp__browser__browser_press_key', input: { key: 'Enter' } }, { tool: 'mcp__browser__browser_take_screenshot', input: {} }],

@@ -82,7 +82,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
   const began = performance.now(), src = readFileSync(join(dir, 'game.js'), 'utf8'), lines = src.split('\n'), at = (n: number): string => { const t = (lines[n - 1] ?? '').trim(); return `${n}: ${t.length > 100 ? `${t.slice(0, 98)}..` : t}`; };
   const backend = backendOf(src), threads = Array.from({ length: Math.max(2, Math.min(8, availableParallelism())) }, () => new Thread(backend)), said: string[] = [];
   try {
-    const j = await threads[0].ask<Judged>({ kind: 'judge', src, ms: o.slips === 0 ? 60000 : 4000 }, o.slips === 0 ? 120000 : 20000);
+    const j = await threads[0].ask<Judged>({ kind: 'judge', src, ms: o.slips === 0 ? 60000 : 10000 }, o.slips === 0 ? 120000 : 20000);
     if (!j) return { text: `BROKEN  it does not come to an end within ${o.slips === 0 ? 120 : 20} s`, code: 2 };
     if ('error' in j) return { text: `BROKEN  ${String(j.error)}`, code: 2 };
     if (j.broken) return { text: `BROKEN  ${j.broken.why}${j.broken.line ? `\n  ${at(j.broken.line)}` : ''}`, code: 2 };
@@ -94,7 +94,8 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     const looks = (async (): Promise<Buffer | undefined> => {
       if (!o.eyes || (!wants && o.page === false)) return undefined;
       const image = wants ? await o.eyes.sheet(files, shots) : undefined;
-      if (o.page !== false) { const [there, here] = [await o.eyes.state(files, SEED, STEPS, script), await threads[0].ask<string>({ kind: 'state', src, seed: SEED, steps: STEPS, keys: script }, 5000)]; if (there.startsWith('error')) j.own.push({ name: 'the page runs in a browser', line: 0, ok: false, why: there, steps: STEPS }); else if (there === 'late') blind = 'NOT CHECKED: whether the page runs in a browser (it did not answer within 10 s)'; else if (typeof here === 'string' && there !== here) j.own.push({ name: 'the page plays as the checks do', line: 0, ok: false, why: `after ${STEPS} steps a browser is elsewhere than the checks: ${firstOdd(here, there)}`, steps: STEPS }); }
+      // How wide words are is each machine's own: a game that measures them may stand elsewhere here and there, and is not wrong for it.
+      if (o.page !== false) { const [there, here] = [await o.eyes.state(files, SEED, STEPS, script), await threads[0].ask<string>({ kind: 'state', src, seed: SEED, steps: STEPS, keys: script }, 5000)]; if (there.startsWith('error')) j.own.push({ name: 'the page runs in a browser', line: 0, ok: false, why: there, steps: STEPS }); else if (there === 'late') blind = 'NOT CHECKED: whether the page runs in a browser (it did not answer within 10 s)'; else if (typeof here === 'string' && there !== here && !/\bmeasureText\b/.test(src)) j.own.push({ name: 'the page plays as the checks do', line: 0, ok: false, why: `after ${STEPS} steps a browser is elsewhere than the checks: ${firstOdd(here, there)}`, steps: STEPS }); }
       return image;
     })();
     let seen = 0; looks.then(() => { seen = performance.now() - began; }, () => {});
@@ -110,6 +111,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
       const all = found.flatMap((x) => x!.missed).filter((m) => m.rank).sort((a, b) => b.rank - a.rank || b.other - a.other || a.line - b.line), seen = new Set<number>(), top = all.filter((m) => !seen.has(m.line) && seen.add(m.line)).slice(0, 6), pale = tried - caught - all.length;
       said.push(`${caught} of ${tried - pale} slips put into the game on purpose were noticed by a check.${top.length ? ' NOT CHECKED, these were not:' : ''}`, ...top.map((m) => `  ${m.line}: ${m.how}  in  ${m.near}`));
     }
+    else if (ms && j.checks.some((c) => c.ok)) said.push('NOT CHECKED: whether the checks would notice a slip in the game (no time was left to try one).');
     if (process.env.KILN_PAGE_TIMES) said.push(`judge ${Math.round(j.ms)} ms, slips ${Math.round(ms)} ms, picture and page ${Math.round(seen)} ms`);
     if (blind) said.push(blind);
     said.push(`(${((performance.now() - began) / 1000).toFixed(1)} s)`);
