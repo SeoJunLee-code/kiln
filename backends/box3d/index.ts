@@ -362,7 +362,7 @@ function wrap(st: State): BackendWorld {
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
       const fix = (globalThis as unknown as { k3fix?: number }).k3fix;
-      if (fix) { if (lab.n !== fix || st.threads !== fix) st.threads = hand(world, fix); M._k3_world_step(world, st.dt, SUBSTEPS); return; }
+      if (fix && fix > 0) { if (lab.n !== fix || st.threads !== fix) st.threads = hand(world, fix); M._k3_world_step(world, st.dt, SUBSTEPS); return; }
       const big = slots.size >= PAR_MIN;
       // (A big world that was calm goes back to as many when it is busy again. Where big worlds are not timed there is no mean to ask.)
       if (big && !st.tries.whole && THREADS > 1 && (TRY < 1 || st.tries.mean >= BUSY)) { st.threads = hand(world, first); st.tries = { ...untried(), whole: true }; }
@@ -381,6 +381,7 @@ function wrap(st: State): BackendWorld {
           } else if (--n.wait === 0) {
             n.wait = n.gap; n.now = n.then = n.at = 0;
             if (n.mean >= (st.threads > 1 ? BUSY / 2 : BUSY)) n.other = st.threads === 1 ? 2 : st.threads === THREADS || n.fewer ? st.threads - 1 : st.threads + 1;
+            if (fix === -2 && big && n.other === 1) n.other = THREADS > 2 ? 3 : 0;
             // A page starts the worker it lacks now, and the try waits until it is up.
             if (n.other > st.threads) M._k3_threads?.(n.other);
           }
