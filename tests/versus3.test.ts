@@ -146,10 +146,10 @@ test('versus3: the right Snake keeps every part of the request, as a page and in
 });
 
 test('versus3: what chance does while a check looks on is no fault of the game', { skip }, async () => {
-  // One right game in 119 began so, and was called wrong (#537's CI, 2026-12-23).
-  for (const x of [11, 12]) {
-    const c = breakIt({ game: 'snake', way: 'web', file: 'rules.js', from: '  feed(g, random);\n  return g;', to: `  g.food = [${x}, 6];\n  return g;`, breaks: 5, says: '' });
-    try { for (const k of (await score('snake', 'web', c.dir)).checks) assert.equal(k.v, 'pass', `${x}: ${k.n} ${k.why}`); } finally { c.drop(); }
+  // One right game in 119 begins so, and was called wrong (#537's CI, 2026-12-23); and one in 236 of those has the next food right behind the first (#545).
+  for (const cells of [[11], [12], [11, 12]]) {
+    const c = breakIt({ game: 'snake', way: 'web', file: 'rules.js', from: 'function feed(g, random) {', to: `function feed(g, random) {\n  g.first ??= ${JSON.stringify(cells)}; if (g.first.length) { g.food = [g.first.shift(), 6]; return; }`, breaks: 5, says: '' });
+    try { for (const k of (await score('snake', 'web', c.dir, { only: [2, 5] })).checks) assert.equal(k.v, 'pass', `${cells}: ${k.n} ${k.why}`); } finally { c.drop(); }
   }
   // Pairs side by side, one deal in fifteen: looking at the cards ended the first game, and "the end screen comes at once".
   for (const [order, only] of [['001122', 7], ['001220', 5]] as const) {
