@@ -222,6 +222,9 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 		w = worldCount++;
 	b3WorldDef def = b3DefaultWorldDef();
 	def.gravity = (b3Vec3){ gx, gy, gz };
+	// A contact is a spring: a body under a load W sinks in by W / (mass * (2 pi hertz)^2), so a tower of ten crates stood 25 mm low at
+	// Box3D's 30 Hz. 45 needs the contacts pushed twice a sub-step (box3d.patch, solver.c ITERATIONS).
+	def.contactHertz = 45.0f;
 	def.workerCount = workers < 1 ? 1 : (uint32_t)workers;
 #ifdef __EMSCRIPTEN_PTHREADS__
 	// Kiln's pool (above) runs the tasks; with one worker they run in the enqueue itself.
@@ -428,7 +431,7 @@ static b3Quat unitQuat( float x, float y, float z, float w )
 
 // type: 0 static, 1 kinematic, 2 dynamic. -1 when Box3D refuses the body (a position or speed not a number).
 K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, float qy, float qz, float qw, float vx, float vy,
-					   float vz, float wx, float wy, float wz, float damp, float spinDamp, int bullet )
+					   float vz, float wx, float wy, float wz, float damp, float spinDamp, int bullet, int walker )
 {
 	World* world = worlds + w;
 	int local;
@@ -452,6 +455,9 @@ K3 int k3_body_create( int w, int type, float x, float y, float z, float qx, flo
 	def.linearDamping = damp;
 	def.angularDamping = spinDamp;
 	def.isBullet = bullet != 0;
+	// A walker's contacts are found afresh every step: Box3D keeps the contact of two bodies that hardly moved, and a hero that comes over the
+	// edge of a crate a few millimetres a tick went on being pushed off it sideways.
+	def.enableContactRecycling = walker == 0;
 	def.userData = (void*)(intptr_t)( local + 1 );
 	Body* b = world->bodies + local;
 	b->id = b3CreateBody( world->id, &def );
@@ -632,6 +638,8 @@ typedef struct Cast
 	double dx, dy, dz;
 	// The box (centre, half sizes): an overlap at the start says no normal, and the box against the body's bounds says which way they meet.
 	double ox, oy, oz, hx, hy, hz;
+	// Twice Box3D's linear slop, as a part of the way.
+	double twice;
 } Cast;
 
 static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fraction, uint64_t material, int triangle, int child,
@@ -674,25 +682,39 @@ static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fract
 		if ( into <= 0.0 )
 			return -1.0f;
 	}
+	// Box3D stops a cast its linear slop short of a hull, but that far inside anything round (b3ShapeCast's target): there it is given
+	// back twice, along the way, and the row says for every shape how far the box is from touching less one slop.
+	b3ShapeType type = b3Shape_GetType( shapeId );
+	double at = fraction;
+	if ( fraction > 0.0f && ( type == b3_sphereShape || type == b3_capsuleShape ) )
+	{
+		double head = -( (double)normal.x * c->dx + (double)normal.y * c->dy + (double)normal.z * c->dz );
+		at -= c->twice / ( head > 0.1 ? head : 0.1 );
+		if ( at < 0.0 )
+			at = 0.0;
+	}
 	if ( c->count < c->capacity )
 	{
 		double* row = scratch + 2 * c->count++;
 		row[0] = (double)handleOf( c->world, body );
-		row[1] = fraction;
+		row[1] = at;
 	}
-	// The sweep goes on only up to this hit: nearer ones may still come.
-	return fraction;
+	// The sweep goes on only a little past this hit: nearer ones may still come, and a round one is found later than it is met.
+	double on = at + 2.0 * c->twice;
+	return on < 1.0 ? (float)on : 1.0f;
 }
 
-/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. */
+/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. `round`: what is
+round is told where it is (see castHit). */
 K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float oy, float oz, float tx, float ty, float tz, double dx,
-						  double dy, double dz )
+						  double dy, double dz, int round )
 {
 	b3Vec3 pts[8];
 	for ( int i = 0; i < 8; ++i )
 		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
-	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz };
+	double way = sqrt( (double)tx * tx + (double)ty * ty + (double)tz * tz );
+	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, round && way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
 	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
 	return c.count;
 }
@@ -737,7 +759,12 @@ static b3Transform frameOf( const double* f )
 K3 int k3_joint_create( int w, int kind, int a, int b, int ground )
 {
 	World* world = worlds + w;
-	b3JointDef base = { 0 };
+	// Over Box3D's own defaults: a base made of zeros says no stiffness either, and the joint then lets what it holds drift away (a bar on a
+	// hinge opened its pin by 102 mm in 10 s; until 2026-12-22). As stiff as a step carries, which box3d.patch says (joint.c b3PrepareJoint:
+	// 90 Hz at 60 ticks a second, 120 for a slider or a rope), at half Box3D's damping ratio of 2.
+	b3JointDef base = b3DefaultWeldJointDef().base;
+	base.constraintHertz = 240.0f;
+	base.constraintDampingRatio = 1.0f;
 	base.bodyIdA = idOf( a >= 0 ? a : ground );
 	base.bodyIdB = idOf( b );
 	base.localFrameA = frameOf( scratch );

@@ -22,7 +22,7 @@ const PARTS: Record<string, string> = {
   'proof/standard': '3d gltf hover nav rapier rules turnbox turned',
   // The test game of an optional part (tests/parts/NAME), built alone: the part comes with it and goes nowhere else.
   'parts/dof': '3d dof post', 'parts/fog': '3d fog', 'parts/gltfx': '3d gltf gltfx spot', 'parts/grade': '3d grade post',
-  'parts/shade': '3d shade spot', 'parts/spot': '3d spot',
+  'parts/shade': '3d shade spot', 'parts/sign': '3d hover parent sign turned ui', 'parts/spot': '3d spot',
 };
 
 test('gamesize: each Standard game carries only its own parts, and one without a physics backend stays small', { skip: rapier ? false : 'the optional backend is not installed' }, () => {

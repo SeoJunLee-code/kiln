@@ -1,0 +1,131 @@
+# A walk to four gates. What stands in the world: names over heads, boards, a poster, trees that are pictures.
+# What is on the screen at its place in the world: the gates' markers, three held at the edge of the view (pin edge).
+world gravity=0,20
+prefab tree
+  box 2.4 3.6 0.4
+  sprite image=tree.svg
+prefab post
+  box 0.2 3.6 0.2
+  sprite color=#5b4636
+prefab pad
+  box 3 0.1 3
+
+entity ground
+  pos -24 0 -24
+  box 48 1 48
+  solid
+  sprite color=#8fae7a
+entity path
+  pos -1.2 -0.02 -22
+  box 2.4 0.04 44
+  sprite color=#cdb98f
+entity hero
+  pos -0.4 -1.6 8
+  box 0.8 1.6 0.8
+  vel
+  body
+  ctrl 7 0 xz
+  sprite color=#e4572e
+  label Walker
+  eye 0 -5.2 9.5 drag=1
+
+entity house
+  pos -9 -4 -1
+  box 6 4 5
+  solid
+  sprite color=#e8d8b7
+entity roof
+  pos -9.4 -4.5 -1.4
+  box 6.8 0.5 5.8
+  sprite color=#8a3b2e
+entity poster
+  pos -8.3 -3.4 4.02
+  box 1.9 2.66 0.05
+  sprite image=poster.svg flat=1
+entity shopsign
+  pos -5.9 -3.3 4.02
+  box 2.6 0.9 0.1
+  sprite color=#17495f
+  label Tea_&_maps #f6e7c8 flat=1
+entity keeper
+  pos -4.6 -1.5 6
+  box 0.7 1.5 0.7
+  solid
+  sprite color=#76b7c4
+  label Mira gold
+
+entity leftpost
+  like post
+  pos 2.3 -2.9 3
+entity rightpost
+  like post
+  pos 6.5 -2.9 3
+entity welcome
+  pos 2.1 -3 3.2
+  box 4.8 1.7 0.1
+  sprite color=#5b4636
+  label 어서_오세요._Welcome._Visit_every_gate. #f6e7c8 flat=1
+
+entity tree1
+  like tree
+  pos 5 -3.6 -3
+entity tree2
+  like tree
+  pos 9 -3.6 1
+entity tree3
+  like tree
+  pos -13 -3.6 -8
+entity tree4
+  like tree
+  pos 3 -3.6 -12
+
+entity north
+  like pad
+  pos -1.5 -0.1 -20
+  sprite color=#4f8fe0
+  trigger hero gate despawn:northmark
+entity northmark
+  pos 0 -2.5 -18.5
+  pin edge
+  label Blue_gate #8fc1ff
+entity east
+  like pad
+  pos 17 -0.1 -6
+  sprite color=#4fae5a
+  trigger hero gate despawn:eastmark
+entity eastmark
+  pos 18.5 -2.5 -4.5
+  pin edge
+  label Green_gate #8fe39b
+entity south
+  like pad
+  pos -1.5 -0.1 19
+  sprite color=#d23b3b
+  trigger hero gate despawn:southmark
+entity southmark
+  pos 0 -2.5 20.5
+  pin edge
+  label Red_gate #ff9d94
+entity west
+  like pad
+  pos -20 -0.1 -10
+  sprite color=#e0b030
+  trigger hero gate despawn:westmark
+entity westmark
+  pos -18.5 -2.5 -8.5
+  pin pos
+  label Yellow_gate gold
+
+entity gates
+  pin top 0 0.3
+  label Gates_%/4 #14161a
+  tally gate hit=4 then=done
+entity sky
+  sky #bfe0f2 fog=90
+
+expect never hero house
+expect at 100 gates.tally.n == 0
+expect gone northmark by 240
+expect gone westmark by 480
+expect gone eastmark by 840
+expect event done by 1240

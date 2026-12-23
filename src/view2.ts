@@ -4,6 +4,7 @@
 // runner's ground came to be called hidden behind its own sky (2026-12-22).
 import { ONE } from './fx.ts';
 import { tileRows } from './sim.ts';
+/*net*/import { whose } from './world.ts';/*/net*/
 import type { World } from './world.ts';
 
 /** What the 2D view is fitted to when a scene starts, in units. */
@@ -11,10 +12,11 @@ export interface Bounds { x: number; y: number; w: number; h: number }
 type Place = (id: number) => number[];
 /**
  * The 2D view: its size and the pixels of one unit, where the world's origin is, how far its top left is from that (pixels),
- * where an entity is (`placeOf`, or between two ticks), whether it is only the screen's own layer over a 3D view (`hud`), and
- * the cells grids lay out (src/ui.ts `layout`).
+ * where an entity is (`placeOf`, or between two ticks), whether it is only the screen's own layer over a 3D view (`hud`),
+ * the cells grids lay out (src/ui.ts `layout`), and where what is pinned to its own place is (src/sign.ts `spots`).
+ * `me`: in a network game, which player's page it is; without it everyone's things are shown.
  */
-export interface View2 { cw: number; ch: number; scale: number; ox: number; oy: number; px: number; py: number; place: Place; hud?: boolean; cells?: Map<number, number[]> }
+export interface View2 { cw: number; ch: number; scale: number; ox: number; oy: number; px: number; py: number; place: Place; hud?: boolean; cells?: Map<number, number[]>; spots?: Map<number, number[] | undefined>; me?: number }
 
 /** A field of an entity in units, 0 when it has none. */
 export const num = (w: World, id: number, c: string, f: string): number => ((w.get(id, c)?.[f] as number) ?? 0) / ONE;
@@ -68,8 +70,11 @@ export function fit(w: World, b: Bounds, cw: number, ch: number, place: Place): 
   return { cw, ch, scale, ox: (cw - vw * scale) / 2 - px, oy: (ch - vh * scale) / 2 - py, px, py, place };
 }
 
+/*net*//** Whether an entity is `for` another player than the one whose page this is: not drawn there, and nothing to click. */
+export const hides = (w: World, id: number, me?: number): boolean => me !== undefined && ![0, me].includes(whose(w, id));/*/net*/
+
 /** Whether an entity is drawn at all: placed in the world (not over a 3D one), pinned, or a cell in sight. A pause menu (`menu`, the part `pause`) only while the game is paused. */
-export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*/ }: View2): boolean => /*pause*/w.has(id, 'menu') && !w.paused ? false : /*/pause*//*ui*/cells?.has(id) ? cells.get(id)!.length > 0 : /*/ui*/w.has(id, 'pin') || (!hud && w.has(id, 'pos'));
+export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*//*sign*/, spots/*/sign*//*net*/, me/*/net*/ }: View2): boolean => /*net*/hides(w, id, me) ? false : /*/net*//*sign*/spots?.has(id) && !spots.get(id) ? false : /*/sign*//*pause*/w.has(id, 'menu') && !w.paused ? false : /*/pause*//*ui*/cells?.has(id) ? cells.get(id)!.length > 0 : /*/ui*/w.has(id, 'pin') || (!hud && w.has(id, 'pos'));
 
 /**
  * The boxes in the order they are drawn, each with its layer. Below 0, a far layer (a sprite with parallax below 100), it
@@ -83,12 +88,15 @@ const side = (where: string, [lo, , hi]: readonly string[]): number => (where.in
 
 /** Where an entity is on the screen: left, top, width, height, the pixels of one of its units, its turn in degrees. */
 export function rectOf(w: World, id: number, view: View2): number[] {
+  /*net*/if (hides(w, id, view.me)) return [0, 0, 0, 0, 1, 0];/*/net*/
   // A cell is where its grid puts it, from where the outer grid is drawn, which is as big as its cells (src/ui.ts).
   /*ui*/const c = view.cells?.get(id);
   if (c && c[5] !== id) { const [x, y, , , u] = rectOf(w, c[5], view); return c.length ? [x + c[0] * u, y + c[1] * u, c[2] * u, c[3] * u, u, 0] : [0, 0, 0, 0, 1, 0]; }/*/ui*/
   const where = w.get(id, 'pin')?.where as string | undefined, [x, y, t] = view.place(id), { cw, ch, ox, oy } = view;
   // A pinned entity is placed against the edges of the view, in units the camera does not change.
   const u = where === undefined ? view.scale : Math.min(cw, ch) / 12, bw = /*ui*/c ? c[2] * u : /*/ui*/num(w, id, 'box', 'w') * u, bh = /*ui*/c ? c[3] * u : /*/ui*/num(w, id, 'box', 'h') * u;
+  /*sign*/const spot = view.spots?.get(id);
+  if (spot) return [spot[0] - bw / 2 + num(w, id, 'pin', 'dx') * u, spot[1] - bh / 2 + num(w, id, 'pin', 'dy') * u, bw, bh, u, t];/*/sign*/
   /*parallax*/const far = 1 - ((w.get(id, 'sprite')?.parallax as number) ?? 100) / 100;/*/parallax*/
   return where === undefined ? [x * u + ox/*parallax*/ + far * view.px/*/parallax*/, y * u + oy/*parallax*/ + far * view.py/*/parallax*/, bw, bh, u, t]
     : [(cw - bw) * side(where, X) / 2 + num(w, id, 'pin', 'dx') * u, (ch - bh) * side(where, Y) / 2 + num(w, id, 'pin', 'dy') * u, bw, bh, u, t];

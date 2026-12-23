@@ -25,11 +25,19 @@ Too big, or --out DIR: a folder any static host serves, with the steps for GitHu
 itch.io printed. kiln build DIR --out NAME.zip is itch.io's form. Kiln publishes nothing itself.
 To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb.
 
+CHANGE A LINK'S GAME AND SEND IT AGAIN
+kiln share LINK --out DIR   the game as a folder (LINK may be a .txt that holds it); nothing runs.
+                            Change it, then kiln share DIR prints the new link.
+On the page, Change opens the game's text: the game goes on as it is typed (the input so far runs
+again) and the page's address becomes the new link. Text that does not load says why.
+
 SAFETY
 Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
 for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
 site, nor the page around it. It can still draw anything, keep the computer busy, and reach
-other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it).
+Open links from people you know; type no password into a game. Outside the page there is no such
+wall: check, run and play run a game's scripts on your machine, so read an opened link first.
 In a link: save lasts until the page closes, files on other sites do not load, no network play.
 Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
 keys or private text in one.
@@ -163,7 +171,7 @@ Layers (who goes through whom): pass, guide platform.
 Joints (hinge, rope, spring): guide joints.`,
   },
   joints: {
-    about: 'hinges, sliders, ropes, springs',
+    about: 'hinges, ropes, springs',
     text: `Joints: "joint KIND TO [x y z]" on a rigid ties it to another entity (rigid, solid or mover)
 or to world. x y z is where it holds, from this centre, as placed at the start.
   joint hinge world 0 0.5 axis=z       a pendulum; min= max= limit the angle in degrees
@@ -172,7 +180,12 @@ or to world. x y z is where it holds, from this centre, as placed at the start.
   joint ball link1 0 0.5               a chain link; joint fixed other welds two together
   joint rope world 0 3                 joint spring world 0 3 stiff=40 damp=2
 rope, spring: from this centre to the other's (or, with world, this one's) moved by x y z;
-length=0 is the distance at the start. Joined bodies do not collide with each other.
+length=0 is the distance at the start. A spring without stiff= (or 0)
+takes 40 for each unit of mass of the heavier body, and without damp= 2. So what hangs on the
+world, a solid or a held body no heavier than itself sinks gravity / 40 and swings about once a
+second; on a heavier body it is held stiffer, and two that float swing faster. To take a spring
+away, drop the joint.
+Joined bodies do not collide with each other.
 Scripts may change motor, power, min, max, break, or drop the component.
   joint ball world 0 -0.5 0 break=60 event=snapped    lets go when it holds more than 60
 The load is what holds the body up: its mass times (change of speed - gravity) less contact
@@ -210,7 +223,7 @@ navlink TO [event] [oneway=1]: a mesh walker steps into it and is put at TO (tel
 lifts, ladders): its way may go through it.`,
   },
   net: {
-    about: 'network or shared keys',
+    about: 'online, local two',
     text: `Two on one keyboard: a script reads w.on('w') 's' 'a' 'd' for one, 'up' 'down' 'left' 'right' for the other.
 W A S D walk as the arrows do in a game that asks for none of w s d; in one that does, a key asked for
 by name (a button's key= too) is only that. Fire: 'space' and 'enter'; without 'space', Space is 'a'.
@@ -224,14 +237,20 @@ Input files name other players' actions 2:left, 3:a; scripts read w.on('left', 2
 test and replay work on a network game without a network. Playing: open the game on each
 machine with ?net (the relay of \`play\` itself) or ?net=ws://HOST:8787/relay after
 "kiln relay"; &room=NAME separates games, &room=* takes any open room for as many players
-(or makes one). The first to join is player 1. Lobby: GET /relay/rooms lists rooms as JSON
+(or makes one). The first to join is player 1. Sent: arrows, a, b, enter, taps, sliders, typing; not
+other keys (a button key=c is) nor the mouse. Input files: 2:play tap. A name or a chat line each:
+  entity name2
+    pin left
+    box 4 1
+    field event=named       expect event named of name2 by 90
+    for 2                   only player 2 sees it and types in it
+ Lobby: GET /relay/rooms lists rooms as JSON
 (room, players, joined, started). A tab whose connection drops comes back to its seat when
 loaded again within 30 s: it replays the room's inputs from the start and catches up. While
 a player is away the others play on and the relay says that player holds nothing; after
 the grace time the game is over.
 Peers send only inputs and roll back (src/net.ts), so scripts must keep what matters in the
-world, never in variables: synctest finds what is not (it goes back and runs again). Taps on
-buttons are not sent. Authoritative server: "kiln relay --scene game.kiln" runs each room's
+world, never in variables: synctest finds what is not (it goes back and runs again). Authoritative server: "kiln relay --scene game.kiln" runs each room's
 game itself at the world's rate and decides every tick; an input that comes after its tick
 ran counts as nothing held, so a slow or absent player stalls nobody, and a page whose hash
 differs, or that comes back, is given the server's state (with rigid bodies: its backend's decisions
@@ -271,10 +290,39 @@ box of your own. A title (the top label of the middle column) is drawn big; font
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
 is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
+  sign: {
+    about: 'words, pictures in 3D',
+    text: `In a 3D scene (one with eye) these stand in the world: things before them hide them, and
+far ones are smaller.
+entity hero               label: over its box, facing the camera (a name, +100)
+  label Kim_Lv.3
+entity exit               flat=1: written on the front and back of its box, as rot turns it,
+  pos 4 -3 -4.4           in as many lines as fit (_ is where one may end)
+  box 3 1 0.1
+  sprite color=navy
+  label Exit yellow flat=1
+entity tree               image: the picture in place of the box, facing the camera; anim plays
+  box 2 3
+  sprite image=tree.svg
+entity poster             flat=1: on the front and back of its box: a thin box just before a wall
+  pos -4 -3 -4.45
+  box 2 2.8 0.05
+  sprite image=poster.svg flat=1
+Letters are 0.42 units high: font 1 under the label makes them 1 (guide menus). No light changes
+words; pictures have the day's (sky light) and the lamps', and cast no shadow. Any script shows:
+한글, 日本語, emoji. A score that floats up: label +100 gold, vel 0 -1 0, timer 1 up despawn-self.
+Over everything, at one size: pin pos, an entity of its own that follows the thing:
+entity life
+  parent orc 0 -1.5 0     (or pos)
+  pin pos                 gone while out of view; pin edge: held at the view's edge, on its side
+  box 1.6 0.2             in screen units (guide ui); a label, a button to click, a meter
+check says what nobody can see (K331): inside a wall, cut by one, behind a camera that stands
+still, too small.`,
+  },
   '3d': {
     about: 'lamps, sky, characters',
-    text: `An entity with eye draws in 3D (eye changes no collision or solve; look shows
-it). sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model, fitted.
+    text: `An entity with eye draws in 3D (drawing only; look shows it).
+Words, pictures: guide sign. sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
 Dusk shows lamps: sky #0b1230 light=0.3 (colour, daylight), light orange
@@ -322,7 +370,7 @@ test DIR plays a NAME.CASE.input with such lines: the next part asks what was ha
 play's copied input is in this form, and play --input replays it.`,
   },
   rules: {
-    about: 'lives, countdowns, restarts',
+    about: 'countdowns, restarts',
     text: `An event is a name. A trigger, a button, a timer or a tally emits one; a when acts on it.
 Falling costs a life; three lives, then the game-over scene; 60 seconds a try:
 entity pit
@@ -372,7 +420,7 @@ replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
 solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
-unpinned labels and buttons are not drawn there.
+unpinned buttons are not (guide sign).
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. A quick drag is
 many cells on a tick later: take every cell between (templates/editor). Input file:
@@ -622,7 +670,7 @@ ${comps}`}`;
 function topicIndex(): string {
   return Object.entries(TOPICS).flatMap(([name, t]) => {
     const comps = [...registry.values()].filter((c) => c.topic === name).map((c) => c.name).join(' ');
-    const named = `${name === 'net' ? 'world players=N' : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray ' : ''}${comps}`;
+    const named = `${name === 'net' ? `world players=N${comps && ' '}` : name === 'find' ? 'kiln find SKETCH' : name === 'rays' ? 'w.ray ' : ''}${comps}`;
     return named ? [`${name}: ${named}  -- ${t.about}`] : [];
   }).join('\n');
 }
@@ -660,7 +708,7 @@ entity map
     #####
     #@.o#
     #####
-One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
+One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N    A overlaps B by tick N
