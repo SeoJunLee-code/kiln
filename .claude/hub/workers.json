@@ -1295,8 +1295,15 @@
       "title": "One-file games, second hand: words of the six out of the guide, wrong games that pass their checks, ready for the practice round ($0)",
       "kind": "core",
       "lane": "interface",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTs1K496YQfuuRo9nn"
+    },
+    {
+      "title": "One-file games, third hand: from 16 to 12 cents a game, pictures that hold against the web, the same state in Safari and Firefox ($0)",
+      "kind": "core",
+      "lane": "interface",
+      "state": "active",
+      "id": "session_013tULnSFEyiA4zxTKVppwz9"
     }
   ]
 }
