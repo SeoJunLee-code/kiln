@@ -13,6 +13,8 @@ import { build } from '../src/build.ts';
 import { command } from '../src/commands.ts';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsHash, restoreLink, saveLink } from '../src/physics.ts';
+import type { Backend, BodyDesc } from '../src/physics.ts';
+import { sync } from '../src/rigid.ts';
 import { parseScene } from '../src/scene.ts';
 import { hash, parseInput, probe, step } from '../src/sim.ts';
 import { cloneWorld } from '../src/solve.ts';
@@ -243,6 +245,77 @@ test('surface: on tiles the ice is where its characters are', () => {
   // Half on it: the foot on the ground holds.
   assert.equal(at(run(w(19.5), 6, '5 right down'), 'hero', 'vel', 'x'), 6);
   assert.ok(at(run(w(25), 10, '5 right down'), 'hero', 'vel', 'x') < 0.4);
+});
+
+// The bodies themselves, taken from a backend that only writes them down: random floor plans of ice (~) and other ground (#).
+test('surface: on a floor plan each place is under the level part of a body of its own ground, and under none of the other', () => {
+  let seed = 5;
+  const rnd = (n: number): number => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % 65521) % n;
+  for (const boxes of [false, true]) for (let run = 0; run < 150; run++) {
+    const R = 2 + rnd(7), C = 2 + rnd(7), fill = 40 + rnd(60), ice = 20 + rnd(60);
+    const g = Array.from({ length: R }, () => Array.from({ length: C }, () => (rnd(100) >= fill ? '.' : rnd(100) < ice ? '~' : '#')));
+    const bodies = new Map<number, BodyDesc>();
+    const backend = { name: 'written', create: () => ({ boxes, addBody: (k: number, b: BodyDesc) => { bodies.set(k, structuredClone(b)); }, removeBody: (k: number) => { bodies.delete(k); } }) } as unknown as Backend;
+    const text = (): string => g.map((r) => r.join('')).join('\n');
+    const w = parseScene(`world physics=box3d\nentity view\n  pos 0 -20 0\n  eye 0 -20 40\nentity map\n  pos 0 0 0\n  surface friction=0.1 chars=~\n  tiles solid=#~ plane=xz depth=1\n${g.map((r) => `    ${r.join('')}\n`).join('')}`).world;
+    for (let change = 0; change < 2; change++) {
+      if (change) { g[rnd(R)][rnd(C)] = '.#~'[rnd(3)]; w.get(w.ids.get('map')!, 'tiles')!.rows = text(); }
+      sync(w, backend);
+      const says = `${boxes ? 'boxes, ' : ''}run ${run}, change ${change}:\n${text()}\n`, at = (x: number, z: number): string => g[Math.floor(z)]?.[Math.floor(x)] ?? '.';
+      const level: { ch: string; x0: number; x1: number; z0: number; z1: number }[] = [];
+      for (const b of bodies.values()) {
+        const h = b.hull ? b.hull[0] : [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [x * b.half[0], -b.half[1], z * b.half[2]]));
+        const of = (k: number, top: boolean): number[] => { const v: number[] = []; for (let i = 0; i < h.length; i += 3) if (!top || b.at[1] + h[i + 1] < 1e-6) v.push(b.at[k] + h[i + k]); return v; };
+        const xs = of(0, true), zs = of(2, true), X = of(0, false), Z = of(2, false);
+        if (xs.length) level.push({ ch: b.friction < 0.4 ? '~' : '#', x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) });
+        for (let z = Math.min(...Z) + 0.01; z < Math.max(...Z); z += 0.2) for (let x = Math.min(...X) + 0.01; x < Math.max(...X); x += 0.2) assert.notEqual(at(x, z), '.', `${says}a body in the empty cell at ${x}, ${z}`);
+      }
+      for (let z = 0.03; z < R; z += 0.094) for (let x = 0.03; x < C; x += 0.094) {
+        const ch = at(x, z), on = level.filter((l) => x > l.x0 - 1e-6 && x < l.x1 + 1e-6 && z > l.z0 - 1e-6 && z < l.z1 + 1e-6);
+        if (ch === '.') continue;
+        for (const l of on) assert.equal(l.ch, ch, `${says}${l.ch} is level on ${ch} at ${x}, ${z}`);
+        // (The rim is 0.05 of a cell in.)
+        if (!boxes && [-0.06, 0, 0.06].every((a) => [-0.06, 0, 0.06].every((b) => at(x + a, z + b) !== '.'))) assert.ok(on.length, `${says}nothing level at ${x}, ${z}`);
+      }
+    }
+  }
+});
+
+// (Rapier's broad pieces came as hulls on any map once, and moved every 3D tile map there.)
+test('surface: a map of one ground, ice or not, has the bodies of a map without a surface; on Rapier only edges to other ground are hulls', () => {
+  const plan = ['######..####', '######..####', '############', '..###.....##', '############'];
+  for (const boxes of [false, true]) for (const planar of [false, true]) for (const plane of planar ? [''] : ['', ' plane=xz']) {
+    const made = (surface: string, rows: string[]): BodyDesc[] => {
+      const all: BodyDesc[] = [];
+      const backend = { name: 'written', create: () => ({ boxes, planar, addBody: (_: number, b: BodyDesc) => { all.push(structuredClone({ ...b, friction: 0 })); }, removeBody: () => {} }) } as unknown as Backend;
+      sync(parseScene(`world physics=box3d\n${planar ? '' : 'entity view\n  pos 0 -20 0\n  eye 0 -20 40\n'}entity map\n  pos 0 0\n${surface}  tiles solid=#~${plane}\n${rows.map((r) => `    ${r}\n`).join('')}`).world, backend);
+      return all;
+    };
+    const plain = made('', plan), hulls = (of: BodyDesc[]): number => of.filter((b) => b.hull).length;
+    assert.deepEqual(made('  surface friction=0.05\n', plan), plain);
+    assert.deepEqual(made('  surface friction=0.05 chars=~\n', plan), plain);
+    if (boxes) assert.equal(hulls(plain), 0);
+    assert.ok(hulls(made('  surface friction=0.05 chars=~\n', plan.map((r) => r.replace('####', '##~~')))) > hulls(plain));
+  }
+});
+
+test('surface (box3d): on a floor plan of both what is put down stays, by the edges too, and what slides goes by its own cell', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not built' }, async () => {
+  await loadBackend('box3d');
+  const plan = Array.from({ length: 16 }, (_, z) => Array.from({ length: 16 }, (_, x) => ((x * 7 + z * 5) % 13 === 0 ? '.' : (x * x + 3 * z + x * z) % 5 < 2 ? '~' : '#')).join('')), cell = (x: number, z: number): string => plan[Math.floor(z)]?.[Math.floor(x)] ?? '.';
+  const world = (friction: number, more: string): World => parseScene(`world hz=60 gravity=0,20 physics=box3d\nentity view\n  pos 0 -20 0\n  eye 0 -20 40\nentity floor\n  pos 0 0 0\n  surface friction=${friction} chars=~\n  tiles solid=#~ plane=xz depth=1\n${plan.map((r) => `    ${r}\n`).join('')}${more}`).world;
+  for (const off of [0, 0.02, 0.3]) {
+    let balls = '', slabs = '';
+    const put: [number, number][] = [], slid: [string, string][] = [];
+    for (let z = 1; z < 15; z++) for (let x = 0; x < 16; x++) {
+      if ((x + z) % 2 === 0 && [z - 0.3, z + 0.3 + off].every((q) => cell(x + 0.2, q) !== '.')) { balls += `entity b${put.length}\n  pos ${x + 0.25} -0.5 ${(z + off - 0.25).toFixed(3)}\n  box 0.5 0.5 0.5\n  rigid ball\n`; put.push([x + 0.5, z + off]); }
+      if (cell(x, z) !== '.') { slabs += `entity s${slid.length}\n  pos ${x + 0.35} -0.1 ${z + 0.35}\n  box 0.3 0.1 0.3\n  rigid\n  vel ${off ? '1 0 0' : '0 0 1'}\n`; slid.push([`s${slid.length}`, cell(x, z)]); }
+    }
+    assert.ok(put.length > 50);
+    const w = run(world(0.05, balls), 240), u = run(world(0, slabs), 4);
+    put.forEach(([x, z], i) => near(Math.hypot(at(w, `b${i}`, 'pos', 'x') + 0.25 - x, at(w, `b${i}`, 'pos', 'z') + 0.25 - z), 0, 0.05, `a ball at ${x}, ${z}`));
+    for (const [id, ch] of slid) near(Math.hypot(at(u, id, 'vel', 'x'), at(u, id, 'vel', 'z')), ch === '~' ? 1 : 1 / 3, 0.05, `${id} on ${ch}`);
+    for (const v of [w, u]) freeLink(v);
+  }
 });
 
 // A crate as any other, sliding from ice to ground and back: at that edge none may stop dead, on any backend.

@@ -422,7 +422,7 @@ function laidAs(w: World, m: number, laid: Laid | undefined): boolean {
   return t.rows === o[0] && t.solid === o[1] && t.size === o[2] && t.depth === o[3] && t.plane === o[4] && p.x === o[5] && p.y === o[6] && p.z === o[7]/*surface*/ && o[8] === skin(w, m)/*/surface*/;
 }
 /** The bodies of tile maps get keys below every entity id: map and number (`outline`) packed into one below zero, a small one
- * (which a Map finds sooner) unless the map has over 130,000 cells. */
+ * (which a Map finds sooner) unless the map has over 65,000 cells. */
 const tileKey = (m: number, n: number): number => -(n < 1048576 ? m * 1048576 + n : 2 ** 44 + m * 2147483648 + n) - 1;
 /** How far a body of a tile map stays under the faces it does not make, in cells; and how many cells it goes into the wall at most. */
 const UNDER = 0.1, INTO = 4;
@@ -432,6 +432,12 @@ const UNDER = 0.1, INTO = 4;
  */
 const RIM = [0.015, 0.05];
 /**
+ * How far a broad face goes on into the next one, how wide its edge slopes away there (or in under one that goes on into it), and how low
+ * that is at its end; in cells. OVER - SLOPE, what it goes on level, is no less than SLOPE + RIM, what that one slopes away under it. Found by
+ * measuring (lab/tile-seams/README.ko.md).
+ */
+const OVER = 0.85, SLOPE = 0.4, LOW = 0.01;
+/**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
  * Not one for each cell. A crate that slides sinks into the floor by a hair, and there it met the side of the next cell's box, which
@@ -439,16 +445,28 @@ const RIM = [0.015, 0.05];
  * corner, is the face of one body, and no body has a corner anywhere else on a face: the other sides of it are such stretches too, or
  * lie inside the wall, or are drawn in under the face (`UNDER`, `RIM`).
  *
- * Each is two numbers. i * 8 + kind, for its first cell i: kinds 0 to 3 have the stretch on their top, bottom, left or right, 6 is
- * n by h cells of the inside or (`deep`, a 3D scene) of the two broad faces, the top and the bottom of a floor plan. Where such a face
- * is no rectangle two of these do meet, and a crate that crosses there can still be caught. Then (n * 65536 + h) * 512 + marks:
- * n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on before the stretch and after it,
- * 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall, 32 that it is a block by itself.
- * With a `surface` a stretch also ends where the other ground begins (`skins`: 1 where a cell has the surface; 64 and 128: it ends so
- * before and after, 256: the body has the surface). There each of the two goes on under the other's face, falling away from the edge:
- * a hull on every backend, as boxes that end flush there stop a crate.
+ * Each is two numbers. i * 16 + kind, for its first cell i: kinds 0 to 3 have the stretch on their top, bottom, left or right, 6 is
+ * n by h cells of the inside or (`deep`, a 3D scene) of the two broad faces, the top and the bottom of a floor plan. Then
+ * (n * 65536 + h) * 512 + marks: n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on
+ * before the stretch and after it, 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall,
+ * 32 that it is a block by itself.
+ *
+ * Where a broad face is no rectangle, several of 6 meet, and what crosses there must neither drop into a gap nor run against a side.
+ * Their marks are four times two bits, for the sides left, right, above and below. 2: all of it meets others, and it goes on into them
+ * and slopes away there, under their level part. 1 (`slopes`): some of it does, and it slopes away before its edge. 0: it ends at its
+ * edge. No slope may lie bare, or a ball at rest rolls down it: 8 to 15 are strips over them, with the same marks, along the side
+ * kind % 4: 8 to 11 one cell wide where nothing is beside that side, 12 to 15 over this piece and the next. So every place of the
+ * face is under the level part of some piece (tests/tileseams.test.ts). A crate still loses some speed at such a join, and is now and
+ * then caught.
+ *
+ * With a `surface` (`skins`: 1 where a cell has it; 256 of the marks: the body has it) each body is of one ground. A stretch also ends where
+ * the other ground begins (64 and 128: before it and after it), and there each of the two goes on under the other's face, falling away
+ * from the edge: a hull on every backend, as boxes that end flush there stop a crate. A broad piece does so where a side has the mark 3.
  */
-function outline(cells: Uint8Array, wide: number, deep: boolean/*surface*/, skins?: Uint8Array/*/surface*/): { ids: Int32Array; what: Float64Array } {
+/** The first cell along side k (left, right, above, below) of the n by h cells from i on; and from a cell to the next one on that side. */
+const side = (i: number, n: number, h: number, k: number, wide: number): number => (k === 1 ? i + n - 1 : k === 3 ? i + (h - 1) * wide : i);
+const NEXT = (k: number, wide: number): number => (k === 0 ? -1 : k === 1 ? 1 : k === 2 ? -wide : wide);
+function outline(cells: Uint8Array, wide: number, deep: boolean, slopes: boolean/*surface*/, skins?: Uint8Array/*/surface*/): { ids: Int32Array; what: Float64Array } {
   const ids: number[] = [], what: number[] = [], end = cells.length - wide;
   // Bit k: the stretch on side k of this cell has its body. `free`: cells no body has inside it yet.
   const done = new Uint8Array(cells.length), free = cells.slice();
@@ -485,17 +503,57 @@ function outline(cells: Uint8Array, wide: number, deep: boolean/*surface*/, skin
       if (marks & 8) done[r + (n - 1) * by] |= before * 2;
       for (let a = 0, c = r; a < n; a++, c += by) { free[c] = 0; if (marks & 32) cells[c] = 2; if (marks & 16 && b === h - 1) done[c] |= across; }
     }
-    ids.push(i * 8 + k); what.push((n * 65536 + h) * 512 + marks);
+    ids.push(i * 16 + k); what.push((n * 65536 + h) * 512 + marks);
     if (marks & 32) break;
   }
-  const left = deep ? cells : free;
+  // Of the broad faces. Bit k of `over`: the piece this cell is of goes on into others on its side k; of `tilt`: it slopes away there in itself.
+  const over = new Uint8Array(deep ? cells.length : 0), tilt = over.slice(), first = ids.length, left = deep ? cells.slice() : free;
+  /*surface*/
+  /** Whether those n cells, and at a corner past them, are of cell i's ground: a piece may go on into them, level. (Where nothing slopes only they.) */
+  const own = (i: number, j: number, by: number, n: number): boolean => alike(i, j, by, n) && (!slopes || [j - by, j + n * by].every((c) => !cells[c] || alike(i, c)));
+  /*/surface*/
   for (let i = wide; i < end; i++) if (left[i] === 1) {
     let n = 1, h = 1;
     while (left[i + n] === 1/*surface*/ && alike(i, i + n)/*/surface*/) n++;
     next: for (; ; h++) { for (let a = 0; a < n; a++) if (left[i + h * wide + a] !== 1/*surface*/ || !alike(i, i + h * wide + a)/*/surface*/) break next; }
     for (let b = 0; b < h; b++) left.fill(0, i + b * wide, i + b * wide + n);
-    ids.push(i * 8 + 6); what.push((n * 65536 + h) * 512/*surface*/ + (skins?.[i] ? 256 : 0)/*/surface*/);
+    let marks = 0;
+    if (deep) for (let k = 0; k < 4; k++) {
+      const by = k < 2 ? wide : 1, m = k < 2 ? h : n, s = side(i, n, h, k, wide), to = NEXT(k, wide), met = all(s + to, by, m, 1)/*surface*/ && own(i, s + to, by, m)/*/surface*/, some = !met && slopes && !all(s + to, by, m, 0);
+      // All of it meets the other ground (or, where nothing slopes, some of it): not where it would come out at a corner.
+      /*surface*/if (!met && skins && all(s + to - by, by, m + 2, 1) && (slopes ? !alike(i, s + to) && alike(s + to, s + to, by, m) : !alike(i, s + to, by, m))) { marks += 3 * 4 ** k; continue; }/*/surface*/
+      if (met || some) for (let a = 0; a < m; a++) (met ? over : tilt)[s + a * by] |= 1 << k;
+      marks += (met ? 2 : some ? 1 : 0) * 4 ** k;
+    }
+    /*surface*/if (skins?.[i]) marks += 256;/*/surface*/
+    ids.push(i * 16 + 6); what.push((n * 65536 + h) * 512 + marks);
   }
+  const strips: [number, number][] = [];
+  if (slopes) for (let q = first; q < ids.length; q++) {
+    const i = ids[q] >> 4, marks = what[q] % 512, size = (what[q] - marks) / 512, h = size % 65536, n = (size - h) / 65536;
+    for (let k = 0; k < 4; k++) {
+      if (((marks >> (2 * k)) & 3) !== 1) continue;
+      const by = k < 2 ? wide : 1, m = k < 2 ? h : n, to = NEXT(k, wide), ends = k < 2 ? 12 : 3;
+      // What has to lie over the slope at cell c: nothing where the next piece does (0), a strip a cell wide where nothing is beside it (1),
+      // one over both where the next one slopes away towards this one (2) or, going on over it, slopes at that end (3).
+      const need = (c: number): number => (/*surface*/cells[c + to] && !alike(i, c + to) ? 4 : /*/surface*/!cells[c + to] ? 1 : tilt[c + to] & (1 << (k ^ 1)) ? 2 : tilt[c + to] & ends ? 3 : 0);
+      for (let a = 0, c = side(i, n, h, k, wide), l = 1; a < m; a += l, c += l * by) {
+        const what1 = need(c), w = /*surface*/what1 > 3 ? 1 : /*/surface*/Math.min(what1, 2);
+        for (l = 1; a + l < m && need(c + l * by) === what1; l++);
+        // (One over two pieces that slope towards each other is made once.)
+        if (!what1 || (what1 === 2 && !(k & 1))) continue;
+        // Its ends go on where the wall does.
+        const on = (e: number): number => {
+          if (!cells[e] || (!cells[e + to] && (w > 1/*surface*/ || what1 > 3/*/surface*/))) return 0;
+          /*surface*/if (!alike(i, e) || (w > 1 && !alike(i, e + to))) return 3;/*/surface*/
+          return 2;
+        }, e0 = on(c - by), e1 = on(c + l * by);
+        strips.push([(w > 1 && !(k & 1) ? c + to : c) * 16 + (w > 1 ? 12 : 8) + k, ((k < 2 ? w : l) * 65536 + (k < 2 ? l : w)) * 512 + 4 ** (k ^ 1) + (w > 1 ? 4 ** k : 0) + /*surface*/(what1 > 3 ? 3 * 4 ** k : 0) + (skins?.[i] ? 256 : 0) + /*/surface*/ (k < 2 ? e0 * 16 + e1 * 64 : e0 + e1 * 4)]);
+      }
+    }
+  }
+  strips.sort((a, b) => a[0] - b[0]);
+  for (const [id, w] of strips) { ids.push(id); what.push(w); }
   return { ids: Int32Array.from(ids), what: Float64Array.from(what) };
 }
 /** Make the bodies of tile map `m` or, once something of it changed, bring them in line: only those that are others than before go or come. */
@@ -511,14 +569,18 @@ function lay(w: World, link: Link, m: number): void {
     cells[(r + 1) * wide + c + 1] = is;
     /*surface*/if (skins && is && (!sf!.chars || (sf!.chars as string).includes(row[c]))) skins[(r + 1) * wide + c + 1] = 1;/*/surface*/
   }
-  const { ids, what } = outline(cells, wide, deep/*surface*/, skins/*/surface*/), now = { of, wide, ids, what }, rim = RIM[+deep], under = Math.min(rim * s, depth / 4);
+  // (Not in a map so thin that the slopes of its two faces would meet, or nearly.)
+  const slopes = deep && !world.boxes && depth > 4 * LOW * s;
+  const { ids, what } = outline(cells, wide, deep, slopes/*surface*/, skins/*/surface*/), now = { of, wide, ids, what }, rim = RIM[+deep], under = Math.min(rim * s, depth / 4);
   // The same grid at the same place: a body with the number and the measures of one from before is that one. Both lists go up by the
   // number, first the stretches and then the rest, so one walk along both finds what is gone and what is new.
-  const same = !!had && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]), old = had?.ids ?? ids.subarray(0, 0), place = (id: number): number => ((id & 7) > 5 ? id + 2147483648 : id);
+  const same = !!had && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]), old = had?.ids ?? ids.subarray(0, 0), place = (id: number): number => id + ((id & 15) > 7 ? 2 : (id & 15) > 5 ? 1 : 0) * 2147483648;
   /*surface*/
   // How far a body falls in the half cell it goes on under other ground beside it. Too little is not under what a crate sinks in, or is
-  // taken for a straight line; too much throws the crate up. Measured: 0.03 is best on Box2D (no crate of 48 was off by 5%), 0.08 on Box3D.
-  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s);
+  // taken for a straight line; too much throws the crate up. Measured: 0.03 is best on Box2D (no crate of 48 was off by 5%), else 0.08.
+  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s), beyond = depth > 4 * (world.boxes ? fall : LOW * s) ? SLOPE : 0;
+  /** Whether a broad piece slopes at a side with this mark: where a backend takes boxes alone, only under other ground. */
+  const sloped = (mark: number): boolean => slopes || (mark & 3) === 3;
   /*/surface*/
   let o = 0;
   if (!same) for (; o < old.length; o++) world.removeBody(tileKey(m, old[o]));
@@ -533,14 +595,19 @@ function lay(w: World, link: Link, m: number): void {
       if (had!.what[o++] === what[q]) continue;
       world.removeBody(tileKey(m, ids[q]));
     }
-    const kind = ids[q] & 7, i = ids[q] >> 3, marks = what[q] % 512, size = (what[q] - marks) / 512, h = size % 65536, n = (size - h) / 65536;
+    const kind = ids[q] & 15, i = ids[q] >> 4, marks = what[q] % 512, size = (what[q] - marks) / 512, h = size % 65536, n = (size - h) / 65536;
     // Along the stretch from a0 to a1, and into the wall from b0 to b1, in cells; where the wall goes on, for half a cell with it.
-    const down = kind === 2 || kind === 3, on0 = marks & 1, on1 = (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
+    const down = kind === 2 || kind === 3, broad = deep && kind > 5, on0 = kind > 5 ? 0 : marks & 1, on1 = kind > 5 ? 0 : (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
     let a0 = first - on0 / 2, a1 = first + n + on1 / 2;
     let b0 = down ? i % wide : (i / wide) | 0, b1 = b0 + h;
     const back = kind > 5 || marks & 16 ? 0 : UNDER;
     if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
-    if (kind > 5) { if (deep) { a0 += rim; a1 -= rim; b0 += rim; b1 -= rim; } } else if (world.boxes) {
+    if (broad) {
+      a0 += (marks & 3) < 2 ? rim : /*surface*/(marks & 3) > 2 ? -beyond : /*/surface*/-OVER;
+      a1 -= (marks & 12) < 8 ? rim : /*surface*/(marks & 12) > 8 ? -beyond : /*/surface*/-OVER;
+      b0 += (marks & 48) < 32 ? rim : /*surface*/(marks & 48) > 32 ? -beyond : /*/surface*/-OVER;
+      b1 -= (marks & 192) < 128 ? rim : /*surface*/(marks & 192) > 128 ? -beyond : /*/surface*/-OVER;
+    } else if (kind < 6 && world.boxes) {
       if (!(marks & 5)) a0 += rim;
       if (!(marks & 10)) a1 -= rim;
     }
@@ -562,6 +629,14 @@ function lay(w: World, link: Link, m: number): void {
           near(o, -l); near(o, g);
         } else/*/surface*/ if (down) { corner(-o, -to, d); corner(-o, to, d); corner(o, -l, d); corner(o, g, d); } else { corner(-to, -o, d); corner(to, -o, d); corner(-l, o, d); corner(g, o, d); }
         if (world.planar) break;
+      }
+    }
+    if (broad && marks & 255 && (slopes/*surface*/ || (beyond && [0, 2, 4, 6].some((k) => ((marks >> k) & 3) > 2))/*/surface*/)) {
+      const e = /*surface*/world.boxes ? fall : /*/surface*/LOW * s, k = SLOPE * s;
+      for (const d of [-1, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        const p = /*surface*/sloped(marks >> (a < 0 ? 0 : 2)) && /*/surface*/marks & (a < 0 ? 3 : 12) ? k : 0, q = /*surface*/sloped(marks >> (b < 0 ? 4 : 6)) && /*/surface*/marks & (b < 0 ? 48 : 192) ? k : 0;
+        corner(a * (u - p), b * (v - q), d * z);
+        if (p || q) corner(a * u, b * v, d * (z - e));
       }
     }
     half[0] = u; half[1] = flat ? z : v; half[2] = flat ? v : z;
