@@ -1,8 +1,9 @@
 name: versus3
 
 # The same AI and request three ways: a web page without an engine, Godot, Kiln (docs/VERSUS-3WAY-2026-12-22.ko.md: the rules, written before a
-# run). workflow_dispatch only, on the repository's API key; at most SETS[set].cap + pairCap dollars (bench/versus3/run.ts), a third more with `first`. fake: a made-up
-# model that costs nothing, to see that the machine does.
+# run). workflow_dispatch only, on the repository's API key; at most SETS[set].cap + pairCap dollars (bench/versus3/run.ts), a third more with `first`.
+# fake: the real Claude Code with its real tools against a made-up API (bench/versus3/mock.ts). It costs nothing and asks no model.
+# One command: with fake=no it spends money. "Re-run failed jobs" goes on where it stopped: what was spent is read from what the first try kept.
 #   gh api -X POST repos/{owner}/{repo}/actions/workflows/versus3.yml/dispatches -f ref=main -f 'inputs[commit]=...' -f 'inputs[set]=small' -f 'inputs[fake]=no'
 on:
   workflow_dispatch:
@@ -12,7 +13,7 @@ on:
         required: true
       set:
         description: small (four games once), step (six games once, with rep 1, 2, 3 in turn) or large (six games three times)
-        default: small
+        default: step
       rep:
         description: Which step this is (set step)
         default: '1'
@@ -20,23 +21,30 @@ on:
         description: yes adds the fourth arm, Kiln with the request written down as checks first (a third more money)
         default: 'no'
       fake:
-        description: yes costs nothing and sends nothing; no spends money
+        description: yes costs nothing and asks no model; no spends money
         default: 'yes'
 
 permissions:
   contents: read
 
 env:
-  FAKE: ${{ inputs.fake == 'no' && '' || '--fake' }}
+  FAKE: ${{ inputs.fake == 'no' && '' || '--rehearse' }}
   FIRST: ${{ inputs.first == 'yes' && '--first' || '' }}
+  SET: ${{ inputs.set || 'step' }}
+  # Planting takes the longest, up to 100 minutes a game: a rehearsal plants one.
+  PLANT: ${{ inputs.fake == 'no' && '5' || '1' }}
+  REP: ${{ inputs.rep || '1' }}
+  # Outside the checkout: an agent that looks at where its tools are, or around its folder, does not meet the checkers.
+  VERSUS3_DEPS: /opt/versus3
+  CLAUDE_CODE: '@anthropic-ai/claude-code@2.1.354'
 
 jobs:
   way:
     strategy:
       fail-fast: false
       matrix:
-        way: [web, godot, kiln]
-    runs-on: ubuntu-latest
+        arm: ${{ fromJSON(inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
       - name: Key
@@ -45,50 +53,114 @@ jobs:
         run: test -n "$FAKE$KEY" || { echo "no key, nothing was sent"; exit 1; }
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ inputs.commit || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - name: Tools
-        run: |
-          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
-          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
+        run: &tools |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb bubblewrap socat libgl1-mesa-dri mesa-vulkan-drivers
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo mkdir -p "$VERSUS3_DEPS" && sudo chown "$USER" "$VERSUS3_DEPS"
+          npm i -g "$CLAUDE_CODE" --no-audit --no-fund
           node bench/versus3/run.ts setup
+      - name: What an earlier try kept
+        if: github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: runs-${{ matrix.arm }}
+          path: kept
       - name: Runs
         shell: bash
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          ARM: ${{ matrix.arm }}
         run: |
           if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
           git rev-parse HEAD
-          # Outside the checkout: an agent that looks around its folder does not meet the checkers.
-          node bench/versus3/run.ts run --out /tmp/versus3 --set "${{ inputs.set }}" --rep "${{ inputs.rep }}" --way ${{ matrix.way }} $FIRST $FAKE || echo "stopped (exit $?)"
-      - name: Play them
-        run: node bench/versus3/run.ts score /tmp/versus3
+          mkdir -p /tmp/versus3
+          if [ -f kept/runs.tgz ]; then tar xzf kept/runs.tgz -C /tmp/versus3; elif [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -z "$FAKE" ]; then echo "an earlier try left no word of what it spent: nothing is begun"; exit 1; fi
+          node bench/versus3/run.ts run --out /tmp/versus3 --set "$SET" --rep "$REP" --way "${ARM%-first}" --arm "$ARM" $FIRST $FAKE
+      - name: Pack
+        if: always()
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          # A tar: an artifact by itself forgets which files are programs, and every `verify` would fail.
+          if [ -n "$KEY" ] && grep -rqF "$KEY" /tmp/versus3; then echo "the key is in what a run left: nothing is kept but the money"; mkdir -p clean && cp /tmp/versus3/spent.jsonl clean/; tar czf runs.tgz -C clean .; exit 1; fi
+          tar czf runs.tgz -C /tmp/versus3 --exclude='*/home' .
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: versus3-${{ matrix.way }}
-          path: |
-            /tmp/versus3
-            !/tmp/versus3/*/snaps
-  looks:
+          name: runs-${{ matrix.arm }}
+          path: runs.tgz
+          overwrite: true
+  # No key and no money from here on but in `looks`: as often as one likes.
+  score:
     needs: way
     if: always()
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ${{ fromJSON(inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+        game: [snake, memory-cards, bowling, pinball, frogger, first-person-maze]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: *tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: runs-${{ matrix.arm }}
+          path: kept
+      - name: Play it
+        timeout-minutes: 320
+        run: |
+          mkdir -p /tmp/versus3 && tar xzf kept/runs.tgz -C /tmp/versus3
+          node bench/versus3/run.ts score /tmp/versus3 --only ${{ matrix.game }} --plant "$PLANT"
+      - name: Keep the score
+        if: always()
+        run: |
+          mkdir -p out && cd /tmp/versus3 && for d in */; do case "$d" in *.lost*) continue;; esac; if [ -f "$d/score.json" ]; then mkdir -p "$GITHUB_WORKSPACE/out/$d"; cp "$d/run.json" "$d/score.json" "$GITHUB_WORKSPACE/out/$d"; if [ -f "$d/sheet.png" ]; then cp "$d/sheet.png" "$GITHUB_WORKSPACE/out/$d"; fi; fi; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: score-${{ matrix.arm }}-${{ matrix.game }}
+          path: out
+          overwrite: true
+          if-no-files-found: ignore
+  looks:
+    needs: score
+    if: always()
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.commit }}
+          ref: ${{ inputs.commit || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
+      - name: Tools
+        run: *tools
+      - name: What an earlier try kept
+        if: github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: versus3
+          path: before
       - uses: actions/download-artifact@v4
         with:
-          pattern: versus3-*
+          pattern: score-*
           merge-multiple: true
           path: out/versus3
       - name: Covered pairs
@@ -98,12 +170,14 @@ jobs:
           WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
         run: |
           if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
-          node bench/versus3/run.ts pairs out/versus3 --set "${{ inputs.set }}" $FAKE || echo "stopped (exit $?)"
+          if [ -f before/pairs.jsonl ]; then cp before/pairs.jsonl out/versus3/; elif [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -z "$FAKE" ] && [ ! -d before ]; then echo "an earlier try left no word of what it spent: nothing is asked"; exit 1; fi
+          node bench/versus3/run.ts pairs out/versus3 --set "$SET" $FAKE
       - name: Tables
         if: always()
-        run: node bench/versus3/run.ts report out/versus3 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node bench/versus3/run.ts report out/versus3 --set "$SET" --rep "$REP" $FIRST ${{ inputs.set == 'step' && format('--look {0}', inputs.rep) || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: versus3
           path: out/versus3
+          overwrite: true

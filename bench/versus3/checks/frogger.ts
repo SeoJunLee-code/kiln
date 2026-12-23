@@ -114,16 +114,26 @@ export const checks: Check[] = [
       if (r > 7 && Math.sign(w) === Math.sign(v.get(r - 1)!)) return `rows ${r - 1} and ${r} go the same way`;
       if (Math.abs(Math.abs(w) - Math.abs(v.get(7)!)) > 0.12) return 'the rows of the road go at different speeds';
     }
-    await s.step(600); for (const r of [7, 8, 9, 10]) if (!inRow(s, 'red', r).length) return `after ten seconds row ${r} is empty`;
+    for (let n = 0; n < 20; n++) {
+      await s.step(60);
+      for (const r of [7, 8, 9, 10]) { const cars = inRow(s, 'red', r); for (let i = 1; i < cars.length; i++) { const gap = cars[i].x - cars[i - 1].x - cars[i - 1].w; if (gap < 155) return `a gap of ${Math.round(gap)} pixels in row ${r}`; } if (n === 9 && !cars.length) return `after ten seconds row ${r} is empty`; }
+    }
   } },
   { says: 'logs in four rows: size and gaps', async run(s) {
     await begin(s); const v = await speeds(s);
     for (const r of [2, 3, 4, 5]) {
       const logs = inRow(s, 'orange', r); if (!logs.length) return `no orange log in row ${r}`;
       for (const c of logs) if (c.x > X0 + 2 && c.x + c.w < X1 - 2 && (c.w < 116 || c.w > 204 || c.h < 22 || c.h > 40)) return `a log of ${Math.round(c.w)} x ${Math.round(c.h)} pixels`;
-      for (let i = 1; i < logs.length; i++) if (logs[i].x - logs[i - 1].x - logs[i - 1].w > 165) return `a gap of ${Math.round(logs[i].x - logs[i - 1].x - logs[i - 1].w)} pixels in row ${r}`;
       const w = v.get(r); if (w === undefined || Math.abs(w) * 60 < 5) return `the logs of row ${r} do not drift`;
       if (r > 2 && Math.sign(w) === Math.sign(v.get(r - 1)!)) return `rows ${r - 1} and ${r} go the same way`;
+    }
+    // The board is narrower than a row is long: a gap may be out of view for a while. Twenty seconds, the edges of the board included.
+    for (let n = 0; n < 20; n++) {
+      for (const r of [2, 3, 4, 5]) {
+        const logs = inRow(s, 'orange', r);
+        for (let i = 0; i <= logs.length; i++) { const from = i ? logs[i - 1].x + logs[i - 1].w : X0, to = logs[i]?.x ?? X1, gap = to - from; if (gap > 165 || (gap < 75 && i && i < logs.length)) return `a gap of ${Math.round(gap)} pixels in row ${r}`; }
+      }
+      await s.step(60);
     }
   } },
   { says: 'a car costs a life, and a new frog starts; the third ends the game; Enter begins anew', async run(s) {
@@ -175,3 +185,5 @@ export const checks: Check[] = [
     if (!await s.until(() => s.bar('magenta'), 180)) return 'no end screen with all five homes filled';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> { await begin(s); const v = (await speeds(s)).get(7); if (!v) throw new Unreached('no car is seen to move'); return 40 / Math.abs(v); }

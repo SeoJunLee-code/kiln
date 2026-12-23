@@ -141,3 +141,9 @@ export const checks: Check[] = [
     if (!await s.until(() => inMenu(s) && !s.bar('magenta'), 60)) return 'not from the end screen';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> {
+  await menu(s); const all = await deal(s);
+  for (let i = 0; i < 6; i += 2) { if (await turn(s, all[i]) === await turn(s, all[i + 1])) { await s.step(90); continue; } const began = s.frames; await s.until(() => face(s, all[i]) === 'cyan', 200, 2); return s.frames - began + 12; }
+  throw new Unreached('no two that differ');
+}

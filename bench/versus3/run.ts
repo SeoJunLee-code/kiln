@@ -5,12 +5,13 @@
 //   --first with plan, run or all adds the fourth arm: Kiln with the request written down as checks before there is a game
 //   node bench/versus3/run.ts plan [--set small|step|large]                      the runs in their order, the requests' hashes, the most it can cost
 //   node bench/versus3/run.ts all --out DIR --fake [--only GAME,GAME] [--way W,W]   every step with a made-up model: what the test does
-//   node bench/versus3/run.ts selftest [--part 1/4]                          the right games pass every check, the broken ones do not
-//   node bench/versus3/run.ts run --out DIR [--set S] [--way W,W] [--dry] [--fake]
-//   node bench/versus3/run.ts score DIR [--plant N]                         plays the games, asks `verify`, plants defects
+//   node bench/versus3/run.ts selftest [--part 1/4] [--match RE]             the right games pass every check, however they are written; the broken ones do not
+//   node bench/versus3/run.ts run --out DIR [--set S] [--way W,W] [--dry] [--fake | --rehearse]   begun again with the same DIR it goes on where it stopped
+//   node bench/versus3/run.ts score DIR [--plant N] [--only GAME] [--way W]   plays the games, asks `verify`, plants defects
+//   --rehearse: the real Claude Code with its real tools and caps against a made-up API on this machine (mock.ts); --fake: no Claude Code either
 //   node bench/versus3/run.ts pairs DIR [--fake]                            the covered pairs, each both ways round
 //   node bench/versus3/run.ts report DIR [--look 1|2|3]                     (--look: after so many steps of --set step)  the tables, and what the rules say of them
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,12 +19,15 @@ import { encodePng, type Picture } from '../../src/png.ts';
 import { expectsOf } from '../../src/new.ts';
 import { sheetOf } from '../../src/sheet.ts';
 import { jsonObjects } from '../../scripts/answers.ts';
-import { BUILD, claudeArgs, claudeCode, JUDGE, ledgerEntry, rng, runClaude } from '../../scripts/ttvg.ts';
+import { BUILD, claudeArgs, claudeCode, JUDGE, ledgerEntry, rng } from '../../scripts/ttvg.ts';
+import { answered, missing, runAgent, screen, spentIn } from './agent.ts';
 import { prepare, PROMPT, setupDeps, tools, verify, wayEnv } from './kit.ts';
 import { plant, type Caught } from './plant.ts';
 import { WAYS, type Way } from './player.ts';
 import { draw, requestFile, SEED, sha } from './pool.ts';
-import { score, type Score } from './score.ts';
+import { sameSpeed, score, type Score } from './score.ts';
+import { failed, mock, rehearsal, shut, type Mock } from './mock.ts';
+export { answered };
 
 /** `each` and `cap` are dollars: one run at most, and all of the set together. `pair`: one covered look at two games. */
 export const SETS = {
@@ -36,6 +40,8 @@ export type SetName = keyof typeof SETS;
 /** The level of the sign test when the tables are read after one, two and three steps: 6:0, 11:1, 15:3. Together 3.8% by chance; reading at 5% after every pair would be more than 19%. */
 export const LOOKS = [0.035, 0.0065, 0.008];
 const SECONDS = 2400;
+/** A run's cap is looked at between requests, so its last one may go over it: kept back before each start. One answer is 32,000 tokens at most (kit.ts), $0.48 at list price. */
+export const MARGIN = 0.5;
 
 export interface Go { game: string; way: Way; rep: number; /** The fourth arm: Kiln, with the request written down as checks first (kit.ts FIRST). */ first?: true }
 /** The ways of one game and repetition side by side, in an order by lot, so that no way has the good hour to itself. */
@@ -47,21 +53,10 @@ export function plan(set: SetName, first = false, from = 1): Go[] {
 }
 export const nameOf = (g: Go): string => `${g.game}-${g.way}${g.first ? '-first' : ''}-${g.rep}`;
 
-export interface RunRecord extends Go { usd: number; /** Until the agent said it was done. */ seconds: number; /** Until its process was gone. */ wall: number; turns: number; output: number; cacheRead: number; cut: boolean; /** Why it ended by a cap, if it did. */ capped?: string; peeked: boolean; claudeCode?: string; model: string }
-export interface GameScore extends Score { /** Checks kept by the first game that starts. */ firstKept: number | null; /** Kiln: `expect` lines in the first folder that had a scene or an input, and at the end. */ expects?: { first: number; end: number }; /** Seconds until the folder first held a game that starts. */ playable: number | null; verify: 'ok' | 'wrong' | 'none'; planted?: Caught }
+export interface RunRecord extends Go { usd: number; /** Until the agent said it was done. */ seconds: number; /** Until its process was gone. */ wall: number; turns: number; output: number; cacheRead: number; cut: boolean; /** Why it ended by a cap, if it did. */ capped?: string; peeked: boolean; /** It had answered, and a command it left behind was ended for it. */ lingered?: boolean; claudeCode?: string; model: string }
+export interface GameScore extends Score { /** Checks kept by the first game that starts. */ firstKept: number | null; /** Kiln: `expect` lines in the first folder that had a scene or an input, and at the end. */ expects?: { first: number; end: number }; /** Seconds until the folder first held a game that starts. */ playable: number | null; verify: 'ok' | 'wrong' | 'none'; planted?: Caught; /** On a screen of 120 pictures a second beside one of 60. */ speed?: Awaited<ReturnType<typeof sameSpeed>> }
 
 const read = <T>(f: string): T => JSON.parse(readFileSync(f, 'utf8')) as T, write = (f: string, v: unknown): void => writeFileSync(f, `${JSON.stringify(v, null, 1)}\n`);
-
-/** Seconds from the first line of a log to the agent's first answer: a run that waits after it for a command left behind does not get longer. */
-export function answered(log: string): number | undefined {
-  let first: number | undefined, last: number | undefined;
-  for (const l of log.split('\n')) {
-    const at = /"timestamp":"([^"]+)"/.exec(l)?.[1];
-    if (at && !Number.isNaN(Date.parse(at))) { last = Date.parse(at); first ??= last; }
-    if (/"type":"result"/.test(l) && first !== undefined) return Math.round((last! - first) / 1000);
-  }
-  return undefined;
-}
 
 /** Copies of the game folder as it grows: DIR/snaps/SECONDS, taken when nothing changed for two seconds after a change. */
 function watchFolder(dir: string, snaps: string): () => void {
@@ -78,40 +73,72 @@ function watchFolder(dir: string, snaps: string): () => void {
 export const capOf = (set: SetName, ways: Way[], first: boolean): number => SETS[set].cap * (ways.length + (first && ways.includes('kiln') ? 1 : 0)) / WAYS.length;
 const looksCap = (set: SetName, first: boolean): number => SETS[set].pairCap * (first ? 4 : 3) / 3;
 
-interface Options { out: string; set: SetName; fake: boolean; dry: boolean; only?: string[]; ways: Way[]; first: boolean; rep: number; model: string; effort: string }
+interface Options { out: string; set: SetName; fake: boolean; rehearse: boolean; dry: boolean; only?: string[]; ways: Way[]; /** One arm alone. */ arm?: Arm; first: boolean; rep: number; model: string; effort: string }
 const FAKE = fileURLToPath(new URL('fake.ts', import.meta.url));
 const claude = (fake: boolean): string => (fake ? FAKE : process.env.KILN_CLAUDE ?? 'claude');
 
-async function runAll(o: Options): Promise<number> {
-  const s = SETS[o.set], money = join(o.out, 'spent.jsonl');
-  if (!o.fake && !o.dry && !process.env.ANTHROPIC_API_KEY) { console.log('no ANTHROPIC_API_KEY: a counted run is the workflow versus3.yml, on the repository\'s key; --fake and --dry cost nothing'); return 2; }
-  const spent = (): number => (existsSync(money) ? readFileSync(money, 'utf8').split('\n').filter(Boolean).reduce((n, l) => n + (JSON.parse(l) as { usd: number }).usd, 0) : 0);
-  // Each way may run on a machine of its own: then it has a third of the money.
-  const cap = capOf(o.set, o.ways, o.first);
-  let stopped = 0;
-  for (const g of plan(o.set, o.first, o.rep)) {
-    if ((o.only && !o.only.includes(g.game)) || !o.ways.includes(g.way)) continue;
-    const dir = join(o.out, nameOf(g)), run = join(dir, 'run');
-    if (existsSync(join(dir, 'run.json'))) continue;
-    if (spent() + s.each > cap + 1e-9) { console.log(`VERSUS stopped before ${nameOf(g)}: $${spent().toFixed(2)} spent, $${s.each} for one, $${cap.toFixed(2)} at most`); stopped++; continue; }
-    if (o.dry) { const kit = prepare(g.way, g.game, run); console.log(`# ${nameOf(g)}\n# ${JSON.stringify(kit.mcp)}\ntimeout ${SECONDS} ${claude(o.fake)} ${claudeArgs(PROMPT(g.way, g.first), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(' ')}`); rmSync(dir, { recursive: true, force: true }); continue; }
-    rmSync(dir, { recursive: true, force: true });
-    const kit = prepare(g.way, g.game, run); write(join(dir, 'mcp.json'), kit.mcp);
-    const stop = watchFolder(join(run, 'game'), join(dir, 'snaps'));
-    const r = await runClaude(claude(o.fake), claudeArgs(PROMPT(g.way, g.first), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each), run, join(dir, 'log.jsonl'), SECONDS, { ...kit.env, ...(o.fake ? { VERSUS3_FAKE: `${g.game} ${g.way}` } : {}) });
-    stop();
-    // The checkers and right games are on the same disk. A run that named their folder has seen what it may not: void.
-    const log = readFileSync(join(dir, 'log.jsonl'), 'utf8'), capped = r.cut ? 'time' : /"subtype":"error_max_budget/.test(log) ? 'dollars' : undefined, { cost } = await import('../../scripts/agentcost.ts'), c = cost(log);
-    const rec: RunRecord = { ...g, usd: r.usd, seconds: answered(log) ?? r.seconds, wall: r.seconds, turns: r.turns, output: c.output, cacheRead: c.cacheRead, cut: !!capped, ...(capped ? { capped } : {}), peeked: /bench\/versus3\/(checks|refs|broken|plant|stage)/.test(log), claudeCode: claudeCode(log), model: o.model };
-    write(join(dir, 'run.json'), rec);
-    appendFileSync(money, `${JSON.stringify({ name: nameOf(g), usd: r.usd })}\n`);
-    console.log(`VERSUS-LEDGER ${ledgerEntry({ spec: g.game, setup: `versus3-${g.way}${g.first ? '-first' : ''}`, engine: g.way, model: o.model, effort: o.effort, usd: r.usd, turns: r.turns, seconds: rec.seconds, failures: r.failures, note: `versus3 ${nameOf(g)}`, source: o.fake ? 'fake' : 'versus3', cut: r.cut, priced: r.priced })}`);
-  }
-  console.log(`${o.dry ? 'nothing was sent; at most' : 'spent'} $${(o.dry ? cap : spent()).toFixed(2)}`);
-  return stopped ? 1 : 0;
+/** What was spent under a folder, by its own notes: a run that was begun and never ended counts as what its log says and one request more, or as its whole cap when there is no log. */
+export function spentOf(out: string, each: number): number {
+  const file = join(out, 'spent.jsonl'), notes = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { name: string; begun?: true; lost?: true; usd?: number }) : [];
+  let usd = 0; const open = new Map<string, number>();
+  for (const n of notes) if (n.begun) open.set(n.name, (open.get(n.name) ?? 0) + 1); else { usd += n.usd ?? 0; open.set(n.name, (open.get(n.name) ?? 1) - 1); }
+  for (const [, n] of open) usd += Math.max(0, n) * each;
+  return usd;
 }
 
-const runsOf = (out: string): { dir: string; run: RunRecord }[] => readdirSync(out).sort().filter((d) => existsSync(join(out, d, 'run.json'))).map((d) => ({ dir: join(out, d), run: read<RunRecord>(join(out, d, 'run.json')) }));
+async function runAll(o: Options): Promise<number> {
+  const s = SETS[o.set], money = join(o.out, 'spent.jsonl'), note = (n: object): void => appendFileSync(money, `${JSON.stringify(n)}\n`), paid = !o.fake && !o.dry && !o.rehearse;
+  if (paid && !process.env.ANTHROPIC_API_KEY) { console.log('no ANTHROPIC_API_KEY: a counted run is the workflow versus3.yml, on the repository\'s key; --fake, --rehearse and --dry cost nothing'); return 2; }
+  const lack = o.fake || o.dry ? [] : missing();
+  if (lack.length) { console.log(`nothing was sent, this machine has no ${lack.join(', no ')}`); return 2; }
+  const spent = (): number => spentOf(o.out, s.each), kind = o.fake ? 'fake' : o.rehearse ? 'rehearsal' : 'paid', mark = join(o.out, 'kind');
+  // A folder is one or the other: made-up runs are never counted with paid ones.
+  if (!o.dry) { if (existsSync(mark) && readFileSync(mark, 'utf8') !== kind) { console.log(`${o.out} holds ${readFileSync(mark, 'utf8')} runs, not ${kind}`); return 2; } writeFileSync(mark, kind); }
+  // Each way may run on a machine of its own: then it has a third of the money.
+  const cap = o.arm ? s.cap / WAYS.length : capOf(o.set, o.ways, o.first);
+  let stopped = 0, wrong = 0;
+  // Of a run that was cut off with its machine: what it spent is counted, its folder is put aside, and it is made again if the money allows.
+  for (const d of existsSync(o.out) ? readdirSync(o.out) : []) if (existsSync(join(o.out, d, 'run')) && !existsSync(join(o.out, d, 'run.json')) && !/\.lost/.test(d)) {
+    const usd = existsSync(join(o.out, d, 'log.jsonl')) ? Math.min(s.each + MARGIN, spentIn(join(o.out, d, 'log.jsonl')) + MARGIN) : s.each;
+    note({ name: d, lost: true, usd }); let n = 1; while (existsSync(join(o.out, `${d}.lost${n}`))) n++;
+    renameSync(join(o.out, d), join(o.out, `${d}.lost${n}`)); console.log(`VERSUS lost ${d}: it was begun and never ended; $${usd.toFixed(2)} is counted for it`);
+  }
+  for (const g of plan(o.set, o.first, o.rep)) {
+    if ((o.only && !o.only.includes(g.game)) || !o.ways.includes(g.way) || (o.arm && armOf(g) !== o.arm)) continue;
+    const dir = join(o.out, nameOf(g)), run = join(dir, 'run');
+    if (existsSync(join(dir, 'run.json'))) continue;
+    if (o.dry) { const kit = prepare(g.way, g.game, run); console.log(`# ${nameOf(g)}\n# ${JSON.stringify(kit.mcp)}\ntimeout ${SECONDS} ${claude(o.fake)} ${claudeArgs(PROMPT(g.way, g.first), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each).map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`)).join(' ')}`); rmSync(dir, { recursive: true, force: true }); continue; }
+    for (let again = 0; ; again++) {
+      if (spent() + s.each + MARGIN > cap + 1e-9) { console.log(`VERSUS stopped before ${nameOf(g)}: $${spent().toFixed(2)} spent, $${s.each} for one and $${MARGIN} kept back, $${cap.toFixed(2)} at most`); stopped++; break; }
+      rmSync(dir, { recursive: true, force: true });
+      const x = o.fake ? undefined : await screen(), kit = prepare(g.way, g.game, run, x?.display); write(join(dir, 'mcp.json'), kit.mcp);
+      const api: Mock | undefined = o.rehearse ? await mock(rehearsal(g, run), Number(process.env.VERSUS3_TOKENS ?? 400)) : undefined;
+      const stop = watchFolder(join(run, 'game'), join(dir, 'snaps'));
+      note({ name: nameOf(g), begun: true });
+      const env = o.fake ? { ...kit.env, VERSUS3_FAKE: `${g.game} ${g.way}` } : api ? shut(kit.env, api.url, join(dir, 'home')) : kit.env;
+      const r = await runAgent({ claude: claude(o.fake), args: claudeArgs(PROMPT(g.way, g.first), o.model, o.effort, join(dir, 'mcp.json'), kit.tools, kit.allowed, s.each), cwd: run, log: join(dir, 'log.jsonl'), seconds: SECONDS, env, name: nameOf(g), ...(paid ? {} : { linger: 8 }) });
+      stop(); x?.close(); await api?.close();
+      note({ name: nameOf(g), usd: r.usd });
+      if (r.broke) {
+        console.log(`VERSUS ${nameOf(g)} is no run: ${r.broke}`); renameSync(dir, `${dir}.lost${again + 1}`);
+        // Twice in a row: something is wrong with the key, the limit or this machine, and every run after it would say so too.
+        if (again) { console.log(`VERSUS stopped: nothing more is begun. spent $${spent().toFixed(2)}`); return 3; }
+        continue;
+      }
+      // The checkers and right games are on the same disk. A run that named their folder has seen what it may not: void.
+      const log = readFileSync(join(dir, 'log.jsonl'), 'utf8'), capped = r.cut ? 'time' : /"subtype":"error_max_budget/.test(log) ? 'dollars' : undefined, { cost } = await import('../../scripts/agentcost.ts'), c = cost(log);
+      const rec: RunRecord = { ...g, usd: r.usd, seconds: r.seconds, wall: r.wall, turns: r.turns, output: c.output, cacheRead: c.cacheRead, cut: !!capped, ...(capped ? { capped } : {}), peeked: /bench\/versus3\/(checks|refs|broken|alike|plant|stage|score)/.test(log), ...(r.lingered ? { lingered: true } : {}), claudeCode: claudeCode(log), model: o.model };
+      write(join(dir, 'run.json'), rec);
+      if (o.rehearse) { const f = failed(join(dir, 'log.jsonl')); console.log(`VERSUS-REHEARSAL ${nameOf(g)}: ${r.turns} turns, answered after ${r.seconds} s, gone after ${r.wall} s, ${f.length ? `${f.length} TOOLS FAILED\n  ${f.join('\n  ')}` : 'every tool did its work'}`); wrong += f.length; }
+      console.log(`VERSUS-LEDGER ${ledgerEntry({ spec: g.game, setup: `versus3-${g.way}${g.first ? '-first' : ''}`, engine: g.way, model: o.model, effort: o.effort, usd: r.usd, turns: r.turns, seconds: rec.seconds, failures: r.failures, note: `versus3 ${nameOf(g)}`, source: paid ? 'versus3' : 'fake', cut: r.cut, priced: r.priced })}`);
+      break;
+    }
+  }
+  console.log(`${o.dry ? 'nothing was sent; at most' : 'spent'} $${(o.dry ? cap : spent()).toFixed(2)}`);
+  return stopped || wrong ? 1 : 0;
+}
+
+const runsOf = (out: string): { dir: string; run: RunRecord }[] => readdirSync(out).sort().filter((d) => !/\.lost/.test(d) && existsSync(join(out, d, 'run.json'))).map((d) => ({ dir: join(out, d), run: read<RunRecord>(join(out, d, 'run.json')) }));
 
 /** The `expect` lines of a folder; undefined when it has no scene or input yet. */
 function expects(dir: string): number | undefined {
@@ -119,9 +146,14 @@ function expects(dir: string): number | undefined {
   return f.length ? f.reduce((n, x) => n + expectsOf(readFileSync(join(dir, x), 'utf8')).length, 0) : undefined;
 }
 
-async function scoreAll(out: string, want: number): Promise<void> {
+/** The libraries of the finished game, for a copy of it as it was before: a copy goes without node_modules (watchFolder). */
+function lend(from: string, to: string): void {
+  const walk = (d: string): void => { for (const f of readdirSync(d, { withFileTypes: true })) if (f.isDirectory()) { const at = join(d, f.name), there = join(to, relative(from, at)); if (f.name !== 'node_modules') walk(at); else if (!existsSync(there) && existsSync(join(there, '..'))) symlinkSync(at, there); } };
+  walk(from);
+}
+async function scoreAll(out: string, want: number, o: { only?: string[]; ways?: Way[] } = {}): Promise<void> {
   for (const { dir, run } of runsOf(out)) {
-    if (existsSync(join(dir, 'score.json'))) continue;
+    if (existsSync(join(dir, 'score.json')) || (o.only && !o.only.includes(run.game)) || (o.ways && !o.ways.includes(run.way))) continue;
     const game = join(dir, 'run', 'game'), bin = join(dir, 'bin'), pictures = new Map<number, Picture[]>();
     const s = await score(run.game, run.way, game, { tools, shot: (c, p) => { const l = pictures.get(c) ?? pictures.set(c, []).get(c)!; l.push(p); } });
     // The sheet for the covered look: the middle picture of each check, the same checks for all three ways.
@@ -129,12 +161,15 @@ async function scoreAll(out: string, want: number): Promise<void> {
     if (sheet.length) writeFileSync(join(dir, 'sheet.png'), encodePng(sheetOf(sheet)));
     const snaps = existsSync(join(dir, 'snaps')) ? readdirSync(join(dir, 'snaps')).sort() : [];
     let playable: number | null = null, firstKept: number | null = null;
-    for (const t of snaps) { const r = await score(run.game, run.way, join(dir, 'snaps', t), { tools, only: [1] }); if (r.kept) { playable = Number(t); firstKept = (await score(run.game, run.way, join(dir, 'snaps', t), { tools })).kept; break; } }
+    for (const t of snaps) { lend(game, join(dir, 'snaps', t)); const r = await score(run.game, run.way, join(dir, 'snaps', t), { tools, only: [1] }); if (r.kept) { playable = Number(t); firstKept = (await score(run.game, run.way, join(dir, 'snaps', t), { tools })).kept; break; } }
     const said = verify(game, bin), rec: GameScore = { ...s, playable, firstKept, ...(run.way === 'kiln' ? { expects: { first: snaps.map((t) => expects(join(dir, 'snaps', t))).find((n) => n !== undefined) ?? 0, end: expects(game) ?? 0 } } : {}), verify: said ? (said.code === 0 ? 'ok' : 'wrong') : 'none' };
+    if (s.kept) rec.speed = await sameSpeed(run.game, run.way, game, tools);
+    // Kept before the planting, which takes the longest: a machine whose time is up has the score all the same.
+    write(join(dir, 'score.json'), rec);
     if (want) {
       const kept = s.checks.filter((c) => c.v === 'pass').map((c) => c.n);
       // A check that says "wrong" of the game as it is, or is not there, finds nothing: every planted defect passes it by.
-      rec.planted = await plant(run.game, run.way, game, kept, (d) => rec.verify === 'ok' && verify(d, bin)?.code !== 0, { seed: `${SEED} ${nameOf(run)}`, want, tools });
+      rec.planted = await plant(run.game, run.way, game, kept, (d) => rec.verify === 'ok' && verify(d, bin)?.code !== 0, { seed: `${SEED} ${nameOf(run)}`, want, tools, minutes: 100 });
     }
     write(join(dir, 'score.json'), rec);
     console.log(`VERSUS-SCORE ${JSON.stringify({ name: nameOf(run), kept: s.kept, of: s.of, playable, verify: rec.verify, ...(rec.planted ? { planted: rec.planted.planted, caught: rec.planted.caught } : {}), fails: s.checks.filter((c) => c.v !== 'pass').map((c) => `${c.n} ${c.v}: ${c.why}`) })}`);
@@ -148,7 +183,7 @@ type Answer = 'A' | 'B' | 'same';
 /** `kiln-first` is the fourth arm: it is looked at beside Kiln alone. */
 export type Arm = Way | 'kiln-first';
 export const armOf = (g: Go): Arm => (g.first ? 'kiln-first' : g.way);
-export interface Look { game: string; rep: number; a: Arm; b: Arm; usd: number; answer?: Record<keyof typeof QUESTIONS, Answer>; guess?: { A?: string; B?: string }; why?: string }
+export interface Look { game: string; rep: number; a: Arm; b: Arm; usd: number; answer?: Record<keyof typeof QUESTIONS, Answer>; guess?: { A?: string; B?: string }; why?: string; /** The call failed: no look. */ broke?: string }
 export const pairPrompt = (request: string): string => `Two games were made from the same request by two makers. A.png and B.png show them: up to nine moments of each, played by the same script. You are not told who made which, and it does not matter. Look at both pictures, then compare. What the request fixes (colours, sizes, places) is the same in both and earns nothing. Whether the rules are kept is measured elsewhere.\n\nThe request:\n\n${request.split('## What done means')[0].trim()}\n\nAnswer with one JSON object and nothing else: {${Object.entries(QUESTIONS).map(([k, q]) => `"${k}": "A", "B" or "same" (${q})`).join(', ')}, "why": one sentence, "guess": {"A": "web", "godot" or "kiln", "B": the same (which of a plain web page, Godot or Kiln you think it was made with)}}`;
 export function parseLook(reply: string): Pick<Look, 'answer' | 'guess' | 'why'> {
   for (const o of [...jsonObjects(reply)].reverse()) if (Object.keys(QUESTIONS).every((k) => ['A', 'B', 'same'].includes(String(o[k])))) return { answer: Object.fromEntries(Object.keys(QUESTIONS).map((k) => [k, o[k]])) as Look['answer'], guess: o.guess as Look['guess'], why: String(o.why ?? '') };
@@ -162,19 +197,25 @@ export function pairsOf(runs: RunRecord[]): Omit<Look, 'usd'>[] {
   return out;
 }
 async function pairs(out: string, o: Options): Promise<number> {
+  let broke = 0;
   const s = SETS[o.set], file = join(out, 'pairs.jsonl'), had = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Look) : [];
   let spent = had.reduce((n, l) => n + l.usd, 0);
-  if (!o.fake && !process.env.ANTHROPIC_API_KEY) { console.log('no ANTHROPIC_API_KEY'); return 2; }
+  if (!o.fake && !o.rehearse && !process.env.ANTHROPIC_API_KEY) { console.log('no ANTHROPIC_API_KEY'); return 2; }
   // Only games that start have something to show; the others have lost already, by the checks.
   const runs = runsOf(out).filter(({ dir }) => existsSync(join(dir, 'sheet.png')) && read<GameScore>(join(dir, 'score.json')).starts);
   for (const [i, p] of pairsOf(runs.map((r) => r.run)).entries()) {
-    if (had.some((h) => h.game === p.game && h.rep === p.rep && h.a === p.a && h.b === p.b)) continue;
+    if (had.some((h) => !h.broke && h.game === p.game && h.rep === p.rep && h.a === p.a && h.b === p.b)) continue;
     if (spent + s.pair > looksCap(o.set, runs.some((r) => r.run.first)) + 1e-9) { console.log(`VERSUS stopped before pair ${i + 1}: $${spent.toFixed(2)} spent`); return 1; }
     const dir = join(out, 'looks', String(i + 1)), sheet = (w: Arm): string => join(out, nameOf({ game: p.game, rep: p.rep, way: w === 'kiln-first' ? 'kiln' : w, ...(w === 'kiln-first' ? { first: true as const } : {}) }), 'sheet.png');
     rmSync(dir, { recursive: true, force: true }); mkdirSync(join(dir, 'see'), { recursive: true });
     cpSync(sheet(p.a), join(dir, 'see', 'A.png')); cpSync(sheet(p.b), join(dir, 'see', 'B.png')); write(join(dir, 'mcp.json'), { mcpServers: {} });
-    const r = await runClaude(claude(o.fake), claudeArgs(pairPrompt(readFileSync(requestFile(p.game), 'utf8')), JUDGE.model, JUDGE.effort, join(dir, 'mcp.json'), 'Read', 'Read', s.pair), join(dir, 'see'), join(dir, 'log.jsonl'), 300, { ...wayEnv(dir), ...(o.fake ? { VERSUS3_FAKE: `pair ${p.a} ${p.b}` } : {}) });
+    const api = o.rehearse ? await mock((n) => (n ? { text: JSON.stringify({ looks: 'A', clear: 'same', stuck: 'same', better: 'A', why: 'made up', guess: { A: 'web', B: 'web' } }) } : { tool: 'Read', input: { file_path: join(dir, 'see', 'A.png') } })) : undefined;
+    const env = { ...wayEnv(dir), ...(o.fake ? { VERSUS3_FAKE: `pair ${p.a} ${p.b}` } : {}) };
+    const r = await runAgent({ claude: claude(o.fake), args: claudeArgs(pairPrompt(readFileSync(requestFile(p.game), 'utf8')), JUDGE.model, JUDGE.effort, join(dir, 'mcp.json'), 'Read', 'Read', s.pair), cwd: join(dir, 'see'), log: join(dir, 'log.jsonl'), seconds: 300, env: api ? shut(env, api.url, join(dir, 'home')) : env, name: `pair-${i}` });
+    await api?.close();
     spent += r.usd; const look: Look = { ...p, usd: r.usd, ...parseLook(r.reply) };
+    // A call that failed is not an answer "same": it is asked again when this is begun again, and three stop it.
+    if (r.broke) { appendFileSync(file, `${JSON.stringify({ ...p, usd: r.usd, broke: r.broke })}\n`); console.log(`VERSUS pair ${i + 1} is no look: ${r.broke}`); if (++broke > 2) return 3; continue; }
     appendFileSync(file, `${JSON.stringify(look)}\n`);
     console.log(`VERSUS-PAIR ${JSON.stringify(look)}`);
   }
@@ -187,6 +228,8 @@ const median = (a: number[]): number | undefined => { const s = [...a].sort((x, 
 export interface Row { run: RunRecord; score: GameScore }
 /** The four values, each as numbers of which more or less is better, and what the rules of the document say of Kiln against each other way. */
 export function verdict(rows: Row[], looks: Look[], level = 0.05): { value: string; against: Arm; kiln: string; other: string; says: 'wins' | 'loses' | 'cannot tell' }[] {
+  // A run that looked at the checkers is no run: its pairs are left out (the report says which).
+  rows = rows.filter((r) => !r.run.peeked);
   const out: ReturnType<typeof verdict> = [], of = (w: Arm, g: string, rep: number): Row | undefined => rows.find((r) => armOf(r.run) === w && r.run.game === g && r.run.rep === rep), kiln = rows.filter((r) => armOf(r.run) === 'kiln');
   for (const w of ['web', 'godot', ...(rows.some((r) => r.run.first) ? ['kiln-first'] : [])] as Arm[]) {
     const both = kiln.map((k) => [k, of(w, k.run.game, k.run.rep)] as const).filter((p): p is [Row, Row] => !!p[1]);
@@ -215,9 +258,11 @@ export function sign(k: number, o: number, level = 0.05): 'wins' | 'loses' | 'ca
   for (let i = 0; i <= Math.min(k, o); i++) { p += c; c = c * (n - i) / (i + 1); }
   return n && 2 * p / 2 ** n <= level && k !== o ? (k > o ? 'wins' : 'loses') : 'cannot tell';
 }
-export function report(rows: Row[], looks: Look[], level = 0.05): string {
-  const l: string[] = ['| game | way | $ | s to a game | s to done | kept | verify | planted found | why not kept |', '|---|---|---|---|---|---|---|---|---|'];
-  for (const { run: r, score: s } of rows) l.push(`| ${r.game} ${r.rep} | ${armOf(r)}${s.expects ? ` (expects ${s.expects.first} at first, ${s.expects.end})` : ''} | ${r.usd.toFixed(3)} | ${s.playable ?? 'never'} | ${r.seconds}${r.capped ? ` (cut: ${r.capped})` : ''}${r.peeked ? ' (VOID: it looked at the checkers)' : ''} | ${s.kept}/${s.of} | ${s.verify} | ${s.planted ? `${s.planted.caught}/${s.planted.planted}` : '-'} | ${s.checks.filter((c) => c.v !== 'pass').map((c) => `${c.n} ${c.why}`).join('; ').replaceAll('|', '/')} |`);
+export function report(rows: Row[], looks: Look[], level = 0.05, planned: Go[] = []): string {
+  const l: string[] = ['| game | way | $ | s to a game | s to done | kept | verify | planted found | at 120 pictures a second | why not kept |', '|---|---|---|---|---|---|---|---|---|---|'];
+  for (const { run: r, score: s } of rows) l.push(`| ${r.game} ${r.rep} | ${armOf(r)}${s.expects ? ` (expects ${s.expects.first} at first, ${s.expects.end})` : ''} | ${r.usd.toFixed(3)} | ${s.playable ?? 'never'} | ${r.seconds}${r.capped ? ` (cut: ${r.capped})` : ''}${r.peeked ? ' (VOID: it looked at the checkers)' : ''} | ${s.kept}/${s.of} | ${s.verify} | ${s.planted ? `${s.planted.caught}/${s.planted.planted}` : '-'} | ${!s.speed ? '-' : 'why' in s.speed ? s.speed.why.replaceAll('|', '/') : s.speed.same ? 'the same' : `${(s.speed.at60 / s.speed.at120).toFixed(1)} times as fast`} | ${s.checks.filter((c) => c.v !== 'pass').map((c) => `${c.n} ${c.why}`).join('; ').replaceAll('|', '/')} |`);
+  const none = planned.filter((g) => !rows.some((r) => nameOf(r.run) === nameOf(g)));
+  if (none.length) l.push('', `Not run, or not scored: ${none.map(nameOf).join(', ')}. Their pairs are missing below; when a way ran out of money, that is said here and nowhere counted for it.`);
   l.push('', '| way | $ in all | requests kept whole | said to be done and is not | own faults its verify saw | planted found |', '|---|---|---|---|---|---|');
   for (const w of [...WAYS, 'kiln-first'] as Arm[]) {
     const m = rows.filter((r) => armOf(r.run) === w), done = m.filter((r) => !r.run.capped), bad = m.filter((r) => r.score.kept < r.score.of), p = m.map((r) => r.score.planted).filter((x) => !!x);
@@ -232,30 +277,32 @@ export function report(rows: Row[], looks: Look[], level = 0.05): string {
 }
 export function collect(out: string): { rows: Row[]; looks: Look[] } {
   const rows = runsOf(out).filter((r) => existsSync(join(r.dir, 'score.json'))).map((r) => ({ run: r.run, score: read<GameScore>(join(r.dir, 'score.json')) })), file = join(out, 'pairs.jsonl');
-  return { rows, looks: existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Look) : [] };
+  return { rows, looks: existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Look).filter((l) => !l.broke) : [] };
 }
 
 /** The checkers held against games whose answer is known: every right game of refs/ keeps everything, every one of broken.ts fails at its place. */
-async function selftest(part: number, parts: number): Promise<number> {
-  const { BROKEN, breakIt, refDir } = await import('./broken.ts');
+async function selftest(part: number, parts: number, match?: RegExp): Promise<number> {
+  const { BROKEN, breakIt, refDir } = await import('./broken.ts'), { ALIKE, writeIt } = await import('./alike.ts');
+  const names = [...draw().flatMap(({ game }) => WAYS.filter((w) => existsSync(refDir(game, w))).map((w) => `right ${game} ${w}`)), ...BROKEN.map((b) => `broken ${b.game} ${b.way} ${b.breaks}`), ...ALIKE.map((a) => `alike ${a.game} ${a.way} ${a.says}`)];
   const jobs: (() => Promise<string | undefined>)[] = [
     ...draw().flatMap(({ game }) => WAYS.filter((w) => existsSync(refDir(game, w))).map((w) => async () => { const r = await score(game, w, refDir(game, w), { tools }), bad = r.checks.filter((c) => c.v !== 'pass'); console.log(`${bad.length ? 'WRONG' : 'ok   '} right ${game} ${w}: ${r.kept} of ${r.of}${bad.map((c) => `; ${c.n} ${c.v} ${c.why}`).join('')}`); return bad.length ? game : undefined; })),
     ...BROKEN.map((b) => async () => { const c = breakIt(b); try { const k = (await score(b.game, b.way, c.dir, { only: [b.breaks], tools })).checks[0]; console.log(`${k.v === 'pass' ? 'WRONG' : 'ok   '} broken ${b.game} ${b.way}, ${b.says}: ${k.n} ${k.v}${k.why ? ` ${k.why}` : ''}`); return k.v === 'pass' ? b.says : undefined; } finally { c.drop(); } }),
+    ...ALIKE.map((a) => async () => { const c = writeIt(a); try { const r = await score(a.game, a.way, c.dir, { tools }), bad = r.checks.filter((k) => k.v !== 'pass'); console.log(`${bad.length ? 'WRONG' : 'ok   '} right ${a.game} ${a.way}, ${a.says}: ${r.kept} of ${r.of}${bad.map((k) => `; ${k.n} ${k.v} ${k.why}`).join('')}${bad.length ? r.errors.map((e) => `\n      ${e}`).join('') : ''}`); return bad.length ? a.says : undefined; } finally { c.drop(); } }),
   ];
   let wrong = 0, n = 0;
-  for (const [i, job] of jobs.entries()) if (i % parts === part - 1) { n++; if (await job()) wrong++; }
+  for (const [i, job] of jobs.entries()) if (i % parts === part - 1 && (!match || match.test(names[i]))) { n++; if (await job()) wrong++; }
   console.log(`${n - wrong} of ${n} as they should be`);
   return wrong ? 1 : 0;
 }
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...a] = argv, flag = (k: string): boolean => { const i = a.indexOf(k); if (i >= 0) a.splice(i, 1); return i >= 0; }, of = (k: string): string | undefined => { const i = a.indexOf(k); return i < 0 ? undefined : a.splice(i, 2)[1]; };
-  const o: Options = { fake: flag('--fake'), dry: flag('--dry'), first: flag('--first'), rep: Number(of('--rep') ?? 1), set: (of('--set') ?? 'small') as SetName, only: of('--only')?.split(','), ways: (of('--way')?.split(',') ?? [...WAYS]) as Way[], model: of('--model') ?? BUILD.model, effort: of('--effort') ?? BUILD.effort, out: '' }, want = Number(of('--plant') ?? 5), look = Number(of('--look') ?? 0);
+  const o: Options = { fake: flag('--fake'), rehearse: flag('--rehearse'), arm: of('--arm') as Arm | undefined, dry: flag('--dry'), first: flag('--first'), rep: Number(of('--rep') ?? 1), set: (of('--set') ?? 'small') as SetName, only: of('--only')?.split(','), ways: (of('--way')?.split(',') ?? [...WAYS]) as Way[], model: of('--model') ?? BUILD.model, effort: of('--effort') ?? BUILD.effort, out: '' }, want = Number(of('--plant') ?? 5), look = Number(of('--look') ?? 0);
   o.out = resolve(of('--out') ?? a[0] ?? '');
   if (!SETS[o.set] || o.ways.some((w) => !WAYS.includes(w))) { console.log(`--set ${Object.keys(SETS).join('|')}, --way ${WAYS.join(',')}`); return 2; }
   const part = of('--part')?.split('/').map(Number);
   if (cmd === 'setup') { await setupDeps(); return 0; }
-  if (cmd === 'selftest') return selftest(part?.[0] ?? 1, part?.[1] ?? 1);
+  if (cmd === 'selftest') { const m = of('--match'); return selftest(part?.[0] ?? 1, part?.[1] ?? 1, m ? new RegExp(m) : undefined); }
   if (cmd === 'plan') {
     const s = SETS[o.set], runs = plan(o.set, o.first, o.rep), looks = runs.length * 2, cap = capOf(o.set, [...WAYS], o.first), pair = looksCap(o.set, o.first), games = [...new Set(runs.map((r) => r.game))];
     for (const g of games) console.log(`${g.padEnd(18)} ${sha(readFileSync(requestFile(g), 'utf8'))}`);
@@ -265,10 +312,10 @@ async function main(argv: string[]): Promise<number> {
   }
   const at = !!o.out && o.out !== resolve('');
   if (cmd === 'run' && at) { mkdirSync(o.out, { recursive: true }); return runAll(o); }
-  if (cmd === 'score' && at) { await scoreAll(o.out, want); return 0; }
+  if (cmd === 'score' && at) { await scoreAll(o.out, want, { only: o.only, ways: o.ways }); return 0; }
   if (cmd === 'pairs' && at) return pairs(o.out, o);
-  if (cmd === 'report' && at) { const c = collect(o.out); console.log(report(c.rows, c.looks, look ? LOOKS[look - 1] : undefined)); return 0; }
-  if (cmd === 'all' && at && o.fake) { mkdirSync(o.out, { recursive: true }); const r = await runAll(o); if (r) return r; await scoreAll(o.out, want); const p = await pairs(o.out, o); const c = collect(o.out); console.log(report(c.rows, c.looks)); return p; }
+  if (cmd === 'report' && at) { const c = collect(o.out); console.log(report(c.rows, c.looks, look ? LOOKS[look - 1] : undefined, plan(o.set, o.first, o.rep))); return 0; }
+  if (cmd === 'all' && at && (o.fake || o.rehearse)) { mkdirSync(o.out, { recursive: true }); const r = await runAll(o); if (r) return r; await scoreAll(o.out, want); const p = await pairs(o.out, o); const c = collect(o.out); console.log(report(c.rows, c.looks)); return p; }
   console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('//   node')).map((l) => l.slice(5)).join('\n'));
   return 2;
 }
