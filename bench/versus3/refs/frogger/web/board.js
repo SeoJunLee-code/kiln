@@ -1,7 +1,7 @@
 // Pixels of the view. Rows 1 to 11 from the top; a lane is what drifts in a row, `at` its things' left edges, LOOP pixels around.
 export const X0 = 80, X1 = 880, LOOP = 1000, SIZE = 30, rowY = (r) => 60 + 40 * (r - 1) + 20;
 export const HOMES = [160, 320, 480, 640, 800];
-export const LANES = [2, 3, 4, 5].map((row, i) => ({ row, log: true, v: i % 2 ? -1 : 1, long: [160, 140, 180, 160][i], at: [0, 250, 500, 750].map((x) => x + i * 60) }))
+export const LANES = [2, 3, 4, 5].map((row, i) => ({ row, log: true, v: i % 2 ? -1 : 1, long: [160, 140, 170, 160][i], at: [0, 250, 500, 750].map((x) => x + i * 60) }))
   .concat([7, 8, 9, 10].map((row, i) => ({ row, log: false, v: i % 2 ? -1.25 : 1.25, long: 70, at: [0, 330, 660].map((x) => x + i * 90) })));
 export const newFrog = () => ({ x: 460, row: 11 });
 export const newGame = () => ({ frog: newFrog(), lives: 3, full: HOMES.map(() => false), t: 0, over: false });

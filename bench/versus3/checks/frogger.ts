@@ -121,7 +121,7 @@ export const checks: Check[] = [
     for (const r of [2, 3, 4, 5]) {
       const logs = inRow(s, 'orange', r); if (!logs.length) return `no orange log in row ${r}`;
       for (const c of logs) if (c.x > X0 + 2 && c.x + c.w < X1 - 2 && (c.w < 116 || c.w > 204 || c.h < 22 || c.h > 40)) return `a log of ${Math.round(c.w)} x ${Math.round(c.h)} pixels`;
-      for (let i = 1; i < logs.length; i++) if (logs[i].x - logs[i - 1].x - logs[i - 1].w > 165) return `a gap of ${Math.round(logs[i].x - logs[i - 1].x - logs[i - 1].w)} pixels in row ${r}`;
+      for (let i = 1; i < logs.length; i++) { const gap = logs[i].x - logs[i - 1].x - logs[i - 1].w; if (gap < 75 || gap > 165) return `a gap of ${Math.round(gap)} pixels in row ${r}`; }
       const w = v.get(r); if (w === undefined || Math.abs(w) * 60 < 5) return `the logs of row ${r} do not drift`;
       if (r > 2 && Math.sign(w) === Math.sign(v.get(r - 1)!)) return `rows ${r - 1} and ${r} go the same way`;
     }
