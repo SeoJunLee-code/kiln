@@ -719,7 +719,7 @@ try {
       /*crop*/if (cut) g.restore();/*/crop*/
       };
       if (low && (sp?.image || ['vel', 'pin', 'button', 'in'].some((c) => world.has(id, c)))) lift();
-      if (!low) one(); else low.push([[x, y, w, h, u, deg, JSON.stringify(sp), ...cornersOf(world, id), dress, world.has(id, 'solid'), world.has(id, 'round')].join(), one]);
+      if (!low) one(); else low.push([`${x} ${y} ${w} ${h} ${u} ${deg} ${color} ${sp?.glyph} ${sp?.alpha} ${cornersOf(world, id)} ${dress} ${world.has(id, 'solid')} ${world.has(id, 'round')}`, one]);
     }
     lift();
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
