@@ -1,0 +1,107 @@
+# Every kind of word and picture that stands in a 3D scene (tests/sign.test.ts).
+world gravity=0,0
+prefab bar
+  pin pos
+  box 1.6 0.22
+  sprite . #333333
+  tally hit n=7
+  meter 10 crimson
+entity floor
+  pos -12 0 -12
+  box 24 0.5 24
+  solid
+  sprite . #c9b28f
+entity wall
+  pos -6 -4 -5
+  box 12 4 0.5
+  solid
+  sprite . #8d99ae
+entity poster
+  pos -5 -3.6 -4.5
+  box 2 2.8 0.05
+  sprite image=poster.svg flat=1
+entity pale
+  pos -2 -3.4 -4.4
+  box 3 1.4 0.1
+  sprite . ivory
+  label 출구_EXIT flat=1
+entity notice
+  pos 2 -3.6 -4.5
+  box 3 2 0.1
+  sprite . darkgreen
+  label 여기서부터는_위험합니다._돌아가세요!_Danger_ahead flat=1
+entity turned
+  pos 5 -2.5 -1
+  box 3 1.2 0.1
+  sprite . navy
+  rot -50 axis=y
+  label To_the_harbour yellow flat=1
+entity backside
+  pos -7 -2.5 -1
+  box 3 1.2 0.1
+  sprite . maroon
+  rot 150 axis=y
+  label Backside flat=1
+entity walker
+  pos -4 -1.6 1
+  box 1.2 1.6 0.4
+  sprite image=walk.svg
+  anim 4 fps=8 face=-1
+  label Walker
+entity hero
+  pos -0.5 -1.6 1
+  box 1 1.6 1
+  sprite . orange
+  label 勇者_ヒーロー_Ünï
+  eye 0 -6 11
+entity big
+  pos 3 -1 3
+  label BIG gold
+  font 1.4
+entity tree
+  pos 7 -3 -3
+  box 2 3 0.5
+  sprite image=tree.svg
+  rot 20
+entity faded
+  pos 4 -1 5
+  label half #ff000088
+entity orc
+  pos 3 -1.6 -8
+  box 1 1.6 1
+  sprite . green
+entity orcbar
+  like bar
+  parent orc 0 -1.4 0
+entity herobar
+  like bar
+  parent hero 0 -1.4 0
+entity chest
+  pos -4 -1 0
+  box 1.4 1 1
+  sprite . peru
+entity open
+  parent chest 0 -1 0
+  pin pos
+  box 1.8 0.7
+  button opened
+  label Open
+entity north
+  pos 0 -1 -60
+  pin edge
+  label North_gate gold
+entity behind
+  pos 25 -1 20
+  pin edge
+  label Harbour cyan
+entity farleft
+  pos -50 -1 0
+  pin edge
+  label 서쪽_탑 pink
+entity ghost
+  pos 2 -1.2 -6.8
+  box 1 1.2 1
+  sprite . violet
+  label Behind_wall
+entity sun
+  sky #9ecae9

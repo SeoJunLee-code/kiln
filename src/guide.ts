@@ -25,11 +25,19 @@ Too big, or --out DIR: a folder any static host serves, with the steps for GitHu
 itch.io printed. kiln build DIR --out NAME.zip is itch.io's form. Kiln publishes nothing itself.
 To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb.
 
+CHANGE A LINK'S GAME AND SEND IT AGAIN
+kiln share LINK --out DIR   the game as a folder (LINK may be a .txt that holds it); nothing runs.
+                            Change it, then kiln share DIR prints the new link.
+On the page, Change opens the game's text: the game goes on as it is typed (the input so far runs
+again) and the page's address becomes the new link. Text that does not load says why.
+
 SAFETY
 Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
 for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
 site, nor the page around it. It can still draw anything, keep the computer busy, and reach
-other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it).
+Open links from people you know; type no password into a game. Outside the page there is no such
+wall: check, run and play run a game's scripts on your machine, so read an opened link first.
 In a link: save lasts until the page closes, files on other sites do not load, no network play.
 Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
 keys or private text in one.
@@ -190,7 +198,7 @@ Layers: pass, guide platform. Ice, trampolines: guide ground.
 Joints: guide joints.`,
   },
   joints: {
-    about: 'hinges, sliders, ropes, springs',
+    about: 'hinges, ropes, springs',
     text: `Joints: "joint KIND TO [x y z]" on a rigid ties it to another entity (rigid, solid or mover)
 or to world. x y z is where it holds, from this centre, as placed at the start.
   joint hinge world 0 0.5 axis=z       a pendulum; min= max= limit the angle in degrees
@@ -304,10 +312,39 @@ box of your own. A title (the top label of the middle column) is drawn big; font
 It is drawn only: no tick, check or hash of the other entities changes. In 3D it styles what
 is pinned and lays slabs on what stands still; the sky is sky (guide 3d).`,
   },
+  sign: {
+    about: 'words, pictures in 3D',
+    text: `In a 3D scene (one with eye) these stand in the world: things before them hide them, and
+far ones are smaller.
+entity hero               label: over its box, facing the camera (a name, +100)
+  label Kim_Lv.3
+entity exit               flat=1: written on the front and back of its box, as rot turns it,
+  pos 4 -3 -4.4           in as many lines as fit (_ is where one may end)
+  box 3 1 0.1
+  sprite color=navy
+  label Exit yellow flat=1
+entity tree               image: the picture in place of the box, facing the camera; anim plays
+  box 2 3
+  sprite image=tree.svg
+entity poster             flat=1: on the front and back of its box: a thin box just before a wall
+  pos -4 -3 -4.45
+  box 2 2.8 0.05
+  sprite image=poster.svg flat=1
+Letters are 0.42 units high: font 1 under the label makes them 1 (guide menus). No light changes
+words; pictures have the day's (sky light) and the lamps', and cast no shadow. Any script shows:
+한글, 日本語, emoji. A score that floats up: label +100 gold, vel 0 -1 0, timer 1 up despawn-self.
+Over everything, at one size: pin pos, an entity of its own that follows the thing:
+entity life
+  parent orc 0 -1.5 0     (or pos)
+  pin pos                 gone while out of view; pin edge: held at the view's edge, on its side
+  box 1.6 0.2             in screen units (guide ui); a label, a button to click, a meter
+check says what nobody can see (K331): inside a wall, cut by one, behind a camera that stands
+still, too small.`,
+  },
   '3d': {
     about: 'lamps, sky, characters',
-    text: `An entity with eye draws in 3D (eye changes no collision or solve; look shows
-it). sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model, fitted.
+    text: `An entity with eye draws in 3D (drawing only; look shows it).
+Words, pictures: guide sign. sprite mesh=NAME.obj (.gltf, .glb): the box drawn as that model.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
 Dusk shows lamps: sky #0b1230 light=0.3 (colour, daylight), light orange
@@ -355,7 +392,7 @@ test DIR plays a NAME.CASE.input with such lines: the next part asks what was ha
 play's copied input is in this form, and play --input replays it.`,
   },
   rules: {
-    about: 'lives, countdowns, restarts',
+    about: 'countdowns, restarts',
     text: `An event is a name. A trigger, a button, a timer or a tally emits one; a when acts on it.
 Falling costs a life; three lives, then the game-over scene; 60 seconds a try:
 entity pit
@@ -405,7 +442,7 @@ replays headless. In an input file:
 12 start tap              the button's entity name; the event comes in the next tick
 solve taps buttons too, also ones a script spawns later. Check the picture with look.
 In a 3D scene pinned entities (score, lives, a menu with key=enter) are drawn over the view;
-unpinned labels and buttons are not drawn there.
+unpinned buttons are not (guide sign).
 MOUSE (2D, in a script): w.pointer is where it is, {x, y} in world units as fx (null before it
 moves); w.on('mouse') while its button is down: hover, drag, the cell under it. A quick drag is
 many cells on a tick later: take every cell between (templates/editor). Input file:
@@ -693,7 +730,7 @@ entity map
     #####
     #@.o#
     #####
-One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
+One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N    A overlaps B by tick N

@@ -17,6 +17,8 @@
 import { artOf, seenAs, titleOf } from './art.ts';
 import { ONE } from './fx.ts';
 import { paintOf } from './scene.ts';
+import { camOf, corners, held, LINE, pictured, seenAt, signs, spots, wideOf } from './sign.ts';
+import type { Cam, Sign, Stand } from './sign.ts';
 import { frameOf, labelText, tileRows } from './sim.ts';
 import { label as uiLabel, layout, over as uiOver, plain, tint } from './ui.ts';
 import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, placed, placeOf, rectOf, wordsOf } from './view2.ts';
@@ -52,7 +54,7 @@ export interface Item {
   pinned?: boolean;
   /** A control's line inside its box: light with the pointer over it, dark while it is held down (one whose `theme` names a colour for that is drawn in it instead). */
   edge?: 'light' | 'dark';
-  /** 3D: distance from the eye to the item's middle. */
+  /** 3D: distance from the eye to the item's middle. A text or a picture that stands in the scene has it too (the box is then the one round its corners as drawn). */
   depth?: number;
   /** 2D: its opacity (0..1) when not whole (`sprite alpha=`, or a colour with its own: #rrggbbaa); one at 0 is not listed. */
   alpha?: number;
@@ -78,9 +80,11 @@ export interface Screen {
   /** Sounds started by the step that made this tick. */
   heard: Heard[];
   /** The 3D camera, to cast rays through a pixel (see `at`). */
-  camera?: { eye: number[]; vp: Float64Array };
+  camera?: { eye: number[]; vp: Float64Array; cam: Cam; fov: number };
   /** 3D: the boxes, for rays. */
   solids?: Box3[];
+  /** 3D: the words and pictures that stand in the scene (src/sign.ts), seen or not. */
+  signs?: Sign[];
   /** 2D: the pixels of one world unit and where the world's origin is (the page reads the pointer with these). */
   layout?: { scale: number; ox: number; oy: number };
   /** 3D: the sky's colour (0..1) and light, and the fog distance, as the renderer is given them. */
@@ -89,7 +93,9 @@ export interface Screen {
 }
 
 /** `rim`: something round or a poly with no model of its own is a prism (src/round.ts `mesh`), this its outline, x and y from the middle. */
-interface Box3 { id: number; c: number[]; half: number[]; q?: number[]; color: string; rim?: number[] }
+interface Box3 { id: number; c: number[]; half: number[]; q?: number[]; color: string; rim?: number[]; item?: Item;
+  /** A picture (src/sign.ts): a plane, seen as it is, less light and haze, with `part` of its colours on a grid; `way`: across it and down it. */
+  sign?: Sign; grid?: string[] }
 
 const BG = '#14161a';
 const u = (n: unknown): number => ((n as number) ?? 0) / ONE;
@@ -128,13 +134,17 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
   // Drawn in a style (src/art.ts): its sky is behind, and what has no colour of its own has the ground's. A thing's own colour is its body's still.
   const art = artOf(world);
   if (art && !use3) scr.background = css(art.sky);
-  if (use3) three(world, eyeId, view, scr);
+  if (use3) three(world, eyeId, view, scr, look);
   if (use3 && !hud) return scr;
 
   const place = (id: number): number[] => placeOf(world, id), area = cw * ch;
   const v2: View2 = hud ? { cw, ch, scale: 1, ox: 0, oy: 0, px: 0, py: 0, place, hud } : fit(world, bounds, cw, ch, place), { scale, ox, oy } = v2;
   v2.me = view.me;
   if (world.query('grid').length) v2.cells = layout(world);
+  v2.spots = spots(world, cw, ch, (id) => {
+    const [x, y] = place(id), b = world.get(id, 'box'), mx = x + u(b?.w) / 2, my = y + u(b?.h) / 2;
+    return hud ? seenAt(scr.camera!.cam, scr.camera!.fov, ch, [mx, my, u(world.get(id, 'pos')!.z) + u(b?.d) / 2]) : [mx * scale + ox - cw / 2, my * scale + oy - ch / 2, 1];
+  });
   const rect = (id: number): number[] => rectOf(world, id, v2), cells = v2.cells;
   if (!hud) scr.layout = { scale, ox, oy };
   const add = (it: Omit<Item, 'order'>): void => { items.push({ ...it, order: items.length }); };
@@ -225,9 +235,9 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
 
 /** How wide text is, of its font's size: the player's face is monospaced; `art` writes in a round bold one, whose letters are not alike. */
 function widthOf(s: string, size: number, sans: boolean): number {
-  if (!sans) return s.length * size * 0.6;
+  if (!sans) return wideOf(s) * size;
   let w = 0;
-  for (const c of s) w += /[ijlI.,:;'!|]/.test(c) ? 0.28 : /[ ft()\[\]\-r/]/.test(c) ? 0.34 : /[mwMW@%]/.test(c) ? 0.87 : /[A-Z]/.test(c) ? 0.7 : 0.57;
+  for (const c of s) w += c > '\u10ff' ? wideOf(c) : /[ijlI.,:;'!|]/.test(c) ? 0.28 : /[ ft()\[\]\-r/]/.test(c) ? 0.34 : /[mwMW@%]/.test(c) ? 0.87 : /[A-Z]/.test(c) ? 0.7 : 0.57;
   return w * size;
 }
 /** The box of one line of text written at x, y. */
@@ -265,7 +275,7 @@ function soundsOf(c: Record<string, unknown>): Map<string, number> {
 
 // ---- 3D ----
 
-function three(world: World, eyeId: number, view: View, scr: Screen): void {
+function three(world: World, eyeId: number, view: View, scr: Screen, look?: ImageLook): void {
   const solids: Box3[] = [];
   for (const m of world.query('tiles', 'pos')) {
     const t = world.get(m, 'tiles')!, p = world.get(m, 'pos')!, size = u(t.size), flat = t.plane === 'xz';
@@ -282,14 +292,20 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
     const p = world.get(id, 'pos')!, b = world.get(id, 'box');
     return [u(p.x) + u(b?.w) / 2, u(p.y) + u(b?.h) / 2, u(p.z) + u(b?.d) / 2];
   };
+  const turned = (id: number): number[] | undefined => {
+    const q = world.get(id, 'quat'), r = world.get(id, 'rot');
+    if (q) return [u(q.x), u(q.y), u(q.z), u(q.w)];
+    if (!r || !u(r.angle)) return undefined;
+    const half = (u(r.angle) * Math.PI) / 360, s = Math.sin(half), k = 'xyz'.indexOf(r.axis as string);
+    return [k === 0 ? s : 0, k === 1 ? s : 0, k === 2 ? s : 0, Math.cos(half)];
+  };
   for (const id of world.query('pos', 'box')) {
     const b = world.get(id, 'box')!, sp = world.get(id, 'sprite'), color = (sp?.color as string) ?? 'white';
     // A trigger without a sprite is not seen (web/view3.ts): the pit under a level is no floor.
     if (!sp && world.has(id, 'trigger')) continue;
-    const q = world.get(id, 'quat'), r = world.get(id, 'rot');
-    let quat: number[] | undefined;
-    if (q) quat = [u(q.x), u(q.y), u(q.z), u(q.w)];
-    else if (r && u(r.angle)) { const half = (u(r.angle) * Math.PI) / 360, s = Math.sin(half), k = 'xyz'.indexOf(r.axis as string); quat = [k === 0 ? s : 0, k === 1 ? s : 0, k === 2 ? s : 0, Math.cos(half)]; }
+    // Nor is one a picture stands in place of, or that is the screen's own at its pos.
+    if (pictured(world, id) === 1 || held(world, id)) continue;
+    const quat = turned(id);
     const hw = u(b.w) / 2, hh = u(b.h) / 2, k = Math.min(hw, hh), pts = sp?.mesh || world.has(id, 'round') || !world.has(id, 'poly') ? [] : cornersOf(world, id);
     const rim = sp?.mesh ? [] : world.has(id, 'round') ? Array.from({ length: 32 }, (_, i) => (i * Math.PI) / 16).flatMap((a) => [Math.sign(Math.round(Math.cos(a) * 1e6)) * (hw - k) + k * Math.cos(a), Math.sign(Math.round(Math.sin(a) * 1e6)) * (hh - k) + k * Math.sin(a)]) : pts.map((c, i) => c - (i % 2 ? hh : hw));
     solids.push({ id, c: middle(id), half: [hw, hh, u(b.d) / 2], ...(rim.length ? { rim } : {}), ...(quat ? { q: quat } : {}), color: css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
@@ -315,13 +331,41 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
   const E = [eyeSim[0], -eyeSim[1], eyeSim[2]], T = [target[0], -target[1], target[2]];
   const vp = mul4(perspective(e.fov as number, view.width / view.height, 0.1, 200), lookAt(E, T));
   const fog = u(world.get(world.query('sky')[0] ?? -1, 'sky')?.fog ?? 60 * ONE);
-  scr.camera = { eye: E, vp };
+  const cam = camOf(eyeSim, lookAt(E, T));
+  scr.camera = { eye: E, vp, cam, fov: e.fov as number };
   scr.solids = solids;
   scr.fog = fog;
   const skyC = world.get(world.query('sky')[0] ?? -1, 'sky');
   if (skyC) scr.sky = [...rgbOf(css(skyC.color as string)).map((c) => c / 255), u(skyC.light)];
   scr.background = skyC ? css(skyC.color as string) : BG;
+  // What stands in the scene as words or a picture (src/sign.ts).
+  const found = signs(world, cam,
+    (id): Stand => { const b = world.get(id, 'box'); return { c: middle(id), s: [u(b?.w), u(b?.h), u(b?.d)], q: turned(id) }; }, wideOf, (c) => rgbOf(css(c)).map((v) => v / 255));
+  scr.signs = found;
+  const far = (s: Sign): number => Math.hypot(...sub(s.c, eyeSim));
+  for (const s of found) if (s.image) {
+    const an = world.get(s.id, 'anim'), all = Math.max(1, (an?.frames as number) ?? 1), cols = Math.min(all, (an?.cols as number) || all);
+    const pic = look?.(s.image, an && all > 1 ? { at: frameOf(world, s.id), cols, rows: Math.ceil(all / cols) } : undefined);
+    solids.push({ id: s.id, c: s.c, half: [s.w / 2, s.h / 2, 0], color: pic?.color ?? '#808080', sign: s, ...(pic?.grid ? { grid: an?.face === -1 ? pic.grid.map((_, i) => pic.grid![(i | 15) - (i & 15)]) : pic.grid } : {}) });
+  }
+  /** Where a point is on the screen, in pixels, or undefined behind the eye. */
+  const spot = (p: number[]): number[] | undefined => {
+    const w = [p[0], -p[1], p[2]], [cx, cy, , cw] = [0, 1, 2, 3].map((r) => vp[r] * w[0] + vp[4 + r] * w[1] + vp[8 + r] * w[2] + vp[12 + r]);
+    return cw <= 0.1 ? undefined : [((cx / cw + 1) / 2) * view.width, ((1 - cy / cw) / 2) * view.height];
+  };
+  /** The box on the screen round a sign's corners, or undefined with one of them behind the eye, or none of it on the screen. */
+  const boxed = (s: Sign): { x: number; y: number; w: number; h: number; corners: number[] } | undefined => {
+    const c = corners(s).map(spot);
+    if (c.some((p) => !p)) return undefined;
+    const xs = c.map((p) => p![0]), ys = c.map((p) => p![1]), x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x, h = Math.max(...ys) - y;
+    return x + w > 0 && y + h > 0 && x < view.width && y < view.height ? { x, y, w, h, corners: c.flatMap((p) => p!) } : undefined;
+  };
   for (const b of solids) {
+    if (b.sign) {
+      const at = boxed(b.sign), a = ((world.get(b.id, 'sprite')?.alpha as number) ?? 100) / 100;
+      if (at && a > 0) scr.items.push((b.item = { id: b.id, kind: 'image', ...at, color: b.color, picture: pictureOf(b.sign.image!), ...(b.grid ? { grid: b.grid } : {}), ...(a < 1 ? { alpha: a } : {}), depth: far(b.sign), order: scr.items.length }));
+      continue;
+    }
     // Eight corners, turned about the middle, y flipped, projected; the item is their screen box.
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, front = 0;
     for (let k = 0; k < 8; k++) {
@@ -341,8 +385,39 @@ function three(world: World, eyeId: number, view: View, scr: Screen): void {
     if (front < 8) { x0 = Math.min(x0, 0); y0 = Math.min(y0, 0); x1 = Math.max(x1, view.width); y1 = Math.max(y1, view.height); }
     const cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(view.width, x1), cy1 = Math.min(view.height, y1);
     if (cx1 <= cx0 || cy1 <= cy0) continue;
-    scr.items.push({ id: b.id, kind: b.id < 0 ? 'tile' : 'box', x: x0, y: y0, w: x1 - x0, h: y1 - y0, color: b.color, depth, order: scr.items.length });
+    scr.items.push((b.item = { id: b.id, kind: b.id < 0 ? 'tile' : 'box', x: x0, y: y0, w: x1 - x0, h: y1 - y0, color: b.color, depth, order: scr.items.length }));
   }
+  // Words, where at least half of them is seen past what stands before them. (`round`: from the eye to a solid's middle, the
+  // squares of how far that is and of its half diagonal: most rays pass most solids by.)
+  const round = found.some((s) => s.lines) ? solids.map((b) => { const d = sub(b.c, eyeSim); return { b, d, l: dot(d, d), r: dot(b.half, b.half) + 1e-6 }; }) : [];
+  for (const s of found) if (s.lines) {
+    // Its lines are an em high each, as other texts' are: not the gap round them.
+    const at = boxed({ ...s, h: s.h - (LINE - 1) * s.em }), a = alphaOf(s.ink), away = far(s);
+    if (!at || !(a > 0) || away > 200) continue;
+    const POINTS = [-0.4, -0.2, 0, 0.2, 0.4], seen = POINTS.filter((k) => { const p = s.c.map((v, i) => v + s.x[i] * s.w * k), to = sub(p, eyeSim), l = Math.hypot(...to), way = to.map((v) => v / l); return !round.some(({ b, d, l: far, r }) => { const k = dot(d, way); if (far - k * k > r) return false; const t = facing(b, eyeSim, way); return t !== undefined && t < l - 0.001; }); }).length;
+    if (seen * 2 < POINTS.length) continue;
+    // A letter's height on the screen: down the middle of them, by how many lines there are.
+    const down = [-1, 1].map((k) => spot(s.c.map((v, i) => v + (s.y[i] * s.h * k) / 2))!), size = Math.hypot(down[1][0] - down[0][0], down[1][1] - down[0][1]) / (s.lines.length * LINE);
+    scr.items.push({ id: s.id, kind: 'text', text: s.lines.join(' '), size, ...at, color: css(s.ink), ...(a < 1 ? { alpha: a } : {}), depth: away, order: scr.items.length });
+  }
+}
+/** How deep in a solid a point is: how far from the nearest of its faces, below 0 outside. Something round or a poly is taken for empty, a picture too. */
+export function depthIn(b: Box3, p: number[]): number {
+  if (b.rim || b.sign || b.color === 'transparent') return -1;
+  let d = sub(p, b.c);
+  if (b.q) d = rotate([-b.q[0], -b.q[1], -b.q[2], b.q[3]], d);
+  return Math.min(...d.map((v, i) => b.half[i] - Math.abs(v)));
+}
+/** How far along a ray a solid is met and seen there: a hole in a picture, or one half see-through, is not. */
+function facing(b: Box3, o: number[], d: number[]): number | undefined {
+  if (b.color === 'transparent') return undefined;
+  const r = hitBox(b, o, d);
+  return r && !(b.item && ((b.item.alpha ?? 1) < 0.5)) && !(b.sign && gridAt(b, r.t, o, d) === 'transparent') ? r.t : undefined;
+}
+/** The colour of a picture's grid where a ray meets it at `t`. */
+function gridAt(b: Box3, t: number, o: number[], d: number[]): string {
+  const p = o.map((v, i) => v + d[i] * t - b.c[i]), s = b.sign!, at = (way: number[], size: number): number => Math.min(15, Math.max(0, Math.floor((dot(p, way) / size + 0.5) * 16)));
+  return b.grid?.[at(s.y, s.h) * 16 + at(s.x, s.w)] ?? b.color;
 }
 
 function rotate(q: number[], v: number[]): number[] {
@@ -411,7 +486,7 @@ export function colorAt(s: Screen, x: number, y: number): string {
     if (c === 'transparent') continue;
     if (it.alpha === undefined) under = c; else over.push([c, it.alpha]);
   }
-  under ??= hit(s, x, y)?.item.color ?? s.background;
+  under ??= hit(s, x, y)?.color ?? s.background;
   return over.reduceRight((c, [top, a]) => mixed(c, top, a), under);
 }
 
@@ -420,23 +495,22 @@ export function colorAt(s: Screen, x: number, y: number): string {
  * space, y up), and the colour the renderer gives a plain box there before shadows: light from
  * the sun (lit) and without it (shadowed), each faded toward the sky by distance as the shader does.
  */
-export function hit(s: Screen, x: number, y: number): { item: Item; t: number; normal: number[]; lit: number[]; shadowed: number[] } | undefined {
+export function hit(s: Screen, x: number, y: number): { item: Item; color: string; t: number; normal: number[]; lit: number[]; shadowed: number[] } | undefined {
   if (s.mode !== '3d' || !s.camera || !s.solids) return undefined;
   const ray = rayOf(s, x, y);
   let best: Box3 | undefined, bestT = Infinity, bestN: number[] = [0, 1, 0];
   for (const b of s.solids) {
-    if (b.color === 'transparent') continue;
-    const r = hitBox(b, ray[0], ray[1]);
-    if (r !== undefined && r.t < bestT) { bestT = r.t; best = b; bestN = r.n; }
+    const t = facing(b, ray[0], ray[1]);
+    if (t !== undefined && t < bestT) { bestT = t; best = b; bestN = hitBox(b, ray[0], ray[1])!.n; }
   }
-  const item = best && s.items.find((it) => it.id === best!.id && it.depth !== undefined);
+  const item = best?.item;
   if (!item || !best) return undefined;
   const n = [bestN[0], -bestN[1], bestN[2]], sun = norm([0.45, 0.8, 0.4]), fill = Math.max(dot(n, norm([-0.5, 0.2, -0.6])), 0);
-  const base = rgbOf(best.color).map((c) => c / 255), sky = s.sky ?? [0.078, 0.086, 0.102, 1];
+  const color = best.sign ? gridAt(best, bestT, ray[0], ray[1]) : best.color, base = rgbOf(color).map((c) => c / 255), sky = s.sky ?? [0.078, 0.086, 0.102, 1];
   const p = [ray[0][0] + ray[1][0] * bestT, ray[0][1] + ray[1][1] * bestT, ray[0][2] + ray[1][2] * bestT], e = s.camera.eye;
   const fog = Math.min(Math.max(Math.hypot(p[0] - e[0], -p[1] - e[1], p[2] - e[2]) / (s.fog ?? 60), 0), 0.6);
-  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, (c * (0.30 + 0.66 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill) * sky[3]) * (1 - fog) + sky[i] * fog)));
-  return { item, t: bestT, normal: n, lit: shade(1), shadowed: shade(0) };
+  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, best!.sign ? c * Math.min(1, sky[3]) * (1 - fog) + sky[i] * fog : (c * (0.30 + 0.66 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill) * sky[3]) * (1 - fog) + sky[i] * fog)));
+  return { item, color, t: bestT, normal: n, lit: shade(1), shadowed: shade(0) };
 }
 
 /** Whether a point is inside an outline (`c`: its corners, x and y by turns). */
@@ -467,6 +541,10 @@ function rayOf(s: Screen, x: number, y: number): [number[], number[]] {
 }
 
 function hitBox(b: Box3, o: number[], d: number[]): { t: number; n: number[] } | undefined {
+  if (b.sign) {
+    const { x, y, w, h } = b.sign, n = cross(x, y), k = dot(d, n), t = dot(sub(b.c, o), n) / k, p = o.map((v, i) => v + d[i] * t - b.c[i]);
+    return Math.abs(k) > 1e-9 && t > 0 && Math.abs(dot(p, x)) <= w / 2 && Math.abs(dot(p, y)) <= h / 2 ? { t, n: k > 0 ? n.map((v) => -v) : n } : undefined;
+  }
   let lo = sub(o, b.c), dir = d;
   if (b.q) { const inv = [-b.q[0], -b.q[1], -b.q[2], b.q[3]]; lo = rotate(inv, lo); dir = rotate(inv, d); }
   if (b.rim) { const r = hitPrism(b.rim, b.half[2], lo, dir); return r && { t: r.t, n: b.q ? rotate(b.q, r.n) : r.n }; }

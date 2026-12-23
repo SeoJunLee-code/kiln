@@ -12,6 +12,7 @@ import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
 import type { Bounds, View2, Words } from '../src/view2.ts';
+/*sign*/import { spots } from '../src/sign.ts';/*/sign*/
 import type { InputScript } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 /*net*/import { ACTIONS } from '../src/sim.ts';
@@ -156,6 +157,8 @@ try {
   const sceneRes = await fetch(new URL(cfg.scene, GAME));
   if (!sceneRes.ok) throw new Error(`E K001 cannot read scene '${cfg.scene}'`);
   let sceneText = await sceneRes.text();
+  // The 3D view gets ready (its modules, the GPU) while the parts and the physics arrive.
+  /*3d*/if (/^\s+eye(\s|$)/m.test(sceneText)) wantView3();/*/3d*/
   const replay: string | null = /*play*/segOf(/*/play*/cfg.input ? await (await fetch('input')).text() : null/*play*/)/*/play*/;
   // A reload (`play`) imports them again from another base.
   let mouse = false;
@@ -222,7 +225,7 @@ try {
   // The backend once the scripts are in, so the scene parses and says which (as the reload below asks). A built scene
   // with rigid bodies names it on its world line, as `build` chose it (src/build.ts `stamp`), so a built page never
   // chooses on its own: before, it could choose otherwise than the build had, and stopped with K130.
-  await loadBackend(physicsOf(sceneText), cfg.scene);
+  await loadBackend(physicsOf(sceneText), cfg.scene, sceneText);
 
   /*arm*/let aimed = '';/*/arm*/
   /*play*/// Another code's world at its start, beside the one that plays (a reload holds two together).
@@ -475,6 +478,7 @@ try {
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
     /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
+    /*sign*/if (view3?.pics) view3.pics.of ??= image/*net*/, view3.pics.me = net?.me()/*/net*/;/*/sign*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
     // A tick has gone by: what was this tick's is the tick before's, and what was not drawn then
@@ -533,6 +537,7 @@ try {
     } };
     } else view = { ...view, cw, ch, hud };
     /*ui*/view.cells = L;/*/ui*/
+    /*sign*/view.spots = spots(world, cw, ch, (id) => { if (hud) return view3!.spot!(id); const [x, y] = place(id); return [(x + num(world, id, 'box', 'w') / 2) * view.scale + view.ox - cw / 2, (y + num(world, id, 'box', 'h') / 2) * view.scale + view.oy - ch / 2, 1]; });/*/sign*/
     /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     for (const [far, id] of inOrder(world, view)) {
@@ -596,11 +601,15 @@ try {
     for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, r = rect(id);
+      /*sign*/// Words over the world at any place of it have a dark edge, to be read on whatever is there.
+      g.shadowColor = '#14161a';
+      g.shadowBlur = view.spots?.has(id) && !world.has(id, 'box') ? 5 * dpr : 0;/*/sign*/
       /*widgets*/if (wd.rich(g, world, id, r, L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, r, L.has(id))) continue;/*/ui*/
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
       write(labelText(world, id), wordsOf(world, id, r));
     }
+    /*sign*/g.shadowBlur = 0;/*/sign*/
     /*art*/if (art) ar.ink(g, false);/*/art*/
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
     /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c)) && placed(world, id, view)) {
@@ -688,7 +697,8 @@ try {
   const reload = async (files: string[]): Promise<void> => {
     // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
     const base = new URL(`v/${++asks}/game/`, location.href), r: Reload = { files, tick: 0, reached: 0 };
-    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
+    // The page around a shared game hears of it by the event (web/shareframe.ts).
+    const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); dispatchEvent(new CustomEvent('kiln reload', { detail: r })); };
     const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names);
     await shapely(sceneText);
     // Nothing of the state comes from a picture, a sound or a model that is only drawn: what is seen and heard changes,
@@ -750,7 +760,8 @@ try {
     }
     catching = fetching = false;
     if (ran) for (const k of down) held.add(k);
-    if (r.error) return report();
+    // A shared game (web/shareframe.ts) is changed by a person who looks at it: its frames are the game's, not a comparison's.
+    if (r.error || cfg.built) return report();
     // Not waited for: the next change of a file is shown first.
     comparing = true;
     void differs(r, mine, [text0, mods0, defs0], sceneText, defined()).finally(() => { if (mine === version) comparing = false; report(); });
@@ -936,9 +947,15 @@ try {
 
   // Fixed-step loop: wall-clock time only decides how many ticks to run, never what a tick does.
   // A frame drawn between ticks shows the share of the next tick that has gone by.
-  let last = performance.now(), acc = 0;
+  let last = performance.now(), acc = 0, blind = 2;
   const frame = (now: number): void => {
     /*play*/if (fetching) return void requestAnimationFrame(frame);/*/play*/
+    // No tick is played until the 3D view is there and has drawn once, and that drawing's time (shaders are made in it) is not
+    // caught up on: the game would run on unseen, and on a slow machine its ticks held the view and the first key back.
+    if (view3Asked && view3 === undefined) blind = 3;
+    // The first tick then falls due half way between two frames: on a 60 Hz screen a frame is as long as a tick, and begun
+    // on the edge between the two the frames had none and two ticks in turns.
+    if (blind && blind--) last = now, acc = 500 / world.hz;
     const ms = Math.min(now - last, 250);
     acc += ms;
     last = now;
