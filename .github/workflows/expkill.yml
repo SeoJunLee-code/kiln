@@ -1,0 +1,18 @@
+name: expkill
+# An experiment, not to be merged: what ends a browser with SIGKILL as it starts on macOS.
+on:
+  push:
+    branches: [claude/exp-mac-sigkill]
+permissions:
+  contents: read
+jobs:
+  kill:
+    runs-on: macos-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
+      - run: node lab/x/kill.ts
