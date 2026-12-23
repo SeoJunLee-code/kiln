@@ -144,9 +144,9 @@ export class Kit {
       const lit = 150 + Math.round(90 * Math.abs(((kit.since / 45) % 2) - 1)); text(last ? 'Enter: play again' : kit.page === 'title' ? 'Enter: start' : '', W / 2, top + high - 36, 22, `rgb(${lit},${lit},${lit})`);
     };
     const record = (v?: number, low = false): number => { const had = kit.io.store.getItem('record'), old = had === null ? undefined : Number(had); if (v === undefined || (old !== undefined && (low ? old <= v : old >= v))) return old ?? 0; num('record', v); kit.io.store.setItem('record', String(v)); return v; };
-    const page = Object.freeze({ get name() { return kit.page; }, get t() { return kit.since; } });
+    const maths = mathOf(() => kit.random()), page = Object.freeze({ get name() { return kit.page; }, get t() { return kit.since; } });
     return {
-      W, H, ctx: c, Math: mathOf(() => kit.random()), localStorage: kit.io.store, mouse: kit.mouse, page,
+      W, H, ctx: c, Math: maths, localStorage: kit.io.store, mouse: kit.mouse, page,
       on: (k: string) => kit.down.has(key(k)), hit: (k: string) => kit.hits.has(key(k)),
       go: (to: string) => { if (kit.inStep) kit.asked = to; else kit.open(to); },
       after: (steps: number, run: () => void) => { num('after', steps); kit.timers.push({ at: Math.max(1, Math.round(steps)), run }); },
@@ -165,7 +165,7 @@ export class Kit {
       tube: (x: number, y: number, z: number, r: number, h: number, color: string, rot?: number[]) => solid([x, y, z], [2 * r, h, 2 * r], color, rot, 'tube'), lathe,
       check: (name: string, run: (p: unknown) => void) => { kit.checks.push({ name, run }); },
       Date: undefined, performance: undefined, setTimeout: undefined, setInterval: undefined, requestAnimationFrame: undefined, window: undefined, document: undefined, addEventListener: undefined, fetch: undefined, process: undefined, globalThis: undefined,
-      __go: kit.io.go ?? (() => true), __at: kit.io.at ?? new Uint8Array(1),
+      __go: kit.io.go ?? (() => true), __at: kit.io.at ?? new Uint8Array(1), __pow: (x: number, y: number): number => (typeof x === 'bigint' ? x ** y : maths.pow(x, y)),
     };
   }
 }
@@ -185,7 +185,7 @@ export function callOf(e: unknown, src: Ready): string {
   const m = /game\.js:(\d+):(\d+)/.exec((e as Error)?.stack ?? ''); if (!m) return '';
   const line = src.body.split('\n')[Number(m[1]) - 3] ?? '', from = line.indexOf('(', Number(m[2]) - 1); if (from < 0) return '';
   let deep = 0, i = from; for (; i < line.length; i++) { if ('([{'.includes(line[i])) deep++; else if (')]}'.includes(line[i]) && !--deep) break; }
-  const said = line.slice(from + 1, i).replace(/__at\[\d+\]=1;|__go\(\)&&/g, '').trim(); return said.length > 90 ? `${said.slice(0, 88)}..` : said;
+  const said = line.slice(from + 1, i).replace(/__at\[\d+\]=1;|__go\(\)&&|__(?=pow)/g, '').trim(); return said.length > 90 ? `${said.slice(0, 88)}..` : said;
 }
 /** Everything a game holds, as text: equal text, the same game. What a body touched is left out, and what holds itself. */
 export function stateOf(kit: Kit): string {
