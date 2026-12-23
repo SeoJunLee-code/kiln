@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Way } from './player.ts';
+import { GAMES, listOf } from './pool.ts';
 
 export interface Broken { game: string; way: Way; file: string; from: string; to: string; breaks: number; says: string }
-export const BROKEN: Broken[] = [
+const HERE: Broken[] = [
   { game: 'snake', way: 'web', file: 'rules.js', from: '!(d[0] === -g.dir[0] && d[1] === -g.dir[1])', to: 'true', breaks: 4, says: 'the snake can turn back into itself' },
   { game: 'snake', way: 'web', file: 'rules.js', from: ' || g.body.some((p) => same(p, head))', to: '', breaks: 7, says: 'the body does not end the game' },
   { game: 'snake', way: 'web', file: 'game.js', from: 'EVERY = 8', to: 'EVERY = 10', breaks: 3, says: 'too slow' },
@@ -108,7 +109,8 @@ export const BROKEN: Broken[] = [
   { game: 'pinball', way: 'kiln', file: 'pinball.ts', from: 'v.y = k.fx(-23)', to: 'v.y = k.fx(-9)', breaks: 3, says: 'the shot is too weak' },
   { game: 'pinball', way: 'godot', file: 'main.gd', from: 'Vector2(-(p.y - HINGE[i].y), p.x - HINGE[i].x) * w)', to: 'Vector2.ZERO)', breaks: 8, says: 'the flippers do not shoot' },
 ];
-export const refDir = (game: string, way: Way): string => fileURLToPath(new URL(`refs/${game}/${way}`, import.meta.url));
+export const BROKEN: Broken[] = listOf('broken.json', HERE);
+export const refDir = (game: string, way: Way): string => fileURLToPath(new URL(`refs/${game}/${way}`, GAMES));
 /** A copy of the right game with the wrong thing in it; `drop` takes it away. */
 export function breakIt(b: Broken): { dir: string; drop: () => void } {
   const dir = mkdtempSync(join(tmpdir(), 'versus3-broken-')), file = join(dir, b.file);

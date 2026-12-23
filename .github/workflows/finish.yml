@@ -1,0 +1,239 @@
+name: finish
+
+# The finish exam (docs/FINISH-2026-12-23.ko.md: the rules, written before a run). workflow_dispatch only, on the repository's API key; at most
+# SETS.finish cap + pairCap dollars a step (bench/versus3/run.ts), and for `talk` and `fit` what bench/finish/person.ts allows. With fake=no it spends money.
+# The games are locked (bench/finish/games.locked) and KILN_FINISH_KEY opens them. Logs and artifacts of this repository are public: a log says a
+# game's number and no more, and every artifact is locked with the same key. The machine that builds opens the requests alone, and the agent has no key.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit every run is made at, written down before the games are opened
+        required: true
+      what:
+        description: step (twelve games once, all ways), fit (the person tried on known games) or talk (the sixth line)
+        default: step
+      rep:
+        description: Which step this is, 1 to 3
+        default: '1'
+      only:
+        description: Games of a talk or a fit, for instance g01,g02 (empty is all)
+        default: ''
+      ways:
+        description: The ways as a JSON list; one that is no web, godot or kiln is named in bench/finish/ways.json
+        default: '["web","godot","kiln"]'
+      fake:
+        description: yes costs nothing and asks no model; no spends money
+        default: 'yes'
+
+permissions:
+  contents: read
+
+env:
+  FAKE: ${{ inputs.fake != 'no' && '--rehearse' || '' }}
+  REP: ${{ inputs.rep || '1' }}
+  # Planting takes the longest: a rehearsal plants one.
+  PLANT: ${{ inputs.fake == 'no' && '5' || '1' }}
+  ONLY: ${{ inputs.only }}
+  VERSUS3_DEPS: /opt/versus3
+  VERSUS3_GAMES: /opt/finish
+  CLAUDE_CODE: '@anthropic-ai/claude-code@2.1.354'
+
+jobs:
+  way:
+    if: inputs.what == 'step' || inputs.what == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ${{ fromJSON(inputs.ways || '["web","godot","kiln"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: &tools |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb bubblewrap socat libgl1-mesa-dri mesa-vulkan-drivers
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo mkdir -p "$VERSUS3_DEPS" "$VERSUS3_GAMES" && sudo chown "$USER" "$VERSUS3_DEPS" "$VERSUS3_GAMES"
+          npm i -g "$CLAUDE_CODE" --no-audit --no-fund
+          if [ -f bench/finish/ways.json ]; then echo "VERSUS3_PLUGS=$PWD/bench/finish/ways.json" >> "$GITHUB_ENV"; export VERSUS3_PLUGS="$PWD/bench/finish/ways.json"; fi
+          node bench/versus3/run.ts setup
+      - name: The requests
+        env: &key
+          KILN_FINISH_KEY: ${{ secrets.KILN_FINISH_KEY }}
+        # A rehearsal puts down the right games, so it needs them; a paid run gets the requests and nothing of the checks.
+        run: if [ -n "$FAKE" ]; then node bench/finish/pack.ts open bench/finish/games.locked "$VERSUS3_GAMES"; else node bench/finish/pack.ts open bench/finish/games.locked "$VERSUS3_GAMES" --only requests; fi
+      - name: What an earlier try kept
+        if: github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: runs-${{ matrix.arm }}
+          path: kept
+      - name: Opened again
+        if: github.run_attempt > 1
+        env: *key
+        run: mkdir -p /tmp/finish && if [ -f kept/it.locked ]; then node bench/finish/pack.ts open kept/it.locked kept/it && tar xzf kept/it/runs.tgz -C /tmp/finish; elif [ -z "$FAKE" ]; then echo "an earlier try left no word of what it spent, and nothing is begun"; exit 1; fi
+      - name: Runs
+        shell: bash
+        env: &paid
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          ARM: ${{ matrix.arm }}
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          mkdir -p /tmp/finish
+          node bench/versus3/run.ts run --out /tmp/finish --set finish --rep "$REP" --arm "$ARM" $FAKE
+      - name: Lock what it left
+        if: always()
+        env: &both
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          KILN_FINISH_KEY: ${{ secrets.KILN_FINISH_KEY }}
+        run: |
+          test -f /tmp/finish/spent.jsonl || { echo "nothing was begun"; exit 1; }
+          if [ -n "$KEY" ] && grep -rlF "$KEY" /tmp/finish > found; then while read -r f; do KEY="$KEY" perl -pi -e 's/\Q$ENV{KEY}\E/KEY-TAKEN-OUT/g' "$f"; done < found; fi
+          mkdir -p it && tar czf it/runs.tgz -C /tmp/finish --exclude='*/home' . && node bench/finish/pack.ts lock it it.locked
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runs-${{ matrix.arm }}
+          path: it.locked*
+          overwrite: true
+  # No money from here on but in `looks`.
+  score:
+    needs: way
+    if: always() && needs.way.result != 'skipped'
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ${{ fromJSON(inputs.ways || '["web","godot","kiln"]') }}
+        game: [g01, g02, g03, g04, g05, g06, g07, g08, g09, g10, g11, g12]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: *tools
+      - uses: actions/download-artifact@v4
+        with:
+          name: runs-${{ matrix.arm }}
+          path: kept
+      - name: The games and the runs
+        env: *key
+        run: node bench/finish/pack.ts open bench/finish/games.locked "$VERSUS3_GAMES" && node bench/finish/pack.ts open kept/it.locked kept/it && mkdir -p /tmp/finish && tar xzf kept/it/runs.tgz -C /tmp/finish
+      - name: Play it
+        timeout-minutes: 320
+        run: node bench/versus3/run.ts score /tmp/finish --only ${{ matrix.game }} --plant "$PLANT"
+      - name: Lock the score
+        if: always()
+        env: *key
+        run: |
+          mkdir -p it && cd /tmp/finish && for d in */; do case "$d" in *.lost*) continue;; esac; if [ -f "$d/score.json" ]; then mkdir -p "$GITHUB_WORKSPACE/it/$d"; cp "$d/run.json" "$d/score.json" "$GITHUB_WORKSPACE/it/$d"; if [ -f "$d/sheet.png" ]; then cp "$d/sheet.png" "$GITHUB_WORKSPACE/it/$d"; fi; fi; done
+          cd "$GITHUB_WORKSPACE" && mkdir -p out && node bench/finish/pack.ts lock it "out/${{ matrix.arm }}-${{ matrix.game }}.locked"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: score-${{ matrix.arm }}-${{ matrix.game }}
+          path: out
+          overwrite: true
+  looks:
+    needs: score
+    if: always() && needs.score.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: *tools
+      - name: What an earlier try kept
+        if: github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: step-${{ inputs.rep || '1' }}
+          path: before
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: score-*
+          merge-multiple: true
+          path: scores
+      - name: Opened
+        env: *key
+        run: |
+          node bench/finish/pack.ts open bench/finish/games.locked "$VERSUS3_GAMES" --only requests
+          for f in scores/*.locked; do node bench/finish/pack.ts open "$f" out; done
+          if [ -f before/it.locked ]; then node bench/finish/pack.ts open before/it.locked before/it && cp before/it/pairs.jsonl out/; elif [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -z "$FAKE" ] && [ ! -d before ]; then echo "an earlier try left no word of what it spent, and nothing is asked"; exit 1; fi
+      - name: Covered pairs
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          node bench/versus3/run.ts pairs out --set finish $FAKE
+      - name: The six lines so far
+        if: always()
+        run: node bench/finish/report.ts out | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Lock it
+        if: always()
+        env: *key
+        run: node bench/finish/pack.ts lock out it.locked
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step-${{ inputs.rep || '1' }}
+          path: it.locked*
+          overwrite: true
+  person:
+    if: inputs.what == 'fit' || inputs.what == 'talk'
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ${{ fromJSON(inputs.what == 'fit' && '["known"]' || inputs.ways || '["web","godot","kiln"]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: *tools
+      - name: The cards
+        env: *key
+        run: node bench/finish/pack.ts open bench/finish/games.locked "$VERSUS3_GAMES"
+      - name: Talks
+        shell: bash
+        env: *paid
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          if [ "$ARM" = known ]; then node bench/finish/person.ts fit --out /tmp/finish ${ONLY:+--only "$ONLY"} $FAKE; else node bench/finish/person.ts talk --out /tmp/finish --arm "$ARM" ${ONLY:+--only "$ONLY"} $FAKE; fi
+      - name: Lock it
+        if: always()
+        env: *both
+        run: |
+          if [ -n "$KEY" ] && grep -rlF "$KEY" /tmp/finish > found; then while read -r f; do KEY="$KEY" perl -pi -e 's/\Q$ENV{KEY}\E/KEY-TAKEN-OUT/g' "$f"; done < found; fi
+          mkdir -p it && tar czf it/talks.tgz -C /tmp/finish --exclude='*/home' . && node bench/finish/pack.ts lock it it.locked
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.what || 'step' }}-${{ matrix.arm }}
+          path: it.locked*
+          overwrite: true

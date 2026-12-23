@@ -3,11 +3,11 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findChrome } from '../../src/chrome.ts';
 import { requestFile } from './pool.ts';
-import type { Tools, Way } from './player.ts';
+import { type Tools, type Way, WAYS } from './player.ts';
 
 /** VERSUS3_DEPS: a folder outside the checkout, so that an agent that looks at where its tools are does not stand beside the checkers. */
 export const DEPS = process.env.VERSUS3_DEPS ?? fileURLToPath(new URL('.deps', import.meta.url)), GODOT_ZIP = { url: 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip', sha: 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893' };
@@ -32,6 +32,7 @@ export async function setupDeps(): Promise<void> {
   rmSync(kiln, { recursive: true, force: true });
   (await import('../../scripts/npmpack.ts')).stage(kiln);
   const t = mkdtempSync(join(tmpdir(), 'versus3-new-'));
+  for (const p of plugs()) for (const [cmd, ...args] of p.setup ?? []) run(cmd, args);
   try { run(process.execPath, [join(kiln, 'bin', 'kiln.js'), 'new', join(t, 'game')]); cpSync(join(t, 'game', 'AGENTS.md'), join(DEPS, 'AGENTS.md')); } finally { rmSync(t, { recursive: true, force: true }); }
 }
 
@@ -42,15 +43,25 @@ export const LINE: Record<Way, string> = {
 };
 /** The fourth arm, Kiln alone: the request is written down as checks before there is a game. This paragraph is all that is different. */
 export const FIRST = 'Before you make any of the game, go through REQUEST.md sentence by sentence and write it down as what there is, what the rules are and what happens between things, each as an `expect` line with the input that shows it, in the scene and `.input` files where it belongs; a sentence that no `expect` can say gets a `#` line that says so. Then make the game until they hold. Change an `expect` only when it says something the request does not.';
-export const PROMPT = (way: Way, first = false): string => `Read REQUEST.md and make the game it asks for. Put every file of the game in ./game. ${LINE[way]}${first ? ` ${FIRST}` : ''} Nobody will answer questions; go on until everything under "What done means" holds.`;
+
+/** One more way, told in a JSON file and in no code: a game that is played as one of the three (`way`), made with other tools (docs/FINISH-2026-12-23.ko.md, 1).
+ * VERSUS3_PLUGS names the file, a list of these; `$HERE` in it is the file's folder and `$DEPS` that of the tools. */
+export interface Plug { name: string; way: Way; /** Said after the way's own sentences, or in their place. */ says?: string; instead?: string; /** Tool servers more; null takes one of the way's away. */ mcp?: Record<string, object | null>; /** Commands more on the PATH. */ bin?: Record<string, string[]>; /** A folder laid over the run's before it begins. */ files?: string; /** Once per machine, in the folder of the tools. */ setup?: string[][] }
+export function plugs(file = process.env.VERSUS3_PLUGS): Plug[] {
+  if (!file) return [];
+  const at = resolve(file), all = JSON.parse(readFileSync(at, 'utf8').replace(/\$(HERE|DEPS)/g, (_, w) => JSON.stringify(w === 'HERE' ? dirname(at) : DEPS).slice(1, -1))) as Plug[];
+  for (const p of all) if (!/^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$/.test(p.name) || ['web', 'godot', 'kiln', 'kiln-first'].includes(p.name) || !WAYS.includes(p.way)) throw new Error(`a way more needs a name of its own in small letters and a way it is played as: ${JSON.stringify(p.name)}`);
+  return all;
+}
+export const PROMPT = (way: Way, first = false, plug?: Plug): string => `Read REQUEST.md and make the game it asks for. Put every file of the game in ./game. ${plug?.instead ?? LINE[way]}${plug?.says ? ` ${plug.says}` : ''}${first ? ` ${FIRST}` : ''} Nobody will answer questions; go on until everything under "What done means" holds.`;
 
 export interface Kit { mcp: object; tools: string; allowed: string; env: NodeJS.ProcessEnv }
 /** Fill an empty run folder and say how the agent is started in it. */
 /** `display`: the screen the run has; godot-mcp-runtime starts no game without one. */
-export function prepare(way: Way, game: string, run: string, display?: string): Kit {
+export function prepare(way: Way, game: string, run: string, display?: string, plug?: Plug, /** In place of the game's own request. */ asked?: string): Kit {
   const bin = join(run, '..', 'bin');
   mkdirSync(join(run, 'game'), { recursive: true }); mkdirSync(bin, { recursive: true });
-  cpSync(requestFile(game), join(run, 'REQUEST.md'));
+  if (asked === undefined) cpSync(requestFile(game), join(run, 'REQUEST.md')); else writeFileSync(join(run, 'REQUEST.md'), asked);
   // The box Claude Code runs commands in lays an empty file over a package.json that is not there, and Node then loads no module below it.
   writeFileSync(join(run, 'package.json'), '{"private":true}\n');
   const put = (name: string, args: string[]): void => { writeFileSync(join(bin, name), `#!/bin/sh\nexec ${args.map((a) => `'${a}'`).join(' ')} "$@"\n`); chmodSync(join(bin, name), 0o755); };
@@ -68,6 +79,9 @@ export function prepare(way: Way, game: string, run: string, display?: string): 
     put('kiln', k); mcp = { kiln: { command: k[0], args: [...k.slice(1), 'mcp'] } };
     if (existsSync(join(DEPS, 'AGENTS.md'))) cpSync(join(DEPS, 'AGENTS.md'), join(run, 'AGENTS.md'));
   }
+  for (const [name, args] of Object.entries(plug?.bin ?? {})) put(name, args);
+  for (const [name, server] of Object.entries(plug?.mcp ?? {})) if (server) mcp[name] = server; else delete mcp[name];
+  if (plug?.files) cpSync(plug.files, run, { recursive: true });
   const files = 'Read,Write,Edit,Glob,Grep,Bash';
   return { mcp: { mcpServers: mcp }, tools: files, allowed: `${files},${Object.keys(mcp).map((m) => `mcp__${m}`).join(',')}`, env: { ...wayEnv(bin), ...(display ? { DISPLAY: display } : {}) } };
 }
