@@ -32,7 +32,7 @@ class Thread {
 /** Real Chrome, for pictures and for the page itself. Kept between calls by a server. */
 export class Eyes {
   private browser: Promise<Browser> | undefined; private server: Server | undefined; private port = 0; private files = new Map<string, string | Buffer>();
-  start(): void { if (!this.browser) { this.browser = launch({ args: ['--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])] }); this.browser.catch(() => {}); } }
+  start(): void { if (!this.browser) { this.browser = launch({ args: ['--enable-unsafe-swiftshader'] }); this.browser.catch(() => {}); } }
   private async at(files: Map<string, string | Buffer>): Promise<string> {
     this.files = files;
     if (!this.server) { this.server = createServer((q, r) => { const path = (q.url ?? '/').split('?')[0].slice(1) || 'index.html', d = this.files.get(path); if (d === undefined) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': path.endsWith('.html') ? 'text/html' : /\.m?js$/.test(path) ? 'text/javascript' : path.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'cache-control': 'no-store' }); r.end(d); }); await new Promise<void>((ok) => this.server!.listen(0, '127.0.0.1', ok)); this.server.unref(); this.port = (this.server.address() as { port: number }).port; }

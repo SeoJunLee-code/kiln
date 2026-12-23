@@ -8,3 +8,4 @@ entity again
   sprite color=#2f6bff
   label Enter_to_play_again
   button start load:game.kiln key=enter
+expect at 1 again.label.text == Enter_to_play_again

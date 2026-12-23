@@ -169,6 +169,13 @@ export function lineOf(e: unknown, src: Ready): number {
   const n = Number(m[1]) - 3;
   return n > src.lines ? n - src.lines - 1 : n;
 }
+/** The words of the call an error came from in the game, as `hero.y < 90`: all that stands in its brackets. */
+export function callOf(e: unknown, src: Ready): string {
+  const m = /game\.js:(\d+):(\d+)/.exec((e as Error)?.stack ?? ''); if (!m) return '';
+  const line = src.body.split('\n')[Number(m[1]) - 3] ?? '', from = line.indexOf('(', Number(m[2]) - 1); if (from < 0) return '';
+  let deep = 0, i = from; for (; i < line.length; i++) { if ('([{'.includes(line[i])) deep++; else if (')]}'.includes(line[i]) && !--deep) break; }
+  const said = line.slice(from + 1, i).replace(/__at\[\d+\]=1;|__go\(\)&&/g, '').trim(); return said.length > 90 ? `${said.slice(0, 88)}..` : said;
+}
 /** Everything a game holds, as text: equal text, the same game. What a body touched is left out, and what holds itself. */
 export function stateOf(kit: Kit): string {
   const over: unknown[] = [];

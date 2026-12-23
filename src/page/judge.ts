@@ -1,7 +1,7 @@
 // A game of one file, judged headless: its own checks, each on a game just opened; what no request has to ask for (nothing throws, whatever is
 // pressed; words can be read); and which slips in the game its checks would not notice. It says what is wrong and what was not looked at.
 // It never says a game is right.
-import { keyOf, Kit, KEYS, compile, H, lineOf, stateOf, W } from './kit.ts';
+import { callOf, keyOf, Kit, KEYS, compile, H, lineOf, stateOf, W } from './kit.ts';
 import type { Mouse } from './kit.ts';
 import type { Backend } from '../physics.ts';
 import { rows } from './exact.ts';
@@ -42,7 +42,7 @@ export class Player {
   end: Shot | undefined;
   /** Moments a check looked at, each with its colours at 144 places. */
   views: { shot: Shot; at: string[] }[] = [];
-  constructor(game: Game, seed: number, at = new Uint8Array(Math.max(1, game.ready.blocks.length))) { this.game = game; this.seed = seed; this.at = at; this.reopen(); }
+  constructor(game: Game, seed: number, at: Uint8Array = new Uint8Array(Math.max(1, game.ready.blocks.length))) { this.game = game; this.seed = seed; this.at = at; this.reopen(); }
   reopen(): void {
     this.turns = 0; this.down.clear(); this.seen = -1;
     if (this.kit) { this.kit.open_(this.seed++); return; }
@@ -120,7 +120,7 @@ export function check(g: Game, i: number, o: { at?: Uint8Array; until?: number; 
     p = new Player(g, 11 + i, o.at); p.until = o.until ?? Infinity; p.quick = !!o.quick; const c = p.kit.checks[i]; if (!c) return v(true); name = String(c.name);
     begin(p, name); const held: unknown = p.kit.checks[i].run(hand(p)); if (held === false) throw new No('is false');
     return v(true);
-  } catch (e) { if (e instanceof Late) throw e; const at = lineOf(e, g.ready); const none = p?.none && !(e instanceof No && !/undefined|NaN/.test(e.message)) ? ` (nothing of ${p.none} is on the screen, step ${p.steps}, page ${p.page})` : ''; return v(false, `${e instanceof No || (e as Error).name === 'Error' ? '' : `${(e as Error).name}: `}${(e as Error).message}${none}`, at); }
+  } catch (e) { if (e instanceof Late) throw e; const at = lineOf(e, g.ready); const none = p?.none && !(e instanceof No && !/undefined|NaN/.test(e.message)) ? ` (nothing of ${p.none} is on the screen, step ${p.steps}, page ${p.page})` : ''; const call = e instanceof No && at ? callOf(e, g.ready) : ''; return v(false, `${call ? `${call}: ` : ''}${e instanceof No || (e as Error).name === 'Error' ? '' : `${(e as Error).name}: `}${(e as Error).message}${none}`, at); }
 }
 
 /** What holds of any game: whatever is pressed nothing breaks, and what is written can be read. */
