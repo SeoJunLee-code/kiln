@@ -62,7 +62,7 @@ vec3 paved() {
   highp vec2 i = floor(v_q);
   vec2 w = fwidth(v_q) + 0.0001, l = (abs(v_q - i - 0.5) - 0.48) / w + 0.5;
   highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
-  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/void main() {
   vec3 n = normalize(v_normal);
@@ -78,8 +78,9 @@ vec3 paved() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = v_color * /*paved*/paved() * /*/paved*/(0.30 + 0.66 * sun + 0.12 * fill) * u_sky.a;
-  float fog = clamp(distance(v_world, u_eye.xyz) / u_eye.w, 0.0, 0.6);
+  vec3 c = v_color * /*paved*/paved() * /*/paved*/(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * u_sky.a;
+  float fog = distance(v_world, u_eye.xyz) / u_eye.w;
+  fog = min(fog * fog, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
 }`;
 

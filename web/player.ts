@@ -10,7 +10,9 @@ import { freeLink, loadBackend, physicsOf } from '../src/physics.ts';
 import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
-import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
+import { boundsOf, cornersOf, /*crop*/cropsOf, /*/crop*/fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
+import { back, box, edges } from '../src/dress.ts';
+/*paved*/import { movers } from '../src/still.ts';/*/paved*/
 import type { Bounds, View2, Words } from '../src/view2.ts';
 /*sign*/import { spots } from '../src/sign.ts';/*/sign*/
 import type { InputScript } from '../src/sim.ts';
@@ -482,7 +484,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
+    /*paved*/if (view3?.still) view3.still.moves ??= movers(scriptText);/*/paved*/
     /*sign*/if (view3?.pics) view3.pics.of ??= image/*net*/, view3.pics.me = net?.me()/*/net*/;/*/sign*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
@@ -512,17 +514,16 @@ try {
     let tiles = (): void => {};
     /*art*/art = ar.artOf(world, share - 1);/*/art*/
     if (!hud) {
-    g.fillStyle = '#14161a';
-    g.fillRect(0, 0, cw, ch);
     view = fit(world, bounds, cw, ch, place);
+    back(g, cw, ch);
     const { scale, ox, oy } = view;
     /*art*/if (art) ar.back(g, art, cw, ch, view.px, view.py, world, image, scale, ox, oy);/*/art*/
     tiles = () => { for (const m of maps(world)) {
       const t = world.get(m, 'tiles')!, [mx, my] = placeOf(world, m);
       const size = ((t.size as number) / ONE) * scale;
-      const paint = paintOf(t.paint as string);
+      const paint = paintOf(t.paint as string), lines = tileRows(t), wall = (r: number, c: number): boolean => !!lines[r]?.[c] && (t.solid as string).includes(lines[r][c]);
       /*art*/const rows = art && tileRows(t), solid = (r: number, c: number): boolean => !!rows?.[r]?.[c] && (t.solid as string).includes(rows[r][c]);/*/art*/
-      tileRows(t).forEach((row, r) => {
+      lines.forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
           // A painted character has its own color or image; that goes for '.' too, otherwise empty.
           const how = paint.get(row[c]), im = how?.[1] ? image(how[1]) : null;
@@ -536,7 +537,10 @@ try {
           }/*/art*/
           // Overdraw by a fraction of a pixel so neighbouring cells leave no seams.
           if (im) g.drawImage(im, x, y, size + 0.5, size + 0.5);
-          else g.fillRect(x, y, size + 0.5, size + 0.5);
+          else {
+            g.fillRect(x, y, size + 0.5, size + 0.5);
+            if (wall(r, c)) edges(g, x, y, size, !wall(r - 1, c), !wall(r + 1, c));
+          }
         }
       });
     } };
@@ -545,6 +549,8 @@ try {
     /*sign*/view.spots = spots(world, cw, ch, (id) => { if (hud) return view3!.spot!(id); const [x, y] = place(id); return [(x + num(world, id, 'box', 'w') / 2) * view.scale + view.ox - cw / 2, (y + num(world, id, 'box', 'h') / 2) * view.scale + view.oy - ch / 2, 1]; });/*/sign*/
     /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
+    /*crop*/const crops = hud ? [] : cropsOf(world, rect);/*/crop*/
+    const all = world.query('box').length, plain = all < 400/*art*/ && !art/*/art*/;
     for (const [far, id] of /*shaders*/fx.order(/*/shaders*/inOrder(world, view)/*shaders*/, {
       world, g, dpr, cw, ch, hud, along: share, rect, on: (to) => { g = to; }, under: () => { g.globalAlpha = 1; tiles(); tiles = () => {}; dots?.draw(g, world, view.scale, view.ox, view.oy, image); },
       image: (id) => { const p = world.get(id, 'sprite')?.image as string, im = p ? image(p) : null, an = im && world.get(id, 'anim'), n = Math.max(1, (an?.frames as number) || 1), c = Math.min(n, (an?.cols as number) || n); return im ? [im.naturalWidth / c, im.naturalHeight / Math.ceil(n / c)] : undefined; },
@@ -557,6 +563,8 @@ try {
       g.fillStyle = color !== 'white' ? color : world.has(id, 'solid') || world.has(id, 'button') ? '#3a404b' : '#d7dbe2';
       /*ui*/ui.tint(g, world, id, stateOf(id, [x, y, w, h]));/*/ui*/
       const im = sp?.image ? image(sp.image as string) : null;
+      /*crop*/const cut = crops.length > 0 && world.has(id, 'vel') && !world.has(id, 'pin');
+      if (cut) { g.save(); g.beginPath(); for (const c of crops) g.rect(c[0], c[1], c[2], c[3]); g.clip(); }/*/crop*/
       // In 2D only a turn about z shows; it goes around the box's centre.
       const turn = deg * (Math.PI / 180);
       let gx = x + w / 2, gy = y + h / 2;
@@ -595,13 +603,15 @@ try {
           [gx, gy] = middleOf(c, x, y, u);
           g.fill();
           /*art*/if (art) { g.closePath(); ar.shape(g, color === 'white' ? art.land : color, y, h, u); }/*/art*/
-        } else g.fillRect(x, y, w, h);
+        } else if (plain) box(g, world, id, x, y, w, h, u, cw, ch, color !== 'white');
+        else g.fillRect(x, y, w, h);
         if (/*art*/!art && /*/art*/sp?.glyph) {
           g.fillStyle = '#14161a';
           write(sp.glyph as string, { px: Math.min(w, h) * 0.7, x: gx, y: gy, align: 'center', base: 'middle' });
         }
       }
       if (turn || an) g.restore();
+      /*crop*/if (cut) g.restore();/*/crop*/
     }
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
     tiles();
@@ -610,15 +620,16 @@ try {
     for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
       const l = world.get(id, 'label')!, r = rect(id);
-      /*sign*/// Words over the world at any place of it have a dark edge, to be read on whatever is there.
-      g.shadowColor = '#14161a';
-      g.shadowBlur = view.spots?.has(id) && !world.has(id, 'box') ? 5 * dpr : 0;/*/sign*/
+      // Words with no box of their own over a 3D view, or at any place of the world, have a dark edge, to be read on whatever is there.
+      const over = hud /*sign*/|| !!view.spots?.has(id)/*/sign*/;
+      if (over/*art*/ && !art/*/art*/) { g.shadowColor = '#14161a'; g.shadowBlur = world.has(id, 'box') ? 0 : 14 * dpr; }
       /*widgets*/if (wd.rich(g, world, id, r, L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, r, L.has(id))) continue;/*/ui*/
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
-      write(labelText(world, id), wordsOf(world, id, r));
+      // Three times over: one shade of so wide a blur is too faint to read by on a light floor.
+      for (let n = g.shadowBlur > 5 * dpr ? 3 : 1; n--;) write(labelText(world, id), wordsOf(world, id, r));
     }
-    /*sign*/g.shadowBlur = 0;/*/sign*/
+    g.shadowBlur = 0;
     /*art*/if (art) ar.ink(g, false);/*/art*/
     // A control under the pointer has a light edge, one held down a dark one, unless its theme gives colours.
     /*hover*/for (const id of world.query('box')) if (['button', 'slider', 'field'].some((c) => world.has(id, c)) && placed(world, id, view)) {

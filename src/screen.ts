@@ -22,7 +22,7 @@ import { camOf, corners, held, LINE, pictured, seenAt, signs, spots, wideOf } fr
 import type { Cam, Sign, Stand } from './sign.ts';
 import { frameOf, labelText, tileRows } from './sim.ts';
 import { label as uiLabel, layout, over as uiOver, plain, tint } from './ui.ts';
-import { boundsOf, cornersOf, fit, inOrder, maps, middleOf, placed, placeOf, rectOf, wordsOf } from './view2.ts';
+import { bare, boundsOf, cornersOf, cropsOf, fit, inOrder, maps, middleOf, placed, placeOf, rectOf, wordsOf } from './view2.ts';
 import type { Bounds, View2 } from './view2.ts';
 import { over as widgetsOver, rich } from './widgets.ts';
 import type { World } from './world.ts';
@@ -171,6 +171,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     const over = w > 0 && pointer.x >= x && pointer.x < x + w && pointer.y >= y && pointer.y < y + h, k = world.get(id, 'button')?.key as string;
     return (over && pointer.down) || (k && world.pressed.has(k)) || (world.has(id, 'focus') && world.pressed.has('enter')) ? 2 : +over;
   };
+  const crops = hud ? [] : cropsOf(world, rect);
   const pen = new Pen(!!art), g = pen as unknown as CanvasRenderingContext2D;
   for (const [far, id] of inOrder(world, v2)) {
     // The level's tiles go over a far layer and under everything else.
@@ -199,6 +200,12 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
       const c = (it.corners = pts.flatMap((_, i) => (i % 2 ? [] : about(x + pts[i] * un, y + pts[i + 1] * un)))), xs = c.filter((_, i) => !(i % 2)), ys = c.filter((_, i) => i % 2);
       it.x = Math.min(...xs); it.y = Math.min(...ys); it.w = Math.max(...xs) - it.x; it.h = Math.max(...ys) - it.y;
     }
+    // Of what moves, only what is inside a `crop` is seen: of several, the one that holds most of it.
+    if (crops.length && world.has(id, 'vel') && !it.pinned && !turn && kind !== 'round') {
+      const [cx, cy, cr, cd] = crops.map((c) => [Math.max(it.x, c[0]), Math.max(it.y, c[1]), Math.min(it.x + it.w, c[0] + c[2]), Math.min(it.y + it.h, c[1] + c[3])]).reduce((a, b) => (Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]) > Math.max(0, a[2] - a[0]) * Math.max(0, a[3] - a[1]) ? b : a));
+      if (cr <= cx || cd <= cy) continue;
+      if (kind === 'box') { it.x = cx; it.y = cy; it.w = cr - cx; it.h = cd - cy; }
+    } else if (crops.length && world.has(id, 'vel') && !it.pinned && crops.every((c) => it.x >= c[0] + c[2] || it.y >= c[1] + c[3] || it.x + it.w <= c[0] || it.y + it.h <= c[1])) continue;
     items.push(it);
     if (sp?.glyph && !image && (!seen || seen.letter)) {
       const px = seen?.letter || Math.min(w, h) * 0.7, s = sp.glyph as string, [gx, gy] = pts.length ? middleOf(pts, x, y, un) : [x + w / 2, y + h / 2], [mx, my] = about(gx, gy);
@@ -303,7 +310,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
   for (const id of world.query('pos', 'box')) {
     const b = world.get(id, 'box')!, sp = world.get(id, 'sprite'), color = (sp?.color as string) ?? 'white';
     // A trigger without a sprite is not seen (web/view3.ts): the pit under a level is no floor.
-    if (!sp && world.has(id, 'trigger')) continue;
+    if (!sp && (world.has(id, 'trigger') || bare(world, id))) continue;
     // Nor is one a picture stands in place of, or that is the screen's own at its pos.
     if (pictured(world, id) === 1 || held(world, id)) continue;
     const quat = turned(id);
@@ -338,7 +345,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
   scr.fog = fog;
   const skyC = world.get(world.query('sky')[0] ?? -1, 'sky');
   if (skyC) scr.sky = [...rgbOf(css(skyC.color as string)).map((c) => c / 255), u(skyC.light)];
-  scr.background = skyC ? css(skyC.color as string) : BG;
+  scr.background = skyC ? css(skyC.color as string) : '#2a323e';
   // What stands in the scene as words or a picture (src/sign.ts).
   const found = signs(world, cam,
     (id): Stand => { const b = world.get(id, 'box'); return { c: middle(id), s: [u(b?.w), u(b?.h), u(b?.d)], q: turned(id) }; }, wideOf, (c) => rgbOf(css(c)).map((v) => v / 255));
@@ -509,10 +516,10 @@ export function hit(s: Screen, x: number, y: number): { item: Item; color: strin
   const item = best?.item;
   if (!item || !best) return undefined;
   const n = [bestN[0], -bestN[1], bestN[2]], sun = norm([0.45, 0.8, 0.4]), fill = Math.max(dot(n, norm([-0.5, 0.2, -0.6])), 0);
-  const color = best.sign ? gridAt(best, bestT, ray[0], ray[1]) : best.color, base = rgbOf(color).map((c) => c / 255), sky = s.sky ?? [0.078, 0.086, 0.102, 1];
+  const color = best.sign ? gridAt(best, bestT, ray[0], ray[1]) : best.color, base = rgbOf(color).map((c) => c / 255), sky = s.sky ?? [0.165, 0.196, 0.243, 1];
   const p = [ray[0][0] + ray[1][0] * bestT, ray[0][1] + ray[1][1] * bestT, ray[0][2] + ray[1][2] * bestT], e = s.camera.eye;
-  const fog = Math.min(Math.max(Math.hypot(p[0] - e[0], -p[1] - e[1], p[2] - e[2]) / (s.fog ?? 60), 0), 0.6);
-  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, best!.sign ? c * Math.min(1, sky[3]) * (1 - fog) + sky[i] * fog : (c * (0.30 + 0.66 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill) * sky[3]) * (1 - fog) + sky[i] * fog)));
+  const fog = Math.min((Math.hypot(p[0] - e[0], -p[1] - e[1], p[2] - e[2]) / (s.fog ?? 60)) ** 2, 0.6);
+  const shade = (sunlit: number): number[] => base.map((c, i) => Math.round(255 * Math.min(1, best!.sign ? c * Math.min(1, sky[3]) * (1 - fog) + sky[i] * fog : (c * (0.52 + 0.44 * sunlit * Math.max(dot(n, sun), 0) + 0.12 * fill - 0.07 * n[2] * n[2]) * sky[3]) * (1 - fog) + sky[i] * fog)));
   return { item, color, t: bestT, normal: n, lit: shade(1), shadowed: shade(0) };
 }
 

@@ -255,6 +255,7 @@ export const MARKS = [
   'grade',
   'hover',
   'layer',
+  'crop',
   'letters',
   'limit',
   'lines',
@@ -394,6 +395,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         more than 16 that are solid and have vel, or more than 16 timers, whens and tallies together, or a script names 'crowd'
  *   oneway  not a module: one-way platforms (the component `oneway`, marked in world.ts, the step and the kernel): some
  *         scene has `oneway`, or a script names 'oneway'
+ *   crop  not a module: what moves is drawn only inside a box (the component `crop`, marked in world.ts, src/view2.ts and the player): some scene has
+ *         `crop`, or a script names 'crop'
  *   pass  not a module: what goes through what (the component `pass`, marked in world.ts, the step, the kernel, src/rigid.ts,
  *         src/turnbox.ts, src/car.ts and src/nav.ts): some scene has `pass`, or a script names 'pass'
  *   surface  not a module: ground that is slippery or gives back (the component `surface`, marked in world.ts, the step, the kernel,
@@ -407,8 +410,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   ray   rays between two places (src/ray.ts, and `ray` in world.ts, marked): a script calls .ray(
  *   make    not a module: a script's spawn gives a prefab's components (marked in world.ts and scene.ts): some scene has
  *         a prefab and some script calls spawn
- *   paved  not a module: slabs on what stands still in a 3D view (marked in web/view3.ts and the two renderers): a game with
- *         both `3d` and `art`
+ *   paved  not a module: slabs on what stands still in a 3D view (src/still.ts, marked in web/view3.ts, the player and the two renderers): a game with
+ *         `3d`
  *   sign  words and pictures that stand in a 3D scene (src/sign.ts, web/sign.ts; what the view, the renderers, the player and
  *         world.ts have of them is marked), and what is pinned to its own place (`pin pos`, `pin edge`): see `signed`
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
@@ -739,7 +742,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
-  if (parts.has('3d') && parts.has('art')) parts.add('paved');
+  if (parts.has('3d')) parts.add('paved');
   if (signed(texts, parts.has('3d'))) parts.add('sign');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game
   // with a backend or that names one of them.

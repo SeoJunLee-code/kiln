@@ -141,7 +141,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
 /*paved*/fn paved(f: Varying) -> vec3f {
   let i = floor(f.q); let w = fwidth(f.q) + 0.0001; let l = (abs(f.q - i - 0.5) - 0.48) / w + 0.5;
   let t = fract(dot(vec3f(i, f.seed), vec3f(0.7549, 0.5698, 0.618)));
-  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.102 - 0.051) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*/paved*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
@@ -180,7 +180,8 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   } }
   lit *= 0.25;
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || s.z > 1.0) { lit = 1.0; }
-  var fog = clamp(distance(f.world, frame.eye.xyz) / frame.eye.w, 0.0, 0.6);
+  var fog = distance(f.world, frame.eye.xyz) / frame.eye.w;
+  fog = min(fog * fog, 0.6);
   var haze = frame.sky.rgb;
   /*fog*/if (frame.far.w > 0.0) {
     let d = f.world - frame.eye.xyz;
@@ -196,7 +197,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
       let to = frame.lamps[i].at.xyz - f.world;
       lamps += reach(frame.lamps[i], to) * max(dot(n, normalize(to)), 0.0);
     }
-    let c = f.color * /*paved*/paved(f) * /*/paved*/(vec3f(0.30 + 0.66 * sun + 0.12 * fill) * frame.sky.a + lamps);
+    let c = f.color * /*paved*/paved(f) * /*/paved*/(vec3f(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * frame.sky.a + lamps);
     return vec4f(mix(c, haze, fog), 1.0);
   }
 
