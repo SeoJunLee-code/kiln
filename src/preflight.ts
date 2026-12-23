@@ -1,6 +1,7 @@
 // Reading a game's scripts before they run. `check` also runs them for a second of game time
 // (K124), but code that waits for a win, a timer or a key is not reached in that second, and its
 // mistakes would show only in the middle of a test, one at a time. These are found from the text:
+//   K121  (a warning) a Math function whose last digits differ from one JavaScript engine to the next: Math.sin
 //   K126  a method or field the world (or k) does not have: w.getComponent, w.entities, k.spawn
 //   K127  a component name nothing defines: w.get(id, 'postion')
 //   K128  a field the component does not have: w.get(id, 'pos').xx
@@ -16,8 +17,8 @@ import type { Field } from './world.ts';
 /** Fields a component has that the scene writes in its own way, not as name=value: the rows of tiles. */
 const hidden = (comp: string, field: string): boolean => comp === 'tiles' && field === 'rows';
 /** Fields added to a component after scripts had been written that add it whole, read where they are drawn with their
- *  default when left out (sprite alpha and parallax, camera limit, flat: the parts `alpha`, `parallax`, `limit`, `sign`). */
-const later = (comp: string, field: string): boolean => (comp === 'sprite' && (field === 'alpha' || field === 'parallax' || field === 'flat')) || (comp === 'label' && field === 'flat') || (comp === 'camera' && field === 'limit');
+ *  default when left out (sprite alpha, parallax and layer, camera limit, flat: the parts `alpha`, `parallax`, `layer`, `limit`, `sign`). */
+const later = (comp: string, field: string): boolean => (comp === 'sprite' && (field === 'alpha' || field === 'parallax' || field === 'flat' || field === 'layer')) || (comp === 'label' && field === 'flat') || (comp === 'camera' && field === 'limit');
 
 export interface Finding { code: string; file: string; line: number; msg: string; hint?: string; error: boolean }
 
@@ -27,6 +28,8 @@ const WORLD = new Set<string>();
   for (const k of Object.keys(w)) WORLD.add(k);
   for (const k of Object.getOwnPropertyNames(World.prototype)) if (k !== 'constructor') WORLD.add(k);
 }
+/** What the language leaves to each engine's own rounding (ECMA-262, Math). */
+const INEXACT = /\bMath\.(?:a?(?:sin|cos|tan)h?|atan2|exp|expm1|log|log1p|log2|log10|pow|cbrt|hypot)\b/g;
 const KILN = new Set(Object.keys(makeApi({ pre: [], post: [] } as never)));
 
 /** The nearest of some names by edit distance, if it is near enough to be a typo. */
@@ -112,6 +115,7 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
     const bound = new Map<string, string>();
     lines.forEach((l, i) => {
       const n = i + 1, text = raw[i];
+      for (const m of l.matchAll(INEXACT)) add('K121', n, `'${m[0]}' may differ from one machine's browser to another's, and so may the game`, 'k.sinCos(deg) gives [sin, cos] as fx, deg fx too: guide script. Math.sqrt, abs, floor, trunc are exact', false);
       for (const w of wNames) {
         for (const m of l.matchAll(new RegExp(`(?<![\\w.])${w}\\.(\\w+)(\\s*=(?!=))?`, 'g'))) {
           if (m[2] || WORLD.has(m[1])) continue;
@@ -123,7 +127,7 @@ export function preflight(scripts: { file: string; text: string }[]): Finding[] 
         for (const m of l.matchAll(new RegExp(`(?<![\\w.])${k}\\.(\\w+)`, 'g'))) {
           if (KILN.has(m[1])) continue;
           const guess = near(m[1], KILN);
-          add('K126', n, `'${k}.${m[1]}' is not part of k`, guess ? `did you mean '${k}.${guess}'?` : `k has: ${[...KILN].join(' ')}`, surely(k, 1));
+          add('K126', n, `'${k}.${m[1]}' is not part of k`, /^(sin|cos|tan|math)$/i.test(m[1]) ? `const [sin, cos] = ${k}.sinCos(deg), all fx` : guess ? `did you mean '${k}.${guess}'?` : `k has: ${[...KILN].join(' ')}`, surely(k, 1));
         }
       }
       if (dynamic) return;

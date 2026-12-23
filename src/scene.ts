@@ -147,6 +147,12 @@ export const ACTION = /^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-
 /** Filled in by src/clips.ts: what is wrong with clips, which only it reads; and by src/widgets.ts, what a second tween line does. */
 export const checks: { clips?: (text: string) => string | undefined; again?: (w: World, id: number, was: Comp) => void } = {};
 
+/*play*//** What other engines and CSS call what a sprite says in its own way. */
+const SPRITE_SAYS: [RegExp, { hint: string }][] = [
+  [/^(z|z[-_]?index|z[-_]?order|order|depth|sort\w*)$/i, { hint: 'layer=N (2D): 1 is drawn over the rest, -1 under; in 3D what is nearer the eye covers' }],
+  [/^(visible|visibility|hidden|display|show|hide)$/i, { hint: 'color=transparent is not drawn' }],
+  [/^(opacity|transparency|a)$/i, { hint: 'alpha=N, percent (2D); in 3D only alpha=0, not drawn' }],
+];/*/play*/
 /** Closest candidate within edit distance 2, as a "did you mean" hint. */
 export function suggest(word: string, candidates: Iterable<string>): string | undefined {
   let best: string | undefined, bd = 3;
@@ -368,8 +374,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
       let field = eq > 0 ? def.fields.find((f) => f.name === t.slice(0, eq)) : undefined;
       let val = t;
       if (eq > 0 && field) val = t.slice(eq + 1);
-      else if (eq > 0 && def.fields[n]?.type !== 'str') {
-        const m = meant(t.slice(0, eq), def.fields.map((f) => f.name));
+      // A sprite's first value is its glyph, one character: NAME=VALUE there is a field it does not have, and was drawn as words.
+      else if (eq > 0 && (def.fields[n]?.type !== 'str'/*play*/ || (def.name === 'sprite' && /^[a-z][\w-]*=./i.test(t))/*/play*/)) {
+        const m: ReturnType<typeof meant> = /*play*/def.name === 'sprite' && SPRITE_SAYS.find(([re]) => re.test(t.slice(0, eq)))?.[1] || /*/play*/meant(t.slice(0, eq), def.fields.map((f) => f.name));
         err('K103', line, `unknown field '${t.slice(0, eq)}' on '${def.name}'`, m.hint ?? `usage: ${sig(def)}`, m.fix);
         bad = true;
         continue;
