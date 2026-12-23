@@ -1225,7 +1225,7 @@
       "title": "Look of a Kiln game: six of six lost to the web in the covered look, win it back by the engine's defaults ($0)",
       "kind": "core",
       "lane": "look",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSM8C3EEP7xcM3akzG"
     },
     {
@@ -1234,6 +1234,13 @@
       "lane": "physics-wasm",
       "state": "active",
       "id": "session_013tULnSh9TZpoCprmEW6pYE"
+    },
+    {
+      "title": "Look of a Kiln game, second hand: finish #568 inside its byte and frame budgets, lamps on WebGL2, and a look that can win ($0)",
+      "kind": "core",
+      "lane": "look",
+      "state": "active",
+      "id": "session_013tULnSrAvaYwdJYsbKpZb9"
     }
   ]
 }
