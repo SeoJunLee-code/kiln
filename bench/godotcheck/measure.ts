@@ -3,6 +3,7 @@
 //   node bench/godotcheck/measure.ts spoilt GAMES DEFECTS.json       each defect alone: caught?, and is its line among those named?
 //   node bench/godotcheck/measure.ts spoilt GAMES broken             the same with the race's hand-made list (broken.ts), GAMES being its right games
 //   node bench/godotcheck/measure.ts plant GAMES OUT.json SEED [N]   new defects by the race's own lot and judge (bench/versus3/plant.ts; slow)
+// CHECKS: how many checks the judge has for the game (8). MINUTES: begin no more after so many (12).
 // GAMES has a folder for each game: GAMES/snake/project.godot. DEFECTS: [{game, file, line, from, to, breaks, caught?}]. GODOT names the engine.
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -46,7 +47,7 @@ if (what === 'right') {
 } else if (what === 'plant') {
   const out: Defect[] = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as Defect[] : [];
   for (const g of games) {
-    const c = await plant(g, 'godot', join(dir, g), Array.from({ length: Number(process.env.CHECKS ?? 8) }, (_, i) => i + 1), () => false, { seed: `${seed} ${g}`, want: Number(n ?? 5), tools: { godot: process.env.GODOT } });
+    const c = await plant(g, 'godot', join(dir, g), Array.from({ length: Number(process.env.CHECKS ?? 8) }, (_, i) => i + 1), () => false, { seed: `${seed} ${g}`, want: Number(n ?? 5), minutes: Number(process.env.MINUTES ?? 12), tools: { godot: process.env.GODOT } });
     out.push(...c.all.map((p) => ({ game: g, file: p.file, line: p.line, from: p.from, to: p.to, breaks: p.breaks }))); writeFileSync(file, `${JSON.stringify(out, null, 1)}\n`);
     console.log(`${g}: ${c.planted} of ${c.tried} tried`);
   }
