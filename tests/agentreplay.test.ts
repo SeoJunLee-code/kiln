@@ -82,6 +82,8 @@ function server(cwd: string): { ask: (args: unknown) => Promise<string>; stop: (
 // The solve that gave up after 60 s of searching: how far a search gets is the machine's speed, and the
 // agent wrote its own input over the one it left, so it is not sent.
 const GAVE_UP = 22;
+// Refused then for a trap of the engine and answered now: a test of one scene left out the NAME.input beside it (2026-12-23).
+const MENDED = [59];
 const skip = existsSync(root('backends/rapier/node_modules')) ? false : 'the rapier backend is not installed (npm ci --prefix backends/rapier)';
 
 test('agent run replayed: Kiln refuses what it refused, takes every repair, and the same game is done at the end', { skip }, async () => {
@@ -102,12 +104,13 @@ test('agent run replayed: Kiln refuses what it refused, takes every repair, and 
       const now = await kiln.ask(c.args);
       if (kilnFailed(c.reply)) then.push(c.n);
       if (kilnFailed(now)) refused.push(c.n);
-      assert.equal(kilnFailed(now), kilnFailed(c.reply), `call ${c.n} (${c.args.cmd}): it ${kilnFailed(c.reply) ? 'failed' : 'passed'} on 2026-12-17; today:\n${now}`);
+      assert.equal(kilnFailed(now), kilnFailed(c.reply) && !MENDED.includes(c.n), `call ${c.n} (${c.args.cmd}): it ${kilnFailed(c.reply) ? 'failed' : 'passed'} on 2026-12-17; today:\n${now}`);
       if (c.args.cmd === 'done') last = now;
     }
     assert.ok(then.length >= 5, `failures in the record: ${then}`);
-    assert.deepEqual(refused, then);
-    assert.match(last, /^ok done scenes=6 first=game\.kiln/m);
+    assert.deepEqual(refused, then.filter((n) => !MENDED.includes(n)));
+    // Six then. The first title.kiln went beside the game that time, and was written again into it as game.kiln; now both are in it.
+    assert.match(last, /^ok done scenes=7 first=game\.kiln/m);
     // What the replay leaves is the game the repository keeps. level3.input is solve's answer, which a better
     // search may change (`done` has just won the level with it); the .md and .json files are `kiln new`'s.
     for (const f of readdirSync(join(RUN, 'game'))) {

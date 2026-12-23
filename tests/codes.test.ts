@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 /** What explains or reads codes and gives none of its own. */
 const READERS = ['src/guide.ts', 'src/failnext.ts'];
-const SHARED = `K001 branch.ts cli.ts commands.ts gamemap.ts playtest.ts prove.ts serve.ts share.ts trial.ts vary.ts web/player.ts
+const SHARED = `K001 branch.ts cli.ts commands.ts gamemap.ts look.ts playtest.ts prove.ts serve.ts share.ts trial.ts vary.ts web/player.ts
 K002 branch.ts cli.ts commands.ts find.ts look.ts mcpargs.ts playtest.ts prove.ts share.ts trial.ts try.ts vary.ts
-K003 commands.ts session.ts
+K003 cli.ts commands.ts session.ts
 K004 cli.ts commands.ts share.ts
 K006 commands.ts serve.ts
 K008 commands.ts try.ts vary.ts

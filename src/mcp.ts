@@ -5,7 +5,7 @@ import { Worker } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import { BUDGET_S, COMMANDS, command } from './commands.ts';
 import type { CmdArgs } from './commands.ts';
-import { argsSaid, engineArgs, noted } from './mcpargs.ts';
+import { argsSaid, engineArgs, noted, understood } from './mcpargs.ts';
 import { Session } from './session.ts';
 import type { Answer } from './session.ts';
 import type { Seen } from './look.ts';
@@ -46,7 +46,7 @@ const TOOL = {
     'test (judge the expect lines), solve (find an input meeting the expects), ' +
     'tune (a value of what=ball.vel.y in min..max passing the expects; save=true keeps it), ' +
     'vary (table of outcomes, set="foe.pace.speed=2,3; gravity=20,30"), ' +
-    'schema (component reference), look (picture at tick=ticks), ' +
+    'schema (component reference), look (picture at ticks=), ' +
     'apply (write files, exact edits, then check and test: use it for every change), ' +
     'diff (first tick two runs differ), done (is the game finished), ' +
     'map (what uses what), fuzz (random keys; runs, seed, case), profile (time per tick stage; out=trace), synctest (rollback check), try (run code=JS in tick at=), more (all of a folded answer).',
@@ -138,7 +138,7 @@ async function handle(msg: Msg, since: number): Promise<unknown> {
       return { tools: [TOOL] };
     case 'tools/call': {
       if (msg.params?.name !== 'kiln') throw { code: -32602, message: `unknown tool '${msg.params?.name}'` };
-      const a = (msg.params.arguments ?? {}) as Record<string, unknown>;
+      const { a, note } = understood((msg.params.arguments ?? {}) as Record<string, unknown>, TOOL.inputSchema.properties);
       const call = ++session.calls;
       const said = argsSaid(a);
       if (said.error) return reply({ text: said.error, code: 2 });
@@ -152,6 +152,7 @@ async function handle(msg: Msg, since: number): Promise<unknown> {
       // look answers with the picture itself, so the agent sees the frame without a second call.
       const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args, since);
       if (said.note) fresh.text = noted(cmd, fresh.text, said.note);
+      if (note) fresh.text = noted(cmd, fresh.text, `note: ${note}`);
       return reply(session.answer(call, key, fresh, a));
     }
     default:
