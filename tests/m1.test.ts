@@ -296,7 +296,7 @@ test('guide: the core and its topics cover every component and command, and each
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform cars physics joints nav net view art sign 3d shader effects levels rules ui menus widgets audio pad script rays import prove checks recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform ground cars physics joints nav net view art sign 3d shader effects levels rules ui menus widgets audio pad script rays import prove checks recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.

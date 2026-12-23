@@ -1,0 +1,37 @@
+# Slippery ground and a trampoline (surface). The hero takes its time to come to speed on the ice (~), runs off the
+# end, falls onto the mat and is thrown over a wall twice as high as it can jump.
+world hz=60 gravity=0,25
+entity map
+  pos 0 0
+  surface friction=0.05 chars=~
+  tiles solid=#~ paint=#:#5b6472,~:#9fdcf2
+    .......................#
+    .......................#
+    .......................#
+    .......................#
+    ####~~~~~~~............#
+    .......................#
+    ..................#....#
+    ..................#....#
+    ..................#....#
+    ..................#....#
+    ########################
+entity mat
+  pos 12 9.6
+  box 4 0.4
+  solid
+  surface bounce=0.9
+  sprite color=#e8554e
+entity hero
+  pos 0.5 3
+  box 0.8 1
+  vel
+  body
+  ctrl 6 10
+  sprite color=#ffd166
+  camera 24 11
+entity flag
+  pos 20.5 9
+  box 0.5 1
+  sprite color=#7bd88f
+expect reach hero flag by 400
