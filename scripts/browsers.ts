@@ -4,9 +4,7 @@
 // A built game is opened on a plain host and on a cross-origin isolated one, and steps bench/bodies.ts's piles on Box2D and Box3D.
 // Each must reach the hash headless Kiln does, the isolated one with its workers up (exit 1 if not); how long a tick took is printed, not judged.
 // (tests/browser.test.ts does the same in Chrome on every push.) Safari needs `sudo safaridriver --enable` once.
-import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
-import { request } from 'node:http';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scene, scene2 } from '../bench/bodies.ts';
@@ -14,36 +12,15 @@ import { build } from '../src/build.ts';
 import { loadBackend } from '../src/physics.ts';
 import { run } from '../src/run.ts';
 import { host } from '../tests/site.ts';
+import { drive, DRIVERS } from './webdriver.ts';
 
 const args = process.argv.slice(2), opt = (k: string, or: number): number => { const i = args.indexOf(k); return i >= 0 ? Number(args[i + 1]) : or; };
-const DRIVERS: Record<string, { cmd: string[]; caps: Record<string, unknown> }> = {
-  safari: { cmd: ['safaridriver', '-p', '4460'], caps: { browserName: 'safari' } },
-  firefox: { cmd: ['geckodriver', '--port', '4460'], caps: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless'] } } },
-};
 const which = DRIVERS[args[0]];
 if (!which) { console.error('node scripts/browsers.ts safari|firefox [--bodies N] [--ticks N]'); process.exit(2); }
 const N = opt('--bodies', 10_000), TICKS = opt('--ticks', 300), WAIT = 300_000;
 const CORES = args.includes('--cores') ? args[args.indexOf('--cores') + 1].split(',').map(Number) : [0];
 
-const driver = spawn(which.cmd[0], which.cmd.slice(1), { stdio: ['ignore', 'inherit', 'inherit'] });
-driver.on('error', (e) => { console.error(`${which.cmd[0]}: ${e.message}`); process.exit(2); });
-// (Not fetch: it asks again on a connection the driver has closed while the headless run took its time.)
-const ask = (method: string, path: string, body?: unknown): Promise<any> => new Promise((ok, no) => {
-  const text = body === undefined ? '' : JSON.stringify(body);
-  const q = request({ port: 4460, host: '127.0.0.1', path, method, agent: false, timeout: WAIT + 30_000, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) } }, (r) => {
-    let got = '';
-    r.setEncoding('utf8').on('data', (d: string) => { got += d; }).on('end', () => {
-      try { const { value } = JSON.parse(got); if (r.statusCode === 200) ok(value); else no(new Error(`${method} ${path}: ${value?.error}: ${value?.message}`)); } catch (e) { no(e); }
-    });
-  });
-  q.on('error', no).on('timeout', () => q.destroy(new Error(`${method} ${path}: no answer`)));
-  q.end(text);
-});
-for (let i = 0; ; i++) {
-  if (await ask('GET', '/status').then((v) => v.ready !== false, () => false)) break;
-  if (i > 100) { console.error(`${which.cmd[0]} does not answer`); driver.kill(); process.exit(2); }
-  await new Promise((r) => setTimeout(r, 200));
-}
+const { driver, ask } = await drive(which, WAIT);
 
 /**
  * The scene stepped a tick at a time, a turn of the event loop between two (it runs in the page). The first tick asks for the

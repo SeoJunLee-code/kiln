@@ -28,6 +28,14 @@ test('page: a file runs again from its top for each new game, its functions the 
   assert.equal(out.fn.h(), '10'); (s.g as () => number)(); assert.equal(out.get().a, 11); out.new(); assert.equal(out.get().a, 4);
 });
 
+test('page: a power is worked out by the game, wherever it stands, and is what JavaScript says it is', () => {
+  const kit = { __go: () => true, __at: [], check: () => {}, __pow: (x: number, y: number) => { n++; return x ** y; } }; let n = 0;
+  const values = ['2 ** 3 ** 2', '(1 + 2) ** 2 * 3', 'o.a[1].b ** -o.f(2)', 'f(3)(2) ** .5 + 1', '[1, 2][1] ** 2', '-(2 ** 2)', 'o?.a[0] ** o.a[1].b', 'c ? 2 ** 3 : 3 ** 2', '((d => d ** 2)(5) ** 1.5) - 2 ** o.f(1)', 'Math.max(2, 3) ** 2 / 2 ** 2', '`${o.f(1)}`.length ** 2'];
+  const src = `const o = { a: [3, { b: 2 }], f: x => x }, c = 0, f = a => b => a * b\nconst v = [${values.join(', ')}]\nlet z = 0, y = 7\nfor (let i = 0; i ** 2 < 50; i++) z += i ** 2\nwhile (z ** 2 > 9) z--\nfunction draw() { return z ** 2 }`;
+  const out = new Function(...Object.keys(kit), ready(src, true).body)(...Object.values(kit)); out.new(); const s = out.get(), o = { a: [3, { b: 2 }], f: (x: number) => x }, f = (a: number) => (b: number) => a * b;
+  assert.deepEqual(s.v, values.map((v) => new Function('o', 'c', 'f', `return ${v}`)(o, 0, f))); assert.deepEqual([s.z, s.y, out.fn.draw()], [3, 7, 9]); assert.doesNotMatch(ready(src, true).body, /\*\*/); assert.ok(n > 30);
+});
+
 test('page: a loop that never ends is stopped and its line said; words, strings and expressions are told apart', () => {
   const j = judge('let n = 0\nfunction step() {\n  while (n >= 0) n = 0\n}\nfunction draw() {}\ncheck("it goes", p => { p.wait(1) })', undefined, 1000);
   assert.match(j.checks[0].why!, /goes on and on/); assert.equal(j.checks[0].at, 3);

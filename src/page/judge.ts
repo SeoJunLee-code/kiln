@@ -120,6 +120,11 @@ export class Player {
   free(): void { this.kit.free(); }
 }
 export class Late extends Error {}
+/** What a game holds after some steps, each key down from one step until another: what the page says of itself at `?steps=` (web/page.ts). */
+export function stateAfter(src: string, backend: Backend | undefined, seed: number, steps: number, keys: [string, number, number][]): string {
+  const p = new Player(gameOf(src, backend, false), seed), down = new Set<string>(), m = { x: W / 2, y: H / 2, on: false, hit: false, up: false };
+  try { for (let i = 1; i <= steps; i++) { const hit = new Set<string>(); for (const [n, from, to] of keys) { if (i === from) { down.add(n); hit.add(n); } if (i === to) down.delete(n); } p.kit.step(down, hit, m); } return stateOf(p.kit); } finally { p.free(); }
+}
 /** At how many of the places two moments differ. */
 const apart = (a: string[], b: string[]): number => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0);
 
