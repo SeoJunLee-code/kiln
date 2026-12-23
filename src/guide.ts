@@ -359,7 +359,7 @@ solids and triggers; movers need poly turned (guide shapes).
 Light it by the sky (light=1: day): without WebGPU no light, grading, fogheight or dof is
 drawn. On top: light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
 Dusk (black there): light=0.3.
-First person: eye 0 -0.6 0 on the player, inside its box (then not drawn; the view is level).
+First person: eye 0 -0.6 0 on the player, inside its box (not drawn then).
 A script turns eye.turn (+: left); ahead is x -sin, z -cos (k.sinCos: guide script).
 A character (glTF clips idle run jump):
 entity hero
