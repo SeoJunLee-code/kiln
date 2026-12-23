@@ -169,7 +169,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   /*/play*/
 
   // CSS color name -> rgb 0..1, resolved by the browser and cached.
-  const rgbCache = new Map<string, number[]>();
+  // A colour that is not there at all (transparent, #rrggbb00) is NONE, by identity: what has it is not drawn, as in 2D.
+  const rgbCache = new Map<string, number[]>(), NONE = [0, 0, 0];
   const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const rgb = (css: string): number[] => {
     let c = rgbCache.get(css);
@@ -179,7 +180,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       probe.fillStyle = css;
       probe.fillRect(0, 0, 1, 1);
       const d = probe.getImageData(0, 0, 1, 1).data;
-      rgbCache.set(css, (c = [d[0] / 255, d[1] / 255, d[2] / 255]));
+      rgbCache.set(css, (c = d[3] ? [d[0] / 255, d[1] / 255, d[2] / 255] : NONE));
     }
     return c;
   };
@@ -290,15 +291,16 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
         tileRows(t).forEach((row, r) => {
           for (let c = 0; c < row.length; c++) {
             if (row[c] === '.') continue;
-            const flat = t.plane === 'xz';
+            // A painted color shows in 3D too; a painted image is for the 2D view only.
+            const flat = t.plane === 'xz', color = rgb(paintOf(t.paint).get(row[c])?.[0] || (t.solid.includes(row[c]) ? '#59616e' : '#7a8494'));
+            if (color === NONE) continue;
             boxes.push({
               p: [u(p.x) + c * size, u(p.y) + (flat ? 0 : r * size), u(p.z) + (flat ? r * size : 0)],
               s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
               wall: t.solid.includes(row[c]),
               fixed: true,
               /*paved*/paved: art ? 1 + (boxes.length % 999) : 0,/*/paved*/
-              // A painted color shows in 3D too; a painted image is for the 2D view only.
-              color: rgb(paintOf(t.paint).get(row[c])?.[0] || (t.solid.includes(row[c]) ? '#59616e' : '#7a8494')),
+              color,
             });
           }
         });
@@ -328,21 +330,23 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       // A trigger without a sprite is not seen: its box has no size.
       /*sign*/// Nor is one with a picture in its place, once that is there, nor what is the screen's own at its pos.
       const bare = (sp?.image && pictured(world, id) === 1 && picture(sp.image)) || held(world, id);/*/sign*/
-      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/TR[i] && !sp ? 0 : S[k]); }
+      // A model keeps its own colors unless the sprite names one, which then tints it.
+      const c = color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? WHITE : rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color);
+      /*shaders*/let fx = own && useOf(world, id) || undefined;
+      if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;/*/shaders*/
+      // Nor is one of no colour, or at alpha 0, unless a shader of its own draws it.
+      const gone = /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/gone || TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
         for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
       } else if (x.q) { x.q = undefined; same = false; }
-      // A model keeps its own colors unless the sprite names one, which then tints it.
-      const c = color === 'white' && sp?.mesh && isModel(sp.mesh) && renderer.addModel ? WHITE : rgb(color === 'white' ? (wall ? '#59616e' : '#d7dbe2') : color);
       // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
       const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
       /*paved*/const paved = art && !mesh && !TR[i] && !still!.moves?.(world, id) ? 1 + (id % 999) : 0;
       if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
-      /*shaders*/let fx = own && useOf(world, id) || undefined;
-      if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;
-      if (x.fx !== fx) { x.fx = fx; same = false; }/*/shaders*/
+      /*shaders*/if (x.fx !== fx) { x.fx = fx; same = false; }/*/shaders*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
       /*pose*/// A chain reaching for an entity (`ik`): that one's middle in the unit cube the model is

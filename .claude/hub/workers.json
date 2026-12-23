@@ -1120,15 +1120,36 @@
       "title": "Physics line 5: lifts (#536) on the new physics, the floor-sink PR, and the six merges in order ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnUBeV8GF7PJ9VxxCE4"
     },
     {
       "title": "Physics reviewer 8: #551 (round capsule, rot in 3D), the floor-sink branch, then #536 and main with all of them ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQKPT2JimKErt73kbG"
+    },
+    {
+      "title": "Physics line 6: one PR with #543, #545, #529 and #526 on main, ready to land; then #554 and the lift under a ceiling (#536) ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnQ67z65PndLNGMarH4"
+    },
+    {
+      "title": "Physics reviewer 9: the bundle #555 (#543, #545, #529, #526 on main), then #554 on it and #536 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnU4cpGdgsbcKrZDayz"
+    },
+    {
+      "title": "What games written by AI ran into: hiding a 3D box, transparent blackens the screen, 2D draw order, sin and cos ($0)",
+      "kind": "feature",
+      "lane": "defects",
+      "state": "active",
+      "id": "session_013tULnPTTra6jHixh2ukqxZ"
     }
   ]
 }
