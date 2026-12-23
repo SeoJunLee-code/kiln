@@ -5,8 +5,8 @@
 ## 지금
 
 - **히어로가 상자에 묻히는 것은 고쳤다.** 까닭, 표, 자는 #545의 가지에 있는 `lab/hero-buried/README.ko.md`. `solid`와 타일 6,000판씩에서 451, 453 → 1, 1. 3D도 함께 고쳤다.
-- **#545** `claude/substeps`: 위의 고침, #543(be1707fb), main(64fb11bd)을 합친 판, head 02dfcff9, 밑은 이미 main. `npm test` 1,808개 중 실패 0. 검토자 7(session_013tULnQgpJQ6o3jU5HrGFJa)이 본다. 검토자가 볼 것은 히어로의 고침과 `src/commands.ts`에서 main과 만난 줄(`watching`, `each`)이다.
-- **#543** be1707fb: 검토자 6이 고칠 것 없음이라 했다. 서준의 답(3D M 9 대 8)만 남았다.
+- **#545** `claude/substeps`: 위의 고침, #543(be1707fb), main(64fb11bd)을 합친 판, head 326b5791(02dfcff9에 새 main을 합침), 밑은 이미 main. `npm test` 1,808개 중 실패 0. 검토자 7이 02dfcff9를 "병합"이라 했다. 검토자가 볼 것은 히어로의 고침과 `src/commands.ts`에서 main과 만난 줄(`watching`, `each`)이다.
+- **#543**: be1707fb에 main(#537의 광선)을 합쳐 다시 밀었다. 물리는 그대로. 검토자 6이 고칠 것 없음이라 했다. 서준의 답(3D M 9 대 8)만 남았다.
 
 ## 다음 일
 
