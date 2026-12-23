@@ -286,8 +286,8 @@ export const pointer = { x: -1, y: -1, down: false, drag: -1, from: 0, top: 0, t
   sees: (_: number): boolean => true, lag: 0, on: -1/*/net*/ };
 /** Whether the text last typed is not yet the field's. */
 const fresher = (w: World): boolean => w.tick - pointer.typed[0] <= /*net*/pointer.lag + /*/net*/0 && w.tick >= pointer.typed[0];
-/** The field typed into. */
-const typing = (w: World): number | undefined => /*net*/w.query('focus', 'field').filter(pointer.sees).sort((a, b) => +(b === pointer.on) - +(a === pointer.on))[0] ?? /*/net*/w.query('focus', 'field')[0];
+/** The field typed into: in a network game never another player's, whose focus is in this page's world too. */
+const typing = (w: World): number | undefined => w.query('focus', 'field')/*net*/.filter(pointer.sees).sort((a, b) => +(b === pointer.on) - +(a === pointer.on))/*/net*/[0];
 const inside = (r: number[], x: number, y: number): boolean => r[2] > 0 && x >= r[0] && x < r[0] + r[2] && y >= r[1] && y < r[1] + r[3];
 
 /** The fill of a control's box while it is hovered (`s` 1) or held (2, the player's part `hover` says which), when its theme names one. */

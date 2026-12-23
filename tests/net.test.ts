@@ -660,3 +660,20 @@ test('net: a relay closed in the middle of a game lets its process end', () => {
   assert.equal(p.signal, null, 'the process was still waiting 20 s after the relay closed');
   assert.equal(p.status, 0, p.stderr);
 });
+
+test('net: a key pressed while only another player is in their field is a key, not a letter in that field', async () => {
+  const { pointer, type } = await import('../src/ui.ts'), { hides } = await import('../src/view2.ts');
+  const text = `world players=2\n${[1, 2].map((p) => `entity line${p}\n  pin bottom\n  box 8 1\n  field event=said max=30\n  for ${p}\n`).join('')}`;
+  const at = (input: string) => run(text, { input, ticks: 3 }).world, was = { ...pointer };
+  const press = (w: ReturnType<typeof at>, me: number): { took: boolean; said: string[] } => {
+    const said: string[] = [];
+    Object.assign(pointer, { typed: [-9, '', 0], on: -1, lag: 2, sees: (id: number) => !hides(w, id, me) });
+    return { took: type(w, { key: 'r', preventDefault() {} } as KeyboardEvent, (k) => { said.push(k); }), said };
+  };
+  try {
+    const one = at('1 1:line1 tap\n'), both = at('1 1:line1 tap\n1 2:line2 tap\n');
+    assert.deepEqual(press(one, 2), { took: false, said: [] });
+    assert.deepEqual(press(one, 1), { took: true, said: ['tap:line1=r'] });
+    assert.deepEqual([press(both, 1).said, press(both, 2).said], [['tap:line1=r'], ['tap:line2=r']]);
+  } finally { Object.assign(pointer, was); }
+});
