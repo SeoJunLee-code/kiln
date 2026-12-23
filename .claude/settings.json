@@ -22,6 +22,16 @@
         ]
       },
       {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/goal-lock.cjs\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "mcp__claude-code-remote__create_session",
         "hooks": [
           {

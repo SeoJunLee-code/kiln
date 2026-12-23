@@ -1,5 +1,7 @@
 # Editions
 
+The goal is [`docs/GOAL.ko.md`](GOAL.ko.md) (2026-12-23); this page is not.
+
 2026-12-09: the charter ([`docs/CHARTER-2026-12-09.ko.md`](CHARTER-2026-12-09.ko.md)) puts the work on Time-to-Verified-Game and a runtime redesign. The edition gates stay as support and regression checks; they are not the measure of progress.
 
 A plan, decided 2026-11-26. Read each row's state before assuming a thing exists: most of this page is not built.
