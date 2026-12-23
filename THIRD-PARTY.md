@@ -1,6 +1,6 @@
 # Third-party material
 
-The engine's core (`src/`, `web/`) has no dependency and contains no third-party code. The optional physics backends under `backends/` carry the physics engines below.
+The engine's core (`src/`, `web/`) has no dependency and contains no third-party code; two font files stand in `web/fonts/`. The optional physics backends under `backends/` carry the physics engines below.
 
 | What | Where it is used | Licence |
 |---|---|---|
@@ -9,6 +9,7 @@ The engine's core (`src/`, `web/`) has no dependency and contains no third-party
 | [Box3D](https://github.com/erincatto/box3d) at `804557e`, plus `backends/box3d/k3/box3d.patch` | the 3D physics backend `physics=box3d`, compiled into `backends/box3d/kbox3d.wasm` and `kbox3d-compat.wasm` by `backends/box3d/k3/build.sh`; notice in `backends/box3d/LICENSE` | MIT (© 2026 Erin Catto) |
 | [Verstable](https://github.com/JacksonAllan/Verstable) (© 2023-2025 Jackson L. Allan) and a quicksort (© 2013, 2017 Alexey Tourbin), in Box2D's and Box3D's own `src/`; [rapidhash](https://github.com/Nicoshev/rapidhash) (© 2025 Nicolas De Carli), in Box3D's | compiled into the same wasm files; notices in `backends/box2d/LICENSE` and `backends/box3d/LICENSE` | MIT |
 | [Emscripten](https://emscripten.org) 4.0.10 | compiles Box3D; its runtime (the JavaScript loader `backends/box3d/kbox3d.mjs`, `kbox3d-compat.mjs`, and the C library [musl](https://musl.libc.org) linked into the wasm) is in those files; both notices in `backends/box3d/LICENSE` | MIT (Emscripten also offers University of Illinois/NCSA) |
+| [Barlow](https://github.com/jpt/barlow) Condensed Bold and Semi Condensed SemiBold, latin part, from `@fontsource/barlow-condensed` and `@fontsource/barlow-semi-condensed` 5.3.1, unchanged | the letters of a game of one file (`src/page`), `web/fonts/`; a build of such a game carries both files with their licence | SIL OFL 1.1 (© 2017 The Barlow Project Authors), `web/fonts/OFL.txt` |
 | [Node.js](https://nodejs.org) 24.24.0, official build (SHA-256 pinned in `src/bundle.ts`) | the program `node/node` of a per-OS bundle (`scripts/bundle.ts`), taken unchanged from the official archive with its `LICENSE` beside it in `node/`; not in the repository | MIT, with the bundled libraries' licences in that `LICENSE` |
 | [Electron](https://www.electronjs.org) 45.6.1 (Chromium 156), official build (SHA-256 pinned in `src/package.ts`) | a packaged game's window (`kiln desktop --engine electron`) and a bundle's `engine/` folder, its zip copied unchanged with its `LICENSE` and `LICENSES.chromium.html`; not in the repository | MIT, Chromium's parts under the licences listed in `LICENSES.chromium.html` |
 | [Godot Engine](https://github.com/godotengine/godot) 4.7.2 | read for design, defaults and API shapes ([`docs/GODOT-NOTES.md`](docs/GODOT-NOTES.md)). **No code was copied or translated.** If that changes, the file that carries it names its origin and the notice below applies to it | MIT |

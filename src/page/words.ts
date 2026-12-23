@@ -71,6 +71,22 @@ export function statements(w: Word[], from: number, to: number): [number, number
   return out;
 }
 
+/** The first word of the value that ends before word `i`: a name, number or bracket with what is taken or called of it. */
+function leftOf(w: Word[], i: number): number {
+  let j = i - 1;
+  for (;;) {
+    if (/^[)\]}]$/.test(w[j]?.t ?? '')) { j = w[j].pair; if (j < 0) return -1; const f = w[j - 1]; if (w[j].t !== '{' && f && !opens(f) && !(f.k === 'n' && /^(if|while|for|await|yield)$/.test(f.t)) && f.t !== '++' && f.t !== '--') { j--; continue; } }
+    if (/^(\.|\?\.)$/.test(w[j - 1]?.t ?? '')) { j -= 2; continue; }
+    return w[j - 1]?.t === 'new' ? j - 1 : j;
+  }
+}
+/** The last word of the value that begins after word `i`, with the powers after it. */
+function rightOf(w: Word[], i: number): number {
+  let j = i + 1; while (/^([-+!~]|\+\+|--|typeof|void|await)$/.test(w[j]?.t ?? '')) j++;
+  if (w[j]?.t === 'new') j++;
+  for (;;) { if (!w[j]) return j; if (w[j].pair > j) j = w[j].pair; const n = w[j + 1]; if (n?.t === '.' || n?.t === '?.') { j += /^[([]$/.test(w[j + 2]?.t ?? '') ? 1 : 2; if (/^[([]$/.test(w[j].t)) continue; if (w[j].t === '?.') j++; continue; } if ((n?.t === '(' || n?.t === '[') && w[j].t !== '**') { j++; continue; } return n?.t === '**' ? rightOf(w, j + 1) : j; }
+}
+
 export interface Shape { /** Names of the functions at the top of the file. */ functions: string[]; /** Its other names: the state of a game. */ state: string[]; /** For each statement at the top, whether it is a check. */ checks: [number, number][] }
 
 /** The file made ready to run: what it is (`shape`) and the text of a function body that takes the kit's names from outside. */
@@ -108,6 +124,8 @@ export function ready(src: string, count: boolean): Ready {
       const inside = w.slice(i + 2, w[i + 1].pair).filter((x) => x.t === ';' && x.deep === w[i + 1].deep + 1);
       if (inside.length === 2) { const empty = w[w.indexOf(inside[0]) + 1] === inside[1]; put.push([inside[0].end, inside[0].end, empty ? '__go()' : '__go()&&(']); if (!empty) put.push([inside[1].at, inside[1].at, ')']); }
     }
+    // `a ** b` is worked out by each browser in its own way, the last bits too: it is the game's own power instead.
+    if (t === '**') { const [a, b] = [leftOf(w, i), rightOf(w, i)]; if (a >= 0 && b < w.length) put.push([w[a].at, w[a].at, '__pow('], [at, w[i].end, ','], [w[b].end, w[b].end, ')']); }
     if (count && t === '{' && pair > 0 && was) {
       const body = was.t === '=>' || (was.k === 'n' && /^(else|do|try|finally)$/.test(was.t)) || (was.t === ')' && was.pair > 0 && w[was.pair - 1]?.t !== 'switch');
       if (body) { put.push([w[i].end, w[i].end, `__at[${blocks.length}]=1;`]); blocks.push(i); }

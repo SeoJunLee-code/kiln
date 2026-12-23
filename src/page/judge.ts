@@ -100,10 +100,11 @@ export class Player {
     const N = 6; let a = whole();
     // One that is only coming in is waited for.
     for (let i = 0; i < 90 && !a.length; i++) { this.wait(1); a = whole(); }
-    this.wait(N); let best: { d: number; to: Spot & { at?: number[] }; from: Spot & { at?: number[] } } | undefined;
-    for (const to of whole()) for (const from of a) { const d = Math.abs(to.cx - from.cx) + Math.abs(to.cy - from.cy); if (alike(from, to) && (!best || d < best.d)) best = { d, from, to }; }
+    let best: { d: number; to: Spot & { at?: number[] }; from: Spot & { at?: number[] } } | undefined;
+    // One that is still coming in at the top or the bottom is another size a little later: looked at again.
+    for (let i = 0; i < 8 && !best; i++) { if (i) a = whole(); this.wait(N); for (const to of whole()) for (const from of a) { const d = Math.abs(to.cx - from.cx) + Math.abs(to.cy - from.cy); if (alike(from, to) && (!best || d < best.d)) best = { d, from, to }; } }
     if (!best) throw new No(`speed: no whole patch of ${color} is there for ${N} steps`);
-    const { from, to } = best, part = [from, to].some((s) => s.at?.some((v) => Math.abs(2 * v - Math.round(2 * v)) > 1e-6));
+    const { from, to } = best, part = from.at && to.at && [from, to].some((s) => s.at!.some((v) => Math.abs(2 * v - Math.round(2 * v)) > 1e-6));
     if (part) return { x: ((to.at![0] - from.at![0]) * 60) / N, y: ((to.at![1] - from.at![1]) * 60) / N };
     // Painted at whole pixels it says little in six steps: looked at for longer, as long as it goes on the same way.
     const [vx, vy] = [to.cx - from.cx, to.cy - from.cy]; let last: Spot = to, n = 1;
@@ -120,15 +121,26 @@ export class Player {
   free(): void { this.kit.free(); }
 }
 export class Late extends Error {}
+/** What a game holds after some steps, each key down from one step until another: what the page says of itself at `?steps=` (web/page.ts). */
+export function stateAfter(src: string, backend: Backend | undefined, seed: number, steps: number, keys: [string, number, number][]): string {
+  const p = new Player(gameOf(src, backend, false), seed), down = new Set<string>(), m = { x: W / 2, y: H / 2, on: false, hit: false, up: false };
+  try { for (let i = 1; i <= steps; i++) { const hit = new Set<string>(); for (const [n, from, to] of keys) { if (i === from) { down.add(n); hit.add(n); } if (i === to) down.delete(n); } p.kit.step(down, hit, m); } return stateOf(p.kit); } finally { p.free(); }
+}
 /** At how many of the places two moments differ. */
 const apart = (a: string[], b: string[]): number => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0);
 
 /** What a check is given. */
 function hand(p: Player): object {
   const ok = (v: unknown, what?: string): void => { p.asked = true; if (!v) throw new No(what ?? `is ${said(v)}`); };
+  /** The one patch of a colour, and whether it is what it should be: each number within `by`, or between two. */
+  const one = (color: string, is: Record<string, number | number[]> = {}, by = 2, area?: number[]): Spot => {
+    p.asked = true; const all = p.see(color, area); if (all.length !== 1) throw new No(`${all.length} patches of ${color}, should be one${all.length ? `: at ${all.slice(0, 4).map((s) => `${said(s.cx)}, ${said(s.cy)}`).join(' and ')}` : ''}`);
+    for (const [k, v] of Object.entries(is)) { const got = (all[0] as unknown as Record<string, number>)[k]; if (got === undefined) throw new No(`a patch has x y w h cx cy n, no ${k}`); if (Array.isArray(v) ? got < v[0] || got > v[1] : Math.abs(got - v) > by) throw new No(`${color}: ${k} is ${said(got)}, should be ${Array.isArray(v) ? `${said(v[0])} to ${said(v[1])}` : `${said(v)}, give or take ${by}`}`); }
+    return all[0];
+  };
   return {
     get page() { return p.page; }, get steps() { return p.steps; }, wait: (n?: number) => p.wait(n), press: (k: string, n?: number) => p.press(k, n), hold: (k: string, n: number | (() => void)) => p.hold(k, n), until: (is: () => unknown, most?: number) => { p.asked = true; return p.until_(is, most); },
-    click: (x: number | Spot, y?: number) => { if (x === undefined) throw new No('click: nothing is there to be clicked'); p.click(x, y); }, move: (x: number, y: number) => p.move(x, y), see: (c: string, a?: number[]) => p.see(c, a), speed: (c: string, a?: number[]) => p.speed(c, a), says: (s: string) => p.says(s), says_: (s: string) => { p.asked = true; if (!p.says(s)) { const all = p.words(); throw new No(`the screen says ${all ? `"${all.length > 90 ? `${all.slice(0, 88)}..` : all}"` : 'nothing'}`); } }, reopen: () => p.reopen(), ok,
+    click: (x: number | Spot, y?: number) => { if (x === undefined) throw new No('click: nothing is there to be clicked'); p.click(x, y); }, move: (x: number, y: number) => p.move(x, y), see: (c: string, a?: number[]) => p.see(c, a), speed: (c: string, a?: number[]) => p.speed(c, a), one, none: (...cs: string[]) => { p.asked = true; for (const c of cs.flat()) { const s = p.see(c); if (s.length) throw new No(`${c} is on the screen, at ${said(s[0].cx)}, ${said(s[0].cy)}`); } }, says: (s: string) => p.says(s), says_: (s: string) => { p.asked = true; if (!p.says(s)) { const all = p.words(); throw new No(`the screen says ${all ? `"${all.length > 90 ? `${all.slice(0, 88)}..` : all}"` : 'nothing'}`); } }, reopen: () => p.reopen(), ok,
     eq: (a: unknown, b: unknown, what?: string) => { p.asked = true; if (!alike(a, b)) throw new No(`${what ? `${what}: ` : ''}is ${said(a)}, should be ${said(b)}`); },
     near: (a: number, b: number, by: number, what?: string) => { p.asked = true; if (!(Math.abs(a - b) <= by)) throw new No(`${what ? `${what}: ` : ''}is ${said(a)}, should be ${said(b)}, give or take ${said(by)}`); },
   };
@@ -199,8 +211,8 @@ export function judge(src: string, backend: Backend | undefined, ms: number): Ju
   const seen: { shot: Shot; at: string[] }[] = [];
   const shots: Shot[] = []; out.own = news(own(g, until + 1000, shots), out.checks);
   for (const s of shots) if (!out.shots.some((x) => x.of === s.of)) out.shots.push(s);
-  // Of all the checks looked at, the moments that are least alike: what a maker has not thought of is seen there, if anywhere.
-  while (views.length && seen.length < 5) { let best = 0, most = -1; views.forEach((v, i) => { const d = seen.length ? Math.min(...seen.map((x) => apart(x.at, v.at))) : v.at.filter((c, j, a) => a.indexOf(c) === j).length; if (d > most) { most = d; best = i; } }); if (most < 6 && seen.length) break; seen.push(...views.splice(best, 1)); }
+  // Of all the checks looked at, the moments that are least alike, one of a check: what a maker has not thought of is seen there, if anywhere.
+  while (views.length && seen.length < 3) { let best = 0, most = -1; views.forEach((v, i) => { const d = seen.length ? Math.min(...seen.map((x) => apart(x.at, v.at))) : v.at.filter((c, j, a) => a.indexOf(c) === j).length; if (d > most) { most = d; best = i; } }); if (most < 6 && seen.length) break; const [v] = views.splice(best, 1); seen.push(v); for (let i = views.length - 1; i >= 0; i--) if (views[i].shot.of === v.shot.of) views.splice(i, 1); }
   out.shots.push(...seen.map((v) => v.shot));
   if (out.checks.length) { const ran = out.through.reduce((a, t) => a.map((v, i) => v | t[i]), new Uint8Array(g.ready.blocks.length)); for (let i = 0; i < ran.length; i++) if (!ran[i] && !inCheck(g.ready, g.ready.blocks[i])) out.blind.push(String(g.ready.words[g.ready.blocks[i]].line)); }
   out.ms = performance.now() - began; return out;

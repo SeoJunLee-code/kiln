@@ -28,6 +28,14 @@ test('page: a file runs again from its top for each new game, its functions the 
   assert.equal(out.fn.h(), '10'); (s.g as () => number)(); assert.equal(out.get().a, 11); out.new(); assert.equal(out.get().a, 4);
 });
 
+test('page: a power is worked out by the game, wherever it stands, and is what JavaScript says it is', () => {
+  const kit = { __go: () => true, __at: [], check: () => {}, __pow: (x: number, y: number) => { n++; return x ** y; } }; let n = 0;
+  const values = ['2 ** 3 ** 2', '(1 + 2) ** 2 * 3', 'o.a[1].b ** -o.f(2)', 'f(3)(2) ** .5 + 1', '[1, 2][1] ** 2', '-(2 ** 2)', 'o?.a[0] ** o.a[1].b', 'c ? 2 ** 3 : 3 ** 2', '((d => d ** 2)(5) ** 1.5) - 2 ** o.f(1)', 'Math.max(2, 3) ** 2 / 2 ** 2', '`${o.f(1)}`.length ** 2'];
+  const src = `const o = { a: [3, { b: 2 }], f: x => x }, c = 0, f = a => b => a * b\nconst v = [${values.join(', ')}]\nlet z = 0, y = 7\nfor (let i = 0; i ** 2 < 50; i++) z += i ** 2\nwhile (z ** 2 > 9) z--\nfunction draw() { return z ** 2 }`;
+  const out = new Function(...Object.keys(kit), ready(src, true).body)(...Object.values(kit)); out.new(); const s = out.get(), o = { a: [3, { b: 2 }], f: (x: number) => x }, f = (a: number) => (b: number) => a * b;
+  assert.deepEqual(s.v, values.map((v) => new Function('o', 'c', 'f', `return ${v}`)(o, 0, f))); assert.deepEqual([s.z, s.y, out.fn.draw()], [3, 7, 9]); assert.doesNotMatch(ready(src, true).body, /\*\*/); assert.ok(n > 30);
+});
+
 test('page: a loop that never ends is stopped and its line said; words, strings and expressions are told apart', () => {
   const j = judge('let n = 0\nfunction step() {\n  while (n >= 0) n = 0\n}\nfunction draw() {}\ncheck("it goes", p => { p.wait(1) })', undefined, 1000);
   assert.match(j.checks[0].why!, /goes on and on/); assert.equal(j.checks[0].at, 3);
@@ -81,12 +89,26 @@ test('page: a check that only looks as if it asked is made to ask, or said to as
   const fall = judge("let y = 0, v = 0\nfunction step() { v += 1 / 6; y += v }\nfunction draw() { rect(50, y, 20, 20, '#f00'); rect(100, Math.round(page.t * 1.7), 20, 20, '#00f') }\ncheck('a', p => { p.wait(60); p.near(p.speed('#f00').y, 635, 6); p.near(p.speed('#00f').y, 102, 2.1) })", undefined, 3000); assert.equal(fall.checks[0].ok, true, fall.checks[0].why);
 });
 
+test('page: the speed of a thing that is only coming in, or that something else is drawn onto', () => {
+  const j = judge("let y = -60\nfunction step() { y += 2 }\nfunction draw() { rect(100, y, 40, 40, '#f00'); circle(500.25, y + 70, 9, '#0f0'); if (page.t % 6 < 3) poly([[495, y + 60], [505, y + 60], [500, y + 66]], '#fff') }\ncheck('a', p => { p.wait(12); p.near(p.speed('#f00').y, 120, 1) })\ncheck('b', p => { p.wait(9); p.near(p.speed('#0f0').y, 120, 6) })", undefined, 3000);
+  assert.deepEqual(j.checks.map((c) => c.why), [undefined, undefined]);
+});
+
 test('page: slips are single, and none is put into a check', () => {
   const src = 'let a = 1\nfunction step() { if (a < 3 && !on("x")) a += 2 }\nfunction draw() {}\ncheck("c", p => { p.eq(a, 9) })', r = ready(src, true);
   for (const s of slips(src, r)) { assert.ok(s.line < 4); assert.doesNotThrow(() => ready(src.slice(0, s.at) + s.to + src.slice(s.end), true)); } assert.ok(slips(src, r).length >= 7);
 });
 
 test('page: the manual is what the tool carries into every request, and stays short', () => { assert.ok(GUIDE.length < 4600, `${GUIDE.length} letters`); });
+
+test('page: one, none, card and record: what a page says and what a check may ask in a word', () => {
+  const src = "const RED = '#ff2020', CYAN = '#20d0ff'\nlet n = 0\nfunction step() { if (hit('a')) { n = pick([5]); go('over') } }\nfunction draw() { sky('#203040'); rect(100, 100, 40, 20, RED) }\nfunction title() { card('A name that is long enough to be made smaller', CYAN, 'one', 'two') }\nfunction over() { card('Done', '', 'Score ' + n, 'Least ' + record(n, true)) }\n";
+  const of = (c: string): string[] => judge(`${src}check('title', p => { ${c} })`, undefined, 3000).checks.map((v) => v.why ?? 'ok');
+  assert.deepEqual(of("p.one(CYAN, { w: 340, h: 44 }); p.none(RED, '#ffff00'); p.says('one'); p.says('Press Enter to start'); p.press('enter'); const a = p.one(RED, { x: 100, w: [30, 50], cy: 110 }); p.eq(a.h, 20)"), ['ok']);
+  assert.match(of("p.press('enter'); p.one(RED, { x: 104 })")[0], /x is 100, should be 104, give or take 2/); assert.match(of("p.press('enter'); p.one(RED, { w: [50, 60] })")[0], /w is 40, should be 50 to 60/); assert.match(of('p.one(RED)')[0], /0 patches of #ff2020, should be one/); assert.match(of('p.none([CYAN])')[0], /is on the screen/); assert.match(of('p.one(CYAN, { width: 3 })')[0], /no width/);
+  // The least is kept from one game to the next, and is 0 before there is one.
+  assert.deepEqual(of("p.eq(record(), 0); p.press('enter'); p.press('a'); p.wait(1); p.says('Least 5'); p.press('enter'); p.eq(record(9, true), 5); p.eq(record(3, true), 3); p.reopen(); p.eq(record(), 3)"), ['ok']);
+});
 
 test('page: what an earlier look at a game kept in the browser is no part of the next', { skip: findChrome() ? false : 'no Chrome', timeout: 120000 }, async () => {
   const t = mkdtempSync(join(tmpdir(), 'kiln-page-')), eyes = new Eyes();
