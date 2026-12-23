@@ -1143,6 +1143,13 @@
       "lane": "review",
       "state": "active",
       "id": "session_013tULnU4cpGdgsbcKrZDayz"
+    },
+    {
+      "title": "What games written by AI ran into: hiding a 3D box, transparent blackens the screen, 2D draw order, sin and cos ($0)",
+      "kind": "feature",
+      "lane": "defects",
+      "state": "active",
+      "id": "session_013tULnPTTra6jHixh2ukqxZ"
     }
   ]
 }
