@@ -47,3 +47,7 @@ Rapier에서의 `lip.ts`(시험 `moverpush`가 20판을 본다), 상자 1,000이
 ## 다시 해 보기
 
 `node lab/review-lifts2/slip.ts --on box2d|box3d --roots DIR,DIR --n 60 --seed 1 [--only heap] [--dump]`, 나머지는 `lab/review-both/`, `lab/review-536b/`, `lab/review-sink/`의 자.
+
+## 더함(12-23 09:15 UTC): 도는 승강기
+
+기준에 "도는 판"을 적고도 첫 판정 때 재지 않았고, 그것을 "확인하지 못한 것"에 적지 않았다. 이제 쟀다(`turn.ts`, `solid` + `poly turned`, 기우뚱·계속 돎·3D 돌림판, 짐 셋, 90판 × 씨앗 둘): 0.1 넘게 든 판 m 37 · a 8 · 여기 7 / 900, 뚫음 1 · 1 · 1(같은 판), 4초 가운데 2초에 되돌린 세계의 어긋남 0. 돌림판의 짐은 판이 돈 각의 0.99배를 따라 돈다(m 0.98). **판정은 그대로다: 병합.**

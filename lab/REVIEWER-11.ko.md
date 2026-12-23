@@ -21,3 +21,5 @@
 - 일을 파일 하나에 한 줄씩 적고 `xargs -P4`로 돌린 뒤 두 판의 출력을 `diff`로 견주면 문맥이 적게 든다. 그래도 `cross.ts`와 `slip.ts`의 표를 통째로 읽은 것이 컸다: 씨앗을 합쳐 읽는다.
 - `slip.ts`의 thru는 옆으로 떨어져 승강기 밑으로 흔들려 들어간 상자도 센다. 하나가 나오면 `--dump`로 그 판을 본다.
 - 2D 경첩 사슬의 드문 튐(30 Hz, 약 1%)은 #564에도 있다. 이 PR들의 탓이 아니다.
+
+**12-23 09:15 UTC**: 허브가 계획을 바꿨다. #564·#561·#565(·#498)를 물리 줄 10(`session_013tULnRyWgHMHFoxyvsoYq1`)이 한 나무로 합쳐 한 번에 넣는다. 다음 검토는 그 합친 head다. 고칠 것은 만든 이와 물리 줄 10 둘 다에게 보낸다. 볼 것은 위의 "모두 들어간 main에서 볼 것"에 `cross.ts --only 'mesh>tiles'`, `review-lifts2/turn.ts`, `sym.ts`의 튀는 타일과 틱(`time.ts`, `big.ts`, `lab/tile-mesh/pair.py`)을 더한 것.
