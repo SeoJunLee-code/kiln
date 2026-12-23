@@ -97,7 +97,10 @@ export class Player {
   /** How fast a patch of the colour goes, in pixels a second: the one farthest from the edges that is still whole a few steps on. */
   speed(color: string, area = [0, 0, W, H]): { x: number; y: number } {
     const whole = (): (Spot & { at?: number[] })[] => this.see(color, area).filter((s) => s.x > area[0] + 1 && s.x + s.w < area[0] + area[2] - 1).map((s) => ({ ...s, at: this.pen.middle(s) })), alike = (a: Spot, b: Spot): boolean => Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 6;
-    const N = 6, a = whole(); this.wait(N); let best: { d: number; to: Spot & { at?: number[] }; from: Spot & { at?: number[] } } | undefined;
+    const N = 6; let a = whole();
+    // One that is only coming in is waited for.
+    for (let i = 0; i < 90 && !a.length; i++) { this.wait(1); a = whole(); }
+    this.wait(N); let best: { d: number; to: Spot & { at?: number[] }; from: Spot & { at?: number[] } } | undefined;
     for (const to of whole()) for (const from of a) { const d = Math.abs(to.cx - from.cx) + Math.abs(to.cy - from.cy); if (alike(from, to) && (!best || d < best.d)) best = { d, from, to }; }
     if (!best) throw new No(`speed: no whole patch of ${color} is there for ${N} steps`);
     const { from, to } = best, part = [from, to].some((s) => s.at?.some((v) => Math.abs(2 * v - Math.round(2 * v)) > 1e-6));

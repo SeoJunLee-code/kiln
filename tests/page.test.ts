@@ -77,7 +77,7 @@ test('page: a check that only looks as if it asked is made to ask, or said to as
   assert.deepEqual(of("check('a', p => { p.says('Coins') })", 'text("Coins " + n, 1400, 100, 30)').map((c) => c.ok), [false]); assert.deepEqual(of("check('a', p => { p.says('Coins') })", 'text("Coins " + n, 480, 100, 30); rect(300, 60, 400, 80, "#333")').map((c) => c.ok), [false]);
   // Words that no game means, keys held while something is done, and a speed that is of now though the thing goes faster and faster.
   assert.match(of("check('a', p => { p.wait(2); p.see('#f00'); p.ok(true) })", 'text("Coins " - n, 480, 100, 30)')[0].why!, /NaN/);
-  assert.deepEqual(of("check('a', p => { p.hold('a', () => { p.wait(2); p.eq(p.see('#0f0').length, 1) }); p.wait(1); p.eq(p.see('#0f0').length, 0) })\ncheck('b', p => { p.wait(5); p.near(p.speed('#f00').x, 120, .01) })").map((c) => c.ok), [true, true]);
+  assert.deepEqual(of("check('a', p => { p.hold('a', () => { p.wait(2); p.eq(p.see('#0f0').length, 1) }); p.wait(1); p.eq(p.see('#0f0').length, 0) })\ncheck('b', p => { p.near(p.speed('#f00').x, 120, .01) })").map((c) => c.ok), [true, true]);
   const fall = judge("let y = 0, v = 0\nfunction step() { v += 1 / 6; y += v }\nfunction draw() { rect(50, y, 20, 20, '#f00'); rect(100, Math.round(page.t * 1.7), 20, 20, '#00f') }\ncheck('a', p => { p.wait(60); p.near(p.speed('#f00').y, 635, 6); p.near(p.speed('#00f').y, 102, 2.1) })", undefined, 3000); assert.equal(fall.checks[0].ok, true, fall.checks[0].why);
 });
 

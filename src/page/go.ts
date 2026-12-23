@@ -111,6 +111,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
       const all = found.flatMap((x) => x!.missed).filter((m) => m.rank).sort((a, b) => b.rank - a.rank || b.other - a.other || a.line - b.line), seen = new Set<number>(), top = all.filter((m) => !seen.has(m.line) && seen.add(m.line)).slice(0, 6), pale = tried - caught - all.length;
       said.push(`${caught} of ${tried - pale} slips put into the game on purpose were noticed by a check.${top.length ? ' NOT CHECKED, these were not:' : ''}`, ...top.map((m) => `  ${m.line}: ${m.how}  in  ${m.near}`));
     }
+    else if (ms && j.checks.some((c) => c.ok)) said.push('NOT CHECKED: whether the checks would notice a slip in the game (no time was left to try one).');
     if (process.env.KILN_PAGE_TIMES) said.push(`judge ${Math.round(j.ms)} ms, slips ${Math.round(ms)} ms, picture and page ${Math.round(seen)} ms`);
     if (blind) said.push(blind);
     said.push(`(${((performance.now() - began) / 1000).toFixed(1)} s)`);
