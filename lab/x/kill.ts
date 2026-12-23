@@ -1,74 +1,56 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { linkSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { launch, findChrome } from '../../src/chrome.ts';
 import { GPU_SWITCHES } from '../../src/look.ts';
 const sh = (c: string, ms = 90000): string => { const r = spawnSync('/bin/bash', ['-c', c], { encoding: 'utf8', maxBuffer: 1 << 27, timeout: ms }); return `${r.stdout}${r.stderr ? `(err) ${r.stderr.slice(0, 500)}` : ''}`.trim(); };
 const say = (t: string, x: unknown): void => console.log(`\n## ${t}\n${typeof x === 'string' ? x : JSON.stringify(x)}`);
-const exe = findChrome()!, app = exe.replace(/\/Contents\/.*/, ''), X = join(dirname(sh('getconf DARWIN_USER_TEMP_DIR').replace(/\/$/, '')), 'X');
-const id = (): object => { const s = statSync(exe); return { ino: s.ino, nlink: s.nlink, mtime: s.mtime, ctime: s.ctime }; };
-const kernel = (from: Date, n = 40): string => { const p = (d: Date): string => d.toISOString().slice(0, 19).replace('T', ' ') + '+0000'; return sh(`log show --start '${p(from)}' --style compact --info --predicate '(process == "kernel" OR process == "amfid" OR process == "syspolicyd" OR process == "taskgated-helper") AND (eventMessage CONTAINS[c] "chrome" OR eventMessage CONTAINS[c] "code sign" OR eventMessage CONTAINS[c] "AMFI" OR eventMessage CONTAINS[c] "memorystatus" OR eventMessage CONTAINS[c] "jetsam")' | tail -${n} | cut -c1-420`); };
-const version = (): string => { const r = spawnSync(exe, ['--version'], { encoding: 'utf8', timeout: 20000 }); return `${r.status} ${r.signal} ${r.stdout?.trim()} ${r.stderr?.slice(0, 500)}`; };
-const began = new Date();
-say('chrome', { exe, id: id(), version: version() });
-say('updater', sh('ls -la ~/Library/LaunchAgents /Library/LaunchAgents /Library/LaunchDaemons 2>/dev/null | grep -i google; ps ax | grep -i "[g]oogleupdate\\|[k]eystone"'));
-const fw = sh(`ls -d "${app}"/Contents/Frameworks/*.framework/Versions/[0-9]*/"Google Chrome Framework" | head -1`);
-say('names in the framework', sh(`strings -a "${fw}" | grep -iE "code.?sign.?clone" | sort -u | head -40`));
+const exe = findChrome()!, app = exe.replace(/\/Contents\/.*/, ''), X = join(dirname(sh('getconf DARWIN_USER_TEMP_DIR').replace(/\/$/, '')), 'X', 'com.google.Chrome.code_sign_clone');
+const sys = (from: Date, n = 14): string => sh(`log show --start '${from.toISOString().slice(0, 19).replace('T', ' ')}+0000' --style compact --info --predicate '(process == "kernel" OR process == "amfid" OR process == "syspolicyd") AND (eventMessage CONTAINS "AMFI" OR eventMessage CONTAINS[c] "code signature" OR eventMessage CONTAINS[c] "CODE SIGNING" OR eventMessage CONTAINS[c] "provision" OR process == "amfid")' | grep -v "^Timestamp" | tail -${n} | cut -c1-420`);
+const run = (f: string): string => { const r = spawnSync(f, ['--version'], { encoding: 'utf8', timeout: 20000 }); return `${r.status} ${r.signal} ${(r.stderr || '').slice(0, 260)}`; };
+const count = (label: string, n: number, one: (i: number) => string): void => {
+  const at = new Date(), got: Record<string, number> = {}; let first = '';
+  for (let i = 0; i < n; i++) { const v = one(i), k = v.startsWith('0 ') ? 'ok' : v.split(' ').slice(0, 2).join(' '); got[k] = (got[k] ?? 0) + 1; if (k !== 'ok' && !first) first = v; }
+  say(label, `${JSON.stringify(got)} ${first}`); if (first) say(`${label}: the system said`, sys(at));
+};
+// A copy of Chrome nobody has run: the system has not looked at its signature yet, as when it has forgotten it.
+const fresh = (second: (exe2: string, dir: string) => void) => (): string => {
+  const dir = mkdtempSync('/tmp/fresh-'), copy = join(dir, 'Google Chrome.app');
+  sh(`cp -Rc "${app}" "${copy}"`);
+  const main = join(copy, 'Contents/MacOS/Google Chrome');
+  second(main, dir);
+  const v = run(main);
+  rmSync(dir, { recursive: true, force: true });
+  return v;
+};
+const other = (keep: string[]) => (main: string, dir: string): void => {
+  const c = join(dir, 'other', 'Google Chrome.app.bundle', 'Contents'); mkdirSync(join(c, 'MacOS'), { recursive: true });
+  for (const k of keep) sh(`cp -Rc "${join(dirname(dirname(main)), k)}" "${join(c, k)}"`);
+  const l = join(c, 'MacOS', 'Google Chrome'); linkSync(main, l); sh(`codesign -dv "${l}"`); statSync(l);
+};
+count('fresh copy, no second name', 12, fresh(() => {}));
+count('fresh copy, second name in a whole bundle', 12, fresh(other(['Frameworks', 'Info.plist', 'embedded.provisionprofile', '_CodeSignature', 'CodeResources', 'Resources', 'PkgInfo', 'Library'])));
+count('fresh copy, second name, no profile yet', 12, fresh(other(['Frameworks', 'Info.plist'])));
+count('fresh copy, second name, nothing else yet', 12, fresh(other([])));
 
-// 1. What the copy is.
-const b = await launch({ args: GPU_SWITCHES });
-await new Promise((r) => setTimeout(r, 1500));
-say('exe while a browser runs', id());
-say('the copy', sh(`cd "${X}" && find . -maxdepth 5 -path "*code_sign_clone*" -not -path "*/Versions/*" -exec ls -lid {} \\; | head -30; ls -li "${exe}"; ps axo pid,command | grep -i "[c]ode.sign.clone" | cut -c1-300`));
-await b.close();
-await new Promise((r) => setTimeout(r, 1500));
-say('after close: exe, copies', JSON.stringify(id()) + '\n' + sh(`ls -la "${X}"/*code_sign_clone 2>/dev/null`));
-
-// 2. Does --disable-features stop it, with the names found?
-for (const names of ['MacAppCodeSignClone']) {
-  const args = [...GPU_SWITCHES, `--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,${names}`];
-  const c = await launch({ args }); await new Promise((r) => setTimeout(r, 1500));
-  say(`with ${names} off`, JSON.stringify(id()) + '\n' + sh(`ls -la "${X}"/*code_sign_clone 2>/dev/null`)); await c.close(); await new Promise((r) => setTimeout(r, 1000));
+// The engine's own launch: browser A runs; its copy is half gone, as while it is being removed; then B is started.
+const ON = '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets';
+for (const [how, args] of [['before (the copy on)', [...GPU_SWITCHES, ON]], ['after (launch as it is now)', GPU_SWITCHES]] as const) for (const gone of ['Frameworks', 'embedded.provisionprofile']) {
+  const at = new Date(); let up = 0, copies = 0; const bad: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const a = await launch({ args: [...args] }); await new Promise((r) => setTimeout(r, 300));
+    let dirs: string[] = []; try { dirs = readdirSync(X); } catch { /* none */ }
+    if (statSync(exe).nlink > 1) copies++;
+    for (const d of dirs) sh(`cd "${X}/${d}"/*.bundle/Contents 2>/dev/null && rm -rf "${gone}" && codesign -dv "MacOS/Google Chrome"`);
+    try { const b = await launch({ args: [...args] }); up++; await b.close(); } catch (e) { bad.push(String((e as Error).message).slice(0, 300)); }
+    await a.close();
+    sh(`rm -rf "${X}"/*`);
+  }
+  say(`${how}, ${gone} of A's copy gone`, { up, died: bad.length, copies, first: bad[0] }); if (bad.length) say('the system said', sys(at));
 }
 
-// 3. By hand: a second name of the executable in a bundle that goes away or is half there; then the original is run.
-const tries = 40;
-const hand = (label: string, go: (dir: string) => void): void => {
-  const at = new Date(), got: Record<string, number> = {}; let first = '';
-  for (let i = 0; i < tries; i++) {
-    const dir = mkdtempSync('/tmp/clone-'); const mac = join(dir, 'Google Chrome.app', 'Contents', 'MacOS'); mkdirSync(mac, { recursive: true });
-    const link = join(mac, 'Google Chrome');
-    try { linkSync(exe, link); } catch (e) { say(label, String(e)); return; }
-    go(link);
-    const v = version(), k = v.startsWith('0 ') ? 'ok' : v.split(' ').slice(0, 2).join(' '); got[k] = (got[k] ?? 0) + 1; if (k !== 'ok' && !first) first = v;
-    rmSync(dir, { recursive: true, force: true });
-  }
-  say(label, `${JSON.stringify(got)} ${first}`);
-  if (first) say(`${label}: the system said`, kernel(at, 25));
-};
-hand('a name in an empty bundle, looked up, still there', (l) => { statSync(l); });
-hand('a name in an empty bundle, run once by it, still there', (l) => { spawnSync(l, ['--version'], { timeout: 10000 }); });
-hand('a name in an empty bundle, looked up, then removed', (l) => { statSync(l); rmSync(l); });
-hand('a name in an empty bundle, codesign asked, still there', (l) => { spawnSync('codesign', ['-dv', l]); });
-say('exe after', id());
-
-// 4. As the tests are: browsers that start, close and are killed beside one another, for the time left.
-const until = Date.now() + 300000; let n = 0, killed = 0; const bad: string[] = [];
-await Promise.all([0, 1, 2, 3].map(async (k) => {
-  while (Date.now() < until && bad.length < 6) {
-    n++; const at = new Date(), before = id();
-    const p = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${mkdtempSync('/tmp/prof-')}`, '--no-sandbox', '--no-first-run', ...GPU_SWITCHES, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    let err = '', up = false; const t = performance.now();
-    const end = new Promise<string>((ok) => p.once('exit', (c, s) => ok(`${c} ${s} at ${Math.round(performance.now() - t)} ms`)));
-    await Promise.race([end, new Promise<void>((ok) => p.stderr.on('data', (d) => { err += d; if (/listening on/.test(err)) { up = true; ok(); } }))]);
-    if (!up) { bad.push(`${at.toISOString()} ${await end} ${JSON.stringify(before)} ${err.slice(0, 600)}`); console.log(bad.at(-1)); continue; }
-    await new Promise((r) => setTimeout(r, Math.random() * 500));
-    if (k % 2) { p.kill('SIGKILL'); killed++; } else p.kill('SIGTERM');
-    await end;
-  }
-}));
-say('side by side', { n, killed, died: bad.length });
-say('chrome at the end', { id: id(), version: version() });
-say('crash reports', sh('ls -lt ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports 2>/dev/null | head -20; for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -4 | tr " " "?"); do echo "== $f"; grep -E "\\"(termination|exception|procPath|captureTime)\\"" $f | cut -c1-700; done'));
-say('the system, whole run', kernel(began, 60));
+// Beside one another, with the switch: do any die, and is there ever a second name?
+const until = Date.now() + 240000; let n = 0, names = 0; const died: string[] = [];
+await Promise.all([0, 1, 2, 3].map(async (k) => { while (Date.now() < until) { n++; try { const b = await launch({ args: GPU_SWITCHES }); names = Math.max(names, statSync(exe).nlink); await new Promise((r) => setTimeout(r, (k * 137 + n * 53) % 400)); await b.close(); } catch (e) { died.push(String((e as Error).message).slice(0, 300)); } } }));
+say('side by side, as launch is now', { n, died, names });
 process.exit(0);

@@ -159,7 +159,7 @@ export function launchArgs(options: LaunchOptions, profile: string): string[] {
     '--force-device-scale-factor=1', '--force-color-profile=srgb', ...AWAKE,
     // A page answered over DevTools (OpenOptions `serve`) has no address of its own, and Chrome kept it from
     // opening a socket to 127.0.0.1 (ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS): the relay of a network game.
-    '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets',
+    '--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,MacAppCodeSignClone',
     // A CI container has no user namespace for the sandbox; the pages opened here are the engine's own.
     ...(process.env.CI ? ['--no-sandbox'] : []),
     ...(options.args ?? []),
