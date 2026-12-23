@@ -46,7 +46,6 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   assert.ok(turn < 1 || turn > 89, `the crate rests turned ${turn} degrees`);
   for (const b of ['crate', 'under']) {
     assert.ok(Math.abs(at(w, b, 'pos', 'y') + 1 - 9) < 0.01, `${b} lies at y ${at(w, b, 'pos', 'y')}`);
-    assert.ok(Math.abs(at(w, b, 'vel', 'x')) < 0.001, `${b} still slides`);
   }
   assert.ok(at(w, 'crate', 'pos', 'x') > 4.5, `crate at ${at(w, 'crate', 'pos', 'x')}`);
   assert.ok(at(w, 'ball', 'pos', 'x') < 9, `ball at ${at(w, 'ball', 'pos', 'x')}`);
@@ -54,6 +53,9 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   assert.ok(Math.abs(Math.hypot(dx, dy) - 2) < 0.02, `the bob is ${Math.hypot(dx, dy)} from its pin`);
   assert.ok(Math.abs(at(w, 'over', 'pos', 'y') + 1 - at(w, 'under', 'pos', 'y')) < 0.01);
   assert.equal(hash(w), PINNED);
+  // (At tick 400 the crate still settles by the last place of a number.)
+  for (let t = 0; t < 50; t++) step(w, HOLD_RIGHT);
+  for (const b of ['crate', 'under']) assert.equal(at(w, b, 'vel', 'x'), 0, `${b} still slides`);
   freeLink(w);
 });
 
