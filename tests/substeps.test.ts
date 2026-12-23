@@ -43,7 +43,7 @@ test('substeps: 4 is what a scene has that does not say, and the word is kept in
     for (let i = 0; i < 40; i++) step(w);
     assert.equal(hash(w), once, `${b}, put back`);
   }
-  for (const bad of ['3', '33', 'x', '4.5']) assert.throws(() => parseScene(`world substeps=${bad}\n`), /K104.*substeps must be 4 to 32/s);
+  for (const bad of ['3', '17', 'x', '4.5']) assert.throws(() => parseScene(`world substeps=${bad}\n`), /K104.*substeps must be 4 to 16/s);
 });
 
 test('substeps: test says what opened and what sank, as it is and with twice the sub-steps, and nothing of a scene that holds', async () => {

@@ -183,7 +183,7 @@ function misnamed(name: string | null | undefined): string {
 /*/play*/
 
 /** What `world substeps=` goes up to. */
-export const MOST_SUBSTEPS = 32;
+export const MOST_SUBSTEPS = 16;
 export class World {
   tick = 0;
   hz = 60;
