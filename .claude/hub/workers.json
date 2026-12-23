@@ -618,7 +618,7 @@
     {
       "title": "Box2D threaded wasm: add the memory.grow(0) size re-read #332 added for box3d (Liftoff atomic trap after another thread grows memory), and the same growth guard for the experimental phys3d wasm (box3d, jolt)",
       "kind": "core",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Checker gaps from the mutation score (#333): no checker reads .obj, no 2D image and sound size budget, truncated WAV and SVG pass, the hash sees only the last state; close the gaps that are real bugs and rerun proof/mutation/measure.ts",
