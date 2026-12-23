@@ -121,6 +121,9 @@ KB_EXPORT( kb_world_destroy ) void kb_world_destroy( int w )
 
 KB_EXPORT( kb_world_step ) void kb_world_step( int w, float dt, int substeps )
 {
+	// More sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count (kb_world_create: 60 Hz at 4).
+	if ( substeps != 4 )
+		b2World_SetContactTuning( kbWorld( w ), 15.0f * substeps, 10.0f, 3.0f );
 	b2World_Step( kbWorld( w ), dt, substeps );
 }
 
@@ -484,12 +487,14 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 	b2Body_ApplyLinearImpulseToCenter( kbBody( i, wg ), ( b2Vec2 ){ ix, iy }, wake != 0 );
 }
 
-/// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
-/// sum of the normal impulses in the last sub-step, the same over the whole step) in scratch. Returns the count.
+/// The body's contacts (at most 63) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
+/// sum of the normal impulses in the last sub-step, the same over the whole step) in scratch, and after the last of them how far the deepest
+/// point of any is in (0 or more). Returns the count.
 KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 {
-	b2ContactData data[64];
-	int n = b2Body_GetContactData( kbBody( i, wg ), data, 64 );
+	b2ContactData data[63];
+	int n = b2Body_GetContactData( kbBody( i, wg ), data, 63 );
+	float deep = 0.0f;
 	for ( int k = 0; k < n; ++k )
 	{
 		b2BodyId a = b2Shape_GetBody( data[k].shapeIdA ), b = b2Shape_GetBody( data[k].shapeIdB );
@@ -506,10 +511,12 @@ KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 		{
 			last += m->points[p].normalImpulse;
 			total += m->points[p].totalNormalImpulse;
+			deep = -m->points[p].separation > deep ? -m->points[p].separation : deep;
 		}
 		row[6] = last;
 		row[7] = total;
 	}
+	g_scratch[8 * n] = deep;
 	return n;
 }
 

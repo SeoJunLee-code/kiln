@@ -373,9 +373,11 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
 
 const backend: Backend = {
   name: 'rapier',
-  create(gravity: number[], dt: number): BackendWorld {
+  create(gravity: number[], dt: number, substeps = 4): BackendWorld {
     const world = new R.World({ x: gravity[0], y: gravity[1], z: gravity[2] });
     world.timestep = dt;
+    // Rapier's own are 4 and 30 Hz: more sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count.
+    if (substeps !== 4) { world.integrationParameters.numSolverIterations = substeps; world.integrationParameters.contact_natural_frequency = 7.5 * substeps; }
     return wrap(world, new Map(), new Set(), new Map());
   },
   restore(state: unknown): BackendWorld {

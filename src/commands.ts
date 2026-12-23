@@ -20,6 +20,7 @@ import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
+import { Strain, strained, withSubsteps } from './strain.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
@@ -1114,13 +1115,14 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
         if (ticks < 0) ticks = 0;
       }
     }
+    const strain = cmd === 'test' && s0.world.physics ? new Strain() : undefined;
     // Of a run that goes on into other scenes, the set lines are the first one's.
     const watching = !paths.length ? undefined : (w: World): void => {
       last = '';
       if (ats ? ats.has(w.tick) : w.tick % w.hz === 0 && samples.length < 10) samples.push(watched(w, paths));
       else last = watched(w, paths);
     };
-    const each = !sets.length ? watching : (w: World): void => { setErrs.push(...applySets(w, sets)); watching?.(w); };
+    const each = !sets.length && !strain ? watching : (w: World): void => { strain?.look(w); if (sets.length) setErrs.push(...applySets(w, sets)); watching?.(w); };
     // A part that another follows is played until it loads the next scene, not only to its last expect.
     const until = (scene: string, part: string | undefined): number | undefined => (a.ticks === undefined && a.follow && parts?.length && part !== undefined ? longest(part, splitInput(part).expects.length ? part : scene) : ticks);
     let r = run(text, { input, file, inputFile: a.inputFile, ticks: until(text, input), mods, each });
@@ -1143,6 +1145,10 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
       if (!r.expects.length && !asks) out.push(`W K300 ${file} has no expect lines`);
     };
     report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
+    if (strain) out.push(...strained(r.world, strain, (n) => {
+      const strain = new Strain(), more = run(withSubsteps(text, n), { input, file, inputFile: a.inputFile, ticks: r.world.tick - start, mods, each: (w) => { if (sets.length) applySets(w, sets); strain.look(w); } });
+      return { world: more.world, strain };
+    }));
     // --follow: when the scene loads another, go on in that one with its own NAME.input, as a
     // player would, until a scene ends without loading or one fails. A game played end to end.
     const path = [basename(file)];

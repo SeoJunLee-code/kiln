@@ -224,7 +224,7 @@ test('rigid hull, mesh and break: mistakes are errors', { skip }, async () => {
 for (const phys of ['box3d', 'rapier']) {
   const away = phys === 'rapier' ? skip : false;
   const put = async (scene: string): Promise<World> => { const file = join(dir, `${phys}.kiln`); writeFileSync(file, scene); await loadBackend(phys, file, scene); return parseScene(scene, file).world; };
-  test(`${phys}: what goes over a floor of triangles goes as over one solid, with its corners shared or not`, { skip: away }, async () => {
+  test(`${phys}: what goes over a floor of triangles goes as over one solid, with its corners shared or not, and with a back to each face`, { skip: away }, async () => {
     const n = 20, corner = (i: number, j: number): string => `v ${i / n} 1 ${j / n}\n`;
     let v = '', f = '', apart = '', k = 0;
     for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) v += corner(i, j);
@@ -235,6 +235,7 @@ for (const phys of ['box3d', 'rapier']) {
     // (A corner at the bottom, so that the model's box is as high as the floor's.)
     writeFileSync(join(dir, 'shared.obj'), `${v}v 0 0 0\nv 0 0 0.001\nv 0.001 0 0\n${f}f ${(n + 1) ** 2 + 1} ${(n + 1) ** 2 + 3} ${(n + 1) ** 2 + 2}\n`);
     writeFileSync(join(dir, 'apart.obj'), `${apart}v 0 0 0\nv 0 0 0.001\nv 0.001 0 0\nf ${k + 1} ${k + 3} ${k + 2}\n`);
+    writeFileSync(join(dir, 'both.obj'), `${readFileSync(join(dir, 'shared.obj'), 'utf8')}${f.replace(/^f (\S+) (\S+) (\S+)$/gm, 'f $3 $2 $1')}`);
     const speeds = async (ground: string, shape: string): Promise<number[]> => {
       const w = await put(`world gravity=0,30 physics=${phys}\nentity g\n  pos -20 0 -20\n  box 40 2 40\n${ground}entity b\n  pos -15 -0.9 -6\n  box 0.9 0.9 0.9\n  vel 2.9 0 0.9\n  rigid ${shape}\n`), o: number[] = [];
       for (let t = 0; t < 150; t++) { step(w); o.push(Math.hypot(at(w, 'b', 'vel', 'x'), at(w, 'b', 'vel', 'y'), at(w, 'b', 'vel', 'z'))); }
@@ -242,7 +243,7 @@ for (const phys of ['box3d', 'rapier']) {
     };
     for (const shape of ['ball', 'box friction=0.05']) {
       const solid = await speeds('  solid\n', shape);
-      for (const m of ['shared', 'apart']) {
+      for (const m of ['shared', 'apart', 'both']) {
         const off = Math.max(...(await speeds(`  rigid mesh\n  sprite mesh=${m}.obj\n`, shape)).map((s, i) => Math.abs(s - solid[i]!))) / 3;
         assert.ok(off < 0.03, `${shape} over ${m}: ${off.toFixed(3)} of its speed off`);
       }
@@ -256,6 +257,18 @@ for (const phys of ['box3d', 'rapier']) {
       const w = await put(`world gravity=0,30 physics=${phys}\n${BOWL.replace('bowl.obj', `${m}.obj`)}${BALL(0.7)}`);
       for (let t = 0; t < 600; t++) step(w);
       assert.ok(Math.abs(at(w, 'ball', 'pos', 'y') + 1) < 0.02 && Math.abs(at(w, 'ball', 'pos', 'x') + 0.5) < 0.02, `${m}: at ${at(w, 'ball', 'pos', 'x')} ${at(w, 'ball', 'pos', 'y')}`);
+      freeLink(w);
+    }
+  });
+  // Drawn, a face is seen from both sides, so that a model saved inside out looks like any other.
+  test(`${phys}: a solid block of triangles holds a ball on it whichever way they go round`, { skip: away }, async () => {
+    const block = 'v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\nv 1 1 1\nv 0 1 1\nf 1 3 2\nf 1 4 3\nf 5 6 7\nf 5 7 8\nf 1 2 6\nf 1 6 5\nf 4 7 3\nf 4 8 7\nf 1 5 8\nf 1 8 4\nf 2 3 7\nf 2 7 6\n';
+    writeFileSync(join(dir, 'out.obj'), block);
+    writeFileSync(join(dir, 'in.obj'), block.replace(/^f (\S+) (\S+) (\S+)$/gm, 'f $3 $2 $1'));
+    for (const m of ['out', 'in']) {
+      const w = await put(`world gravity=0,30 physics=${phys}\nentity g\n  pos 30 0 30\n  box 4 4 4\n  rigid mesh\n  sprite mesh=${m}.obj\nentity ball\n  pos 31 -3 31.2\n  box 1 1 1\n  rigid ball damp=0.9 spin=0.9\n`);
+      for (let t = 0; t < 200; t++) step(w);
+      assert.ok(Math.abs(at(w, 'ball', 'pos', 'y') + 1) < 0.02, `${m}: at y=${at(w, 'ball', 'pos', 'y')}`);
       freeLink(w);
     }
   });
