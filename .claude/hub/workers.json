@@ -848,7 +848,7 @@
       "title": "Built game tests on Windows fail now and then with 'kiln is not defined' (3 times: 12-18, 12-20, #353 on 12-21): first record what the page was waiting for in those 10 s, then find the cause; no skip, no retry, no longer wait ($0)",
       "kind": "core",
       "lane": "speed",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Packaging gives up on one 5xx answer while it fetches a pinned file (502 from GitHub in CI job 157247785929): ask again a few times with a pause for 5xx and a cut connection only, the SHA check stays, and say what to do when it still fails ($0)",
@@ -968,14 +968,14 @@
       "title": "Words and pictures that stand in a 3D scene (11 Godot demos wait on them), drawn alike by both 3D renderers and known to the screen list ($0)",
       "kind": "core",
       "lane": "demos",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQjKMvVA6C7Snety69"
     },
     {
       "title": "Three ways to one game: the same AI makes unseen requests with plain web code, with Godot and with Kiln; cost, time, defects found, blind quality; design, harness and dry run first ($0)",
       "kind": "verify",
       "lane": "proof",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSTwCw6Pd7YwooqLiJ"
     },
     {
@@ -996,7 +996,7 @@
       "title": "Physics reviewer 3a: the two that change the wasm, #498 (3D threads in the browser) and #532 (character fixes on the new joints) ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSZECwMMnAjvGATVfi"
     },
     {
@@ -1010,22 +1010,50 @@
       "title": "Shaders a game writes: sprites, materials and the whole screen, one text for both renderers, wrong ones named before a run (19 of 140 Godot demos wait on it) ($0)",
       "kind": "core",
       "lane": "render",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnT6KjGVhKrQMxe327x"
     },
     {
       "title": "Defects an agent meets while building: w.ray in 2D passes under everything at z=0, 'kiln is not defined' on Windows, then what the build records show ($0)",
       "kind": "core",
       "lane": "engine",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPzLDyNPkR8SkkLEZw"
     },
     {
       "title": "Physics reviewer 3c: the end of #529 and #526, then #533 to #536 (springs, 2D stacks, pass, lifts) ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSTmnxeuHgW1k2X5vE"
+    },
+    {
+      "title": "Fix the six places where an agent loses turns to the engine (guide and look refusals, test without its input, 9k-token output), cheapest way to the same expects ($0)",
+      "kind": "core",
+      "lane": "engine",
+      "state": "done",
+      "id": "session_013tULnPVU9vCgcneQFdfvSH"
+    },
+    {
+      "title": "Three-way comparison, ready to pay: right and broken Frogger and maze in Godot and Kiln, the graders checked on all, one dry step ($0)",
+      "kind": "verify",
+      "lane": "versus",
+      "state": "active",
+      "id": "session_013tULnSRUP9U6ePcnhTRkDs"
+    },
+    {
+      "title": "Physics reviewer 4a: the last of tiles and surfaces, #529 and #526 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnTjKhjzouGWXcW7rhy"
+    },
+    {
+      "title": "Physics reviewer 4b: the last of the physics line, #533, #534, #535, #539 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnPPBt3AMvDsxYMxoTg"
     }
   ]
 }

@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { hop, newGame, step } from './board.js';
+let g = newGame(); hop(g, -1, 0); assert.equal(g.frog.x, 420); hop(g, 0, 1); assert.equal(g.frog.row, 11);
+g = newGame(); g.frog.row = 10; for (let i = 0; i < 900 && g.lives === 3; i++) step(g); assert.equal(g.lives, 2); assert.equal(g.frog.row, 11);
+g = newGame(); g.frog = { x: 160, row: 2 }; hop(g, 0, -1); assert.ok(g.full[0]); assert.equal(g.frog.row, 11);
+g.frog = { x: 160, row: 2 }; hop(g, 0, -1); assert.equal(g.frog.row, 2); assert.equal(g.lives, 3);

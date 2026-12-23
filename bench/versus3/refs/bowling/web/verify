@@ -1,0 +1,8 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { EDGE, move, newGame, step, throwBall } from './lane.js';
+const roll = (g) => { throwBall(g); for (let i = 0; i < 480 && g.rolling; i++) step(g); assert.equal(g.rolling, 0); };
+let g = newGame(); roll(g); assert.ok(g.score >= 4 && g.score <= 10, `middle: ${g.score}`);
+for (const d of [-1, 1]) { g = newGame(); for (let i = 0; i < 200; i++) move(g, d); assert.equal(Math.abs(g.x), EDGE); roll(g); assert.equal(g.score, 0); assert.equal(g.pins.length, 10); assert.ok(g.second); }
+g = newGame(); g.x = 0.3; roll(g); assert.ok(g.score > 0 && g.score < 10, `side: ${g.score}`); assert.equal(g.pins.length, 10 - g.score);
+for (let i = 0; i < 6 && !g.over; i++) roll(g); assert.ok(g.over);
