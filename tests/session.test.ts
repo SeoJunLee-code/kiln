@@ -213,6 +213,17 @@ test('mcp: look sends the frame at half size, then only what changed, and nothin
   assert.deepEqual(size(part.images[0].data), [100, 50]);
 });
 
+test('MCP look runs a script as it is now, not as it was at the look before', { skip: !findChrome() && 'no browser' }, async (t) => {
+  const dir = folder(), scene = join(dir, 'a.kiln'), script = (name: string): string => `export default (k) => { k.component('${name}', 'x', [{ name: 'n', type: 'int', def: 0 }]); k.system(() => {}); };\n`;
+  const server = client();
+  t.after(server.close);
+  for (const name of ['first', 'second']) {
+    writeFileSync(join(dir, 'a.ts'), script(name));
+    writeFileSync(scene, `world hz=60\nuse ./a.ts\nentity hero\n  pos 0 0\n  box 2 1\n  ${name}\n`);
+    assert.match((await server.call({ cmd: 'look', file: scene, ticks: 5 })).text, /^ok look/);
+  }
+});
+
 test('MCP look: the picture is what a player sees, the whole window, and a pixel of a 960 x 540 view is one of the picture', { skip: !findChrome() && 'no browser' }, async (t) => {
   const dir = folder(), scene = join(dir, 'px.kiln'), server = client();
   t.after(server.close);

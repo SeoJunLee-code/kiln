@@ -410,7 +410,7 @@
       "title": "Forge F1: agent loop on 10 asset specs (API cap $10)",
       "kind": "research",
       "lane": "forge",
-      "state": "queued"
+      "state": "paused"
     },
     {
       "title": "Forge checks: geometry validator and glTF-Validator as K codes",
@@ -528,7 +528,7 @@
       "title": "Forge gate: pin Bob's version and SHA, compare what Bob reports about a part with Kiln's own re-check, and give a three-value verdict (pass, blocked, unsure) ($0)",
       "kind": "feature",
       "lane": "forge",
-      "state": "queued"
+      "state": "paused"
     },
     {
       "title": "Checker mutation score: run games with planted bugs through every checker and put the share each one catches in the evidence record ($0)",
@@ -758,7 +758,7 @@
       "title": "Box2D movers with cargo: one design for a pace platform that carries a crate over a row (found by six reviews of #325; keep the platform at its height as Rapier does), table test first ($0; after #325)",
       "kind": "core",
       "lane": "physics",
-      "state": "queued"
+      "state": "paused"
     },
     {
       "title": "Development speed: measure what macOS CI waits, repeated reviews and hub handovers cost in minutes, then remove the biggest first ($0)",
@@ -874,7 +874,7 @@
       "title": "Translation tables (lang): one table per game for words, pictures, sounds and right-to-left layout; design on branch claude/godot-order-script, check first what a script already does ($0)",
       "kind": "feature",
       "lane": "parity",
-      "state": "queued"
+      "state": "paused"
     },
     {
       "title": "Physics against Godot and Unity: feature table from their docs and one harness for quality and speed scenes (Godot 2D/3D, Jolt, PhysX); no engine code ($0)",
@@ -1232,15 +1232,57 @@
       "title": "Threads PR: bring aa62522d to a green CI on three systems, Safari and Firefox, in place of #498 ($0)",
       "kind": "mechanical",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSh9TZpoCprmEW6pYE"
     },
     {
       "title": "Look of a Kiln game, second hand: finish #568 inside its byte and frame budgets, lamps on WebGL2, and a look that can win ($0)",
       "kind": "core",
       "lane": "look",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSrAvaYwdJYsbKpZb9"
+    },
+    {
+      "title": "Look, last hand: why a right Frogger fails its check with #568, its frame time, and the words that turn wrong ($0)",
+      "kind": "core",
+      "lane": "look",
+      "state": "done",
+      "id": "session_013tULnQsMZM39tkKfe4PLEa"
+    },
+    {
+      "title": "Why a game in Kiln cost 2.5 times, second hand: the table of causes from the 18 runs, the big ones mended, all scored again ($0)",
+      "kind": "feature",
+      "lane": "agent-cost",
+      "state": "active",
+      "id": "session_013tULnQzBq6JhqtMmpnxQtk"
+    },
+    {
+      "title": "One goal document, locked: the owner's purpose and six lines, old goal papers kept aside ($0)",
+      "kind": "feature",
+      "lane": "goal",
+      "state": "done",
+      "id": "session_013tULnSGAnC63xQEm2t9vwp"
+    },
+    {
+      "title": "The finish line as a test: 12 unseen games, 3 times, web, Godot and Kiln, six lines scored, sealed, with its price ($0)",
+      "kind": "research",
+      "lane": "finish",
+      "state": "active",
+      "id": "session_013tULnRzSEsrwbQs9AjmDxP"
+    },
+    {
+      "title": "Godot with Kiln's checks on top: the smallest layer that can be raced, and what the race would cost ($0)",
+      "kind": "feature",
+      "lane": "godot-layer",
+      "state": "active",
+      "id": "session_013tULnSBKaSFYzYHocKTzQj"
+    },
+    {
+      "title": "The AI's interface, designed again: a game and its checks written once and proved in one call, at half the web's money ($0)",
+      "kind": "core",
+      "lane": "interface",
+      "state": "active",
+      "id": "session_013tULnQd5pNBJPdfkZxHDj7"
     }
   ]
 }

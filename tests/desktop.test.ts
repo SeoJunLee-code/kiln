@@ -127,13 +127,13 @@ test('desktop: a game that names files on another site is staged without them, a
   }
 });
 
-test('desktop: a 3D game on physics=box3d is staged with Box3D\'s compat build only', () => {
+test('desktop: a 3D game on physics=box3d is staged with one build of Box3D, the threaded one', () => {
   const dir = temp(), src = temp();
   try {
     writeFileSync(join(src, 'drop.kiln'), 'world gravity=0,30 physics=box3d\nentity floor\n  pos 0 10 0\n  box 20 1 20\n  solid\nentity crate\n  pos 4 2 4\n  box 1 1 1\n  rigid\n');
     const { files } = stage(join(src, 'drop.kiln'), dir);
-    for (const f of ['index.js', 'kbox3d-compat.mjs', 'kbox3d-compat.wasm', 'LICENSE']) assert.ok(files.includes(`engine/backends/box3d/${f}`), f);
-    assert.ok(!files.some((f) => /^engine\/backends\/(rapier|box2d)\/|kbox3d\.(mjs|wasm)$/.test(f)), files.join(' '));
+    for (const f of ['index.js', 'kbox3d.mjs', 'kbox3d.wasm', 'LICENSE']) assert.ok(files.includes(`engine/backends/box3d/${f}`), f);
+    assert.ok(!files.some((f) => /^engine\/backends\/(rapier|box2d)\/|kbox3d-compat\./.test(f)), files.join(' '));
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(src, { recursive: true, force: true });

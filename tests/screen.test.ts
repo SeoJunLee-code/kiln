@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { findChrome, launch } from '../src/chrome.ts';
@@ -336,4 +336,18 @@ test('screen: the colour at a point is mixed through what is see-through', () =>
   const w = parseScene('entity a\n  pos 0 0\n  box 4 4\n  sprite color=#ff0000\nentity b\n  pos 0 0\n  box 4 4\n  vel 0 0\n  sprite color=#0000ff alpha=40\n').world, s = screenOf(w, boundsOf(w));
   assert.equal(colorAt(s, s.width / 2, s.height / 2), '#990066');
   assert.equal(w.names[at(s, s.width / 2, s.height / 2)!.id], 'a', 'more of the red one is seen than of the blue over it');
+});
+
+test('screen: an eye inside its own box is first person: that box is not drawn, the view is level and goes by turn, in the list as in the picture', { skip }, async () => {
+  const scene = (turn: number, eye: string): string => `entity hero\n  pos -0.3 -1.8 -0.3\n  box 0.6 1.8 0.6\n  sprite color=#ffe020\n  eye ${eye} fov=70 turn=${turn}\nentity floor\n  pos -10 0 -10\n  box 20 1 20\n  solid\n  sprite color=#404040\nentity north\n  pos -2 -3 -6\n  box 4 3 1\n  sprite color=#ff2020\nentity west\n  pos -6 -3 -2\n  box 1 3 4\n  sprite color=#2040ff\n`;
+  for (const [turn, eye, kind] of [[0, '0 -0.7 0', 0], [90, '0 -0.7 0', 2], [0, '0.2 0.2 0.2', 0]] as const) {
+    const dir = folder(`first${turn}${eye.length}`, scene(turn, eye)), [a] = await agreed(dir, browser, [2]);
+    assert.ok(a.points > 100, JSON.stringify(a));
+    assert.deepEqual(a.parted, [], `turn ${turn}, eye ${eye}`);
+    const p = Player.open(await Game.open(dirname(dir)));
+    const seen = rgbOf(p.wait(0.05).screen().colorAt(480, 270));
+    assert.ok(seen[kind] > 150 && seen[2 - kind] < 100, `ahead at turn ${turn}, eye ${eye}: ${seen}`);
+  }
+  // Outside its box it looks at the thing, as ever.
+  assert.ok(rgbOf(Player.open(await Game.open(dirname(folder('third', scene(0, '0 -0.7 6'))))).wait(0.05).screen().colorAt(480, 270))[1] > 150);
 });

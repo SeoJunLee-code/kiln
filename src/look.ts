@@ -5,6 +5,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { sidecars } from './build.ts';
 import { lastClose, launch } from './chrome.ts';
+import type { CmdArgs } from './commands.ts';
 import { sceneOf } from './gamemap.ts';
 import type { Browser, Closed, OpenTimes, Page } from './chrome.ts';
 import { changedBox, crop, decodePng, encodePng, shrink, summarize } from './png.ts';
@@ -17,6 +18,8 @@ import type { Conn, Served } from './serve.ts';
 export const GPU_SWITCHES = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--enable-features=Vulkan'] : [])];
 
 export interface LookOptions {
+  /** Who runs the scene headless first. A server that stays up gives a run in a thread of its own: Node keeps a script once read, and would run the one before a change. */
+  run?: (cmd: string, a: CmdArgs) => Promise<{ text: string; code: number }>;
   /** Tick to stop at before the picture is taken (default 0). */
   tick?: number;
   inputFile?: string;
@@ -495,8 +498,7 @@ export async function look(sceneFile: string, options: LookOptions = {}): Promis
   // tick is first run headless: a scene that ends sooner is drawn where it ends, and said so.
   let tick = options.tick ?? 0, ended: string | undefined;
   if (tick > 0 || options.inputFile) {
-    const { command } = await import('./commands.ts');
-    const r = await command('run', { file: sceneFile, inputFile: options.inputFile, ticks: tick });
+    const r = await (options.run ?? (await import('./commands.ts')).command)('run', { file: sceneFile, inputFile: options.inputFile, ticks: tick });
     if (r.code === 2) throw new Error(r.text.split('\n')[0]);
     const m = / tick=(\d+) .*load=(\S+)/.exec(r.text.trimEnd().split('\n').at(-1) ?? '');
     if (m && +m[1] < tick) { ended = `the scene ends at tick ${m[1]} (load ${m[2]}): drawn there, not at tick ${tick}`; tick = +m[1]; }
@@ -558,7 +560,7 @@ export const imageTokens = (p: { width: number; height: number }): number => Mat
  * frame that changed since, or no picture when nothing did. (detail=text, a picture in
  * characters, never opens a browser; the server answers it with run.)
  */
-export async function lookAnswer(a: Record<string, unknown>, call: number, seen: Map<string, Seen>): Promise<{ text: string; code: number; image?: string }> {
+export async function lookAnswer(a: Record<string, unknown>, call: number, seen: Map<string, Seen>, run?: LookOptions['run']): Promise<{ text: string; code: number; image?: string }> {
   if (typeof a.file !== 'string' && typeof a.scene !== 'string') return { text: 'E K002 look needs file or scene\n', code: 2 };
   const detail = typeof a.detail === 'string' ? a.detail.trim() : undefined;
   const region = detail && /^\d+,\d+,\d+,\d+$/.test(detail) ? detail.split(',').map(Number) : undefined;
@@ -575,7 +577,7 @@ export async function lookAnswer(a: Record<string, unknown>, call: number, seen:
   try {
     if (dir) writeFileSync(file, a.scene as string);
     if (inputDir) writeFileSync(join(inputDir, 'input'), a.input as string);
-    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: inputDir ? join(inputDir, 'input') : a.input_file as string | undefined, whole: true, width: wide[0], height: wide[1] });
+    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: inputDir ? join(inputDir, 'input') : a.input_file as string | undefined, whole: true, run, width: wide[0], height: wide[1] });
     const frame = shot.picture, size = `${frame.width}x${frame.height}`;
     const at = dir ? undefined : `${resolve(file)}\0${String(a.input_file ?? '')}\0${inputDir ? String(a.input) : ''}\0${wide.join('x')}`;
     const before = at ? seen.get(at) : undefined;

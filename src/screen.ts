@@ -311,8 +311,11 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
     const half = (u(r.angle) * Math.PI) / 360, s = Math.sin(half), k = 'xyz'.indexOf(r.axis as string);
     return [k === 0 ? s : 0, k === 1 ? s : 0, k === 2 ? s : 0, Math.cos(half)];
   };
+  const e = world.get(eyeId, 'eye')!, own = world.get(eyeId, 'box'), first = !!own && ['w', 'h', 'd'].every((k, i) => Math.abs(e['xyz'[i]] as number) * 2 < (own[k] as number));
   for (const id of world.query('pos', 'box')) {
     const b = world.get(id, 'box')!, sp = world.get(id, 'sprite'), color = (sp?.color as string) ?? 'white';
+    // Nobody sees the head they look out of (web/view3.ts `first`).
+    if (first && id === eyeId) continue;
     // A trigger without a sprite is not seen (web/view3.ts): the pit under a level is no floor.
     if (!sp && world.has(id, 'trigger')) continue;
     // Nor is one a picture stands in place of, or that is the screen's own at its pos.
@@ -322,7 +325,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
     const rim = sp?.mesh ? [] : world.has(id, 'round') ? Array.from({ length: 32 }, (_, i) => (i * Math.PI) / 16).flatMap((a) => [Math.sign(Math.round(Math.cos(a) * 1e6)) * (hw - k) + k * Math.cos(a), Math.sign(Math.round(Math.sin(a) * 1e6)) * (hh - k) + k * Math.sin(a)]) : pts.map((c, i) => c - (i % 2 ? hh : hw));
     solids.push({ id, c: middle(id), half: [hw, hh, u(b.d) / 2], ...(rim.length ? { rim } : {}), ...(quat ? { q: quat } : {}), color: sp?.alpha === 0 ? 'transparent' : css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
   }
-  const e = world.get(eyeId, 'eye')!, target = middle(eyeId);
+  let target = middle(eyeId);
   const a = ((u(e.turn) || 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
   const ex = u(e.x), ey = u(e.y), ez = u(e.z);
   const off = [ex * cos + ez * sin, ey, ez * cos - ex * sin];
@@ -339,6 +342,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
     if (lo > 0 && lo < hi) near = lo * 0.9;
   }
   const eyeSim = off.map((v, i) => target[i] + v * (i === 1 ? Math.max(near, 0.5) : near));
+  if (first) target = [eyeSim[0] - sin, eyeSim[1], eyeSim[2] - cos];
   // mesh.ts frameOf: y flipped, lookAt, perspective with near 0.1, far 200.
   const E = [eyeSim[0], -eyeSim[1], eyeSim[2]], T = [target[0], -target[1], target[2]];
   const vp = mul4(perspective(e.fov as number, view.width / view.height, 0.1, 200), lookAt(E, T));

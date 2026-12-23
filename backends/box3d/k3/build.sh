@@ -48,7 +48,7 @@ LINK=(-O3 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=node,web,worker
 # has no thread pool). Nothing here uses thread-local variables, which LLVM would drop. Emscripten's libc still has the
 # feature (wasm-ld needs to see it for shared memory) and the instructions in a few functions a step never calls
 # (thread creation, proxying, printf): tests/box3dwasm.test.ts names them, for which --profiling-funcs keeps the
-# functions' names (a trapped worker's stack is readable too; a built game does not ship this build).
+# functions' names (a trapped worker's stack is readable too; src/build.ts leaves the names out of a built game).
 NOBULK=(-Xclang -target-feature -Xclang -bulk-memory -Xclang -target-feature -Xclang -bulk-memory-opt -D__EMSCRIPTEN_PTHREADS__=1 -D_REENTRANT=1)
 # build NAME BUILDDIR CMAKEFLAG EMCCFLAGS... : Box3D's library in BUILDDIR and the glue linked with it into OUT/NAME.mjs/.wasm.
 build() {
@@ -60,8 +60,8 @@ build() {
     -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
     -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" -I"$DEPS/box3d/src" "$HERE/glue.c" "$DEPS/$dir/src/libbox3d.a" "${LINK[@]}" "$@" -o "$OUT/$name.mjs"
 }
-# kbox3d: SIMD128 and threads (Kiln's pool, k3/glue.c); kbox3d-compat: SIMD128, no threads, for a page that is not
-# cross-origin isolated. The same steps give the same bits in both.
+# kbox3d: SIMD128 and threads (Kiln's pool, k3/glue.c); kbox3d-compat: SIMD128, no threads, to compare with (a page that is not
+# cross-origin isolated runs kbox3d alone: ../index.ts). The same steps give the same bits in both.
 build kbox3d box3d-wasm ON -pthread "${NOBULK[@]}" "$HERE/mem.c" --pre-js "$HERE/pre.js" --profiling-funcs "-sPTHREAD_POOL_SIZE=Module[\"k3Threads\"]||0" -sPTHREAD_POOL_SIZE_STRICT=0
 build kbox3d-compat box3d-wasm-compat OFF
 

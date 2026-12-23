@@ -320,7 +320,8 @@ try {
           /*mix*/const m = sounds?.music();/*/mix*/
           location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*play*/ + on/*/play*//*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
         };
-        setTimeout(go, 600);
+        // Who pressed a button knows why.
+        setTimeout(go, world.has(world.ids.get(ev.b)!, 'button') ? 100 : 600);
       }
     }
   };

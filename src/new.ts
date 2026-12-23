@@ -105,7 +105,7 @@ Read the manual first, one page: \`cmd=guide\` of the \`kiln\` MCP tool (\`.mcp.
 \`${node} ${cli} guide\` (called \`kiln\` below). It has the scene format, the script API, screens and commands.
 
 1. Write the whole game with one \`apply\` (files and edits, then check and test), with \`expect\` lines that say what
-   "working" means. Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
+   "working" means and, for what only the screen shows, a \`checks.ts\` (in the guide; \`done\` plays it). Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
 2. A level needs an input that finishes it: \`apply\` with \`solve=true\` writes \`NAME.input\`, or write it by hand.
    If \`solve\` gives up twice, change the level; do not raise the budget again.
 3. Fix from the text of \`check\`, \`test\` (the expect lines) and \`solve\` before you open a \`look\` picture. To see

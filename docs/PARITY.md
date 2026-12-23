@@ -4,7 +4,8 @@ Where Kiln stands against Godot 4 and Unity 6, feature by feature (Unreal Engine
 is shown in some tables for reference; since 2026-12-02 it is the bar for no row).
 Since the 2026-12-09 charter ([`docs/CHARTER-2026-12-09.ko.md`](CHARTER-2026-12-09.ko.md)) this file
 guards against regressions and records what is supported. Feature parity is not the
-definition of done and moving rows is not the measure of progress.
+definition of done and moving rows is not the measure of progress. The goal is
+[`docs/GOAL.ko.md`](GOAL.ko.md) (2026-12-23).
 
 ## The rule
 
