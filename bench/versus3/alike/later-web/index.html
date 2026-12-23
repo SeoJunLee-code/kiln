@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Snake</title>
+<style>html,body{margin:0;background:#15171c;overflow:hidden;color:#ddd;font:24px sans-serif;text-align:center}canvas{display:block}#bar{width:400px;height:50px;margin:150px auto 40px;background:#20D0FF}</style>
+<div id="title"><div id="bar"></div><h1>SNAKE</h1>Enter to start</div>
+<script type="module">
+addEventListener('keydown', async function start(e) {
+  if (e.key !== 'Enter') return;
+  removeEventListener('keydown', start);
+  const look = await (await fetch('look.json')).json(), { begin } = await import('./play.js');
+  document.getElementById('title').remove();
+  begin(look);
+});
+</script>
