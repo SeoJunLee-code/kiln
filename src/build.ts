@@ -604,7 +604,7 @@ const ISOLATE = `<script>
 
 const PLAYER_TAG = '<script type="module" src="engine/web/player.js"></script>';
 /** What the player asks for later than its start: the 3D view (by a scene with an eye), a session, sound, play's panel. */
-const LATER = new Set(['web/view3.ts', 'web/netplay.ts', 'web/audio.ts', 'web/synth.ts', 'web/inspect.ts']);
+export const LATER = new Set(['web/view3.ts', 'web/netplay.ts', 'web/audio.ts', 'web/synth.ts', 'web/inspect.ts']);
 /**
  * The page's half of a quick start (2026-12-22): a script that asks at once for all that the start scene needs. Without it
  * the browser learns of each file only from the one before, a dozen times over: the player, its modules, config.json, the
@@ -641,7 +641,7 @@ function ahead(start: string, scene: string, imports: Map<string, { now: string[
 `;
 }
 
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean; ahead?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean; ahead?: boolean; /** The player keeps what `play` does when a file changes: the page of `kiln share` (src/share.ts), never a game's own build. */ live?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -733,7 +733,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const imports = new Map<string, { now: string[]; later: string[] }>();
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), marks);
+    const code = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
+    const js = unplay(rel, opts.live && rel === 'web/player.ts' ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
     const path = (m: RegExpMatchArray): string => posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
     imports.set(rel, { now: [...js.matchAll(IMPORT)].map(path), later: [...js.matchAll(LAZY)].map(path) });
     for (const dep of Object.values(imports.get(rel)!).flat()) {

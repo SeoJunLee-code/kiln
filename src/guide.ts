@@ -25,11 +25,19 @@ Too big, or --out DIR: a folder any static host serves, with the steps for GitHu
 itch.io printed. kiln build DIR --out NAME.zip is itch.io's form. Kiln publishes nothing itself.
 To make it smaller: SVG or tiles for PNG, no sound or a short one, .obj for .glb.
 
+CHANGE A LINK'S GAME AND SEND IT AGAIN
+kiln share LINK --out DIR   the game as a folder (LINK may be a .txt that holds it); nothing runs.
+                            Change it, then kiln share DIR prints the new link.
+On the page, Change opens the game's text: the game goes on as it is typed (the input so far runs
+again) and the page's address becomes the new link. Text that does not load says why.
+
 SAFETY
 Opening a link and pressing Play runs the scripts of whoever made it. The page says so, waits
 for Play, and runs the game in a frame with no origin: it reaches no cookies or storage of the
 site, nor the page around it. It can still draw anything, keep the computer busy, and reach
-other hosts over WebRTC (so it can learn your IP address and send out what you type in it). Open links from people you know; type no password into a game.
+other hosts over WebRTC (so it can learn your IP address and send out what you type in it).
+Open links from people you know; type no password into a game. Outside the page there is no such
+wall: check, run and play run a game's scripts on your machine, so read an opened link first.
 In a link: save lasts until the page closes, files on other sites do not load, no network play.
 Anyone with the link has the game's scenes and scripts, and it cannot be taken back: put no
 keys or private text in one.
