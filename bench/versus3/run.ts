@@ -166,7 +166,7 @@ async function scoreAll(out: string, want: number, o: { only?: string[]; ways?: 
     if (want) {
       const kept = s.checks.filter((c) => c.v === 'pass').map((c) => c.n);
       // A check that says "wrong" of the game as it is, or is not there, finds nothing: every planted defect passes it by.
-      rec.planted = await plant(run.game, run.way, game, kept, (d) => rec.verify === 'ok' && verify(d, bin)?.code !== 0, { seed: `${SEED} ${nameOf(run)}`, want, tools });
+      rec.planted = await plant(run.game, run.way, game, kept, (d) => rec.verify === 'ok' && verify(d, bin)?.code !== 0, { seed: `${SEED} ${nameOf(run)}`, want, tools, minutes: 150 });
     }
     if (s.kept) rec.speed = await sameSpeed(run.game, run.way, game, tools);
     write(join(dir, 'score.json'), rec);
