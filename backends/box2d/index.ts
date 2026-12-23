@@ -208,11 +208,13 @@ function shapesOf(id: Id, b: BodyDesc): void {
       for (let i = 0; i + 2 < at.length; i += 3) xy.push(at[i], at[i + 1]);
       poly(xy, b.density * 2 * hz);
     }
-  } else if (b.shape === 'ball') {
+  } else if (b.shape === 'ball' || (b.shape === 'capsule' && 2 * (hy - hx) <= SLOP)) {
+    // (A capsule no taller than wide is a ball: Box2D makes no shape at all of one that short, and a body without a shape
+    // has no weight and meets nothing. Box3D does the same itself.)
     X.kb_shape_circle(id.index1, id.wg, hx, (b.density * 4 * hx) / 3, b.friction, b.bounce);
   } else if (b.shape === 'capsule') {
     // Standing along y; its height includes its round ends. Same mass as the 3D capsule.
-    const r = hx, l = Math.max(0, hy - hx);
+    const r = hx, l = hy - hx;
     const v3 = Math.PI * r * r * 2 * l + (4 / 3) * Math.PI * r ** 3, a2 = 4 * r * l + Math.PI * r * r;
     X.kb_shape_capsule(id.index1, id.wg, 0, -l, 0, l, r, (b.density * v3) / a2, b.friction, b.bounce);
   } else if (b.shape === 'cylinder') {

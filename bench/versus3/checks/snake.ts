@@ -15,8 +15,9 @@ function board(s: Stage): Board {
 }
 const score = (s: Stage): number => inside(s.all, 'blue', 0, 8, 960, 44).length;
 
-/** The first food may lie in the first two cells ahead (two games in 237) and is eaten before a check has looked: one cell and one square more, by luck and by no fault of the game. */
-const early = (s: Stage, b: Board): number => (b.body.length === 3 && score(s) === 1 ? 1 : 0);
+/** Food may lie in the first two cells ahead (two games in 237), the next one right behind it (one in 236 of those), and is eaten before a check has looked:
+ * as many cells as squares more, by luck and by no fault of the game. */
+const early = (s: Stage, b: Board): number => { const n = score(s); return b.body.length === 2 + n ? n : 0; };
 
 class Snake {
   dir = 'Right';
@@ -122,7 +123,10 @@ export const checks: Check[] = [
     const turns = { Right: ['Down', 'Left', 'Up'], Left: ['Up', 'Right', 'Down'], Up: ['Right', 'Down', 'Left'], Down: ['Left', 'Up', 'Right'] }[g.dir]!;
     if (g.over) throw new Unreached('the game ended too early');
     for (const k of turns) await g.move(k);
-    if (!await s.until(() => g.over, 60)) return 'no magenta bar after the head ran into the body';
+    // A second for the end screen, but not for a snake that goes on: from the middle it would be at the edge by then, and that ends the game too.
+    let last = String(board(s).head), on = 0;
+    for (let n = 0; n < 30 && !g.over; n++) { await s.step(2); const h = board(s).head; if (h && String(h) !== last) { last = String(h); if (++on > 1) return 'the snake goes on through its body'; } }
+    if (!g.over) return 'no magenta bar after the head ran into the body';
   } },
   { says: 'P stops the game and lets it go on', async run(s) {
     const g = new Snake(s); await g.begin(); await s.press('P'); await s.look(); const was = board(s).head;
@@ -132,4 +136,4 @@ export const checks: Check[] = [
   } },
 ];
 /** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
-export async function pace(s: Stage): Promise<number> { const g = new Snake(s); await g.begin(); const from = g.b.head![0], began = s.frames; while (board(s).head![0] < from + 5 && s.frames - began < 200) await s.step(1); return s.frames - began; }
+export async function pace(s: Stage): Promise<number> { const g = new Snake(s); await g.begin(); const from = g.b.head![0], began = s.frames; /* Between two cells, where a game may draw it on a fast screen, no cell has the head. */ while ((board(s).head?.[0] ?? 0) < from + 5 && s.frames - began < 200) await s.step(1); return s.frames - began; }
