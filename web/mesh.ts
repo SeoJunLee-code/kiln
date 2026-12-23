@@ -213,6 +213,8 @@ export interface Renderer3 {
   clusters?(part: typeof import('./cluster.ts')): void;
   /** Lamps' shadows (`light shadow=1`, the part web/shade.ts): from then on the lamps that ask cast shadows, at most CASTERS, nearest what the camera looks at. Only WebGPU has them. */
   shade?(part: typeof import('./shade.ts')): void;
+  /** Words and pictures in the scene (the part web/sign.ts): what the next frame draws of them, after everything solid. */
+  signs?(part: typeof import('./sign.ts'), quads: import('./sign.ts').Quads): void;
   /** GPU culling (`sky cull`, the part web/cull.ts): from then on every box's instance is sent when the boxes change, and a compute pass picks those the camera and the sun's maps take each frame, drawn by indirect draws. Not while temporal upscaling is on. Only WebGPU has it. */
   cull?(part: typeof import('./cull.ts')): void;
   /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */

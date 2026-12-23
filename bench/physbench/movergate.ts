@@ -1,10 +1,11 @@
 // What a mover (a hero, a moving platform) does among 2D rigid bodies, in one run: the scenes of #325's six reviews.
 // What main and four other versions gave, and why: docs/BOX2D-MOVERS-2026-12-22.ko.md.
-//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|rowload|carry|skim|push|rooms|joint|sleep] [--seed 0] [--list]
+//   node bench/physbench/movergate.ts [--physics box2d|rapier] [--runs 60] [--root DIR: another checkout's Kiln] [--only row|slow|rowload|carry|skim|push|rooms|joint|sleep] [--seed 0] [--list]
 //   row    a hero walks right over 8 or 4 touching crates, put exactly on them, jumping up onto them, or dropped on them;
 //          gravity 20-40, crate height 0.5-1.3, density 1 or 4. stuck: not moved 0.01 in the last 100 ticks, not at the
 //          wall, feet above the floor; deep: more than 0.1 inside a crate at some tick (least overlap of the two boxes over
 //          their four axes, the crate as it is turned)
+//   slow   a hero walks along level crates at 0.5, 1 and 4 a second, 60 and 120 ticks: stuck in the last 2 s, or not half as far
 //   carry  1 or 3 crates on a 2 x 1 platform that is not solid: up and down, far from the origin, on two axes, round by a
 //          script, past a crate on a ledge, under a low ceiling. fell: a crate left it; sunk: it got more than 0.1 into one
 //   rowload  a platform with a crate on it pacing over ten crates 0.01-0.6 apart: stopped for good, sank to the floor, lost it
@@ -86,6 +87,20 @@ if (!only || only === 'row') for (const n of [8, 4]) for (const how of ['flush',
 }
 
 if (!only || only === 'row') told('row');
+
+// Along crates that stand side against side, their tops level, at a slow and a quick pace, key held for 12 s: at a few millimetres a tick the
+// hero comes over each edge slowly. stopped: under 0.01 in the last 2 s; late: not half as far as its pace says.
+if (!only || only === 'slow') for (const hz of [60, 120]) for (const pace of [0.5, 1, 4]) {
+  const rnd = random(4511 + seed * 1009); let stuck = 0, late = 0;
+  for (let k = 0; k < runs; k++) {
+    const g = +(15 + rnd() * 25).toFixed(1), h = +(0.4 + rnd() * 0.8).toFixed(2), wide = +(0.6 + rnd() * 0.8).toFixed(2), W = +(0.6 + rnd() * 0.6).toFixed(2), d = +(0.5 + rnd() * 3.5).toFixed(1), n = Math.ceil((pace * 12 + 5) / wide), from = wide * rnd();
+    let text = `world hz=${hz} gravity=0,${g} physics=${physics}\nentity floor\n  pos -20 0\n  box ${Math.ceil(n * wide) + 40} 1\n  solid\nentity hero\n  pos ${from.toFixed(3)} ${(-h - 1.001).toFixed(4)}\n  box ${W} 1\n  vel\n  body\n  ctrl ${pace} 8\n`;
+    for (let i = 0; i < n; i++) text += `entity c${i}\n  pos ${(i * wide).toFixed(3)} ${-h}\n  box ${wide} ${h}\n  rigid density=${d}\n`;
+    let was = 0, x = 0; play(text, 12 * hz, '10 right down\n', (w) => { x = val(w, 'hero', 'pos', 'x'); if (w.tick === 10 * hz) was = x; });
+    if (Math.abs(x - was) < 0.01) stuck++; if (x - from < 6 * pace) late++;
+  }
+  console.log(`slow hz=${hz} pace=${pace} runs=${runs} stuck=${stuck} late=${late}`);
+}
 
 if (!only || only === 'carry') {
   const rnd = random(99 + seed * 1009);
