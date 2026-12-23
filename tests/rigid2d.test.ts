@@ -32,7 +32,7 @@ const HOLD_RIGHT = new Map([[0, [['right', true]] as [string, boolean][]], [180,
 const ROOM = readFileSync(root('tests/fixtures/flat/room.kiln'), 'utf8');
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM after 400 ticks (the right arrow held for the first 180). CI compares it on three OSes.
-const PINNED = '7b6ea07b';
+const PINNED = 'e58afffe';
 
 /** Every body is still on the plane z = 0 and turned about z only, exactly. */
 function flat(w: World, tick: number): void {

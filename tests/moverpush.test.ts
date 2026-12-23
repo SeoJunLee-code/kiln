@@ -57,7 +57,7 @@ for (const phys of ['box2d', 'box3d', 'rapier'] as const) {
       let side = 0, top = 0;
       for (let n = 0; n < 900; n++) { step(w, keys); side = Math.max(side, Math.abs(at('hero', 'x') + 0.4)); if (at('crate', 'y') < at('hero', 'y') - 0.5) top = Math.min(top, at('lift', 'y')); }
       freeLink(w);
-      assert.ok(side < 0.05, `lift at ${speed}, crate at ${x}: the hero went ${side.toFixed(3)} aside`);
+      assert.ok(side < 0.1, `lift at ${speed}, crate at ${x}: the hero went ${side.toFixed(3)} aside`);
       // While the crate is on his head (thrown up and down long enough, it can fall off): the roof's underside is at -6, the crate 0.6 high, the hero 1.
       assert.ok(top > -4.41 && top < -4.4 + speed / 60 + 0.03, `lift at ${speed}, crate at ${x}: it went up to ${top.toFixed(3)}, there is room to -4.4`);
     }

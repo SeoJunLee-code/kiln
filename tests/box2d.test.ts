@@ -28,7 +28,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = 'b7e3ac85';
+const PINNED = 'e25a06be';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;

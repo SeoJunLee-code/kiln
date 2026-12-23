@@ -5,7 +5,9 @@ const ball = (s: Stage): Patch | undefined => s.of('yellow').find((p) => Math.ma
 const lives = (s: Stage): number => inside(s.all, 'green', 0, 0, 960, 44).length;
 const score = (s: Stage): number => inside(s.all, 'blue', 0, 0, 960, 44).reduce((n, p) => n + p.w, 0);
 const flippers = (s: Stage): Patch[] => s.of('cyan').filter((p) => p.cy > 250).slice(0, 2).sort((a, b) => a.cx - b.cx);
-const bumpers = (s: Stage): Patch[] => s.of('orange').filter((p) => p.cy < 270 && p.area > 150);
+/** All of them, and those with their middle in the upper half: one right on the line of 270 is seen a hair above or below it, as the ball covers it. */
+const anywhere = (s: Stage): Patch[] => s.of('orange').filter((p) => p.area > 150);
+const bumpers = (s: Stage): Patch[] => anywhere(s).filter((p) => p.cy < 275);
 
 interface Seen { x: number; y: number; score: number; bumpers: Patch[]; frame: number }
 /** Shoot the waiting ball and watch it until it is lost, for at most `most` frames, or until `each`, which may press keys, says it is enough. */
@@ -14,7 +16,7 @@ async function shoot(s: Stage, most: number, every: number, each?: (b: Patch) =>
   await s.press('Space', 6); await s.look();
   while (s.frames - began < most) {
     const b = ball(s);
-    if (b) { seen.push({ x: b.cx, y: b.cy, score: score(s), bumpers: bumpers(s), frame: s.frames }); if (await each?.(b)) return { seen, lost: false }; }
+    if (b) { seen.push({ x: b.cx, y: b.cy, score: score(s), bumpers: anywhere(s), frame: s.frames }); if (await each?.(b)) return { seen, lost: false }; }
     if (s.bar('magenta') || lives(s) < had) return { seen, lost: true };
     await s.step(every);
   }
@@ -101,13 +103,16 @@ export const checks: Check[] = [
   { says: 'a flipper shoots the ball back up', async run(s) {
     await begin(s); const [l, r] = flippers(s), top = Math.min(l.y, r.y);
     if (!l || !r) throw new Unreached('no two cyan flippers');
+    const over = (b: Patch): boolean => b.cx > l.x + 4 && b.cx < r.x + r.w - 4, b0 = ball(s)!;
     let best = 0;
     for (let n = 0; n < 3 && best < 100; n++) {
-      let up = 0, low = 0;
+      let up = 0, low = b0;
       await shoot(s, 1500, 2, async (b) => {
-        const near = b.cy > top - 40 && b.cy < Math.max(l.y + l.h, r.y + r.h) + 10 && b.cx > l.x - 10 && b.cx < r.x + r.w + 10;
-        if (near && !up) { for (const k of ['Left', 'Right']) await s.hold(k); up = s.frames; low = b.cy; }
-        if (up) best = Math.max(best, low - b.cy);
+        const near = b.cy > top - 40 && b.cy < Math.max(l.y + l.h, r.y + r.h) + 10 && over(b);
+        if (near && !up) { for (const k of ['Left', 'Right']) await s.hold(k); up = s.frames; low = b; }
+        if (up && b.cy > low.cy) low = b;
+        // Thrown up from over a flipper: beside them it may bounce off a wall as high, whatever they do.
+        if (up && over(low)) best = Math.max(best, low.cy - b.cy);
         if (up && s.frames - up > 24) { for (const k of ['Left', 'Right']) await s.letGo(k); up = 0; }
         return best >= 100;
       });
@@ -118,4 +123,4 @@ export const checks: Check[] = [
   } },
 ];
 /** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
-export async function pace(s: Stage): Promise<number> { await begin(s); const { seen } = await shoot(s, 300, 2), top = Math.min(...seen.map((p) => p.y)); return seen.find((p) => p.y <= top + 1)!.frame - seen[0].frame; }
+export async function pace(s: Stage): Promise<number> { await begin(s); const at = ball(s)!, { seen } = await shoot(s, 300, 1), i = seen.findIndex((p, n) => n > 0 && p.y < at.cy - 60 && p.y > seen[n - 1].y); if (i < 0) throw new Unreached('the ball is not seen to turn back down'); return seen[i].frame - seen[0].frame; /* up to where it first turns: what follows is another way every time */ }
