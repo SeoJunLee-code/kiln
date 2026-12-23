@@ -28,7 +28,8 @@ permissions:
   contents: read
 
 env:
-  FAKE: ${{ inputs.fake == 'no' && '' || '--rehearse' }}
+  # '' counts as false in these: what may be empty stands last, never between && and ||.
+  FAKE: ${{ inputs.fake != 'no' && '--rehearse' || '' }}
   FIRST: ${{ inputs.first == 'yes' && '--first' || '' }}
   SET: ${{ inputs.set || 'step' }}
   # Planting takes the longest, up to 100 minutes a game: a rehearsal plants one.
@@ -88,8 +89,14 @@ jobs:
         env:
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
+          # Without a word of the money there is nothing to keep, and an earlier try's word must not be written over.
+          test -f /tmp/versus3/spent.jsonl || { echo "nothing was begun"; exit 1; }
+          if [ -n "$KEY" ] && grep -rqF "$KEY" /tmp/versus3; then
+            echo "the key is in what a run left: it is taken out"
+            grep -rlF "$KEY" /tmp/versus3 | while read -r f; do KEY="$KEY" perl -pi -e 's/\Q$ENV{KEY}\E/KEY-TAKEN-OUT/g' "$f"; done
+          fi
+          if [ -n "$KEY" ] && grep -rqF "$KEY" /tmp/versus3; then echo "it is still there: nothing is kept but the money"; mkdir -p clean && cp /tmp/versus3/spent.jsonl clean/; tar czf runs.tgz -C clean .; exit 1; fi
           # A tar: an artifact by itself forgets which files are programs, and every `verify` would fail.
-          if [ -n "$KEY" ] && grep -rqF "$KEY" /tmp/versus3; then echo "the key is in what a run left: nothing is kept but the money"; mkdir -p clean && cp /tmp/versus3/spent.jsonl clean/; tar czf runs.tgz -C clean .; exit 1; fi
           tar czf runs.tgz -C /tmp/versus3 --exclude='*/home' .
       - uses: actions/upload-artifact@v4
         if: always()
