@@ -15,7 +15,7 @@ const other = beside ? (await import(join(beside, 'src/page/judge.ts'))).judge a
 const wrong = (s: string, judge = here): string[] => { const j = judge(s, backend, 60000); return j.broken ? [j.broken.why] : [...j.checks, ...j.own].filter((c) => !c.ok && !c.note).map((c) => `${c.name}: ${c.why}`); };
 const r = ready(src, false), end = src.slice(0, r.words[r.shape.checks[0][0]].at).split('\n').length;
 console.log(`${game} as it is: ${wrong(src).join('; ') || 'nothing wrong found'}`);
-const lines = [...Map.groupBy(defects('game.js', src).filter((d) => d.line < end), (d) => d.line).values()], next = rng(`new ${game}`); let broke = 0, caught = 0, tried = 0, theirs = 0;
+const lines = [...Map.groupBy(defects('game.js', src, 'kiln').filter((d) => d.line < end), (d) => d.line).values()], next = rng(`new ${game}`); let broke = 0, caught = 0, tried = 0, theirs = 0;
 while (tried < Number(count) && lines.length) {
   const l = lines.splice(Math.floor(next() * lines.length), 1)[0], d = l[Math.floor(next() * l.length)], text = src.split('\n'); text[d.line - 1] = d.to; const s = text.join('\n'); tried++;
   const mine = wrong(s); let b; try { b = await blind(game, s, true); } catch (e) { b = { not: [['it runs', String(e)]] }; }
