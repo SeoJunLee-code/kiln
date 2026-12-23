@@ -32,7 +32,7 @@ const NAMED: Record<string, string> = { ' ': 'space', Escape: 'escape', Tab: 'ta
 const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-z0-9]$/.test(key) ? key : undefined);
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 const canvas = $('view') as HTMLCanvasElement;
-const g = canvas.getContext('2d')!;
+let g = canvas.getContext('2d')!;
 const canvas3 = $('view3d') as HTMLCanvasElement;
 // The 3D renderer, asked for on first use so 2D scenes never touch the GPU. WebGPU is
 // preferred and WebGL2 is the fallback; ?renderer=webgl2 or ?renderer=webgpu picks one.
@@ -210,6 +210,11 @@ try {
   // The 2D view drawn in one style (src/art.ts): the part `art`, for a scene with an `art`.
   /*art*/const ar = await import('../src/art.ts');
   let art: ReturnType<typeof ar.artOf> = null;/*/art*/
+  // Shaders the game writes (the part `shaders`): the files, and the 2D view's side; web/view3.ts has the 3D view's.
+  /*shaders*/const shaders = await import('./shaderfiles.ts');
+  // (Shown once the game runs: words there before that say it did not start.)
+  shaders.start(GAME, loading, function show(text) { if ('kiln' in window) $('error').textContent = text; else setTimeout(show, 50, text); });
+  const fx = (await import('./shader2.ts')).makeShader2();/*/shaders*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
   // Gamepads in full (src/pad.ts): only a build with the part `pad` keeps this, and a scene with a `pad` uses it.
@@ -540,8 +545,12 @@ try {
     /*sign*/view.spots = spots(world, cw, ch, (id) => { if (hud) return view3!.spot!(id); const [x, y] = place(id); return [(x + num(world, id, 'box', 'w') / 2) * view.scale + view.ox - cw / 2, (y + num(world, id, 'box', 'h') / 2) * view.scale + view.oy - ch / 2, 1]; });/*/sign*/
     /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
-    for (const [far, id] of inOrder(world, view)) {
+    for (const [far, id] of /*shaders*/fx.order(/*/shaders*/inOrder(world, view)/*shaders*/, {
+      world, g, dpr, cw, ch, hud, along: share, rect, on: (to) => { g = to; }, under: () => { g.globalAlpha = 1; tiles(); tiles = () => {}; dots?.draw(g, world, view.scale, view.ox, view.oy, image); },
+      image: (id) => { const p = world.get(id, 'sprite')?.image as string, im = p ? image(p) : null, an = im && world.get(id, 'anim'), n = Math.max(1, (an?.frames as number) || 1), c = Math.min(n, (an?.cols as number) || n); return im ? [im.naturalWidth / c, im.naturalHeight / Math.ceil(n / c)] : undefined; },
+    })/*/shaders*/) {
       if (far >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
+      /*shaders*/if (fx.drawn(id)) continue;/*/shaders*/
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
       const color = (sp?.color as string) ?? 'white';
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
@@ -596,7 +605,7 @@ try {
     }
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
     tiles();
-    dots?.draw(g, world, view.scale, view.ox, view.oy, image);
+    /*shaders*/if (!fx.done) /*/shaders*/dots?.draw(g, world, view.scale, view.ox, view.oy, image);
     /*art*/const title = art && ar.titleOf(world, cw / (Math.min(cw, ch) / 12), (id) => labelText(world, id));/*/art*/
     for (const id of world.query('label')) if (placed(world, id, view)) {
       /*art*/if (art) ar.ink(g, true, world.has(id, 'button') ? 0 : ar.plays(world) ? 0.2 : 0.8, id === title?.id ? title.size * Math.min(cw, ch) / 12 : 0);/*/art*/
@@ -690,7 +699,7 @@ try {
     for (const [k, v] of defs.parts) registry.set(k, v);
     if (shapes && defs.models) { shapes.MODELS.clear(); for (const [k, v] of defs.models) shapes.MODELS.set(k, v); }
   };
-  const SHOWN = /\.(svg|png|jpe?g|webp|gif|mp3|ogg|wav)$/i, MODEL = /\.(obj|gltf|glb|bin)$/i;
+  const SHOWN = /\.(svg|png|jpe?g|webp|gif|mp3|ogg|wav|gdshader)$/i, MODEL = /\.(obj|gltf|glb|bin)$/i;
   // The next frame; a page nobody looks at has none, and goes on without.
   const soon = (): Promise<unknown> => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 200); });
   const ends = (w: World): boolean => w.events.some((e) => e.name === 'load' && !!e.a);
@@ -699,16 +708,16 @@ try {
     const base = new URL(`v/${++asks}/game/`, location.href), r: Reload = { files, tick: 0, reached: 0 };
     // The page around a shared game hears of it by the event (web/shareframe.ts).
     const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); dispatchEvent(new CustomEvent('kiln reload', { detail: r })); };
-    const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names);
+    const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names), drawing = shaders.renew(names, base);
     await shapely(sceneText);
     // Nothing of the state comes from a picture, a sound or a model that is only drawn: what is seen and heard changes,
     // and the game goes on. A model that shapes a rigid body (or a file beside one) is run again like a scene.
     const bodies = shapes ? shapes.shapeModels(sceneText).map((m) => new URL(m, GAME).href) : [];
     if (files.every((f) => SHOWN.test(f) || (MODEL.test(f) && !bodies.includes(new URL(f, GAME).href) && !(bodies.length && /\.bin$/i.test(f))))) {
       await Promise.all([pictures, tunes]);
-      const wrong = await meshes, now = Date.now();
-      // One that cannot be read leaves the model that was there.
-      if (wrong?.length) r.error = wrong.join('; ');
+      const wrong = [...await meshes ?? [], ...await drawing], now = Date.now();
+      // One that cannot be read leaves the model or the shader that was there.
+      if (wrong.length) r.error = wrong.join('; ');
       $('error').textContent = r.error ? `reload: ${r.error}` : '';
       if (!r.error) news.push({ files, first: now, there: now });
       r.tick = r.reached = world.tick;

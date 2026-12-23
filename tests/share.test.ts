@@ -222,11 +222,13 @@ test('share browser: a link plays to the same state at tick 60 as a headless run
   // A script, 2D Box2D or plain, an image, a 3D scene with .obj meshes, one with a glTF model, a template with sounds.
   const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url)),
     // Rigid bodies on each backend.
-    ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url))];
+    ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url)),
+    // Shaders of the game's own, which the page reads as they were written.
+    fileURLToPath(new URL('../proof/demos/spriteshaders/sprites.kiln', import.meta.url)), fileURLToPath(new URL('../proof/demos/skyshaders/sky.kiln', import.meta.url))];
   for (const f of games) {
     const l = shareLink(f, site), r = await played(l.url.replace('#', '?paused&renderer=webgl2#'));
     assert.deepEqual([r.tick, r.hash, r.error], [60, await headless(f), ''], f);
-    assert.equal(r.renderer, /3d\b/.test(f) ? 'webgl2' : '2d', f);
+    assert.equal(r.renderer, /3d\b|skyshaders/.test(f) ? 'webgl2' : '2d', f);
     if (/garden/.test(f)) assert.ok(r.image > 0, 'an image of the link is an image');
   }
 });
@@ -290,7 +292,7 @@ test('share browser: the buttons on the screen are over the score of a 3D game, 
 
 test('share browser: a game changed on the page goes on changed, and its new link is that game', { skip }, async () => {
   const files = {
-    'one.kiln': 'world hz=60\nuse ./rule.ts\nentity hero\n  pos 0 0\n  box 1 1\n  vel 1 0\n',
+    'one.kiln': 'world hz=60\nuse ./rule.ts\nentity hero\n  pos 0 0\n  box 1 1\n  vel 1 0\n  shader red.gdshader\n', 'red.gdshader': 'shader_type canvas_item;\nvoid fragment() { COLOR.g = 0.25; }\n',
     'rule.ts': "import { by } from './by.ts';\nexport default (k: any): void => { k.system((w: any) => { w.get(w.ids.get('hero'), 'vel').y = by * w.tick; }); };\n", 'by.ts': 'export const by: number = 100;\n',
   }, dir = folder(files);
   reports.length = 0;
@@ -326,8 +328,15 @@ test('share browser: a game changed on the page goes on changed, and its new lin
     assert.match(await note(/Not changed/) as string, /bax/);
     await type('one.kiln', 'bax 1 1', 'box 1 1');
     assert.deepEqual([(await answer(4)).change, reports[4].hash], ['ok', script.hash]);
+    // A shader changes the picture and nothing of the game; one that is wrong says its line.
+    await type('red.gdshader', '0.25', '0.75');
+    assert.deepEqual([(await answer(5)).change, reports[5].hash], ['ok', script.hash]);
+    await type('red.gdshader', '0.75', 'nope');
+    assert.match((await answer(6)).change, /red\.gdshader: line 2: 'nope' is not known here/);
+    await type('red.gdshader', 'nope', '0.25');
+    assert.deepEqual([(await answer(7)).change, reports[7].hash], ['ok', script.hash]);
     await type('rule.js', 'export default', 'export default (');
-    const broken = await answer(5);
+    const broken = await answer(8);
     assert.notEqual(broken.change, 'ok');
     assert.equal(broken.hash, script.hash);
     await note(/Not changed/);

@@ -5,6 +5,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { sidecars } from './build.ts';
 import { lastClose, launch } from './chrome.ts';
+import { sceneOf } from './gamemap.ts';
 import type { Browser, Closed, OpenTimes, Page } from './chrome.ts';
 import { changedBox, crop, decodePng, encodePng, shrink, summarize } from './png.ts';
 import type { Picture } from './png.ts';
@@ -558,7 +559,9 @@ export async function lookAnswer(a: Record<string, unknown>, call: number, seen:
   if (detail !== undefined && !region && detail !== 'low' && detail !== 'full') return { text: `E K002 look detail must be text, low, full or x,y,w,h, not '${detail}'\n`, code: 2 };
   // Scene text is drawn from a file of its own, outside the game: a use or an image path in it finds nothing.
   const dir = typeof a.file === 'string' ? undefined : mkdtempSync(join(tmpdir(), 'kiln-look-'));
-  const file = dir ? join(dir, 'scene.kiln') : a.file as string;
+  // (A folder is the scene its game starts in, as for run.)
+  let file = dir ? join(dir, 'scene.kiln') : a.file as string;
+  if (!dir) try { file = sceneOf(file); } catch (e) { return { text: `E K001 ${(e as Error).message}\n`, code: 2 }; }
   // An input given as text is played the same way: from a file of its own.
   const inputDir = typeof a.input === 'string' && a.input_file === undefined ? mkdtempSync(join(tmpdir(), 'kiln-look-input-')) : undefined;
   try {

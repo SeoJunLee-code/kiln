@@ -3,6 +3,8 @@
 // is worked out here, from what the components say, with + - * / and sqrt on numbers taken from fixed-point: the same bits on
 // every machine, with any backend and any number of threads. What is nearer is decided by the distance as it is handed
 // back, in fixed-point; of those equally near, the lowest id. A ray sees everything where it stands as the script runs: before the tick's move in a plain system, after it (rigid bodies too) in a 'post' one.
+// A 2D scene has no z: there a ray that goes along x or y at all is one in the plane, and meets what it goes through whatever z
+// either was given (`flat` below). Every place in 2D is at z = 0, the very face of a box of depth 1, along which nothing is met.
 import { ONE, sinCos24 } from './fx.ts';
 import type { Link } from './physics.ts';
 import { KilnFail, flatScene } from './scene.ts';
@@ -109,7 +111,7 @@ function meet(w: World, id: number): void {
   // As src/turnbox.ts `polyOf`: what moves by itself keeps its box unless it says `poly turned`; an outline turns about z alone.
   const outline = !rigid && (disc || !!cut);
   pose(w, id, !!rigid || outline || pl === 'turned' || !w.has(id, 'vel'), outline);
-  C[0] = p.x + hx; C[1] = p.y + hy; C[2] = p.z + hz;
+  C[0] = p.x + hx; C[1] = p.y + hy; C[2] = flat ? FROM[2] : p.z + hz;
   for (let i = 0; i < 3; i++) {
     const m = 3 * i;
     O[i] = (FROM[0] - C[0]) * M[m] + (FROM[1] - C[1]) * M[m + 1] + (FROM[2] - C[2]) * M[m + 2];
@@ -133,7 +135,7 @@ function meet(w: World, id: number): void {
     convex();
   } else if (shape === 'ball') ball(0, 0, hx, false, 0);
   else if (shape === 'capsule') { const l = Math.max(0, hy - hx); ball(0, -l, hx, false, 0); if (l) { ball(0, l, hx, false, 0); tube(hx, l); } }
-  else if ((shape === 'cylinder' || shape === 'cone') && !((w.link as Link | undefined)?.flat ?? flatScene(w))) sided(hx, hy, shape === 'cone');
+  else if ((shape === 'cylinder' || shape === 'cone') && !((w.link as Link | undefined)?.flat ?? plane)) sided(hx, hy, shape === 'cone');
   else if (shape === 'cone') { half(0, 0, 1, hz); half(0, 0, -1, hz); half(0, -1, 0, hy); half(2 * hy, hx, 0, hx * hy); half(-2 * hy, hx, 0, hx * hy); convex(); }
   else if (shape === 'hull' || shape === 'mesh') said(`cannot meet '${w.names[id]}', a rigid ${shape}, yet`, `let it through ({ pass: '${w.names[id]}' }), or give it another shape`);
   else block(hx, hy, hz);
@@ -161,6 +163,8 @@ const RIGID = ask('rigid', 'pos', 'box');
 RIGID.tabs = ['pos', 'box'];
 const MOVES = ['pos', 'box', 'rot', 'quat', 'poly'], SEEN: unknown[] = [];
 let solid: SolidIndex, kept = true;
+/** Whether the scene is a 2D one, the lowest and highest z any solid has in it, and whether the ray asked about is one in its plane. */
+let plane = false, low = 0, high = 0, flat = false;
 /** Puts `v` at place `i` of SEEN; `kept` is false from then on where something else was there. */
 function put(i: number, v: unknown): void { if (SEEN[i] !== v) { SEEN[i] = v; kept = false; } }
 function refresh(w: World): void {
@@ -169,10 +173,14 @@ function refresh(w: World): void {
   for (let i = 0; i < MOVES.length; i++) put(4 + i, w.comps.get(MOVES[i])?.writes);
   if (kept) return;
   solid = solidsOf(w);
+  // (A floor plan of tiles is drawn by an eye alone: without one it is a 3D scene run headless.)
+  plane = ((w.link as Link | undefined)?.flat ?? flatScene(w)) && !find(w, MAPS).some((m) => w.get(m, 'tiles')!.plane === 'xz');
+  low = high = 0;
+  if (plane) for (const b of solid.box) { if (b[2] < low) low = b[2]; if (b[2] + b[5] > high) high = b[2] + b[5]; }
   scatter(w);
 }
 
-// The grid: every body in the one cell its middle is in (4 units along x, y and z, the cells numbered by a hash), laid out
+// The grid: every body in the one cell its middle is in (4 units along x, y and z, the cells numbered by a hash; in 2D all in one layer of them), laid out
 // cell by cell in ITEM from START. In a tick all 10,000 of them may have moved, so it is made anew from the columns, in two
 // passes over a few arrays of numbers. A body reaches no further than the ball round it: `far` is the largest such radius,
 // but of bodies wider than a cell, which are in HUGE and looked at every time. MID: the middle and the radius of each.
@@ -194,7 +202,7 @@ function scatter(w: World): void {
     MID[m + 3] = r;
     if (r > LEG) { HUGE.push(i); CELL[i] = -1; continue; }
     if (r > far) far = r;
-    START[(CELL[i] = hashed(Math.floor(x / LEG), Math.floor(y / LEG), Math.floor(z / LEG))) + 1]++;
+    START[(CELL[i] = hashed(Math.floor(x / LEG), Math.floor(y / LEG), plane ? 0 : Math.floor(z / LEG))) + 1]++;
   }
   for (let c = 0; c <= mask; c++) START[c + 1] += START[c];
   // (Filled from the last to the first, each START then stands where its cell begins.)
@@ -203,15 +211,15 @@ function scatter(w: World): void {
 /** Looks at body `i` of the grid if the ball round it comes into LO to HI. */
 function touch(w: World, i: number): void {
   const m = 4 * i, r = MID[m + 3];
-  for (let a = 0; a < 3; a++) if (MID[m + a] + r < LO[a] || MID[m + a] - r > HI[a]) return;
+  for (let a = 0; a < (flat ? 2 : 3); a++) if (MID[m + a] + r < LO[a] || MID[m + a] - r > HI[a]) return;
   look(w, RIGID.out[i]);
 }
 /** The bodies near LO to HI. (One may be looked at twice, where two cells have one number: it is met the same.) */
 function near(w: World): void {
   for (let i = 0; i < HUGE.length; i++) touch(w, HUGE[i]);
   if (HUGE.length === held) return;
-  const x1 = Math.floor((HI[0] + far) / LEG), y1 = Math.floor((HI[1] + far) / LEG), z1 = Math.floor((HI[2] + far) / LEG);
-  for (let x = Math.floor((LO[0] - far) / LEG); x <= x1; x++) for (let y = Math.floor((LO[1] - far) / LEG); y <= y1; y++) for (let z = Math.floor((LO[2] - far) / LEG); z <= z1; z++) {
+  const x1 = Math.floor((HI[0] + far) / LEG), y1 = Math.floor((HI[1] + far) / LEG), z1 = plane ? 0 : Math.floor((HI[2] + far) / LEG);
+  for (let x = Math.floor((LO[0] - far) / LEG); x <= x1; x++) for (let y = Math.floor((LO[1] - far) / LEG); y <= y1; y++) for (let z = plane ? 0 : Math.floor((LO[2] - far) / LEG); z <= z1; z++) {
     const c = hashed(x, y, z);
     for (let k = START[c + 1], e = c < mask ? START[c + 2] : held - HUGE.length; k < e; k++) touch(w, ITEM[k]);
   }
@@ -238,11 +246,13 @@ World.cast = (w, from, to, how) => {
   }
   me = place(w, from, FROM, 'from'); it = place(w, to, WAY, 'to');
   for (let a = 0; a < 3; a++) WAY[a] -= FROM[a];
+  refresh(w);
+  flat = plane && (WAY[0] !== 0 || WAY[1] !== 0);
+  if (flat) WAY[2] = 0;
   long = Math.sqrt(WAY[0] * WAY[0] + WAY[1] * WAY[1] + WAY[2] * WAY[2]);
   if (!(long > 0)) return null;
   id = -1; dist = Infinity;
   if (how?.also) for (const r of how.also.split(',')) for (const i of w.match(r)) if (w.has(i, 'pos') && w.has(i, 'box')) look(w, i);
-  refresh(w);
   const maps = find(w, MAPS);
   for (let gone = 0; gone < long && dist >= gone; gone += LEG) {
     const t0 = gone / long, t1 = Math.min(1, (gone + LEG) / long);
@@ -250,6 +260,7 @@ World.cast = (w, from, to, how) => {
       const x = FROM[a] + WAY[a] * t0, y = FROM[a] + WAY[a] * t1;
       LO[a] = Math.floor(Math.min(x, y)) - 1; HI[a] = Math.ceil(Math.max(x, y)) + 1;
     }
+    if (flat) { LO[2] = low; HI[2] = high + 1; }
     for (let k = 0, found = gather(solid, me, LO, HI); k < found; k++) look(w, solid.ids[FOUND[k]]);
     for (let k = 0; k < maps.length; k++) if (!skips(w, maps[k])) tiles(w, maps[k]);
     if (held) near(w);
@@ -262,18 +273,20 @@ World.cast = (w, from, to, how) => {
   };
 };
 
-/** The solid cells of map `m` in LO to HI, each as a box. */
+/** The solid cells of map `m` in LO to HI, each as a box; for a ray along the line between two rows (or columns), two solid ones as one: a wall has no gap there. */
 function tiles(w: World, m: number): void {
   const c: Vals = w.get(m, 'tiles')!, p: Vals = w.get(m, 'pos')!, rows = tileRows(c), v = c.plane === 'xz' ? 2 : 1, u = 3 - v, size = c.size, o = [p.x, p.y, p.z];
-  if (LO[u] >= o[u] + c.depth || HI[u] <= o[u]) return;
-  const cell = (x: number, a: number): number => Math.floor((x - o[a]) / size);
+  if (!flat && (LO[u] >= o[u] + c.depth || HI[u] <= o[u])) return;
+  const cell = (x: number, a: number): number => Math.floor((x - o[a]) / size), solid = (r: number, q: number): boolean => !!rows[r]?.[q] && c.solid.includes(rows[r][q]);
+  const line = (a: number): boolean => WAY[a] === 0 && (FROM[a] - o[a]) % size === 0, across = line(v), down = line(0);
   for (let r = Math.max(0, cell(LO[v], v)); r <= Math.min(rows.length - 1, cell(HI[v], v)); r++) {
     for (let q = Math.max(0, cell(LO[0], 0)); q <= Math.min(rows[r].length - 1, cell(HI[0], 0)); q++) {
-      if (!c.solid.includes(rows[r][q])) continue;
-      C[0] = o[0] + (q + 0.5) * size; C[v] = o[v] + (r + 0.5) * size; C[u] = o[u] + c.depth / 2;
+      if (!solid(r, q)) continue;
+      const v2 = across && solid(r + 1, q) ? 1 : 0.5, x2 = down && solid(r, q + 1) ? 1 : 0.5;
+      C[0] = o[0] + (q + x2) * size; C[v] = o[v] + (r + v2) * size; C[u] = flat ? FROM[u] : o[u] + c.depth / 2;
       for (let a = 0; a < 3; a++) { O[a] = FROM[a] - C[a]; D[a] = WAY[a]; }
       share = 2;
-      if (v === 2) block(size / 2, c.depth / 2, size / 2); else block(size / 2, size / 2, c.depth / 2);
+      if (v === 2) block(size * x2, c.depth / 2, size * v2); else block(size * x2, size * v2, c.depth / 2);
       keep(m);
     }
   }

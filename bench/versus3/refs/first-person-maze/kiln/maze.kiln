@@ -1,0 +1,71 @@
+# The maze. 1 unit = a metre; a cell is 2 x 2. North is -z, east +x, y grows down and the floor is y 0.
+# The camera faces the entity it is on, so the eye is on `ahead`, a metre in front of the player, and looks at it from the player's head.
+# A box is always drawn: the player's ends well below the eyes, where the view does not reach.
+world hz=60
+use ./maze.ts
+
+entity game
+  maze
+entity floor
+  pos 0 0 0
+  box 18 0.2 20
+  solid
+  sprite color=#4a453d
+entity player
+  pos 2.7 -1.3 2.7
+  box 0.6 1.2 0.6
+  vel
+  blocked
+entity ahead
+  pos 4 -1.6 3
+  eye -1 0 0 fov=60
+  sky #14171d light=1.1 fog=30
+entity walls
+  pos 0 -2.5 0
+  tiles size=2 solid=# plane=xz depth=2.5 paint=#:#8c8c92 spawn=K:key,D:door,E:pillar
+    #########
+    #...#..K#
+    ###.#.###
+    #...#...#
+    #.#####.#
+    #.......#
+    #.###.###
+    #...#..D#
+    #######E#
+    #########
+
+prefab key
+  pos 0 0 0
+  box 0.5 0.5 0.5
+  sprite color=#FFE020
+prefab door
+  pos 0 0 0
+  box 2 2.5 2
+  solid
+  sprite color=#FF2020
+prefab pillar
+  box 0.6 2.4 0.6
+  sprite color=#20D040
+
+entity badge
+  pin top-left 20 -60
+  box 0.6667 0.6667
+  sprite color=#FFE020
+entity cover
+  pin center
+  box 30 14
+  sprite color=#101215
+entity bar
+  pin center 0 -2
+  box 9 1.1
+  sprite color=#20D0FF
+entity said
+  pin center 0 0.3
+  font 1.3
+  label The_maze color=#dddddd
+entity hint
+  pin center 0 1.7
+  font 0.5
+  label Arrows_walk_and_turn._Enter_to_play color=#999999
+
+expect at 5 game.maze.mode == 0

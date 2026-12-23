@@ -117,3 +117,5 @@ export const checks: Check[] = [
     if (best < 100) return `after a flip the ball goes up at most ${Math.round(best)} pixels`;
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> { await begin(s); const { seen } = await shoot(s, 300, 2), top = Math.min(...seen.map((p) => p.y)); return seen.find((p) => p.y <= top + 1)!.frame - seen[0].frame; }

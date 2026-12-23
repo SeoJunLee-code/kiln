@@ -901,7 +901,7 @@
       "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
       "kind": "feature",
       "lane": "build",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSWgQYBb3rpUtgeocq"
     },
     {
@@ -989,7 +989,7 @@
       "title": "Physics line: put the approved character fixes (#409, #450) on the new joints (#399), then the rest of the wasm queue to the end, so release v0.1 can go ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPecpXcuCZCn9dQbKg"
     },
     {
@@ -1045,15 +1045,49 @@
       "title": "Physics reviewer 4a: the last of tiles and surfaces, #529 and #526 ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTjKhjzouGWXcW7rhy"
     },
     {
       "title": "Physics reviewer 4b: the last of the physics line, #533, #534, #535, #539 ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPPBt3AMvDsxYMxoTg"
+    },
+    {
+      "title": "Physics reviewer 5: the mended #543, then the physics branches together on main before release ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnPuBBGi99MtJfJ3vJD"
+    },
+    {
+      "title": "Physics line 2: bring #543, the substeps word, lifts and #498 into main, then measure the versus tables, limits and PARITY again, so v0.1 can go ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnStTbfXC7Ngj5Kgrcv"
+    },
+    {
+      "title": "Physics reviewer 6: #543 be1707fb, then #545, #529, the hero in crates, and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnPTdXWkeqagzr5WFE2"
+    },
+    {
+      "title": "Physics line 3: the hero sunk in crates from its cause, then #543, #545, #529 and lifts into main ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSywFB2Fc9rTLV6L5L"
+    },
+    {
+      "title": "rot on a moving 3D body is dropped without a word on Box3D: make it mean what it says, or let check say so ($0)",
+      "kind": "feature",
+      "lane": "physics-wasm",
+      "state": "queued"
     }
   ]
 }

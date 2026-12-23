@@ -9,7 +9,8 @@ import { findChrome } from '../../src/chrome.ts';
 import { requestFile } from './pool.ts';
 import type { Tools, Way } from './player.ts';
 
-export const DEPS = fileURLToPath(new URL('.deps', import.meta.url)), GODOT_ZIP = { url: 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip', sha: 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893' };
+/** VERSUS3_DEPS: a folder outside the checkout, so that an agent that looks at where its tools are does not stand beside the checkers. */
+export const DEPS = process.env.VERSUS3_DEPS ?? fileURLToPath(new URL('.deps', import.meta.url)), GODOT_ZIP = { url: 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip', sha: 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893' };
 /** Pinned on 2026-12-22, the newest of each that day. */
 export const NPM = ['godot-mcp-runtime@4.0.1', '@playwright/mcp@0.0.88'];
 const godot = join(DEPS, 'Godot_v4.8-stable_linux.x86_64'), kiln = join(DEPS, 'kiln'), modules = join(DEPS, 'node_modules');
@@ -35,7 +36,7 @@ export async function setupDeps(): Promise<void> {
 }
 
 export const LINE: Record<Way, string> = {
-  web: 'Make it as a web page, without a game engine: `game/index.html` and the files it loads, as any static web host would serve them. No build step may be left to do. Libraries are fine when their files are in `game` (three.js for 3D, a physics library); game engines and game frameworks (Phaser, Babylon.js, PlayCanvas, Godot, Unity and the like) are not. Node 24 and npm are on the PATH, and the `browser` tools open a page, press keys, click and take pictures.',
+  web: 'Make it as a web page, without a game engine: `game/index.html` and the files it loads, as any static web host would serve them. No build step may be left to do. Libraries are fine when their files are in `game` (three.js for 3D, a physics library); game engines and game frameworks (Phaser, Babylon.js, PlayCanvas, Godot, Unity and the like) are not. Node 24, npm and `chrome` are on the PATH, and the `browser` tools open a page, press keys, click and take pictures.',
   godot: 'Make it with the Godot engine, version 4.8: `game` is the project folder, started with `godot --path game`. `godot` is on the PATH, the `godot` tools run the project, press keys, click and take pictures, and `godot-docs` holds the class reference. Node 24 is on the PATH too.',
   kiln: 'Make it with the Kiln engine: `game` holds the scenes, and `game/kiln.json` names the first one when there are several. `kiln` is on the PATH and is also a tool; AGENTS.md is what Kiln writes for an agent. Node 24 is on the PATH too.',
 };
@@ -45,18 +46,22 @@ export const PROMPT = (way: Way, first = false): string => `Read REQUEST.md and 
 
 export interface Kit { mcp: object; tools: string; allowed: string; env: NodeJS.ProcessEnv }
 /** Fill an empty run folder and say how the agent is started in it. */
-export function prepare(way: Way, game: string, run: string): Kit {
+/** `display`: the screen the run has; godot-mcp-runtime starts no game without one. */
+export function prepare(way: Way, game: string, run: string, display?: string): Kit {
   const bin = join(run, '..', 'bin');
   mkdirSync(join(run, 'game'), { recursive: true }); mkdirSync(bin, { recursive: true });
   cpSync(requestFile(game), join(run, 'REQUEST.md'));
+  // The box Claude Code runs commands in lays an empty file over a package.json that is not there, and Node then loads no module below it.
+  writeFileSync(join(run, 'package.json'), '{"private":true}\n');
   const put = (name: string, args: string[]): void => { writeFileSync(join(bin, name), `#!/bin/sh\nexec ${args.map((a) => `'${a}'`).join(' ')} "$@"\n`); chmodSync(join(bin, name), 0o755); };
   let mcp: Record<string, object> = {};
+  if (way === 'web' && findChrome()) put('chrome', [findChrome()!, '--no-sandbox']);
   if (way === 'web') mcp = { browser: { command: process.execPath, args: [join(modules, '@playwright', 'mcp', 'cli.js'), '--headless', '--isolated', '--no-sandbox', '--viewport-size', '960x540', ...(findChrome() ? ['--executable-path', findChrome()!] : [])] } };
   if (way === 'godot') {
     // A machine without a screen: every windowed start gets one of its own, so the agent need not know.
     writeFileSync(join(bin, 'godot'), `#!/bin/sh\nif [ -n "$DISPLAY" ]; then exec '${tools.godot}' "$@"; fi\ncase " $* " in *" --headless "*) exec '${tools.godot}' "$@";; esac\nexec xvfb-run -a -s '-screen 0 960x540x24' '${tools.godot}' "$@"\n`); chmodSync(join(bin, 'godot'), 0o755);
     if (existsSync(join(DEPS, 'godot-docs'))) symlinkSync(join(DEPS, 'godot-docs'), join(run, 'godot-docs'));
-    mcp = { godot: { command: process.execPath, args: [join(modules, 'godot-mcp-runtime', 'dist', 'index.js')], env: { GODOT_PATH: join(bin, 'godot'), GODOT_MCP_DISABLE_ELICITATION: 'true' } } };
+    mcp = { godot: { command: process.execPath, args: [join(modules, 'godot-mcp-runtime', 'dist', 'index.js')], env: { GODOT_PATH: join(bin, 'godot'), GODOT_MCP_DISABLE_ELICITATION: 'true', ...(display ? { DISPLAY: display } : {}) } } };
   }
   if (way === 'kiln') {
     const k = tools.kiln ?? [process.execPath, fileURLToPath(new URL('../../src/cli.ts', import.meta.url))];
@@ -64,14 +69,18 @@ export function prepare(way: Way, game: string, run: string): Kit {
     if (existsSync(join(DEPS, 'AGENTS.md'))) cpSync(join(DEPS, 'AGENTS.md'), join(run, 'AGENTS.md'));
   }
   const files = 'Read,Write,Edit,Glob,Grep,Bash';
-  return { mcp: { mcpServers: mcp }, tools: files, allowed: `${files},${Object.keys(mcp).map((m) => `mcp__${m}`).join(',')}`, env: wayEnv(bin) };
+  return { mcp: { mcpServers: mcp }, tools: files, allowed: `${files},${Object.keys(mcp).map((m) => `mcp__${m}`).join(',')}`, env: { ...wayEnv(bin), ...(display ? { DISPLAY: display } : {}) } };
 }
 /** The way's commands first on the PATH; what the run's own shell may not see or wait for taken care of. */
 export function wayEnv(bin: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`,
     // The key is the runner's: commands the agent starts do not get it.
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
-    // Without this a command left running in the background keeps the run open for ten minutes after the agent's answer, as in the Godot runs of 2026-12-09 and 10.
+    // Node says so at every start below a package.json that names no type, which only that empty-file trouble put there (prepare).
+    NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON'].filter(Boolean).join(' '),
+    // One answer of one request costs so much at most (run.ts MARGIN).
+    CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000',
+    // A command left running keeps Claude Code open after the agent's answer. This ends the wait for some kinds, not for a shell command (seen with 2.1.356): agent.ts ends those.
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '1000' };
   delete env.GODOT; delete env.MCP_TOOL_TIMEOUT;
   return env;

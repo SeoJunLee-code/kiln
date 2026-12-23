@@ -16,8 +16,8 @@ test DIR (--spec FILE: another list) then says of each row: pass, part (a judge 
 judge, open (no expect says anything of it) or FAIL. N is a row of the game's CHECKS.md: a starter
 brings its own rows, so write your spec's rows there first.
 Do -> keys in the input; See -> expects on state, on both sides of the act:
-  a text shows          at N who.label.text == Run_over    (spaces are _; a {who.comp.field}
-                        label keeps its braces: check the field)
+  a text shows          at N who.label.text == "Coins: 3"   (as drawn, values in)
+  keeps its distance    at N cam.pos.x - hero.pos.x == 8, at two ticks
   goes up / one more    the value at two ticks around it
   stops, pauses         the same pos or value at two ticks, then another after going on
   disappears            gone #coin by N, or count EVENT == 1 at N
