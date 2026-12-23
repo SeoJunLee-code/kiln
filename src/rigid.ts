@@ -75,6 +75,19 @@ function turnOf(w: World, id: number, to: number[] = [0, 0, 0, 1]): number[] {
   return put4(to, r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216);
 }
 
+/**
+ * The `quat` of a rigid body that has none yet (new, or put back as the scene began): turned and spinning as its `rot`
+ * says, else unturned and at rest. In a 2D scene the only turn is the one about z. Every backend starts it from this.
+ */
+function startQuat(w: World, id: number): Record<string, number> {
+  const r = w.get(id, 'rot'), link = w.link as Link, q = { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 };
+  if (!r || ((link.flat || link.world.planar) && r.axis !== 'z')) return q;
+  const [x, y, z, c] = turnOf(w, id), n = r.spin as number;
+  q.x = toFx(x); q.y = toFx(y); q.z = toFx(z); q.w = toFx(c);
+  if (r.axis === 'x') q.sx = n; else if (r.axis === 'y') q.sy = n; else q.sz = n;
+  return q;
+}
+
 /** Whether the core itself meets the solid `id` as it stands turned (`poly turned`): a crate that is pushed too. */
 const turns = (w: World, id: number): boolean => w.get(id, 'poly')?.pts === 'turned' && w.has(id, 'solid');
 
@@ -330,7 +343,7 @@ export function sync(w: World, backend: Backend | null): void {
     if (kind === 'dynamic') {
       // A rigid body's motion is mirrored into these, so they have to exist.
       if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-      if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+      if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
     }
     world.addBody(id, /*surface*/worn(w, link, id, /*/surface*/describe(w, id, kind)/*surface*/)/*/surface*/);
     kinds.set(id, kind);
@@ -391,7 +404,7 @@ function syncBodies(w: World, link: Link): void {
     if (!fx) { world.read(id, scratch); fx = fixedOf(scratch, scratchFx); }
     // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat'), v = w.get(id, 'vel');
     const hw = (b.w as number) >> 1, hh = (b.h as number) >> 1, hd = (b.d as number) >> 1;
     const at = p.x !== ((fx[0] - hw) | 0) || p.y !== ((fx[1] - hh) | 0) || p.z !== ((fx[2] - hd) | 0)
@@ -1178,7 +1191,7 @@ function syncPlane(w: World, link: Link): void {
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
   }
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
   const PX = pT.read(0) as Int32Array, PY = pT.read(1) as Int32Array, PZ = pT.read(2) as Int32Array, BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array, BD = bT.read(2) as Int32Array;
@@ -1298,7 +1311,7 @@ function syncSpace(w: World, link: Link): void {
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
   }
   const x = world.spaceFixed!();
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;

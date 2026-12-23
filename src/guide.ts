@@ -192,8 +192,8 @@ Or add a push: w.add(id, 'impulse', { x, y, z });
 with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second.
-ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
-A ramp: solid + quat, or solid + rot 20 axis=x: all go on it as drawn.
+ccd=1 for bullets. rot (spin= too) is its start. 2D (no eye): bodies stay on x/y.
+A ramp: solid + rot 20 axis=x (or quat): all go on it as drawn.
 A pile sags, a joint opens (test: sunk, loose): world substeps=8 (4-16; slower).
 A physics scene saved as text mid-run does not go on exactly: rerun it.
 Layers: pass, guide platform. Ice, trampolines: guide ground.
