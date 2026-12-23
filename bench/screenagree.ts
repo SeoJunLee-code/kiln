@@ -4,8 +4,8 @@
 //   node bench/screenagree.ts [--ticks 2,90,600] [--out FILE.json] SCENE.kiln ...   (- : the scenes named on stdin)
 //
 // A scene is played with the .input of its name beside it, if there is one. Counted per scene and tick: things the list has
-// with another colour under them, and texts that are missing, extra or of another place or size. With `art` the player
-// shades all it draws, so there only the texts are held.
+// with another colour under them, and texts that are missing, extra or of another place or size. With `art`, or a shader
+// of the game's own, the picture has other colours, so there only the texts are held.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { launch } from '../src/chrome.ts';
@@ -47,11 +47,11 @@ function traits(w: World, id: number): string {
 }
 
 export function compare(scene: string, w: World, s: Screen, pic: Picture, wrote: Wrote[]): Agreed {
-  const art = w.query('art').length > 0, out: Agreed = { scene, tick: w.tick, mode: s.mode, art, points: 0, bad: 0, texts: 0, badTexts: 0, parted: [] };
+  const art = w.query('art').length > 0 || w.query('shader').length > 0, out: Agreed = { scene, tick: w.tick, mode: s.mode, art, points: 0, bad: 0, texts: 0, badTexts: 0, parted: [] };
   const by = new Map<string, Parted>(), part = (kind: string, id: number | string, what: string): void => { const k = `${kind} ${id}`, p = by.get(k); if (p) p.points++; else by.set(k, { scene, tick: w.tick, kind, what, points: 1 }); };
   const near = (x: number, y: number): boolean => s.items.some((t) => t.kind === 'text' && x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.h + 4) || wrote.some((t) => x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.size + 4);
   const NX = 96, NY = 60;
-  if (!(art && s.mode === '2d')) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+  if (!(art && s.mode === '2d') && !w.query('shader').length) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
     const x = ((i + 0.5) * pic.width) / NX, y = ((j + 0.5) * pic.height) / NY;
     if (near(x, y)) continue;
     const it = at(s, x, y);

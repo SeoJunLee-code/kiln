@@ -21,7 +21,7 @@ export interface Packed { scene: string; flags: Record<string, boolean>; files: 
 interface Head { scene: string; on: string[]; files: [name: string, bytes: number][] }
 
 /** A file a game may bring: a plain relative path, of a type a built game holds (scripts as .js). */
-const NAME = /^(?:[A-Za-z0-9_][\w .()+-]*\/){0,4}[A-Za-z0-9_][\w .()+-]*\.(kiln|js|svg|png|jpe?g|webp|gif|obj|gltf|glb|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?|lod|bc|etc2)$/i;
+const NAME = /^(?:[A-Za-z0-9_][\w .()+-]*\/){0,4}[A-Za-z0-9_][\w .()+-]*\.(kiln|js|svg|png|jpe?g|webp|gif|obj|gltf|glb|gdshader|bin|json|mp3|ogg|wav|txt|ttf|otf|woff2?|lod|bc|etc2)$/i;
 export const nameOk = (name: unknown): name is string => typeof name === 'string' && name.length <= 200 && NAME.test(name);
 
 /** Bytes through a compressor or decompressor; more than `most` out is an error, found before it is all in memory. */

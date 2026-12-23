@@ -507,6 +507,11 @@ export function makePost(device: any, desc: any, code: string, format: string, f
     /** The picture still settles: fewer frames than a round of sample places since the camera and the boxes stopped. */
     more: (): boolean => !!taa && calm < PHASES,
     get main(): any { return main(+ao + 2 * +!!taa); },
+    /** For another pipeline drawn in the main pass from the main shader (the game's own shaders, web/shader3.ts): what makes that shader's light linear, and the targets and vertex buffers it then has. */
+    /*shaders*/get basis(): { key: string; linear: (code: string) => string; formats: string[]; buffers: any[] } {
+      const k = +ao + 2 * +!!taa;
+      return { key: `post${k}`, linear: (c) => linearMain(c, !!(k & 1), k > 1), formats: [HDR, ...more(k)], buffers: [...desc.vertex.buffers, ...(k & 2 ? [{ arrayStride: 64, stepMode: 'instance', attributes: [0, 1, 2, 3].map((i) => ({ shaderLocation: 8 + i, offset: i * 16, format: 'float32x4' })) }] : [])] };
+    },/*/shaders*/
     /** The formats of the main pass's targets after the light (the ambient share, the motion): a pipeline drawn in it (the backdrop) has them too. */
     get extra(): string[] { return more(+ao + 2 * +!!taa); },
     /** The main pass's color targets: the light, cleared to the sky in linear light with alpha 0 (not tone mapped), with `ao` the ambient share, with `taa` the motion. */

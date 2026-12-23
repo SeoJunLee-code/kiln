@@ -117,7 +117,20 @@ test('set: without ticks the run goes on to the last change, and set goes only w
   assert.match((await command('test', { file: g.dir, set: '1 hero vel' })).text, /^E K002 set needs one scene file, not a folder/m);
   assert.match((await command('run', { scene: SCENE, set: '1 hero vel', save: true })).text, /^E K002 save needs set and a scene file/m);
   assert.match((await command('run', { file: g.file, save: true })).text, /^E K002 save needs set and a scene file/m);
-  assert.match((await command('test', { file: g.file, set: '1 hero vel', follow: true })).text, /^E K002 set cannot go with before or follow/m);
+  assert.match((await command('test', { file: g.file, set: '1 hero vel', before: 'HEAD' })).text, /^E K002 set cannot go with before/m);
+});
+
+test('set: a ; inside a value is the value\'s, `x=4.4,z=5.4` is two values, and with follow the lines are the first scene\'s', async () => {
+  const path = '6,20;6,6;18,6', two = parseSets(`0 a car path=${path};5 b vel x=1; 6 b vel y=2,x=3`);
+  assert.deepEqual(two.diags, []);
+  assert.deepEqual(two.sets.map((s) => [s.tick, s.name, s.comp]), [[0, 'a', 'car'], [5, 'b', 'vel'], [6, 'b', 'vel']]);
+  assert.equal(two.sets[0].values.path, path);
+  assert.deepEqual(two.sets[2].values, { y: 2 * 65536, x: 3 * 65536 });
+  const dir = mkdtempSync(join(tmpdir(), 'kiln-set-')), a = join(dir, 'a.kiln');
+  writeFileSync(a, 'world hz=60\nentity hero\n  pos 0 0\n  box 1 1\n  vel 0 0\nentity out\n  pos 5 0\n  box 1 1\n  trigger hero go load:b.kiln\nexpect event go by 90\n');
+  writeFileSync(join(dir, 'b.kiln'), 'world hz=60\nentity hero\n  pos 0 0\n  vel 0 0\nexpect at 20 hero.pos.x == 0\n');
+  const r = await command('test', { file: a, set: '3 hero vel x=6', follow: true });
+  assert.match(r.text, /^ok .* path=a\.kiln>b\.kiln set=1$/m, r.text);
 });
 
 test('save: when the run passes, the values go into the scene lines; comments, indentation and the rest stay', async () => {
