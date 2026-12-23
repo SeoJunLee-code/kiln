@@ -86,7 +86,7 @@ try {
       const near = ms.slice(Math.max(1, i - 8), i + 9).sort((x, y) => x - y), mid = near[near.length >> 1];
       if (ms[i] < mid * 1.5 || ms[i] < mid + 5) continue;
       const t = got.at[i], g = (got.gaps as number[][]).filter((x) => x[4] > t && x[3] < t + ms[i]).sort((x, y) => (y[4] - y[3]) - (x[4] - x[3])).slice(0, 6);
-      console.log(`    tick ${i + 1}: ${ms[i]} (near ${mid}) on ${got.n[i]}: ${g.map((x) => `T${x[0]} ${TAG[x[1]]}>${TAG[x[2]]} +${(x[3] - t).toFixed(1)}..${(x[4] - t).toFixed(1)}`).join('; ')}`);
+      console.log(`    ${Math.round(got.at[i])} tick ${i + 1}: ${ms[i]} (near ${mid}) on ${got.n[i]}: ${g.map((x) => `T${x[0]} ${TAG[x[1]]}>${TAG[x[2]]} +${(x[3] - t).toFixed(1)}..${(x[4] - t).toFixed(1)}`).join('; ')}`);
     }
   }
 } finally { await end(); for (const s of Object.values(sites)) s.close(); }

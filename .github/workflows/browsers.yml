@@ -17,4 +17,11 @@ jobs:
         with:
           node-version: 24
       - run: sudo safaridriver --enable; csrutil status; sysctl -n machdep.cpu.brand_string hw.ncpu
-      - run: node lab/safari/run.ts safari $(cat lab/safari/ARGS)
+      - run: |
+          sudo dtrace -x bufsize=32m -s lab/safari/off.d -o /tmp/off.txt 2> /tmp/off.err &
+          sleep 6
+          node lab/safari/run.ts safari $(cat lab/safari/ARGS)
+          sudo pkill -INT dtrace; sleep 25; head -5 /tmp/off.err; ls -l /tmp/off.txt
+          sudo cat /tmp/off.txt > /tmp/o.txt
+          node lab/safari/off.ts /tmp/o.txt
+          sed -n '/^STACKS/,$p' /tmp/o.txt | tail -700

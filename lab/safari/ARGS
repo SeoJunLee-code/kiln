@@ -1,1 +1,1 @@
---arms plain:0:1,plain:0,plain:0:-2,nap:0:-2 --rounds 9
+--arms plain:0:-2,nap:0:-2,plain:0:1 --rounds 5
