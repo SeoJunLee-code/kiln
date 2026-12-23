@@ -4,6 +4,7 @@
 import { cos, PI, sin } from './exact.ts';
 import { hueOf, rgba } from './color.ts';
 import { H, W } from './kit.ts';
+import { wide } from './letters.ts';
 import type { Eye, Meshes, Solid } from './kit.ts';
 
 type M = [number, number, number, number, number, number];
@@ -17,8 +18,6 @@ export interface Said { text: string; x: number; y: number; w: number; h: number
 /** Every call on the pen and every value set, to be done again on a real canvas. */
 export type Call = [string, ...unknown[]];
 
-/** How wide a letter is in a plain sans-serif, in its size. */
-const wide = (c: string): number => (/[ilj.,:;'!|]/.test(c) ? 0.27 : /[ftrI ()[\]-]/.test(c) ? 0.33 : /[mwMW@%]/.test(c) ? 0.88 : /[A-Z]/.test(c) ? 0.68 : c > '\u2e80' ? 1 : 0.56);
 const FIELDS = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'globalAlpha', 'font', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'globalCompositeOperation', 'filter', 'lineDashOffset', 'letterSpacing', 'imageSmoothingEnabled', 'direction'] as const;
 const FRESH: Record<string, unknown> = { fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, globalAlpha: 1, font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', shadowColor: 'rgba(0,0,0,0)', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, globalCompositeOperation: 'source-over', filter: 'none', lineDashOffset: 0, letterSpacing: '0px', imageSmoothingEnabled: true, direction: 'ltr' };
 
@@ -100,7 +99,7 @@ export class Pen {
   createRadialGradient(...a: number[]): Fade { this.calls.push(['radial', ++this.fades, ...a]); return new Fade(this, this.fades); }
   createConicGradient(...a: number[]): Fade { this.calls.push(['conic', ++this.fades, ...a]); return new Fade(this, this.fades); }
   private get size(): number { return parseFloat(/([\d.]+)px/.exec(this.state.font as string)?.[1] ?? '10'); }
-  measureText(s: string): object { const w = [...String(s)].reduce((a, c) => a + wide(c), 0) * this.size, z = this.size; return { width: w, actualBoundingBoxAscent: z * 0.73, actualBoundingBoxDescent: z * 0.2, fontBoundingBoxAscent: z * 0.9, fontBoundingBoxDescent: z * 0.22, actualBoundingBoxLeft: 0, actualBoundingBoxRight: w }; }
+  measureText(s: string): object { const w = [...String(s)].reduce((a, c) => a + wide(c, this.state.font as string), 0) * this.size, z = this.size; return { width: w, actualBoundingBoxAscent: z * 0.73, actualBoundingBoxDescent: z * 0.2, fontBoundingBoxAscent: z * 0.9, fontBoundingBoxDescent: z * 0.22, actualBoundingBoxLeft: 0, actualBoundingBoxRight: w }; }
   fillText(s: unknown, x: number, y: number, most?: number): void { this.calls.push(most === undefined ? ['fillText', String(s), x, y] : ['fillText', String(s), x, y, most]); this.write(String(s), x, y, this.state.fillStyle); }
   strokeText(s: unknown, x: number, y: number): void { this.calls.push(['strokeText', String(s), x, y]); }
   private write(s: string, x: number, y: number, style: unknown): void {
@@ -110,7 +109,7 @@ export class Pen {
     if (!s.trim()) return;
     const id = this.ink(style); if (id > 0) this.said.push({ id, text: s, x: mid[0], y: mid[1], w: w * k, h: z * 0.72 * k, color: String(style) });
     const strokes: number[][] = [];
-    for (const c of s) { const a = wide(c) * z; if (c.trim()) { const t = Math.max(1, z * 0.09); strokes.push(this.quad(at + a * 0.12, top, t, z * 0.72)); if (a > z * 0.3) strokes.push(this.quad(at + a * 0.72, top, t, z * 0.72)); } at += a; }
+    for (const c of s) { const a = wide(c, this.state.font as string) * z; if (c.trim()) { const t = Math.max(1, z * 0.09); strokes.push(this.quad(at + a * 0.12, top, t, z * 0.72)); if (a > z * 0.3) strokes.push(this.quad(at + a * 0.72, top, t, z * 0.72)); } at += a; }
     if (strokes.length) this.put(strokes, style);
   }
   drawImage(): void { throw new Error('drawImage: a game of one file has no pictures of its own: draw with shapes'); }

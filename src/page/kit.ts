@@ -5,6 +5,7 @@ import { Bodies, gap } from './bodies.ts';
 import type { Body } from './bodies.ts';
 import { rgba } from './color.ts';
 import { cos, mathOf, PI, rows, sin } from './exact.ts';
+import { fontOf, widthOf } from './letters.ts';
 import type { Ready } from './words.ts';
 
 export const KEYS = ['left', 'right', 'up', 'down', 'space', 'enter', 'escape', 'shift', 'tab', 'backspace', ...'abcdefghijklmnopqrstuvwxyz0123456789'];
@@ -111,7 +112,7 @@ export class Kit {
     const circle = (x: number, y: number, r: number, color: string): void => { num('circle', x, y, r); c.fillStyle = color; c.beginPath(); c.arc(x, y, Math.max(0, r), 0, TAU); c.fill(); };
     const poly = (points: number[][], color: string): void => { c.fillStyle = color; c.beginPath(); for (const [x, y] of points) { num('poly', x, y); c.lineTo(x, y); } c.closePath(); c.fill(); };
     const line = (x1: number, y1: number, x2: number, y2: number, width: number, color: string): void => { num('line', x1, y1, x2, y2, width); c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
-    const text = (s: unknown, x: number, y: number, size = 24, color = '#fff', align: CanvasTextAlign = 'center'): void => { num('text', x, y, size); c.fillStyle = color; c.font = `600 ${size}px system-ui, sans-serif`; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(String(s), x, y); };
+    const text = (s: unknown, x: number, y: number, size = 24, color = '#fff', align: CanvasTextAlign = 'center'): void => { num('text', x, y, size); c.fillStyle = color; c.font = fontOf(size); c.textAlign = align; c.textBaseline = 'middle'; c.fillText(String(s), x, y); };
     const camera = (x: number, y: number, z: number, lx: number, ly: number, lz: number, fov = 60): void => { num('camera', x, y, z, lx, ly, lz, fov); kit.eye = { at: [x, y, z], look: [lx, ly, lz], fov, sky: kit.eye?.sky ?? '#101418' }; };
     const solid = (p: number[], size: number[], color: string, rot?: number[], mesh?: string): void => { num(mesh ?? 'box', ...p, ...size); kit.solids.push({ p, size, color, rot: quat(rot), mesh }); };
     const lathe = (x: number, y: number, z: number, profile: number[][], color: string, rot?: number[]): void => {
@@ -134,14 +135,15 @@ export class Kit {
       return b.r !== undefined ? hits(b, a) : a.x < b.x + b.w! && b.x < a.x + a.w! && a.y < b.y + b.h! && b.y < a.y + a.h!;
     };
     const random = (a?: number, b?: number): number => (a === undefined ? kit.random() : b === undefined ? kit.random() * a : a + kit.random() * (b - a));
-    /** What stands on a page: its name large, a bar of a colour if there is one, lines, and which key goes on. */
+    /** What stands on a page: its name large, a bar of a colour if there is one, lines, and which key goes on. The maker's backdrop goes on behind it, dimmed. */
     const card = (head: unknown, bar?: string, ...lines: unknown[]): void => {
-      const said = lines.filter((l) => l !== undefined && l !== '').map(String), last = kit.page === 'over', big = (i: number): number => Math.min(last && !i ? 40 : 24, 1500 / Math.max(1, said[i].length)), name = String(head), size = Math.min(76, 1240 / Math.max(1, name.length));
-      const tall = said.reduce((h, _, i) => h + big(i) * 1.55, 0), high = 36 + size * 1.2 + (bar ? 78 : 16) + tall + 66, top = (H - high) / 2;
-      rect(110, top, W - 220, high, '#0c0f14e0', 22); c.strokeStyle = '#ffffff24'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(110, top, W - 220, high, 22); c.stroke();
-      let y = top + 30 + size * 0.6; text(name, W / 2, y + 3, size, '#00000066'); text(name, W / 2, y, size, '#f2f4f7'); y += size * 0.6 + 14; if (bar) { rect(W / 2 - 170, y, 340, 44, bar); y += 62; }
-      said.forEach((l, i) => { const z = big(i); text(l, W / 2, y + z * 0.8, z, last && !i ? '#ffffff' : '#c3c8d0'); y += z * 1.55; });
-      const lit = 150 + Math.round(90 * Math.abs(((kit.since / 45) % 2) - 1)); text(last ? 'Enter: play again' : kit.page === 'title' ? 'Enter: start' : '', W / 2, top + high - 36, 22, `rgb(${lit},${lit},${lit})`);
+      const name = String(head).toUpperCase(), said = lines.filter((l) => l !== undefined && l !== '').map(String), last = kit.page === 'over', fit = (s: string, most: number): number => Math.min(most, (most * 800) / Math.max(1, widthOf(s, most)));
+      const size = fit(name, 104), big = said.map((l, i) => fit(l, last && !i ? 52 : 25)), high = size + 26 + (bar ? 80 : 14) + big.reduce((h, z) => h + z * 1.5, 0) + 74;
+      const dim = c.createLinearGradient(0, 0, 0, H); for (const [at, a] of [[0, 0.2], [0.25, 0.49], [0.75, 0.49], [1, 0.2]]) dim.addColorStop(at, `rgba(6,8,12,${a})`); c.fillStyle = dim; c.fillRect(0, 0, W, H);
+      const put = (s: string, y: number, z: number, color: string): void => { text(s, W / 2, y + Math.max(1.5, z * 0.05), z, 'rgba(0,0,0,0.45)'); text(s, W / 2, y, z, color); };
+      let y = (H - high) / 2; put(name, y + size * 0.55, size, '#f4f5f7'); y += size + 26; if (bar) { rect(W / 2 - 170, y, 340, 44, bar); y += 80; } else y += 14;
+      said.forEach((l, i) => { put(l, y + big[i] * 0.5, big[i], last && !i ? '#ffffff' : '#cdd2d9'); y += big[i] * 1.5; });
+      const lit = 175 + Math.round(80 * Math.abs(((kit.since / 45) % 2) - 1)), go = last ? 'Press Enter to play again' : kit.page === 'title' ? 'Press Enter to start' : ''; if (go) put(go, y + 44, 27, `rgb(${lit},${lit},${lit})`);
     };
     const record = (v?: number, low = false): number => { const had = kit.io.store.getItem('record'), old = had === null ? undefined : Number(had); if (v === undefined || (old !== undefined && (low ? old <= v : old >= v))) return old ?? 0; num('record', v); kit.io.store.setItem('record', String(v)); return v; };
     const maths = mathOf(() => kit.random()), page = Object.freeze({ get name() { return kit.page; }, get t() { return kit.since; } });

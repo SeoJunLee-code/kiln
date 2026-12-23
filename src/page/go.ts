@@ -43,7 +43,8 @@ export class Eyes {
     const cols = shots.length > 4 ? 3 : 2, w = 960 / cols, h = w * 9 / 16, high = Math.ceil(shots.length / cols) * h, all = new Map(files);
     all.set('shots.json', JSON.stringify(shots));
     all.set('sheet.html', `<!doctype html><body style="margin:0;background:#555"><script type="module">
-import { again, solidsOn } from './engine/web/page.js';
+import { again, letters, solidsOn } from './engine/web/page.js';
+await letters();
 const shots = await (await fetch('./shots.json')).json(), all = document.createElement('canvas'), c = all.getContext('2d'), W = ${w}, H = ${h}; all.width = 960; all.height = ${high}; all.style.display = 'block'; document.body.append(all);
 const back = document.createElement('canvas'), solids = solidsOn(back);
 shots.forEach((s, i) => { const x = (i % ${cols}) * W, y = Math.floor(i / ${cols}) * H, front = document.createElement('canvas'); front.width = W * 2; front.height = H * 2; const f = front.getContext('2d'); f.scale(W / 480, W / 480); c.fillStyle = '#000'; c.fillRect(x, y, W - 1, H - 1); c.imageSmoothingQuality = 'high';
