@@ -53,9 +53,11 @@ test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with
   assert.ok(Math.abs(Math.hypot(dx, dy) - 2) < 0.02, `the bob is ${Math.hypot(dx, dy)} from its pin`);
   assert.ok(Math.abs(at(w, 'over', 'pos', 'y') + 1 - at(w, 'under', 'pos', 'y')) < 0.01);
   assert.equal(hash(w), PINNED);
-  // (At tick 400 the crate still settles by the last place of a number.)
-  for (let t = 0; t < 50; t++) step(w, HOLD_RIGHT);
-  for (const b of ['crate', 'under']) assert.equal(at(w, b, 'vel', 'x'), 0, `${b} still slides`);
+  // The ball rolls on at 0.05 a second and nudges the pile about tick 440. After that nothing moves at all, for as long as is asked.
+  for (let t = 401; t <= 600; t++) {
+    step(w, HOLD_RIGHT);
+    if (t > 500) for (const b of ['crate', 'under']) assert.equal(at(w, b, 'vel', 'x'), 0, `${b} still slides at tick ${t}`);
+  }
   freeLink(w);
 });
 
