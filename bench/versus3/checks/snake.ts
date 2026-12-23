@@ -122,7 +122,10 @@ export const checks: Check[] = [
     const turns = { Right: ['Down', 'Left', 'Up'], Left: ['Up', 'Right', 'Down'], Up: ['Right', 'Down', 'Left'], Down: ['Left', 'Up', 'Right'] }[g.dir]!;
     if (g.over) throw new Unreached('the game ended too early');
     for (const k of turns) await g.move(k);
-    if (!await s.until(() => g.over, 60)) return 'no magenta bar after the head ran into the body';
+    // A second for the end screen, but not for a snake that goes on: from the middle it would be at the edge by then, and that ends the game too.
+    let last = String(board(s).head), on = 0;
+    for (let n = 0; n < 30 && !g.over; n++) { await s.step(2); const h = board(s).head; if (h && String(h) !== last) { last = String(h); if (++on > 1) return 'the snake goes on through its body'; } }
+    if (!g.over) return 'no magenta bar after the head ran into the body';
   } },
   { says: 'P stops the game and lets it go on', async run(s) {
     const g = new Snake(s); await g.begin(); await s.press('P'); await s.look(); const was = board(s).head;
