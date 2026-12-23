@@ -65,6 +65,10 @@ export interface JointDesc {
  */
 export interface Lets { group: number; low: number; high: number }
 
+/** The cells of a tile map (0: empty, else which ground), `wide` to a row, with a border of empty ones, how big one is, and where the map is. */
+export interface TileGrid { cells: Uint8Array; wide: number; size: number; depth: number; flat: boolean; at: number[] }
+export interface TilePiece { key: number; a: number; b: number; n: number; h: number; ground: number; friction: number; bounce: number }
+
 /** One simulated world inside a backend. Bodies are named by integer keys the caller chooses. */
 export interface BackendWorld {
   addBody(key: number, body: BodyDesc): void;
@@ -83,10 +87,8 @@ export interface BackendWorld {
    * to `max`, before it touches a dynamic body, and which body; null when nothing is in the way.
    * A box that already overlaps a body is stopped only if it is moving further in.
    * `as`: the box is of a body with this filter, and goes through what that body does.
-   * `lift`: asked for a mover without `body`, which Box2D and Box3D still tell what they did everyone, 10 mm too much of what is round: a lift that
-   * hears it right loses a capsule more often, till #382.
    */
-  cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift?: boolean): { dist: number; key: number } | null;
+  cast(half: number[], at: number[], dir: number[], max: number, as?: Lets): { dist: number; key: number } | null;
   /** How many groups of bodies `filter` can tell apart. */
   groups: number;
   /** From now on this body (one that is there, else nothing happens) meets only what its filter and the other's both let meet. What touched it is woken. */
@@ -105,11 +107,8 @@ export interface BackendWorld {
    * What pressed on a kinematic body in the last step: for each dynamic body that touched it,
    * the impulse that body gave it (the body itself lost as much), lowest key first. The list
    * and its entries may be the backend's own, written over by the next call: read them before then.
-   * `lift`: asked for a mover without `body`, which Box2D still answers as it always did (as `cast`).
    */
-  touching(key: number, lift?: boolean): { key: number; j: number[] }[];
-  /** A load moves a mover without `body` (a lift, a plate) against gravity: wrong, kept for Box3D until #382 (src/rigid.ts `pressed`, docs/MOVER-PUSH-2026-12-22.ko.md). */
-  loadLifts?: true;
+  touching(key: number): { key: number; j: number[] }[];
   /** How much thinner than asked, in units, `cast` casts its box all round, if it does. */
   near?: number;
   /** What the solid bodies that `key` touches gave it in the last step, summed: read before the next call. */
@@ -144,6 +143,13 @@ export interface BackendWorld {
    * wrong, so that a crate at rest sank through a wall): a tile map is given it as boxes alone (src/rigid.ts `lay`).
    */
   boxes?: true;
+  /**
+   * It makes the bodies of a tile map in a 3D scene from the cells themselves, so that nothing catches where one ends and the next begins
+   * (src/rigid.ts `lay`): a fixed body for each of `pieces`, `n` by `h` cells from the cell (`a`, `b`) on, of those of one `ground`.
+   */
+  tiles?(grid: TileGrid, pieces: TilePiece[]): void;
+  /** Of such a body, for tests: 12 numbers for each triangle, its three corners from the map's place and at each of its sides 0 where the next lies flat, over 0 where it bends away, under 0 where it bends in. */
+  triangles?(key: number): Float32Array;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */
@@ -213,7 +219,7 @@ export async function loadBackend(name: string, file = 'scene', text?: string, r
  * A tile map as the backend has it: what it was made from (rows, solid, size, depth, plane, x, y, z, its surface), how many cells a row
  * takes, and its bodies, each two numbers (src/rigid.ts `outline`). A new one is made when the map changes, none is written to: a saved link holds the same.
  */
-export interface Laid { of: unknown[]; wide: number; ids: Int32Array; what: Float64Array }
+export interface Laid { of: unknown[]; wide: number; ids: Int32Array; what: Float64Array; cells?: Uint8Array }
 /** What ties a world to its backend world: which entity is which kind of body, and which tile maps are in. */
 export interface Link {
   world: BackendWorld; kinds: Map<number, string>; maps: Map<number, Laid>;
@@ -223,6 +229,8 @@ export interface Link {
   seen: Map<number, Float64Array>;
   /** Rigid bodies that were asleep when the last step read them: `seen` still holds what they are. Not saved. */
   still: Set<number>;
+  /** Rigid bodies put in this tick, that no step has moved yet: empty between ticks. */
+  fresh: Set<number>;
   /**
    * The keys of `kinds` and of `joints` in their order, so that a tick walks them without an
    * iterator or an entry for each; undefined after either changes, and made again when asked. Not saved.
@@ -283,8 +291,9 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace, id);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: (id: number, cur: number[], size: number[], a: number, want: number) => number/*body*/, on = -1/*/body*/): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, id, clear/*body*/, on/*/body*/);
+/*body*/export const physicsRise = (w: World, cur: number[], size: number[], a: number, want: number, id: number, clear: (id: number, cur: number[], size: number[], a: number, want: number) => number): number => rigid!.rise(w, cur, size, a, want, id, clear);/*/body*/
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
 /** The backend's exact state as 8 hex digits, or '' when the world has no physics running. */
@@ -300,7 +309,7 @@ export function saveLink(w: World): SavedLink | null {
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Map(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*//*surface*/, skins: saved.skins && new Map(saved.skins)/*/surface*/ } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Map(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), fresh: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*//*surface*/, skins: saved.skins && new Map(saved.skins)/*/surface*/ } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

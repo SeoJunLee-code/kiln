@@ -104,6 +104,24 @@ for (const backend of ['box3d', 'box2d']) test(`${backend}: a double pendulum on
 
 // Each body: its middle, side, mass and hinge. The hinge is outside both boxes it joins, so what swings is the box's mass on a long arm, slow for the
 // pull on it, however little the box itself resists turning: given more inertia for that alone, these gained 3 to 170 times what their weight can give.
+test('box3d: a bar that swings from a ball joint at one end does not take to spinning about its own length', async (t) => {
+  if (!existsSync(fileURLToPath(new URL('../backends/box3d/kbox3d.wasm', import.meta.url)))) return t.skip('the box3d backend is not installed');
+  await loadBackend('box3d');
+  // The joint pushed a bar by the inertia it had as the step began: of 24 bars 2, 4 and 9 (4, 8 and 16 sub-steps) came
+  // to turn over four times as fast as a fall makes them swing, up to 13 times. Now 2.4 at most: so thin a bar needs next to no energy for that.
+  let seed = 5; const r = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, f = (v: number): string => v.toFixed(4);
+  for (const substeps of [4, 8, 16]) for (let k = 0; k < 24; k++) {
+    const long = 0.6 + 1.3 * r(), thick = long * (0.1 + 0.1 * r()), g = 10 + 20 * r(), way = 6.28 * r();
+    const w = parseScene(`world hz=${k % 2 ? 60 : 120} gravity=0,${f(g)} substeps=${substeps} physics=box3d\nentity view\n  pos 0 -20 0\n  eye 0 -20 40\nentity bar\n  pos ${f((Math.cos(way) * long - long) / 2)} ${f(-thick / 2)} ${f((-Math.sin(way) * long - thick) / 2)}\n  box ${f(long)} ${f(thick)} ${f(thick)}\n  quat 0 ${f(Math.sin(way / 2))} 0 ${f(Math.cos(way / 2))}\n  rigid\n  vel ${f(4 * r() - 2)} 0 ${f(4 * r() - 2)}\n  joint ball world ${f(-long / 2)} 0 0\n`).world, id = w.ids.get('bar')!;
+    let most = 0;
+    for (let i = 0; i < (k % 2 ? 900 : 1800); i++) { step(w); const q: any = w.get(id, 'quat'); most = Math.max(most, (Math.hypot(q.sx, q.sy, q.sz) / ONE) * (Math.PI / 180)); }
+    freeLink(w);
+    // (Level to upright a bar held at its end turns at the root of 3 g / long; it was given up to 2.8 sideways.)
+    const fall = Math.sqrt((3 * g) / long + (4.3 / long) ** 2);
+    assert.ok(most < 4 * fall, `substeps ${substeps}, bar ${k} (${f(long)} by ${f(thick)}): ${most.toFixed(1)} rad/s, ${(most / fall).toFixed(1)} times what the fall gives it`);
+  }
+});
+
 test('box2d: chains whose hinges lie outside both boxes gain no energy in 30 s', async () => {
   await loadBackend('box2d');
   for (const [g, bodies] of [
