@@ -164,9 +164,9 @@ What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, 
 with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
 rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
-ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
-A ramp: solid + quat, or solid + rot 20 axis=x. Rigid bodies
-roll on it as drawn, and so do movers.
+ccd=1 for bullets. rot (spin= too) is its start. 2D (no eye): bodies stay on x/y.
+A ramp: solid + rot 20 axis=x (or quat). Rigid bodies and
+movers go on it as drawn.
 A physics scene saved as text mid-run does not go on exactly: rerun it.
 Layers (who goes through whom): pass, guide platform.
 Joints (hinge, rope, spring): guide joints.`,
