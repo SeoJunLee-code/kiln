@@ -1,6 +1,8 @@
 # #554 + #536을 합친 판 `claude/lifts-sink` f550408 (밑 606376e = #555 d789a5a + #554) (12-23, 검토자 10)
 
-**판정: 병합. 고칠 것 없음.** main에 #555가 들어갔으니(c36d93fc) main을 합치고 `[skip ci]` 없는 head에서 세 OS의 CI가 돈 뒤. 엔진의 patch와 wasm이 그때 바뀌지 않아야 이 판정이 이어진다(아래 해시). 기준은 `CRITERIA.ko.md`(재기 전).
+> **고침(12-23 07:50 UTC)**: 아래의 "고칠 것 없음"은 틀렸다. f550408은 중력이 옆일 때(`gravity=20,0`, `-20,0`) `clear is not a function`으로 터진다. main에는 없다. 만든 쪽이 찾아 #564에서 고쳤고, 나는 놓쳤다(내 장면의 중력은 모두 아래였다). `gravity.ts`로 다시 했다: 맨 아래 "#564".
+
+**판정(f550408, 위의 고침 앞): 병합. 고칠 것 없음.** main에 #555가 들어갔으니(c36d93fc) main을 합치고 `[skip ci]` 없는 head에서 세 OS의 CI가 돈 뒤. 엔진의 patch와 wasm이 그때 바뀌지 않아야 이 판정이 이어진다(아래 해시). 기준은 `CRITERIA.ko.md`(재기 전).
 
 ## 엔진을 합친 곳
 
@@ -60,3 +62,11 @@ macOS와 Windows, `build.sh --check`(CI), 지금의 main(#557, #560)과 합친 �
 ## 다시 해 보기
 
 `node lab/review-both/meet.ts --root DIR --on box2d|box3d --part drop|down|off --n 600 --seed 2`, `ties.ts --on X --roots DIR,DIR`, `lip.ts --root DIR --side 0.01 [--solid]`, `aside.ts --root DIR --on X --scene edge|open|pile|floor|wall`
+
+# #564 `claude/phys-lifts` 59fcc5d = f550408 + main + 셋
+
+**판정: 병합. 고칠 것 없음.** 세 OS의 CI가 끝난 뒤.
+
+- **옆 중력에서 터지던 것이 고쳐졌다.** `gravity.ts`(승강기, `push` 상자 둘, 히어로, 강체 여덟, 중력 다섯 방향, 60판씩): f550408은 옆 중력 240판에 8판이 터지고, 여기와 main은 두 엔진 600판에 0. 아래·위·중력 없음의 해시는 f550408과 같다.
+- **쓸기는 동적 몸체에만**(엔진마다 한 줄): 답이 바뀌지 않는다. `same.ts` N·P·M, `floor.ts` T, `meet.ts` drop(600판 × 5 × 두 엔진), `ties.ts` 162칸이 f550408과 모두 같다.
+- 위에서 "알릴 것"으로 적은, `solid`가 아닌 승강기가 옆으로 밀리는 것은 그대로다(PR 본문에 적혀 있다).
