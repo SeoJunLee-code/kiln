@@ -1,0 +1,30 @@
+godotcheck GAME            plays a Godot 4 project without a window and says which line of the request does not hold, where, and what changed
+godotcheck GAME --only 14  the checks of line 14 alone        --seed 5  other random numbers        --twice  every check twice: is it the same?
+
+Write GAME/checks.mjs, at least one check for each line of REQUEST.md that can be seen (the numbers are the file's line numbers):
+
+  check(14, async (g) => {                    // each check starts the game afresh; nothing but its frames makes time pass
+    await g.press('Enter');                   // down for 3 frames, up, 1 frame more. Names as in Godot: Enter Space Escape Left Right Up Down A P
+    const [a] = await g.seen('yellow');       // what is on the screen: patches of a colour, the largest first: {x, y, w, h, cx, cy, area}
+    await g.step(8);                          // 8 frames of 1/60 s
+    const [b] = await g.seen('yellow');
+    g.near(b.cx - a.cx, 40, 3, 'one cell in 8 steps');   // got, wanted, how far off it may be, what it is
+  });
+  check([15, 16], async (g) => { ... });      // one check for two lines
+  skip([31, 32], 'nothing to see');           // lines that cannot be checked, and why
+
+  g.hold(key)  g.release(key)  g.click(x, y)  g.move(x, y)       keys and the mouse (await them all, and g.step, g.seen)
+  g.seen(colour, [x0, y0, x1, y1])   only patches with their middle in that box. A colour is red orange yellow green cyan blue magenta
+                                     (by hue, so light in 3D does not matter; grey and dull ones are none) or '#RRGGBB' (within 16).
+                                     Under 30 pixels is left out. Things of a colour that touch are one patch; hidden ones are not seen.
+  g.colour(x, y)                     the colour there, '#RRGGBB'     g.print([x0, y0, x1, y1])  a mark of what is there: equal when it looks the same
+  g.until(async () => ..., 300)      steps (2 frames at a time) until it is true; fails after 300 frames. Gives what the function gave.
+  g.eq(got, want, what)  g.near(got, want, off, what)  g.ok(true?, what)      the check fails at the first that does not hold
+  g.restart()                        closes the game and opens it again; what it saved is still there, the random numbers are others
+  g.picture('name')                  keeps a picture to look at. The last one of every check is kept anyway; the folder is printed.
+
+Frames are nearly free (300 take 40 ms), a look after a step takes 20 ms: step far, look seldom, and leave room for what the request leaves open.
+The checks run side by side, 20 s each at most; the shortest one runs twice. g.frame counts the frames. Nothing is saved from before. console.log works.
+Look at the screen, not at the game's variables: a game whose variables are right can still draw it wrong.
+Any SCRIPT ERROR fails the check it happens in. GAME/verify can be:  #!/bin/sh
+                                                                     exec godotcheck "$(dirname "$0")"

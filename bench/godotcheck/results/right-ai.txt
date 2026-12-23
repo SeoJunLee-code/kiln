@@ -1,0 +1,8 @@
+| game | checks | hold | seconds | the same twice | the same twice with its own clock and chance |
+|---|---|---|---|---|---|
+| bowling | 8 | 6 | 7.0 | 8/8 | 8/8 |
+| first-person-maze | 9 | 9 | 5.0 | 9/9 | 9/9 |
+| frogger | 9 | 8 | 6.0 | 9/9 | 9/9 |
+| memory-cards | 8 | 8 | 7.5 | 8/8 | 4/8 |
+| pinball | 8 | 8 | 4.1 | 8/8 | 8/8 |
+| snake | 10 | 10 | 6.1 | 10/10 | 0/10 |

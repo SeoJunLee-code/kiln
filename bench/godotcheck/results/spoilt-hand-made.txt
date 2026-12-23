@@ -1,0 +1,74 @@
+caught snake main.gd:49 (judge's check 5) 5.3 s  score += 1 -> 
+         line 7,19,26: blue squares: 0, wanted 1
+caught memory-cards main.gd:17 (judge's check 10) 6.7 s  var some := range(6) -> seed(7)
+	var some := range(6)
+         line 11: not so: a new game gives another order: green,yellow,blue,green / green,yellow,blue,green / green,yellow,blue,green / green,yellow,blue,green
+caught bowling main.gd:132 (judge's check 8) 4.9 s  if frame > 3: -> if frame > 9:
+         line 14,12,13,25,26: patches of the magenta bar after three frames: 0, wanted 1
+caught pinball main.gd:43 (judge's check 6) 5.1 s  kick := 0.0) -> bool: -> kick := 0.0) -> bool:
+	if kick > 0:
+		return false
+         line 8,9,12: not so: the ball hits a bumper, and the bar grows
+caught frogger main.gd:28 (judge's check 1) 11.6 s, line named  Rect2(280, 150, 400, 50) -> Rect2(280, 150, 400, 30)
+         line 22: not so: cyan bar of 200 x 40 on the title screen
+caught frogger board.gd:30 (judge's check 2) 9.5 s  var frog := Vector2(460 -> var frog := Vector2(420
+         line 7,11,12,17,24: x of the frog in column 10, in a new game: 420, wanted 460 (4 off at most)
+caught frogger main.gd:7 (judge's check 3) 9.4 s  if not e.pressed or e.echo: -> if not e.pressed:
+         line 8: x, Left down for 60 steps: 100, wanted 420 (2 off at most)
+caught frogger board.gd:42 (judge's check 4) 9.7 s  -75.0 if i % 2 else 75.0 -> 75.0
+         line 8: x, Up down for 10 steps: 380, wanted 460 (2 off at most)
+caught frogger board.gd:41 (judge's check 5) 10.7 s  spots(4, 250, i * 60) -> spots(3, 250, i * 60)
+         line 10: not so: gap in row 3 from 80 to 160, it is 360
+caught frogger board.gd:96 (judge's check 6) 12.4 s  elif here.rects() -> elif false and here.rects()
+         line 9,12,23: still not so after 150 frames: { const f = await g.seen('green'); return f.length === 1 && f[0].cy > 465; }
+caught frogger board.gd:94 (judge's check 7) 12.9 s  or not here.rects().any(func(r: Rect2) -> bool: return frog.x > r.position.x + 4 and frog.x < r.end.x - 4) -> 
+         line 7,10: still not so after 150 frames: { const f = await g.seen('green'); return f.length === 1 && f[0].cy > 465; }
+caught frogger board.gd:93 (judge's check 8) 10.8 s  frog.x += here.speed * delta -> 
+         line 12: not so: found a way over the road and the river
+caught frogger board.gd:79 (judge's check 9) 13.9 s  new_frog()
+			over -> over
+         line 11: still not so after 150 frames: { const f = await g.seen('green'); return f.length === 1 && f[0].cy > 465; }
+caught frogger board.gd:80 (judge's check 10) 14.3 s  over = not full.has(false) -> 
+         line 12: still not so after 150 frames: bar(g, 'magenta')
+caught first-person-maze main.gd:150 (judge's check 1) 5.5 s, line named  Rect2(280, 150, 400, 50) -> Rect2(280, 150, 400, 30)
+         line 38,40: not so: the cyan bar on the title screen is at least 200 x 40, it is 400 x 30
+caught first-person-maze main.gd:125 (judge's check 2) 4.8 s  Input.get_axis("ui_left", "ui_right") * TURN -> (Input.get_axis("ui_left", "ui_right") + 0.2) * TURN
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught first-person-maze main.gd:7 (judge's check 3) 4.7 s  TURN := PI / 2 -> TURN := PI / 4
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught first-person-maze main.gd:6 (judge's check 4) 4.9 s  WALK := 3.0 -> WALK := 2.0
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught first-person-maze main.gd:6 (judge's check 4) 4.7 s  WALK := 3.0 -> WALK := 4.0
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught first-person-maze main.gd:127 (judge's check 5) 6.0 s  player.move_and_slide() -> player.move_and_collide(player.velocity * delta)
+         line 27,28,39,40: patches of red after the player with the key came against the door: 1, wanted 0
+caught first-person-maze main.gd:131 (judge's check 6) 6.4 s  has_key = true
+		key.visible = false -> has_key = true
+         line 26,33: yellow in the maze after the key is taken: 1, wanted 0
+caught first-person-maze main.gd:132 (judge's check 7) 6.4 s  if has_key and door: -> if door:
+         line 27: red patches after walking against the door without the key for 2 s: 0, wanted 1
+caught first-person-maze main.gd:106 (judge's check 8) 6.2 s  has_key = false
+	key.visible = true -> key.visible = true
+         line 27,28,39,40: patches of yellow at the start of the new game: 1, wanted 0
+caught snake main.gd:78 (judge's check 1) 5.7 s, line named  Rect2(280, 150, 400, 50) -> Rect2(280, 150, 400, 30)
+         line 24: not so: cyan bar of 200 x 40 on the title screen
+caught snake main.gd:65 (judge's check 3) 4.8 s  if n % 8 == 0 -> if n % 9 == 0
+         line 7,19,26: not so: new food is on a free cell, it is at 10,0
+MISSED snake main.gd:43 (judge's check 7) 5.7 s  or rest.has(head) -> 
+caught memory-cards main.gd:89 (judge's check 1) 5.9 s, line named  draw_rect(Rect2(280, 150, 400, 50), Color("20D0FF")) -> draw_rect(Rect2(280, 150, 400, 30), Color("20D0FF"))
+         line 24,26: not so: cyan bar of 200 x 40 on the title screen
+caught memory-cards main.gd:75 (judge's check 3) 6.9 s  BACK.has_point(e.position) -> false
+         line 9: still not so after 60 frames: buttons(g)
+caught memory-cards main.gd:20 (judge's check 6) 6.4 s  cards.assign(some + some) -> cards.assign(some + some.slice(1) + [some[1]])
+         line 10,13: cards in magenta: 1, wanted 2
+caught bowling main.gd:104 (judge's check 2) 3.7 s  second = false
+	score = 0 -> second = false
+	score = 1
+         line 7,21: patches of green at the start of a game: 1, wanted 0
+caught bowling main.gd:92 (judge's check 4) 4.4 s  p.mass = 1.5 -> p.freeze = true
+         line 8,12,13: not so: pins fell and knocked over others: 2 to 10 counted, 0
+caught pinball main.gd:31 (judge's check 2) 4.0 s  balls = 3 -> balls = 4
+         line 11: green squares after 3 s without Space: 4, wanted 3
+caught pinball main.gd:74 (judge's check 8) 12.6 s  Vector2(-(p.y - HINGE[i].y), p.x - HINGE[i].x) * w) -> Vector2.ZERO)
+         line 10: not so: a flipper shoots the ball at least 120 pixels up; tries: 74, 14, 28, 34, 89, 60, 37, 16
+caught 32 of 33; its own verify 0; line named without a past 4/32, with one 32/32; slowest 14.3 s
