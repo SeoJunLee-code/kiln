@@ -738,23 +738,23 @@ SCREEN
 makes a unit a pixel of a 960 x 540 view. Drawn in this order:
 solids, the rest, what has vel, each as made, words last; sprite layer=1 over all that.
 A label shows {who.comp.field}; Coins:_% the n of a tally on it. pin needs no pos.
-A label with no box is written above its pos: leave room. crop on the board: what has vel is
+A label with no box goes above its pos: leave room. crop on the board: what has vel is
 drawn only inside it. Show score, turn and keys in play.
 In 2D a box with no sprite or part (solid, vel, button ...) is not drawn.
 Title, game and end, a scene each; Enter goes on:
-entity start   in title.kiln, and in over.kiln
+entity start   in title.kiln and over.kiln
   pin center 0 1
   box 5 1.2
   sprite color=teal
   label Enter
   button start load:game.kiln key=enter
-entity lives   in game.kiln; dead may come from a trigger or w.emit too
+entity lives   in game.kiln; dead: from a trigger or w.emit too
   pin top-left 1 1
   label Lives_%
   tally hurt 3 -1 then=dead
 entity over
   when dead load:over.kiln
-Or one scene and a script with a mode. reset:all as an action begins it anew.
+Or one scene and a script with a mode. The action reset:all begins it anew.
 
 TILES  rows under the tiles line, 4 spaces in, a character a cell, '.' empty
 entity map
@@ -767,7 +767,7 @@ One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
 
 SCRIPTS  for rules components cannot say: use ./file.ts
 ${TOPICS.script.text}
-rand() repeats when a scene opens again: mix in w.tick of a key press.
+rand() repeats when a scene opens again: mix in a key press's w.tick.
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N   A overlaps B by N
@@ -786,7 +786,7 @@ export default (c) => { c.row(1, (p) => {
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
 (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
-NAME.input is played by test; NAME.CASE.input is another play, its own expects in it.
+NAME.input is played by test; NAME.CASE.input is another play with its own expects.
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 apply ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact, once), then check + test of folder file=
@@ -815,12 +815,12 @@ OUTPUT
 ok ... / fail ... the last line
 pass|FAIL file:line EXPECT -- what happened
 E CODE file:line message (hint: ...) all at once: fix all
-fix {"edits":[..]}  sure fixes: apply them as is
+fix {"edits":[..]}  sure fixes: give them to apply as is
 W CODE file message  runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply the scene with expects saying what "working" means; fix what it reports
-   (and solve's) before a look.
+   (and solve's) before opening a look picture.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal, draws
    the furthest try: fix it there.
 3. done, then look once at each scene.
