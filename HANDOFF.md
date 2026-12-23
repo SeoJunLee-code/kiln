@@ -8,7 +8,7 @@
 - **API 키**: 12-21 동작 확인. 계획 `docs/APIKEY-2026-12-18.ko.md`, 지출은 `answer.json`의 usd를 HANDOFF 누계에.
 - **자동 병합 범위(2026-12-18 사용자)**: 코드·사이트·README는 통과 조건을 먼저 적고 CI가 통과하면 병합. 사용자 확인은 외부 공개·후원 계좌·돈·되돌리기 어려운 삭제뿐. CI 검사 `prbody`와 `node scripts/reverts.ts`가 지킨다.
 - **깨우기 예약**: `trig_01UNrDCVx9iBDUa4Tto7qnkr`(12-23 15:45 UTC, 하나만).
-- **작업자(보고는 허브 20, 나머지는 `hub.ts list`)**: 목표 문서와 잠금 `…SGAnC63xQEm2t9vwp`, 완성 시험 `…RzSEsrwbQs9AjmDxP`, Godot 위 검증 층 `…SBKaSFYzYHocKTzQj`, 값·시간 원인 표 `…QzBq6JhqtMmpnxQtk`(다음: AI 인터페이스 재설계), 그림 #568 `…QsMZM39tkKfe4PLEa`, #569 `…Sh9TZpoCprmEW6pYE`. 물리는 #566·#569까지만. 검토자 R의 기록은 안 엶.
+- **작업자(보고는 허브 20, 나머지는 `hub.ts list`)**: 목표 문서와 잠금 `…SGAnC63xQEm2t9vwp`, 완성 시험 `…RzSEsrwbQs9AjmDxP`, Godot 위 검증 층 `…SBKaSFYzYHocKTzQj`, 값·시간 원인 표 `…QzBq6JhqtMmpnxQtk`(헤맴 112개 $1.57 고치기, 다시 채점), **AI 인터페이스 재설계** `…Qd5pNBJPdfkZxHDj7`(목표 게임당 $0.12), 그림 #568 `…QsMZM39tkKfe4PLEa`, #569 `…Sh9TZpoCprmEW6pYE`. 물리는 #566·#569까지만. 검토자 R의 기록은 안 엶.
 - **결정(12-19 사용자)**: 2D 물리 품질(서브스텝·반복 수)은 낮추지 않는다. 2D 기본 Box2D·빌드 싣기 진행. 3D는 Box3D 포크·재설계 허용.
 - **규칙(유효)**: "맞음"은 말하지 않는다. 모델 없이 문장을 읽는 프로그램은 더 넓히지 않는다. 꼼수 금지 8개(`docs/STRUCTURE-2026-12-22.ko.md`). **사용자에게 묻는 것**: 외부 공개, 돈 드는 실험 하나하나, main 구조 교체, 물리 품질·검증 기준 낮추기.
 - **바로 할 일(허브 20)**: 열한 분야를 함께, AI 전용으로(12-21 23:57 사용자, `docs/GOALS-2026-12-22.ko.md`의 순서). 큰 임무 셋과 재는 법은 `docs/MISSIONS-2026-12-22.ko.md`. **허브의 문서 커밋과 병합하지 않는 가지는 제목에 `[skip ci]`, squash 글에는 남기지 않는다.** PR에서 CHANGELOG.md를 고치지 않고 본문 칸에 적는다.

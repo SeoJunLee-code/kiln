@@ -1276,6 +1276,13 @@
       "lane": "godot-layer",
       "state": "active",
       "id": "session_013tULnSBKaSFYzYHocKTzQj"
+    },
+    {
+      "title": "The AI's interface, designed again: a game and its checks written once and proved in one call, at half the web's money ($0)",
+      "kind": "core",
+      "lane": "interface",
+      "state": "active",
+      "id": "session_013tULnQd5pNBJPdfkZxHDj7"
     }
   ]
 }
