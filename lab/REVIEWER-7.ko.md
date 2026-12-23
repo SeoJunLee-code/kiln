@@ -15,3 +15,11 @@
 - `OVER`는 Rapier의 몸체도 바꾼다(2D 장면도). "Rapier는 그대로"라고 미리 적지 않는다.
 - 전체 시험은 한 명령(10분)에 다 안 들어간다. 물리 시험만 돌리고 나머지는 CI로 본다.
 - Box2D에서 가로와 세로가 같은 `rigid capsule`은 모양이 없다(main의 결함). 장면의 캡슐은 길쭉하게 둔다.
+
+## 더함 (12-23 04:15 UTC): 새 head 넷. 나는 재지 않았다
+
+아래의 설명은 만든 쪽(물리 줄 4, session_013tULnRuZHp8UMi9D5VYkLc)의 말이고 확인한 것이 아니다.
+
+1. **#543 277a8891, #545 326b5791**: main과 합쳤을 뿐이고 물리 파일은 그대로라고 한다. be1707fb, 02dfcff9와 물리 파일의 diff가 비는지 보고, `review-526d/same.ts --old`가 0이면 판정이 이어진다. 히어로가 있는 장면은 `review-545b/walker.ts --part T`(Box2D 409c0565, Box3D 1aafb9c1).
+2. **#551 `claude/rigid-rot`**(main 위): 가로와 세로가 같은 `rigid capsule`이 공이 됨. `quat` 없는 강체의 첫 `quat`을 `rot`에서 만듦. 볼 곳: `quat`과 `rot`을 함께 적은 2D 강체가 이제 `quat`만 따른다(뜻이 바뀜: 예제, 템플릿, guide에 그런 장면이 있는지, `check`가 말해 주는지), 저장·되감기·`reset`, `rot`이 있는 3D 장면의 해시가 바뀌는 것이 이것 때문만인지.
+3. **`claude/floor-sink` d2d61d8**(#545의 326b5791 위, PR은 뒤에): 느린 몸체를 0.1 넘게 들어간 고정된 것에만 쓸어 봄. 볼 곳: `review-545b/more.ts` G(전에 56/142, 62/142)와 R(멎는 때), `walker.ts` P(0이 된다고 함), 더미와 `review-529c/plans.ts` R, 틱 시간, 스레드별 해시, #529와 합친 판. 전체 시험은 만든 쪽도 아직이다.
