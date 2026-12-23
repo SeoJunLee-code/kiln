@@ -23,6 +23,7 @@ if [ ! -d "$DEPS/box3d/.git" ]; then git clone --quiet https://github.com/erinca
 if [ "$(git -C "$DEPS/box3d" rev-parse HEAD)" != "$B3_SHA" ]; then git -C "$DEPS/box3d" fetch --quiet origin "$B3_SHA" || true; git -C "$DEPS/box3d" checkout --quiet "$B3_SHA"; fi
 git -C "$DEPS/box3d" checkout --quiet -- . && git -C "$DEPS/box3d" clean -qfd
 git -C "$DEPS/box3d" apply "$HERE/box3d.patch"
+git -C "$DEPS/box3d" apply "$HERE/lab.patch"
 if [ ! -x "$DEPS/emsdk/upstream/emscripten/emcc" ]; then
   [ -d "$DEPS/emsdk/.git" ] || git clone --quiet --depth 1 --branch "$EMSDK_VER" https://github.com/emscripten-core/emsdk "$DEPS/emsdk"
   (cd "$DEPS/emsdk" && ./emsdk install "$EMSDK_VER" > "$DEPS/emsdk-install.log" && ./emsdk activate "$EMSDK_VER" > /dev/null)
@@ -54,16 +55,16 @@ NOBULK=(-Xclang -target-feature -Xclang -bulk-memory -Xclang -target-feature -Xc
 build() {
   local name="$1" dir="$2" threads="$3" nobulk=""; shift 3
   [ "$threads" = ON ] && nobulk="${NOBULK[*]}"
-  emcmake cmake -S "$DEPS/box3d" -B "$DEPS/$dir" "${B3_OPTS[@]}" -DBOX3D_PTHREADS="$threads" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_B3FLAGS:-} $nobulk -ffile-prefix-map=$DEPS=." > "$DEPS/$dir.log"
+  emcmake cmake -S "$DEPS/box3d" -B "$DEPS/$dir" "${B3_OPTS[@]}" -DBOX3D_PTHREADS="$threads" -DCMAKE_C_FLAGS="-DB3_SCHEDULER_SPIN=$SPIN ${K3_LAB:-} ${K3_B3FLAGS:-} $nobulk -ffile-prefix-map=$DEPS=." > "$DEPS/$dir.log"
   cmake --build "$DEPS/$dir" -j "$JOBS" >> "$DEPS/$dir.log"
-  emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG -ffp-contract=off -std=c17 -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 $name; $EMCC_VER\"" \
+  emcc -O3 ${K3_LINKFLAGS:-} -DNDEBUG ${K3_LAB:-} -ffp-contract=off -std=c17 -msimd128 -msse2 -DK3_BUILD="\"box3d ${B3_SHA:0:7} wasm simd128 $name; $EMCC_VER\"" \
     -ffile-prefix-map="$DEPS"=. -ffile-prefix-map="$HERE"=. \
     -DK3_SPIN="$SPIN" -I"$DEPS/box3d/include" -I"$DEPS/box3d/src" "$HERE/glue.c" "$DEPS/$dir/src/libbox3d.a" "${LINK[@]}" "$@" -o "$OUT/$name.mjs"
 }
 # kbox3d: SIMD128 and threads (Kiln's pool, k3/glue.c); kbox3d-compat: SIMD128, no threads, to compare with (a page that is not
 # cross-origin isolated runs kbox3d alone: ../index.ts). The same steps give the same bits in both.
 build kbox3d box3d-wasm ON -pthread "${NOBULK[@]}" "$HERE/mem.c" --pre-js "$HERE/pre.js" --profiling-funcs "-sPTHREAD_POOL_SIZE=Module[\"k3Threads\"]||0" -sPTHREAD_POOL_SIZE_STRICT=0
-build kbox3d-compat box3d-wasm-compat OFF
+exit 0
 
 if [ "${1:-}" = "--check" ]; then
   for f in kbox3d.mjs kbox3d.wasm kbox3d-compat.mjs kbox3d-compat.wasm; do

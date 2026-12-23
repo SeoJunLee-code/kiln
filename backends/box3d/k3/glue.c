@@ -120,6 +120,91 @@ static int stepWorkers = 1;
 #define K3_SPIN 20000
 #endif
 
+static pthread_t mainOne;
+#ifdef K3_DIAG
+// Where a thread was not running (or one block took so long): the clock is read at every block and every 64 turns of a wait.
+#define GAPS 8192
+static double gaps[GAPS * 5];
+static _Atomic int gapCount;
+static pthread_t who[8];
+static double lastAt[8];
+static int lastTag[8];
+static int mine( void )
+{
+	pthread_t me = pthread_self();
+	for ( int i = 0; i < 8; ++i )
+		if ( who[i] == me )
+			return i;
+	return -1;
+}
+void k3Mark( int tag )
+{
+	int i = mine();
+	if ( i < 0 )
+		return;
+	double t = emscripten_get_now(), from = lastAt[i];
+	if ( from != 0 && t - from > 1.0 )
+	{
+		int n = __c11_atomic_fetch_add( &gapCount, 1, __ATOMIC_SEQ_CST );
+		if ( n < GAPS )
+		{
+			double* g = gaps + 5 * n;
+			g[0] = i, g[1] = lastTag[i], g[2] = tag, g[3] = from, g[4] = t;
+		}
+	}
+	lastAt[i] = t;
+	lastTag[i] = tag;
+}
+/** The thread is about to sleep (or the main one to leave the step): the time until its next mark is not a gap. */
+static void k3Rest( void )
+{
+	int i = mine();
+	if ( i >= 0 )
+		lastAt[i] = 0;
+}
+K3 double* k3_gaps( void )
+{
+	scratch[0] = gapCount < GAPS ? gapCount : GAPS;
+	gapCount = 0;
+	return gaps;
+}
+#else
+#define k3Mark( t ) (void)0
+#define k3Rest() (void)0
+#endif
+#ifdef K3_NAP
+static _Atomic int naps;
+static _Atomic int napped;
+/** A solver worker with nothing to do for a while gives its core back until the next stage (never the page's main thread, which may not wait). */
+void k3Nap( _Atomic uint32_t* at, uint32_t seen )
+{
+	if ( pthread_self() == mainOne )
+		return;
+	k3Rest();
+	naps += 1;
+	if ( *at == seen )
+		__builtin_wasm_memory_atomic_wait32( (int*)at, (int)seen, -1 );
+	naps -= 1;
+	napped += 1;
+}
+void k3Rouse( _Atomic uint32_t* at )
+{
+	if ( naps > 0 )
+		__builtin_wasm_memory_atomic_notify( (int*)at, 32 );
+}
+K3 int k3_napped( void )
+{
+	int n = napped;
+	napped = 0;
+	return n;
+}
+#else
+K3 int k3_napped( void )
+{
+	return 0;
+}
+#endif
+
 static int runOne( void )
 {
 	int n = taskCount;
@@ -129,7 +214,9 @@ static int runOne( void )
 		int expected = 1;
 		if ( t->status != 1 || !__c11_atomic_compare_exchange_strong( &t->status, &expected, 2, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST ) )
 			continue;
+		k3Mark( 7 );
 		t->fcn( t->ctx );
+		k3Mark( 8 );
 		t->status = 3;
 		return 1;
 	}
@@ -139,17 +226,23 @@ static int runOne( void )
 static void* threadMain( void* arg )
 {
 	(void)arg;
+#ifdef K3_DIAG
+	who[(int)(intptr_t)arg] = pthread_self();
+#endif
 	for ( ;; )
 	{
 		int seen = epoch;
 		for ( int spin = 0; spin < K3_SPIN; ++spin )
 		{
+			if ( ( spin & 15 ) == 0 )
+				k3Mark( 9 );
 			if ( runOne() )
 			{
 				spin = 0;
 				seen = epoch;
 			}
 		}
+		k3Rest();
 		sleepers += 1;
 		if ( epoch == seen )
 			__builtin_wasm_memory_atomic_wait32( (int*)&epoch, seen, -1 );
@@ -182,8 +275,13 @@ static void finishTask( void* userTask, void* user )
 {
 	(void)user;
 	Task* t = (Task*)userTask;
+	int turns = 0;
 	while ( t->status != 3 )
+	{
+		if ( ( ++turns & 15 ) == 0 )
+			k3Mark( 10 );
 		runOne();
+	}
 }
 
 /** Threads for the pool, so that it has `n` with the caller (never fewer than before). */
@@ -192,7 +290,7 @@ K3 void k3_threads( int n )
 	while ( poolSize < n && poolSize < 32 )
 	{
 		pthread_t th;
-		if ( pthread_create( &th, NULL, threadMain, NULL ) != 0 )
+		if ( pthread_create( &th, NULL, threadMain, (void*)(intptr_t)poolSize ) != 0 )
 			break;
 		pthread_detach( th );
 		poolSize += 1;
@@ -346,6 +444,12 @@ K3 void k3_world_step( int w, float dt, int substeps )
 #ifdef __EMSCRIPTEN_PTHREADS__
 	// Every task of the last step has finished: the slots are used again.
 	taskCount = 0;
+	mainOne = pthread_self();
+#ifdef K3_DIAG
+	who[0] = mainOne;
+	lastAt[0] = 0;
+	k3Mark( 11 );
+#endif
 	stepWorkers = b3World_GetWorkerCount( world->id );
 #endif
 	// The block follows the bodies that moved, written by Box3D's step itself (kilnMoved); a body asleep did not
@@ -353,6 +457,10 @@ K3 void k3_world_step( int w, float dt, int substeps )
 	b3KilnMoved = kilnMoved;
 	stepping = world;
 	b3World_Step( world->id, dt, substeps );
+#ifdef __EMSCRIPTEN_PTHREADS__
+	k3Mark( 12 );
+	k3Rest();
+#endif
 	// One that fell asleep in this step is read again: asleep, it has no speed.
 	b3BodyEvents ev = b3World_GetBodyEvents( world->id );
 	for ( int i = 0; i < ev.moveCount; ++i )

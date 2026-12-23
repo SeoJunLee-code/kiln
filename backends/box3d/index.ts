@@ -119,6 +119,7 @@ async function alone(): Promise<Record<string, unknown>> {
 // In Node the pool's threads are started with the module (one less than the threads a step runs on: the caller is one). A
 // page starts them with its first world that is big enough.
 const M = await factory(compat ? {} : { ...(together ? { k3Threads: isNode ? THREADS - 1 : 0, ...(isNode ? {} : { k3Worker: PageWorker }) } : await alone()), wasmMemory: memory });
+const lab = ((globalThis as unknown as { k3lab: unknown }).k3lab = { M, n: 1 }) as { n: number };
 export const BUILD = M.UTF8ToString(M._k3_build());
 // KILN_BOX3D_PROFILE=1: Box3D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX3D_PROFILE ? new Float64Array(23) : null;
@@ -221,6 +222,7 @@ function shapesOf(h: number, b: BodyDesc): void {
 
 /** From now on the world's steps run on n threads, which are started if they are not there yet. */
 function hand(world: number, n: number): number {
+  lab.n = n;
   if (n > 1) M._k3_threads?.(n);
   M._k3_world_workers(world, n);
   return n;

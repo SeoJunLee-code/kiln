@@ -1,0 +1,126 @@
+diff --git a/src/parallel_for.c b/src/parallel_for.c
+index d444fa6..3a15a8d 100644
+--- a/src/parallel_for.c
++++ b/src/parallel_for.c
+@@ -86,6 +86,9 @@ void b3StageDeferredTask( b3StepContext* stepContext, b3TaskType type, b3TaskCal
+ 	b3AtomicStoreInt( &stepContext->treePending, 1 );
+ }
+ 
++#ifdef K3_DIAG
++extern void k3Mark( int tag );
++#endif
+ static void b3ParallelForTrampoline( void* taskContext )
+ {
+ 	b3ParallelForTask* task = (b3ParallelForTask*)taskContext;
+@@ -113,7 +116,13 @@ static void b3ParallelForTrampoline( void* taskContext )
+ 			end = itemCount;
+ 		}
+ 
++#ifdef K3_DIAG
++		k3Mark( 5 );
++#endif
+ 		callback( start, end, workerIndex, context );
++#ifdef K3_DIAG
++		k3Mark( 6 );
++#endif
+ 	}
+ }
+ 
+diff --git a/src/solver.c b/src/solver.c
+index 8191735..77ae3c6 100644
+--- a/src/solver.c
++++ b/src/solver.c
+@@ -1120,6 +1120,17 @@ static inline int GetWorkerStartIndex( int workerIndex, int blockCount, int work
+ 
+ // Execute a stage, which is an array of solver blocks, each controlled with an atomic sync index.
+ // Each worker starts at its home index and sweeps the ring, CAS-claiming any unclaimed blocks.
++#ifdef K3_DIAG
++extern void k3Mark( int tag );
++#define MARK( t ) k3Mark( t )
++#else
++#define MARK( t ) (void)0
++#endif
++#ifdef K3_NAP
++extern void k3Nap( _Atomic uint32_t* at, uint32_t seen );
++extern void k3Rouse( _Atomic uint32_t* at );
++#endif
++
+ static void b3ExecuteStage( b3SolverStage* stage, b3StepContext* context, int previousSyncIndex, int syncIndex, int workerIndex )
+ {
+ 	int completedCount = 0;
+@@ -1148,7 +1159,9 @@ static void b3ExecuteStage( b3SolverStage* stage, b3StepContext* context, int pr
+ 
+ 			// Pass the descriptor by value -- the wrapping b3SyncBlock holds the atomic
+ 			// syncIndex but we only copy .block, so the struct copy never aliases the CAS target.
++			MARK( 1 );
+ 			b3ExecuteBlock( stage, context, blocks[blockIndex].block, workerIndex );
++			MARK( 2 );
+ 			completedCount += 1;
+ 		}
+ 
+@@ -1175,11 +1188,16 @@ static void b3ExecuteMainStage( b3SolverStage* stage, b3StepContext* context, ui
+ 
+ 	if ( blockCount == 1 )
+ 	{
++		MARK( 1 );
+ 		b3ExecuteBlock( stage, context, stage->blocks[0].block, workerIndex );
++		MARK( 2 );
+ 	}
+ 	else
+ 	{
+ 		b3AtomicStoreU32( &context->atomicSyncBits, syncBits );
++#ifdef K3_NAP
++		k3Rouse( (_Atomic uint32_t*)&context->atomicSyncBits );
++#endif
+ 
+ 		int syncIndex = ( syncBits >> 16 ) & 0xFFFF;
+ 		B3_ASSERT( syncIndex > 0 );
+@@ -1188,8 +1206,15 @@ static void b3ExecuteMainStage( b3SolverStage* stage, b3StepContext* context, ui
+ 		b3ExecuteStage( stage, context, previousSyncIndex, syncIndex, workerIndex );
+ 
+ 		// Spin waiting for thieves to finish
++#ifdef K3_DIAG
++		int turns = 0;
++#endif
+ 		while ( b3AtomicLoadInt( &stage->completionCount ) != blockCount )
+ 		{
++#ifdef K3_DIAG
++			if ( ( ++turns & 63 ) == 0 )
++				MARK( 4 );
++#endif
+ 			b3Pause();
+ 		}
+ 
+@@ -1411,6 +1436,9 @@ static void b3SolverTask( void* taskContext )
+ 
+ 		// Signal workers to finish
+ 		b3AtomicStoreU32( &context->atomicSyncBits, UINT_MAX );
++#ifdef K3_NAP
++		k3Rouse( (_Atomic uint32_t*)&context->atomicSyncBits );
++#endif
+ 
+ 		B3_ASSERT( stageIndex == context->jointSolveStage );
+ 		return;
+@@ -1426,8 +1454,22 @@ static void b3SolverTask( void* taskContext )
+ 		// todo improve this spinner
+ 		uint32_t syncBits;
+ 		int spinCount = 0;
++#if defined( K3_DIAG ) || defined( K3_NAP )
++		int turns = 0;
++#endif
+ 		while ( ( syncBits = b3AtomicLoadU32( &context->atomicSyncBits ) ) == lastSyncBits )
+ 		{
++#if defined( K3_DIAG ) || defined( K3_NAP )
++			++turns;
++#endif
++#ifdef K3_DIAG
++			if ( ( turns & 63 ) == 0 )
++				MARK( 3 );
++#endif
++#ifdef K3_NAP
++			if ( turns > K3_NAP )
++				k3Nap( (_Atomic uint32_t*)&context->atomicSyncBits, lastSyncBits );
++#endif
+ 			if ( spinCount > 5 )
+ 			{
+ 				b3Yield();
