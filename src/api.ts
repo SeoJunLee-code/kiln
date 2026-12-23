@@ -1,4 +1,4 @@
-import { ONE, div, fmtFx, fx, mul/*sines*/, sinCos/*/sines*/, tickShare } from './fx.ts';
+import { ONE, div, fmtFx, fx, mul, tickShare } from './fx.ts';
 import type { Mods } from './run.ts';
 import { defineComponent } from './world.ts';
 import type { Field, System } from './world.ts';
@@ -15,16 +15,14 @@ export interface Kiln {
   div: typeof div;
   fmtFx: typeof fmtFx;
   tickShare: typeof tickShare;
-  /** [sin, cos] of an angle in fixed-point degrees, as fixed-point: the same integers on every machine, as Math.sin's are not. */
-  sinCos: typeof sinCos;
 }
 
 /** Build the script API; registered systems are collected into `mods`. No Node APIs, so it also runs in a browser. */
 export const makeApi = (mods: Mods): Kiln => ({
   component: defineComponent,
   system: (fn, stage = 'pre') => void mods[stage].push(fn),
-  ONE, fx, mul, div, fmtFx, tickShare/*sines*/, sinCos/*/sines*/,
-} as Kiln);
+  ONE, fx, mul, div, fmtFx, tickShare,
+});
 
 // The script API's version: a script may say `export const api = N`. Without it a script gets
 // the current API; an older one gets what API_STEPS make of the current one (see KILN in scene.ts).

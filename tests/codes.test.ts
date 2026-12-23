@@ -25,7 +25,7 @@ K105 scene.ts set.ts vary.ts
 K107 scene.ts set.ts
 K110 expect.ts run.ts scene.ts
 K112 cli.ts scene.ts
-K121 load.ts preflight.ts try.ts
+K121 load.ts try.ts
 K122 load.ts serve.ts try.ts
 K124 commands.ts try.ts
 K125 branch.ts commands.ts fuzz.ts playtest.ts

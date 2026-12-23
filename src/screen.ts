@@ -309,7 +309,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
     const quat = turned(id);
     const hw = u(b.w) / 2, hh = u(b.h) / 2, k = Math.min(hw, hh), pts = sp?.mesh || world.has(id, 'round') || !world.has(id, 'poly') ? [] : cornersOf(world, id);
     const rim = sp?.mesh ? [] : world.has(id, 'round') ? Array.from({ length: 32 }, (_, i) => (i * Math.PI) / 16).flatMap((a) => [Math.sign(Math.round(Math.cos(a) * 1e6)) * (hw - k) + k * Math.cos(a), Math.sign(Math.round(Math.sin(a) * 1e6)) * (hh - k) + k * Math.sin(a)]) : pts.map((c, i) => c - (i % 2 ? hh : hw));
-    solids.push({ id, c: middle(id), half: [hw, hh, u(b.d) / 2], ...(rim.length ? { rim } : {}), ...(quat ? { q: quat } : {}), color: sp?.alpha === 0 ? 'transparent' : css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
+    solids.push({ id, c: middle(id), half: [hw, hh, u(b.d) / 2], ...(rim.length ? { rim } : {}), ...(quat ? { q: quat } : {}), color: css(color === 'white' ? (world.has(id, 'solid') ? '#59616e' : '#d7dbe2') : color) });
   }
   const e = world.get(eyeId, 'eye')!, target = middle(eyeId);
   const a = ((u(e.turn) || 0) * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
@@ -367,8 +367,6 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
       if (at && a > 0) scr.items.push((b.item = { id: b.id, kind: 'image', ...at, color: b.color, picture: pictureOf(b.sign.image!), ...(b.grid ? { grid: b.grid } : {}), ...(a < 1 ? { alpha: a } : {}), depth: far(b.sign), order: scr.items.length }));
       continue;
     }
-    // Of no colour (transparent, or at alpha 0): not drawn (web/view3.ts).
-    if (b.color === 'transparent') continue;
     // Eight corners, turned about the middle, y flipped, projected; the item is their screen box.
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, front = 0;
     for (let k = 0; k < 8; k++) {

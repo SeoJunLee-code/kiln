@@ -85,11 +85,10 @@ defineComponent('trigger', 'emits event when target (name or #tag) starts overla
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')/*exit*/, f('exit', 'str', '')/*/exit*/]);
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
-// layer (2D, the part `layer`) is which is drawn over which (src/view2.ts `inOrder`).
 // alpha and parallax (2D) are the parts `alpha` and `parallax`: a game that names neither carries neither field. They are
 // explained in `guide ui` (a tween fades a sprite), not in the core's line for sprite. `flat` (3D, the part `sign`) is in `guide sign`.
-defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color, transparent: not drawn. image: svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box. layer (2D): 1 over the rest, -1 under; at 0 solids, others, then what has vel',
-  [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*//*sign*/, f('flat', 'int', 0)/*/sign*//*layer*/, f('layer', 'int', 0)/*/layer*/]);
+defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image: svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
+  [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*//*sign*/, f('flat', 'int', 0)/*/sign*/]);
 /*play*/for (const x of registry.get('sprite')!.fields) if (['alpha', 'parallax', 'flat'].includes(x.name)) x.hide = true;/*/play*/
 defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision turns with it, movers excepted (guide shapes)',
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
