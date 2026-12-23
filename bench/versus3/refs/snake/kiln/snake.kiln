@@ -1,0 +1,46 @@
+# Snake. 1 unit = 40 pixels: the camera shows 24 x 13.5 units and the board is at 2, 1.25.
+world hz=60
+use ./snake.ts
+
+entity eye
+  pos 12 6.75
+  camera 24 13.5
+entity ground
+  pos 2 1.25
+  box 20 12
+  sprite color=#23262d
+entity game
+  snake
+entity bar
+  pos 7 3.75
+  box 10 1.25
+  sprite color=#20D0FF
+entity said
+  pos 12 7.5
+  font 1
+  label Snake color=#dddddd
+entity hint
+  pos 12 9
+  font 0.6
+  label Enter_to_start color=#999999
+
+prefab head
+  pos 0 0
+  box 0.8 0.8
+  sprite color=#FFE020
+prefab part
+  pos 0 0
+  box 0.8 0.8
+  sprite color=#20D040
+  tag part
+prefab food
+  pos 0 0
+  box 0.7 0.7
+  sprite color=#FF2020
+prefab pip
+  pos 0 0.4
+  box 0.4 0.4
+  sprite color=#3050FF
+  tag pip
+
+expect at 5 game.snake.mode == 0
