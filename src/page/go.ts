@@ -38,12 +38,13 @@ export class Eyes {
     if (!this.server) { this.server = createServer((q, r) => { const path = (q.url ?? '/').split('?')[0].slice(1) || 'index.html', d = this.files.get(path); if (d === undefined) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': path.endsWith('.html') ? 'text/html' : /\.m?js$/.test(path) ? 'text/javascript' : path.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'cache-control': 'no-store' }); r.end(d); }); await new Promise<void>((ok) => this.server!.listen(0, '127.0.0.1', ok)); this.server.unref(); this.port = (this.server.address() as { port: number }).port; }
     return `http://127.0.0.1:${this.port}/`;
   }
-  /** Moments of the game side by side, painted by the browser as the player's is: four at half their size, or nine at a third. */
+  /** Moments of the game side by side, painted by the browser as the player's is: four at half their size, or six at a third. */
   async sheet(files: Map<string, string | Buffer>, shots: Shot[]): Promise<Buffer> {
     const cols = shots.length > 4 ? 3 : 2, w = 960 / cols, h = w * 9 / 16, high = Math.ceil(shots.length / cols) * h, all = new Map(files);
     all.set('shots.json', JSON.stringify(shots));
     all.set('sheet.html', `<!doctype html><body style="margin:0;background:#555"><script type="module">
-import { again, solidsOn } from './engine/web/page.js';
+import { again, letters, solidsOn } from './engine/web/page.js';
+await letters();
 const shots = await (await fetch('./shots.json')).json(), all = document.createElement('canvas'), c = all.getContext('2d'), W = ${w}, H = ${h}; all.width = 960; all.height = ${high}; all.style.display = 'block'; document.body.append(all);
 const back = document.createElement('canvas'), solids = solidsOn(back);
 shots.forEach((s, i) => { const x = (i % ${cols}) * W, y = Math.floor(i / ${cols}) * H, front = document.createElement('canvas'); front.width = W * 2; front.height = H * 2; const f = front.getContext('2d'); f.scale(W / 480, W / 480); c.fillStyle = '#000'; c.fillRect(x, y, W - 1, H - 1); c.imageSmoothingQuality = 'high';
@@ -89,7 +90,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     const keys = [...new Set(ready(src, false).words.flatMap((w, i, all) => (w.k === 's' && /^(on|hit)$/.test(all[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k) && k !== 'escape').slice(0, 6);
     const script: [string, number, number][] = [['enter', 1, 3], ...keys.map((k, i): [string, number, number] => [k, 10 + i * 17, 24 + i * 17 + i])], files = pageFiles(src);
     const part = (is: (of: string) => boolean): Shot[] => j.shots.filter((s) => is(s.of)), usual = (of: string): boolean => /^(title|over|play, |where line)/.test(of);
-    const shots = [...part((of) => /^where line/.test(of)), ...part((of) => of === 'title'), ...part((of) => /^play/.test(of)), ...part((of) => !usual(of)), ...part((of) => of === 'over')].slice(0, 9), wants = !!o.eyes && o.picture !== false && shots.length > 0;
+    const shots = [...part((of) => /^where line/.test(of)), ...part((of) => of === 'title'), ...part((of) => /^play/.test(of)), ...part((of) => of === 'over'), ...part((of) => !usual(of))].slice(0, 6), wants = !!o.eyes && o.picture !== false && shots.length > 0;
     let blind = '';
     const looks = (async (): Promise<Buffer | undefined> => {
       if (!o.eyes || (!wants && o.page === false)) return undefined;
@@ -111,7 +112,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
       const all = found.flatMap((x) => x!.missed).filter((m) => m.rank).sort((a, b) => b.rank - a.rank || b.other - a.other || a.line - b.line), seen = new Set<number>(), top = all.filter((m) => !seen.has(m.line) && seen.add(m.line)).slice(0, 6), pale = tried - caught - all.length;
       said.push(`${caught} of ${tried - pale} slips put into the game on purpose were noticed by a check.${top.length ? ' NOT CHECKED, these were not:' : ''}`, ...top.map((m) => `  ${m.line}: ${m.how}  in  ${m.near}`));
     }
-    else if (ms && j.checks.some((c) => c.ok)) said.push('NOT CHECKED: whether the checks would notice a slip in the game (no time was left to try one).');
+    else if (ms && j.checks.some((c) => c.ok)) said.push('NOT CHECKED: whether the checks would notice a slip in the game (no time was left to try one that shows).');
     if (process.env.KILN_PAGE_TIMES) said.push(`judge ${Math.round(j.ms)} ms, slips ${Math.round(ms)} ms, picture and page ${Math.round(seen)} ms`);
     if (blind) said.push(blind);
     said.push(`(${((performance.now() - began) / 1000).toFixed(1)} s)`);
