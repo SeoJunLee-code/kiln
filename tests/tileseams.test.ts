@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ONE } from '../src/fx.ts';
 import { freeLink, loadBackend, physicsHash } from '../src/physics.ts';
-import type { Backend, BodyDesc } from '../src/physics.ts';
-import { sync } from '../src/rigid.ts';
+import type { Backend, BodyDesc, TilePiece } from '../src/physics.ts';
+import { sync, tileKey } from '../src/rigid.ts';
 import { parseScene } from '../src/scene.ts';
+import { MODELS } from '../src/shapes.ts';
 import { step } from '../src/sim.ts';
 import { restore, save } from '../src/net.ts';
 import type { World } from '../src/world.ts';
@@ -110,9 +111,9 @@ for (const on of ['box2d', 'box3d', 'rapier']) {
   });
 }
 
-test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid and few crates are stopped; one a hair thin holds', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid and no crate is stopped; one a hair thin holds', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
   await loadBackend('box3d');
-  // The top is made up of several broad pieces: there was a gap where two met, and their sides stopped a crate.
+  // (Of several broad bodies the top had gaps where two met, and their sides stopped a crate.)
   const floor = Array.from({ length: 12 }, (_, z) => Array.from({ length: 30 }, (_, x) => ((x % 6 === 4 && z % 5 === 0) || (z === 0 && x % 3 === 0) ? '.' : '#')).join(''));
   const go = (ground: string, body: string, v: number, z: number, depth = 1): number[] => {
     const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${ground.replace('DEEP', `${depth}`)}entity c\n  pos 1.75 -0.5 ${z - 0.25}\n  box 0.5 0.5 0.5\n  rigid ${body}\n  vel ${v} 0 0.05\n`).world, out: number[] = [];
@@ -128,13 +129,104 @@ test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid
     if (go(tiles, 'friction=0', v, z).at(-2)! < 1.75 + 0.6 * 18) stopped++;
     for (const depth of [1 / 128, 1 / 32, 1 / 16]) assert.ok(go(tiles, '', v, z, depth).at(-1)! < 0, `through a floor ${depth} thick`);
   }
-  // (With a body for each cell: 24. It was 5 when this was written.)
-  assert.ok(stopped <= 8, `${stopped} of 24 crates were stopped`);
+  // (With a body for each cell: 24. With broad bodies that overlap: 5.)
+  assert.equal(stopped, 0, `${stopped} of 24 crates were stopped`);
+});
+
+test('tiles (box3d): a crate stays by the very edge of a floor plan, lies level over a hole a hair smaller, falls down a shaft of its own size, and comes out of a floor it starts in', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  const plan = ['######.#', '########', '########', '###.####', '########', '#######.'];
+  const rest = (x: number, y: number, z: number, size: number, ticks = 240): number => {
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(plan, ' plane=xz depth=1')}entity c\n  pos ${x - size / 2} ${y - size} ${z - size / 2}\n  box ${size} ${size} ${size}\n  rigid\n`).world;
+    for (let t = 0; t < ticks; t++) step(w);
+    const low = at(w, 'c', 'pos', 'y') + size;
+    freeLink(w);
+    return low;
+  };
+  // (Its middle this far in from the edge: with a rim drawn in by 0.05 all of these fell.)
+  for (const size of [0.4, 0.8, 1.5]) for (const e of [0.01, 0.02, 0.04]) for (const [x, z] of [[e, 2.5], [8 - e, 2.5], [3.5, 6 - e]]) assert.ok(Math.abs(rest(x, 0, z, size)) < 0.01, `a crate of ${size}, ${e} in from the edge at ${x}, ${z}`);
+  for (const size of [1.01, 1.05, 1.09]) assert.ok(Math.abs(rest(3.5, 0, 3.5, size)) < 0.01, `a crate of ${size} over a hole of 1 sank`);
+  assert.ok(rest(3.5, -0.2, 3.5, 1) > 2, 'a crate as wide as the hole stuck in it');
+  // Its middle under the floor's face: the triangles there hold it no more, what fills them does.
+  for (const into of [0.3, 0.42, 0.5]) assert.ok(Math.abs(rest(1.5, into, 2.5, 0.8)) < 0.03, `put down ${into} into the floor`);
+});
+
+test('tiles (box3d): a small thing that a crate falls on is not left in the floor, and a crate that comes from a solid or a model as high as the tiles goes on', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  let seed = 3;
+  const rnd = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, f = (v: number): string => v.toFixed(4);
+  // What fills the floor lies 0.15 under its face: once its middle was under the face, a thing of 0.1 was held by nothing down to there, and stayed (3 of these 180).
+  for (const body of ['', 'ball', 'capsule']) for (let k = 0; k < 60; k++) {
+    const size = 0.05 + 0.15 * rnd(), tall = body === 'capsule' ? 2 * size : size, x = 3 + 2 * rnd(), z = 3 + 2 * rnd();
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(Array(8).fill('########'), ' plane=xz depth=1')}entity c\n  pos ${f(x)} ${f(-tall)} ${f(z)}\n  box ${f(size)} ${f(tall)} ${f(size)}\n  rigid ${body}\nentity on\n  pos ${f(x - 0.4 + 0.2 * rnd())} ${f(-1.4 - tall)} ${f(z - 0.4 + 0.2 * rnd())}\n  box 1 1 1\n  rigid density=${k % 2 ? 1 : 20}\n  vel 0 ${f(2 + 20 * rnd())} 0\n`).world;
+    for (let t = 0; t < 40; t++) step(w);
+    w.despawn(w.ids.get('on')!);
+    for (let t = 0; t < 90; t++) step(w);
+    const low = at(w, 'c', 'pos', 'y') + tall / 2;
+    assert.ok(low < 0, `${body || 'crate'} ${k} of ${f(size)}: its middle is ${low} under the top`);
+    freeLink(w);
+  }
+  // Even one that lies on what fills the floor, whole under its face, comes out: nothing but that is near it.
+  for (const body of ['', 'ball', 'capsule']) for (const size of [0.05, 0.06, 0.08, 0.1]) {
+    const tall = body === 'capsule' ? 1.4 * size : size, w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(Array(8).fill('########'), ' plane=xz depth=1')}entity c\n  pos 3.3 ${f(0.148 - tall)} 3.4\n  box ${size} ${f(tall)} ${size}\n  rigid ${body}\n`).world;
+    for (let t = 0; t < 90; t++) step(w);
+    const low = at(w, 'c', 'pos', 'y') + tall;
+    assert.ok(Math.abs(low) < 0.02, `${body || 'crate'} of ${size}: it lies ${low} under the top`);
+    freeLink(w);
+  }
+  // A corner of the tiles that is only near pushed at what went over it: of 40 crates 9 from a solid were held up, and 5 from a model.
+  const flat = { pts: Float32Array.from([0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]), tris: Uint32Array.from([0, 2, 1, 0, 3, 2]) };
+  MODELS.set('flat', flat as never);
+  const floors = ['  solid\n', '  sprite mesh=flat\n  rigid mesh\n'];
+  for (const from of floors) for (let k = 0; k < 40; k++) {
+    const size = [0.5, 1, 2][k % 3], v = 3 + 6 * rnd(), a = (rnd() - 0.5) * 0.6, turn = 90 * (rnd() - 0.5);
+    const go = (ground: string): number => {
+      const w = parseScene(`world hz=${[30, 60, 120][k % 4 % 3]} gravity=0,20 physics=box3d\n${EYE}${ground}entity c\n  pos ${f(9 - size)} ${-size} ${f(5 - size / 2)}\n  box ${size} ${size} ${size}\n  rigid friction=0.1\n  rot ${f(turn)} 0 y\n  vel ${f(v * Math.cos(a))} 0 ${f(v * Math.sin(a))}\n`).world;
+      for (let t = 0; t < 2 * w.hz; t++) step(w);
+      const x = at(w, 'c', 'pos', 'x') - 9 + size;
+      freeLink(w);
+      return x;
+    };
+    const way = go(`entity a\n  pos 0 0 0\n  box 30 1 10\n${floors[0]}`), got = go(`entity a\n  pos 0 0 0\n  box 10 1 10\n${from}entity b\n  pos 10 0 0\n  tiles solid=# plane=xz depth=1\n${'    ####################\n'.repeat(10)}`);
+    assert.ok(got > 0.8 * way, `${from.trim()}, crate ${k} of ${size} at ${f(v)}: ${got} of ${way}`);
+  }
+});
+
+test('tiles (box3d): a ball or a capsule put down on the seam of two triangles stays there', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  // The triangle beside held it by the seam and not under its middle: it rolled off, ever faster to 0.017 a second.
+  for (const body of ['ball', 'capsule']) for (const off of [0, 0.002]) {
+    let more = '';
+    const put: [number, number][] = [], tall = body === 'ball' ? 0.4 : 0.6;
+    for (let i = 1; i < 30; i++) for (let j = 1 + i % 3; j < 30; j += 3) {
+      const x = i / 2 + off, z = j / 2 + off;
+      more += `entity b${put.length}\n  pos ${(x - 0.2).toFixed(3)} ${-tall} ${(z - 0.2).toFixed(3)}\n  box 0.4 ${tall} 0.4\n  rigid ${body}\n`;
+      put.push([x, z]);
+    }
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(Array(16).fill('#'.repeat(16)), ' plane=xz depth=1')}${more}`).world;
+    for (let t = 0; t < 180; t++) step(w);
+    put.forEach(([x, z], i) => { const far = Math.hypot(at(w, `b${i}`, 'pos', 'x') + 0.2 - x, at(w, `b${i}`, 'pos', 'z') + 0.2 - z); assert.ok(far < 0.001, `a ${body} at ${x}, ${z} went ${far}`); });
+    freeLink(w);
+  }
+});
+
+test('tiles (box3d): over ground that is slippery in places a body goes on at the same height, and a crate straight on', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  const plan = Array.from({ length: 8 }, (_, z) => Array.from({ length: 24 }, (_, x) => ((x + (z % 3)) % 7 < 3 ? '~' : '#')).join(''));
+  for (const body of ['friction=0', 'ball']) for (const v of [0.7, 3, 12]) for (const z of [2.2, 3.4]) {
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}entity map\n  pos 0 0 0\n  surface friction=0.05 chars=~\n  tiles solid=#~ plane=xz\n${plan.map((r) => `    ${r}\n`).join('')}entity c\n  pos 2 -1 ${z}\n  box 1 1 1\n  rigid ${body}\n  vel ${v} 0 0\n`).world;
+    let high = 0;
+    for (let t = 0; t < (18 / v) * 60; t++) { step(w); high = Math.max(high, -1 - at(w, 'c', 'pos', 'y')); if (at(w, 'c', 'pos', 'x') > 21) break; }
+    // (A ball that rolls has more grip on one ground than on the other, and may bear off a little.)
+    assert.ok(high < 0.01 && Math.abs(at(w, 'c', 'pos', 'z') - z) < (body === 'ball' ? 0.3 : 0.1), `${body} at ${v}, row ${z}: ${high} up, ${at(w, 'c', 'pos', 'z') - z} aside`);
+    if (body !== 'ball') assert.ok(at(w, 'c', 'pos', 'x') > 19, `stopped at ${at(w, 'c', 'pos', 'x')}`);
+    freeLink(w);
+  }
 });
 
 test('tiles (box3d): on a floor plan of steps and lanes balls and stacks put down stay where they are', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
   await loadBackend('box3d');
-  // Broad pieces that meet along part of a side only: a slope there that nothing lay over set balls rolling, some off the map.
+  // (Of broad bodies that slope where they meet: a slope that nothing lay over set balls rolling, some off the map.)
   const plan = Array.from({ length: 24 }, (_, z) => Array.from({ length: 24 }, (_, x) => ((x - z > -4 && x - z < 4) || (x - z > 9 && x - z < 14) ? '#' : '.')).join(''));
   for (const off of [0, 0.21, 0.42, 0.63, 0.84, 1.05]) {
     const full = (x: number, z: number): boolean => [-0.3, 0.3].every((a) => [-0.3, 0.3].every((b) => plan[Math.floor(z + b)]?.[Math.floor(x + a)] === '#'));
@@ -201,50 +293,85 @@ test('tiles: the bodies of any map cover it to its faces, none sticks out, and n
   }
 });
 
-test('tiles, 3D: every place of the top of a floor plan is under the level part of some piece, and none sticks out; changed, they are those of the new map', () => {
+// On Box3D the bodies of a map in a 3D scene are the skin of its cells, made in the backend: read back from it.
+test('tiles (box3d): the skin of any map covers each face of its cells once and nothing else, knows of each edge what the map has beside it, and changed is that of the new map', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
   let seed = 11;
   const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % 65521 % n;
-  for (let run = 0; run < 150; run++) {
-    const R = 2 + rnd(8), C = 2 + rnd(8), fill = 30 + rnd(68), g = Array.from({ length: R }, () => Array.from({ length: C }, () => rnd(100) < fill));
-    const rows = (): string[] => g.map((r) => r.map((c) => (c ? '#' : '.')).join('')), full = (x: number, z: number): boolean => g[Math.floor(z)]?.[Math.floor(x)] ?? false;
-    const world = (): World => parseScene(`world physics=box3d\n${EYE}${mapOf(rows(), ' plane=xz')}`).world;
-    const w = world(), { bodies, backend } = laid(true);
-    sync(w, backend);
+  for (let run = 0; run < 120; run++) {
+    // (Every eighth may be larger than one piece of a map, 16 cells.)
+    const most = run % 8 ? 9 : 34, R = 1 + rnd(most), C = 1 + rnd(most), fill = 25 + rnd(76), ice = run % 3 ? 0 : 50, flat = run % 2 === 0;
+    const g = Array.from({ length: R }, () => Array.from({ length: C }, () => (rnd(100) >= fill ? '.' : rnd(100) < ice ? '~' : '#')));
+    const rows = (): string[] => g.map((r) => r.join('')), cell = (a: number, b: number): string => g[Math.floor(b)]?.[Math.floor(a)] ?? '.';
+    const world = (): World => parseScene(`world physics=box3d gravity=0,20\n${EYE}entity map\n  pos 0 0 0\n${ice ? '  surface friction=0.1 chars=~\n' : ''}  tiles solid=#~ depth=1${flat ? ' plane=xz' : ''}\n${rows().map((r) => `    ${r}\n`).join('')}entity far\n  pos 0 -900 0\n  box 1 1 1\n  rigid\n`).world;
+    // Its triangles, by body: along a row, down the rows, into the depth.
+    const skin = (w: World): Map<number, Float32Array> => new Map([...w.link!.maps.get(w.ids.get('map')!)!.ids].map((n) => [n, w.link!.world.triangles!(tileKey(w.ids.get('map')!, n))]));
+    const w = world();
+    step(w);
     for (let change = 0; change < 2; change++) {
-      if (change) { const r = rnd(R), c = rnd(C); g[r][c] = !g[r][c]; w.get(w.ids.get('map')!, 'tiles')!.rows = rows().join('\n'); sync(w, backend); }
-      const says = `run ${run}, change ${change}:\n${rows().join('\n')}\n`, level: number[][] = [];
-      for (const b of bodies.values()) {
-        // From where to where it is as high as the top (0; y grows down), and all of it.
-        const h = b.hull ? b.hull[0] : [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [x * b.half[0], -b.half[1], z * b.half[2]])), at = (k: number, top: boolean): number[] => { const v: number[] = []; for (let i = 0; i < h.length; i += 3) if (!top || b.at[1] + h[i + 1] < 1e-9) v.push(b.at[k] + h[i + k]); return v; };
-        const xs = at(0, true), zs = at(2, true), X = at(0, false), Z = at(2, false);
-        if (xs.length) level.push([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]);
-        for (let z = Math.min(...Z) + 0.01; z < Math.max(...Z); z += 0.2) for (let x = Math.min(...X) + 0.01; x < Math.max(...X); x += 0.2) assert.ok(full(x, z), `${says}a body in the empty cell at ${x}, ${z}`);
+      if (change) { g[rnd(R)][rnd(C)] = '.#~'[rnd(ice ? 3 : 2)]; w.get(w.ids.get('map')!, 'tiles')!.rows = rows().join('\n'); step(w); }
+      const says = `run ${run}, change ${change}, ${flat ? 'xz' : 'xy'}:\n${rows().join('\n')}\n`, tris: { ch: string; p: number[][]; angle: number[]; axis: number; to: number }[] = [];
+      for (const [n, all] of skin(w)) for (let i = 0; i < all.length; i += 12) {
+        const p = [0, 1, 2].map((k) => { const [x, y, z] = all.subarray(i + 3 * k, i + 3 * k + 3); return flat ? [x, z, y] : [x, y, z]; });
+        // The axis it faces along, and which way (its corners go round it the other way in the mirror that a floor plan's axes are).
+        const u = [0, 1, 2].map((k) => p[1][k] - p[0][k]), v = [0, 1, 2].map((k) => p[2][k] - p[0][k]), c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const axis = c.reduce((m, x, k) => (Math.abs(x) > Math.abs(c[m]) ? k : m), 0);
+        tris.push({ ch: (n & 15) === 5 ? '~' : '#', p, angle: [...all.subarray(i + 9, i + 12)], axis, to: Math.sign(c[axis]) * (flat ? -1 : 1) });
       }
-      for (let z = 0.03; z < R; z += 0.094) for (let x = 0.03; x < C; x += 0.094) {
-        // (The rim is 0.05 of a cell in.)
-        if (![-0.06, 0, 0.06].every((a) => [-0.06, 0, 0.06].every((b) => full(x + a, z + b)))) continue;
-        assert.ok(level.some(([x0, x1, z0, z1]) => x >= x0 - 1e-6 && x <= x1 + 1e-6 && z >= z0 - 1e-6 && z <= z1 + 1e-6), `${says}nothing level at ${x}, ${z}`);
-        // Away from the rim well inside one: where two level parts only met, a slow crate tipped into the floor as it went from one to the next.
-        if ([-0.11, 0, 0.11].every((a) => [-0.11, 0, 0.11].every((b) => full(x + a, z + b)))) assert.ok(level.some(([x0, x1, z0, z1]) => x > x0 + 0.04 && x < x1 - 0.04 && z > z0 + 0.04 && z < z1 - 0.04), `${says}only the edge of a level part at ${x}, ${z}`);
+      const within = (t: { p: number[][]; axis: number }, q: number[]): boolean => {
+        const [i, j] = [0, 1, 2].filter((k) => k !== t.axis), s = t.p.map((a, k) => { const b = t.p[(k + 1) % 3]; return (b[i] - a[i]) * (q[j] - a[j]) - (b[j] - a[j]) * (q[i] - a[i]); });
+        return s.every((x) => x > 0) || s.every((x) => x < 0);
+      };
+      const by = Map.groupBy(tris, (t) => `${t.axis} ${t.to} ${Math.round(t.p[0][t.axis])}`);
+      const cover = (axis: number, to: number, q: number[]): string => (by.get(`${axis} ${to} ${q[axis]}`) ?? []).filter((t) => within(t, q)).map((t) => t.ch).join('');
+      for (let b = 0; b < R; b++) for (let a = 0; a < C; a++) {
+        const ch = g[b][a], own = ch === '.' ? '' : ch;
+        for (const [x, y] of [[0.503, 0.471], [0.0123, 0.31], [0.9871, 0.7123], [0.29, 0.0117], [0.713, 0.9891]]) for (const d of [0, 1]) assert.equal(cover(2, d ? 1 : -1, [a + x, b + y, d]), own, `${says}broad face ${d} at ${a + x}, ${b + y}`);
+        for (const [da, db] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) for (const along of [0.0131, 0.517, 0.9877]) {
+          const q = da ? [a + (da + 1) / 2, b + along, 0.437] : [a + along, b + (db + 1) / 2, 0.437];
+          assert.equal(cover(da ? 0 : 1, da + db, q), cell(a + da, b + db) === '.' ? own : '', `${says}side at ${q}`);
+        }
       }
-      const fresh = laid(true);
-      sync(world(), fresh.backend);
-      assert.deepEqual([...bodies].sort((a, b) => a[0] - b[0]), [...fresh.bodies].sort((a, b) => a[0] - b[0]), says);
+      // Past each edge the cells go on: flat, or bent in where one is in front too. Nothing there: it bends away (also where another cell touches by the corner alone).
+      for (const t of tris) t.p.forEach((a, k) => {
+        const b = t.p[(k + 1) % 3], far = t.p[(k + 2) % 3], [i, j] = [0, 1, 2].filter((x) => x !== t.axis), q = a.map((x, n) => (x + b[n]) / 2), edge = [b[i] - a[i], b[j] - a[j]], long = Math.hypot(edge[0], edge[1]), out = [edge[1] / long, -edge[0] / long];
+        if (out[0] * (far[i] - q[i]) + out[1] * (far[j] - q[j]) > 0) { out[0] *= -1; out[1] *= -1; }
+        q[i] += 0.03 * out[0]; q[j] += 0.03 * out[1];
+        const full = (z: number): boolean => { const r = q.slice(); r[t.axis] += z * t.to; return r[2] > 0 && r[2] < 1 && cell(r[0], r[1]) !== '.'; };
+        assert.equal(Math.sign(t.angle[k]), full(-0.03) ? (full(0.03) ? -1 : 0) : 1, `${says}the edge at ${q}, facing ${t.to} along ${t.axis}: ${t.angle[k]}`);
+      });
+      const v = world();
+      step(v);
+      assert.deepEqual([...skin(w)].sort((a, b) => a[0] - b[0]), [...skin(v)].sort((a, b) => a[0] - b[0]), says);
+      freeLink(v);
     }
+    freeLink(w);
   }
 });
 
 test('tiles: a cell broken in a large map makes a few bodies anew, not the map', () => {
   const n = 120, rows = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => (r % 10 === 0 || c % 10 === 0) && r % 10 !== 5 && c % 10 !== 5 ? '#' : '.').join(''));
   for (const deep of [false, true]) {
-    const w = parseScene(`world physics=${deep ? 'box3d' : 'box2d'}\n${deep ? EYE : ''}${mapOf(rows, deep ? ' plane=xz' : '')}`).world, { bodies, made, backend } = laid(deep);
+    const w = parseScene(`world physics=${deep ? 'box3d' : 'box2d'}\n${deep ? EYE : ''}${mapOf(rows, deep ? ' plane=xz' : '')}`).world, { bodies, made, backend } = laid(deep), cells: number[] = [];
+    // (Box3D makes a body of all cells of a piece of the map in a 3D scene: how many cells it is asked to make anew.)
+    const tiles = (_: unknown, pieces: TilePiece[]): void => { for (const p of pieces) { made.push(p.key); cells.push(p.n * p.h); assert.ok(!bodies.has(p.key), 'a key given twice'); bodies.set(p.key, {} as BodyDesc); } };
+    if (deep) Object.assign((backend as unknown as { create(): object }).create(), { tiles });
+    const of = (): number => cells.splice(0).reduce((a, b) => a + b, 0);
     sync(w, backend);
-    assert.ok(bodies.size > 500);
-    made.length = 0;
+    // (A piece without a solid cell has no body.)
+    if (deep) assert.ok(of() > 0.9 * n * n); else assert.ok(bodies.size > 500);
     const t = w.get(w.ids.get('map')!, 'tiles')!;
-    t.rows = rows.map((r, i) => (i === 50 ? `${r.slice(0, 53)}.${r.slice(54)}` : r)).join('\n');
-    sync(w, backend);
-    assert.ok(made.length > 0 && made.length < 12, `${made.length} of ${bodies.size}`);
+    // In the middle of a piece, and at a corner where four meet.
+    for (const [r, c] of [[50, 53], [80, 48]]) {
+      made.length = 0;
+      t.rows = rows.map((q, i) => (i === r ? `${q.slice(0, c)}${q[c] === '#' ? '.' : '#'}${q.slice(c + 1)}` : q)).join('\n');
+      sync(w, backend);
+      assert.ok(made.length > 0 && made.length < 12, `${made.length} of ${bodies.size}`);
+      if (deep) assert.ok(of() <= (n * n) / 8);
+      t.rows = rows.join('\n');
+      sync(w, backend);
+      of();
+    }
     made.length = 0;
     sync(w, backend);
     assert.equal(made.length, 0);

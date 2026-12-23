@@ -28,7 +28,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = 'e25a06be';
+const PINNED = '77e47c98';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -127,6 +127,19 @@ test('box2d: one thread and four, and the build without SIMD, give the same hash
     return r.stdout.trim();
   });
   assert.deepEqual(runs, [PINNED, PINNED, PINNED, PINNED]);
+});
+
+// 2026-12-22 (#498's review): a plain memory's arrays are empty once it is made anew, and a tick that kept one over a call into the
+// module read nothing from then on: a page's game went another way than headless.
+test('box2d: no array of the module\'s memory is kept over a call into it (made anew after every second call, the same hash)', { skip }, () => {
+  const of = (env: Record<string, string>): string => {
+    const r = spawnSync(process.execPath, [root('tests/fixtures/shaken.ts'), 'box2d'], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const want = of({});
+  assert.match(want, /^(\w{8}) \1$/, 'the run and one from its saved state');
+  assert.equal(of({ KILN_BOX2D_BUILD: 'compat', SHAKE: '1' }), want);
 });
 
 test('box2d: a crate given a speed along the floor slides to a stop', { skip }, () => {

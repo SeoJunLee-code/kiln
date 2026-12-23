@@ -11,7 +11,7 @@
 // memory; a world with PAR_MIN dynamic bodies or more then solves each step on all K (a smaller one costs more
 // to hand out than it saves). The hash does not change. KILN_BOX2D_BUILD=compat loads the build without SIMD
 // or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
-// both (src/build.ts): a cross-origin isolated page (kiln serve, kiln desktop, a host that sends COOP and COEP)
+// both (src/build.ts): a cross-origin isolated page (kiln desktop, kiln build --isolate, a host that sends COOP and COEP)
 // runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
 import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 
@@ -43,7 +43,7 @@ interface Kb {
   kb_world_create(gx: number, gy: number, threaded: number): number; kb_world_threads(w: number): void;
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
-  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number, walker: number): number;
+  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, walker: number, user: number): void;
   kb_filter(categoryLow: number, categoryHigh: number, maskLow: number, maskHigh: number): void; kb_body_filter(i: number, wg: number): void;
   kb_body_destroy(i: number, wg: number): void;
@@ -164,8 +164,25 @@ export function halfTurn(c: number, s: number, to: Float64Array | number[], at: 
   else { let z = Math.sqrt((1 - c) / 2); if (s < 0) z = -z; to[at] = z; to[at + 1] = s / (2 * z); }
 }
 
+/** The same as `hull2` of the four corners of a shape that bends the same way at each (going round, or the last two the other way about): most
+ * bodies of a tile map, of which a large one makes thousands in its first tick. Nothing for any other four points. */
+function four(p: number[]): number[] | undefined {
+  for (const k of [2, 3]) {
+    const [ax, ay, bx, by] = p, cx = p[2 * k], cy = p[2 * k + 1], dx = p[10 - 2 * k], dy = p[11 - 2 * k];
+    const a = (bx - ax) * (cy - by) - (by - ay) * (cx - bx), b = (cx - bx) * (dy - cy) - (cy - by) * (dx - cx), c = (dx - cx) * (ay - dy) - (dy - cy) * (ax - dx), d = (ax - dx) * (by - ay) - (ay - dy) * (bx - ax);
+    if (!(a > 0 && b > 0 && c > 0 && d > 0) && !(a < 0 && b < 0 && c < 0 && d < 0)) continue;
+    const q = a > 0 ? [ax, ay, bx, by, cx, cy, dx, dy] : [ax, ay, dx, dy, cx, cy, bx, by];
+    // From the leftmost on, of two the one with the lesser y.
+    let m = 0;
+    for (let i = 2; i < 8; i += 2) if (q[i] < q[m] || (q[i] === q[m] && q[i + 1] < q[m + 1])) m = i;
+    return m ? q.slice(m).concat(q.slice(0, m)) : q;
+  }
+  return undefined;
+}
 /** A convex hull of points (x, y), counter-clockwise, at most 8 corners (Box2D's limit): the corners that add least are left out. */
 function hull2(pts: number[]): number[] {
+  const quick = pts.length === 8 ? four(pts) : undefined;
+  if (quick) return quick;
   const p: [number, number][] = [];
   for (let i = 0; i < pts.length; i += 2) p.push([pts[i], pts[i + 1]]);
   p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -388,17 +405,17 @@ function wrap(s: State): BackendWorld {
       X.kb_body_filter(b.index1, b.wg);
       filterBy();
     },
-    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift = false): { dist: number; key: number } | null {
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets): { dist: number; key: number } | null {
       if (as) filterBy(as);
-      // For a mover with `body` the box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box, as
+      // The box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box, as
       // the box3d backend's `cast`, where it says why. The face ahead then stops `NEAR - SLOP` too late, which the way is made longer by and
-      // the answer less; and it goes two slops on, as it finds what is round that much later than what is flat. A lift is told what it always
-      // was, 5 mm too little of a crate and too much of a ball: it lives by it (docs/BOX2D-MOVERS-2026-12-22.ko.md), till #382.
-      const x = lift ? 0 : Math.min(NEAR, half[0] / 2), y = lift ? 0 : Math.min(NEAR, half[1] / 2), late = lift ? 0 : Math.max(0, (dir[0] ? x : y) - SLOP), way = lift ? max : max + late + 2 * SLOP;
+      // the answer less; and it goes two slops on, as it finds what is round that much later than what is flat.
+      const x = Math.min(NEAR, half[0] / 2), y = Math.min(NEAR, half[1] / 2), late = Math.max(0, (dir[0] ? x : y) - SLOP), way = max + late + 2 * SLOP;
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
-      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1], +!lift), h = scratch();
+      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1]);
       if (as) filterBy();
+      const h = scratch(); // (after the last call into the module)
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
@@ -451,7 +468,7 @@ function wrap(s: State): BackendWorld {
       }
       return sum;
     },
-    touching(key: number, lift = false): { key: number; j: number[] }[] {
+    touching(key: number): { key: number; j: number[] }[] {
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg);
       if (!n) return NONE;
       const h = scratch();
@@ -460,10 +477,9 @@ function wrap(s: State): BackendWorld {
         const r = S + 8 * i, aMine = keyOf.get(h[r]) === key;
         // The other body: skipped unless dynamic.
         if (h[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
-        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = lift ? h[r + 6] : h[r + 7];
-        // The normal points from A to B, so what B gives A goes against it, and what A gives B along it. A lift is told
-        // what it always was, the last sub-step's and the wrong way about (as with `cast`), till #382.
-        const sign = aMine === lift ? 1 : -1;
+        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 7];
+        // The normal points from A to B, so what B gives A goes against it, and what A gives B along it.
+        const sign = aMine ? -1 : 1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
         t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;

@@ -87,7 +87,7 @@ const NEEDS: Record<string, { modules: string[]; wasm?: string; glue?: string; s
   '3d': { modules: ['web/view3', 'web/gpu', 'web/gl', 'web/arm'] }, gltf: { modules: ['web/gltf', 'web/meshopt'] }, sound: { modules: ['web/audio'] }, shapes: { modules: ['src/shapes'] },
   post: { modules: ['web/post'] }, env: { modules: ['web/sky'] }, cascade: { modules: ['web/cascade'] }, cluster: { modules: ['web/cluster'] }, cull: { modules: ['web/cull'] }, shade: { modules: ['web/shade'] },
   box2d: { modules: ['src/rigid', 'src/flat', 'backends/box2d/index'], wasm: 'backends/box2d/kbox2d-compat.wasm', start: 'backends/box2d/index' },
-  box3d: { modules: ['src/rigid', 'src/flat', 'backends/box3d/index', 'backends/box3d/kbox3d-compat.mjs'], wasm: 'backends/box3d/kbox3d-compat.wasm', start: 'backends/box3d/index' },
+  box3d: { modules: ['src/rigid', 'src/flat', 'backends/box3d/index', 'backends/box3d/kbox3d.mjs'], wasm: 'backends/box3d/kbox3d.wasm', start: 'backends/box3d/index' },
   rapier: { modules: ['src/rigid', 'src/flat', 'backends/rapier/index'], wasm: `${DIST}.wasm`, glue: `${DIST}.mjs`, start: 'backends/rapier/index' },
 };
 
