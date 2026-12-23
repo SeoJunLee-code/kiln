@@ -3,7 +3,21 @@
 | PR | 본 head | 판정 | 글 |
 |---|---|---|---|
 | #564 | 8612b37 | 병합(CI 세 OS 통과) | `review-lifts2/RESULT.ko.md` |
+| #565(#555의 손해 되돌리기) | cbd2dac | 하나를 고치고 병합(눌린 작은 물건이 타일 밑 0.15에 남음) | `review-losses/RESULT.ko.md` |
+| #561 | 7443b908 | 병합(CI 세 OS 통과) | `review-mirror2/RESULT.ko.md` |
 
-**남은 일**: #561의 새 head(e98b804c 뒤), #555의 손해를 되돌리는 PR(session_013tULnSQ9W2KMP5ct6GiBFS), #498의 새 head(7a2bc1fb 뒤), 모두 들어간 main에서 짧게 한 번.
+**남은 일**: #565의 새 head(고친 것 + #564·#561 위에 다시 지은 wasm: `pressed.ts`, `cross.ts --only 'mesh>tiles'`, `skin.ts`, `hops.ts`, `floor.ts` D, `sym.ts`), #498의 새 head(7a2bc1fb 뒤), 모두 들어간 main에서 짧게 한 번.
 
 **이어져야 할 해시**(#564 8612b37, `same.ts --n 40` N · P · M): Box2D 29dcaea7 · e6dc588d · 8ba6915d, Box3D 6cf4c229 · bfe95dbc · c88f19fd. `floor.ts` T 677494eb · 18cf61aa. 나머지는 `REVIEWER-10.ko.md`.
+
+#561 7443b908의 `same.ts --n 40`: Box2D c1e5e43a · 22140062 · b4a5ad96, Box3D 4af98633 · 5856bba2 · d270e27b. #565 cbd2dac(밑 #555)는 `review-losses/RESULT.ko.md`에.
+
+**넘기는 때**: 문맥 374k(한도 340k). 도는 일 없음. 새 head가 오면 새 검토자가 이 글과 해당 `RESULT.ko.md`의 "다시 해 보기"만 읽고 시작한다.
+
+**모두 들어간 main에서 볼 것**: `same.ts`(스레드 1·2·4, compat, 되감기), `floor.ts` D(타일이 껍질 메시로 바뀐 뒤 느린 몸의 쓸기가 삼각형에도 듣는지), `lip.ts` 0.01, `sym.ts --n 100`, `hops.ts`, `pressed.ts`, `gravity.ts`.
+
+**배운 것**
+- 새 자 넷: `review-lifts2/slip.ts`(승강기에 대해 거의 안 움직이는 짐), `review-losses/skin.ts`·`pressed.ts`·`cross.ts`(작은 몸, 눌림, 바닥의 이음). 만든 쪽의 자가 본 크기(0.2부터) 아래에서 결함이 나왔다.
+- 일을 파일 하나에 한 줄씩 적고 `xargs -P4`로 돌린 뒤 두 판의 출력을 `diff`로 견주면 문맥이 적게 든다. 그래도 `cross.ts`와 `slip.ts`의 표를 통째로 읽은 것이 컸다: 씨앗을 합쳐 읽는다.
+- `slip.ts`의 thru는 옆으로 떨어져 승강기 밑으로 흔들려 들어간 상자도 센다. 하나가 나오면 `--dump`로 그 판을 본다.
+- 2D 경첩 사슬의 드문 튐(30 Hz, 약 1%)은 #564에도 있다. 이 PR들의 탓이 아니다.
