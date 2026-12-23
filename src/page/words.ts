@@ -62,7 +62,7 @@ export function statements(w: Word[], from: number, to: number): [number, number
       const n = w[j + 1];
       if (j >= to || !n || w[j].t === ';') break;
       if (block && w[j].t === '}' && !/^(else|catch|finally|while)$/.test(n.t)) { if (!(head === 'do' && n.t === 'while')) break; }
-      if (n.line > w[j].line + (w[j].t.match(/\n/g)?.length ?? 0) && !goesOn(w[j], n) && !(block && (w[j].t === ')' || w[j].t === 'else' || /^(else|catch|finally)$/.test(n.t)))) break;
+      if (n.line > w[j].line + (w[j].t.match(/\n/g)?.length ?? 0) && !goesOn(w[j], n) && !(block && ((w[j].t === ')' && w[j].pair > 0 && /^(if|for|while|catch)$/.test(w[w[j].pair - 1].t)) || w[j].t === 'else' || /^(else|catch|finally)$/.test(n.t)))) break;
       j++;
     }
     out.push([first, j]);

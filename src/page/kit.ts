@@ -64,13 +64,14 @@ export class Kit {
     this.names = this.tools();
     const make = compiled ?? compile(src, this.names);
     this.game = make(...Object.values(this.names));
-    this.begin();
-    this.page = this.game.fn.title ? 'title' : 'play';
+    this.open_(io.seed);
     if (!this.game.fn.draw) throw new Error('there is no function draw() (it draws the game while it is played)');
   }
   get state(): Record<string, unknown> { return this.game.get(); }
   has(page: string): boolean { return page in this.game.fn; }
 
+  /** As the program is when it is opened: the same functions, so that a check which holds them goes on with the new game. */
+  open_(seed: number): void { this.random = rows(seed); this.begin(); this.page = this.game.fn.title ? 'title' : 'play'; this.ticks = this.since = 0; this.before = 'title'; }
   private begin(): void { this.timers = []; this.checks = []; this.bodies.free(); this.bodies.gravity = this.three ? [0, -9.8, 0] : [0, 0, 0]; this.solids = []; this.eye = undefined; this.game.new(); }
   private open(page: string): void {
     const to = page === 'back' ? this.before : page;

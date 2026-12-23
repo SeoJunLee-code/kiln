@@ -1,0 +1,7 @@
+10 space down
+12 space up
+expect at 14 ball.ball.fly == 1
+expect at 22 ball.pos.y < 482
+expect event brick by 80
+expect count #brick < 40 at 90
+expect at 90 game.game.score >= 10

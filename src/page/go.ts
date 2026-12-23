@@ -47,7 +47,7 @@ import { again, solidsOn } from './engine/web/page.js';
 const shots = await (await fetch('./shots.json')).json(), all = document.createElement('canvas'), c = all.getContext('2d'); all.width = ${wide}; all.height = ${rows * 270}; all.style.display = 'block'; document.body.append(all);
 const back = document.createElement('canvas'); back.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:270px;z-index:-1'; document.body.append(back); const solids = solidsOn(back);
 shots.forEach((s, i) => { const x = (i % 2) * 480, y = Math.floor(i / 2) * 270, front = document.createElement('canvas'); front.width = 480; front.height = 270; const f = front.getContext('2d'); f.scale(0.5, 0.5); c.fillStyle = '#000'; c.fillRect(x, y, 479, 269);
-  if (s.eye) { solids(s.solids, s.eye, new Map(s.meshes)); c.drawImage(back, x, y, 480, 270); } again(f, s.calls); c.drawImage(front, x, y); c.fillStyle = '#000a'; c.font = '11px sans-serif'; c.fillRect(x, y + 256, c.measureText(s.of).width + 8, 14); c.fillStyle = '#fff'; c.fillText(s.of, x + 4, y + 267); });
+  if (s.eye) { solids(s.solids, s.eye, new Map(s.meshes), 960, 540); c.drawImage(back, x, y, 480, 270); } again(f, s.calls); c.drawImage(front, x, y); c.fillStyle = '#000a'; c.font = '11px sans-serif'; c.fillRect(x, y + 256, c.measureText(s.of).width + 8, 14); c.fillStyle = '#fff'; c.fillText(s.of, x + 4, y + 267); });
 document.body.dataset.done = 1;
 </script>`);
     const b = await this.browser!, page = await b.open(`${await this.at(all)}sheet.html`, { width: wide, height: rows * 270 });
@@ -86,7 +86,7 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     if (j.broken) return { text: `BROKEN  ${j.broken.why}${j.broken.line ? `\n  ${at(j.broken.line)}` : ''}`, code: 2 };
     const keys = [...new Set(ready(src, false).words.flatMap((w, i, all) => (w.k === 's' && /^(on|hit)$/.test(all[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k) && k !== 'escape').slice(0, 6);
     const script: [string, number, number][] = [['enter', 1, 3], ...keys.map((k, i): [string, number, number] => [k, 10 + i * 17, 24 + i * 17 + i])], files = pageFiles(src);
-    const shots = [...j.shots.filter((s) => /fails/.test(s.of)), ...j.shots.filter((s) => s.of === 'title'), ...j.shots.filter((s) => /^play/.test(s.of)).reverse(), ...j.shots.filter((s) => s.of === 'over')].slice(0, 4), wants = !!o.eyes && o.picture !== false && shots.length > 0;
+    const shots = [...j.shots.filter((s) => /fails/.test(s.of)), ...j.shots.filter((s) => s.of === 'title'), ...j.shots.filter((s) => /^play/.test(s.of)), ...j.shots.filter((s) => s.of === 'over')].slice(0, 4), wants = !!o.eyes && o.picture !== false && shots.length > 0;
     let blind = '';
     const looks = (async (): Promise<Buffer | undefined> => {
       if (!o.eyes || !wants && !o.page) return undefined;
@@ -103,8 +103,8 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     said.push(bad.length ? `${j.checks.filter((c) => c.ok).length} of ${j.checks.length} checks hold.` : `Nothing wrong found: ${j.checks.length} checks hold${j.checks.length ? '' : ' (there are none)'}, random keys break nothing.`);
     if (j.checks.length < 1) said.push('NOT CHECKED: anything the request says. Write a check for each of its sentences.');
     if (tried) {
-      const all = found.flatMap((x) => x!.missed).sort((a, b) => Number(b.rules) - Number(a.rules) || b.other - a.other || a.line - b.line), seen = new Set<number>(), top = all.filter((m) => !seen.has(m.line) && seen.add(m.line)).slice(0, 6);
-      said.push(`${caught} of ${tried} slips put into the game on purpose were noticed by a check.${top.length ? ` NOT CHECKED, these were not:` : ''}`, ...top.map((m) => `  ${m.line}: ${m.how}  in  ${m.near}`));
+      const all = found.flatMap((x) => x!.missed).filter((m) => m.rank).sort((a, b) => b.rank - a.rank || b.other - a.other || a.line - b.line), seen = new Set<number>(), top = all.filter((m) => !seen.has(m.line) && seen.add(m.line)).slice(0, 6), pale = tried - caught - all.length;
+      said.push(`${caught} of ${tried - pale} slips put into the game on purpose were noticed by a check.${top.length ? ' NOT CHECKED, these were not:' : ''}`, ...top.map((m) => `  ${m.line}: ${m.how}  in  ${m.near}`));
     }
     if (blind) said.push(blind);
     said.push(`(${((performance.now() - began) / 1000).toFixed(1)} s)`);

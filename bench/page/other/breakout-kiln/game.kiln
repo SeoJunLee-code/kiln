@@ -1,0 +1,54 @@
+use ./breakout.ts
+entity view
+  pos 480 270
+  camera 960 540
+entity back
+  pos 0 0
+  box 960 540
+  sprite color=#14151b layer=-1
+entity game
+  game
+entity end
+  pos 480 200
+  font 60
+  label .
+  sprite color=transparent
+entity lives
+  pos 60 22
+  font 24
+  label balls_3
+entity points
+  pos 900 22
+  font 26
+  label 0
+entity paddle
+  pos 420 500
+  box 120 16
+  sprite color=#ffffff
+entity ball
+  pos 471 482
+  box 18 18
+  round
+  ball
+  sprite color=#22ccee
+prefab brick0
+  pos 0 0
+  box 80 24
+  sprite color=#e8382f
+  tag brick
+prefab brick1
+  pos 0 0
+  box 80 24
+  sprite color=#f08a24
+  tag brick
+prefab brick2
+  pos 0 0
+  box 80 24
+  sprite color=#f2d02c
+  tag brick
+prefab brick3
+  pos 0 0
+  box 80 24
+  sprite color=#38b84a
+  tag brick
+expect at 2 ball.pos.x - paddle.pos.x == 51
