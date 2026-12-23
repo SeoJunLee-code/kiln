@@ -783,7 +783,7 @@ apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}]
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
 test   judge expects. --follow: into the scene a load: opens (guide levels). --before REV|OLD.kiln (also run): first tick it differs
 run    no judging; --ticks N
-look   picture: --tick N --input FILE. MCP detail=low (default: changes only) | full | x,y,w,h | text (no browser)
+look   what the player sees in a window of 960x540 (--size WxH): --tick N --input FILE. MCP detail=low (half size; then changes only) | full | x,y,w,h | text (no browser)
 solve  find an input meeting reach/gone/event, keeping never; --out FILE; --budget S (45); --input FILE: go on from it
 done   check, expects, test, loads, play-through
 play   (CLI) in a browser

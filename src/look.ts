@@ -22,6 +22,8 @@ export interface LookOptions {
   inputFile?: string;
   width?: number;
   height?: number;
+  /** The game has the whole window, as in a build or a link: the picture is width x height. Without it the page's panel takes 340 pixels of the width. */
+  whole?: boolean;
   /** Extra query parameters for the player page, e.g. 'pad'. */
   query?: string;
   /** Let WebGPU present to the canvas as it does for a player, instead of drawing only for the picture. */
@@ -501,6 +503,7 @@ export async function look(sceneFile: string, options: LookOptions = {}): Promis
   }
   const player = await openPlayer(sceneFile, options);
   try {
+    if (options.whole) await player.page.eval("document.body.classList.add('bare')");
     const shot = await player.page.eval<{ renderer: string; png: string; tick: number; hash: string }>(
       `(async () => { const hash = kiln.runTo(${tick}); const s = await kiln.shot(); return { ...s, tick: kiln.world.tick, hash }; })()`);
     const png = Buffer.from(shot.png.slice(shot.png.indexOf(',') + 1), 'base64');
@@ -547,6 +550,9 @@ export async function lookCommand(sceneFile: string, out: string | undefined, op
   return { text: `${describe(sceneFile, seen)}image ${out ?? basename(file)} bytes=${seen.png.length}\n`, code: 0 };
 }
 
+/** The window `look` shows a game in when no size is asked for: as wide as most are, and as `playtest` has it. */
+export const VIEW = '960x540';
+
 /** A picture the MCP server has sent before, kept to send only what changed the next time. */
 export interface Seen { picture: Picture; call: number; tick: number }
 
@@ -567,6 +573,8 @@ export async function lookAnswer(a: Record<string, unknown>, call: number, seen:
   const detail = typeof a.detail === 'string' ? a.detail.trim() : undefined;
   const region = detail && /^\d+,\d+,\d+,\d+$/.test(detail) ? detail.split(',').map(Number) : undefined;
   if (detail !== undefined && !region && detail !== 'low' && detail !== 'full') return { text: `E K002 look detail must be text, low, full or x,y,w,h, not '${detail}'\n`, code: 2 };
+  const wide = /^(\d+)x(\d+)$/.exec(String(a.size ?? VIEW))?.slice(1).map(Number);
+  if (!wide || wide.some((n) => n < 16 || n > 4096)) return { text: `E K002 look size must be WxH, like ${VIEW}, not '${String(a.size)}'\n`, code: 2 };
   // Scene text is drawn from a file of its own, outside the game: a use or an image path in it finds nothing.
   const dir = typeof a.file === 'string' ? undefined : mkdtempSync(join(tmpdir(), 'kiln-look-'));
   // (A folder is the scene its game starts in, as for run.)
@@ -577,9 +585,9 @@ export async function lookAnswer(a: Record<string, unknown>, call: number, seen:
   try {
     if (dir) writeFileSync(file, a.scene as string);
     if (inputDir) writeFileSync(join(inputDir, 'input'), a.input as string);
-    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: inputDir ? join(inputDir, 'input') : a.input_file as string | undefined });
+    const shot = await look(file, { tick: a.ticks as number | undefined, inputFile: inputDir ? join(inputDir, 'input') : a.input_file as string | undefined, whole: true, width: wide[0], height: wide[1] });
     const frame = shot.picture, size = `${frame.width}x${frame.height}`;
-    const at = dir ? undefined : `${resolve(file)}\0${String(a.input_file ?? '')}\0${inputDir ? String(a.input) : ''}`;
+    const at = dir ? undefined : `${resolve(file)}\0${String(a.input_file ?? '')}\0${inputDir ? String(a.input) : ''}\0${wide.join('x')}`;
     const before = at ? seen.get(at) : undefined;
     if (at) seen.set(at, { picture: frame, call, tick: shot.tick });
     let sent = frame, said: string;

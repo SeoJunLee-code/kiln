@@ -37,8 +37,8 @@ async function ask(cwd: string, msgs: { method: string; params?: object }[]): Pr
 test('every property of the tool changes what the engine is given', async () => {
   const [list] = await ask(tmpdir(), [{ method: 'tools/list' }]);
   const { properties } = list.result.tools[0].inputSchema;
-  // Read by the server itself, before the engine: which command, the call more unfolds, look's picture.
-  const server = ['cmd', 'id', 'detail'];
+  // Read by the server itself, before the engine: which command, the call more unfolds, look's picture and window.
+  const server = ['cmd', 'id', 'detail', 'size'];
   assert.ok(Object.keys(properties).length > 30);
   const lost = Object.entries(properties).filter(([name, p]) => {
     if (server.includes(name)) return false;
