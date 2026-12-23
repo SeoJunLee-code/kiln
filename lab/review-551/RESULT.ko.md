@@ -35,3 +35,8 @@
 
 - `backends/`와 `forge/`, `src/rigid.ts`, `physics.ts`, `flat.ts`, `sim.ts`가 be1707fb, 02dfcff9와 바이트까지 같다.
 - `review-526d/same.ts`: 다른 해시 0 / 200, 0 / 200, 0 / 400 (둘 다). `walker.ts --part T`: #543 ba735c51, b0139338(앞과 같음), #545 409c0565, 1aafb9c1(앞과 같음).
+
+## 덧붙임 (04:50 UTC): 물은 것 둘
+
+- **`quat`과 `rot`을 함께 적은 2D 강체**: 저장소에서 `rigid`를 쓰는 파일 69개(장면, 문서, 시험, 템플릿; `lab/` 빼고)를 훑어 0개. 뜻이 바뀌는 것은 `quat`이 돌지 않은(z = 0) 때뿐이다: main은 `rot`을 따랐고 이제 `quat`이다. 저장소 밖의 게임은 볼 수 없다.
+- **합친 판(`claude/phys-all` 3a232b3)에서 `tests/rigid2d.test.ts:63`이 떨어지는 것**(Rapier, `settle.ts`): `under`의 속도가 400틱에 1/65536이다. 그 몸의 위치는 222틱 뒤로 1,500틱까지 그대로다. main에서도 같은 방의 `over`가 멎은 뒤 1,500틱까지 (0, -2)/65536을 말한다. 푸는 수의 찌꺼기이지 미끄러짐이 아니다.
