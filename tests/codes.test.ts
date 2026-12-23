@@ -42,7 +42,7 @@ K163 branch.ts synctest.ts
 K164 cli.ts synctest.ts
 K300 commands.ts lint.ts
 K301 cli.ts share.ts
-K312 cli.ts lint.ts share.ts
+K312 cli.ts lint.ts shadercheck.ts share.ts
 K315 commands.ts look.ts
 K381 assetcheck.ts meshcheck.ts
 K382 assetcheck.ts commands.ts meshcheck.ts`;

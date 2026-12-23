@@ -1,0 +1,125 @@
+# Twelve things a sprite shader does, on one picture. The arrows or a tap pick one; Space (or a tap on the one that is
+# picked) plays its `amount` down and up again.
+world hz=60
+use ./pick.ts
+entity ground
+  pos 0 0
+  box 12.4 12
+  sprite color=#2a3550
+entity mark
+  pos 0.5 0.5
+  box 2.8 3.4
+  sprite color=#46598a
+  picked
+entity outline
+  pos 0.7 0.7
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader outline.gdshader grow=0.3
+entity outline_name
+  pos 1.9 3.78
+  label outline
+entity aura
+  pos 3.7 0.7
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader aura.gdshader grow=0.5
+entity aura_name
+  pos 4.9 3.78
+  label aura
+entity blur
+  pos 6.7 0.7
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader blur.gdshader grow=0.3
+entity blur_name
+  pos 7.9 3.78
+  label blur
+entity fat
+  pos 9.7 0.7
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader fat.gdshader grow=0.3
+entity fat_name
+  pos 10.9 3.78
+  label fat
+entity shadow
+  pos 0.7 4.6
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader shadow.gdshader set=away:0.12,0.1 grow=0.4
+entity shadow_name
+  pos 1.9 7.68
+  label shadow
+entity soft_shadow
+  pos 3.7 4.6
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader shadow.gdshader set=away:0,0.05;soft:3 grow=0.4
+entity soft_shadow_name
+  pos 4.9 7.68
+  label soft_shadow
+entity silhouette
+  pos 6.7 4.6
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader silhouette.gdshader
+entity silhouette_name
+  pos 7.9 7.68
+  label silhouette
+entity glow
+  pos 9.7 4.6
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader glow.gdshader grow=0.5
+entity glow_name
+  pos 10.9 7.68
+  label glow
+entity dissolve
+  pos 0.7 8.5
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader dissolve.gdshader
+entity dissolve_name
+  pos 1.9 11.58
+  label dissolve
+entity scatter
+  pos 3.7 8.5
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader scatter.gdshader grow=0.6
+entity scatter_name
+  pos 4.9 11.58
+  label scatter
+entity wave
+  pos 6.7 8.5
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader wave.gdshader grow=0.3
+entity wave_name
+  pos 7.9 11.58
+  label wave
+entity pixels
+  pos 9.7 8.5
+  box 2.4 2.4
+  tag robot
+  sprite image=robot.svg
+  shader pixels.gdshader
+entity pixels_name
+  pos 10.9 11.58
+  label pixels
+expect count play == 1 at 200
+expect at 90 dissolve.shader.amount == 0
+expect at 5 mark.picked.n == 0
+expect at 200 mark.picked.n == 8

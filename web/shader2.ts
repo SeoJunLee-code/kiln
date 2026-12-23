@@ -19,7 +19,7 @@ const NET = 24;
 /** A stage's text with its uniforms: declared, and read out of `k_p` by `given()`, in GLSL. */
 export function staged(sh: Shader, stage: Stage): string {
   const nums = sh.uniforms.filter((u) => !u.tex);
-  return `uniform vec4 k_p[${Math.max(nums.length, 1)}];
+  return /*shader*/ `uniform vec4 k_p[${Math.max(nums.length, 1)}];
 ${nums.map((u) => `${u.type} ${named('K', u.name)};`).join('\n')}
 ${sh.uniforms.filter((u) => u.tex).map((u) => `uniform sampler2D ${named('T', u.name)};`).join('\n')}
 ${sh.glsl[stage]}
@@ -33,7 +33,7 @@ export const passed = (sh: Shader, how: 'in' | 'out'): string => sh.varyings.map
 // a unit. `k_size`: the box in units, then the view in the page's pixels. `k_at`: the box's middle on the view (0..1), and its turn
 // (cos, sin). `k_px`: one pixel of the picture in UV, then the view's pixels of a unit, and 1 for a screen whose first row is at the bottom. `k_to`: the sheet's size, then 1 for the whole view.
 const COMMON = `uniform vec4 k_cell, k_box, k_size, k_at, k_px;\nuniform vec3 k_to;\nuniform float k_time;`;
-export const vertexText = (sh: Shader): string => `${HEAD}${COMMON}
+export const vertexText = (sh: Shader): string => /*shader*/ `${HEAD}${COMMON}
 layout(location = 0) in vec2 a;
 out vec2 k_uv, k_pos;
 out vec4 k_col;
@@ -46,7 +46,7 @@ void main() {
   vec2 p = (k_cell.xy + k_box.xy + (k_pos + k_size.xy * 0.5) * k_box.zw) / k_to.xy;
   gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
 }`;
-export const fragmentText = (sh: Shader): string => `${HEAD}${COMMON}
+export const fragmentText = (sh: Shader): string => /*shader*/ `${HEAD}${COMMON}
 in vec2 k_uv, k_pos;
 in vec4 k_col;
 uniform sampler2D k_image, k_screen;

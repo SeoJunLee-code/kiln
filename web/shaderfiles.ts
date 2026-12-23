@@ -21,12 +21,13 @@ export const say = (text: string): void => { console.error(text); tell(text); };
 /** The player's side: where the game's files are, the list of what is still on its way, and where a fault is shown. */
 export function start(at: URL, on: Promise<unknown>[], show: (text: string) => void): void { game = at; loading = on; tell = show; }
 
-const load = (path: string, from: URL): Promise<void> => fetch(new URL(path, from)).then(async (r) => {
+/** Fetches and compiles a file; gives what is wrong with it, which is said, and then the one before stays. */
+const load = (path: string, from: URL): Promise<string | void> => fetch(new URL(path, from)).then(async (r) => {
   if (!r.ok) throw new Error('cannot be read');
   const sh = compile(await r.text(), path), bad = sh.faults.filter((x) => !x.warn);
   if (bad.length) throw new Error(bad.map((x) => `line ${x.line}: ${x.msg}${x.hint ? ` (${x.hint})` : ''}`).join('; '));
   files.set(path, sh);
-}).catch((e) => { say(`shader ${path}: ${(e as Error).message}`); }).then(() => { arrived++; uses.clear(); });
+}).catch((e) => { const why = `shader ${path}: ${(e as Error).message}`; say(why); return why; }).finally(() => { arrived++; uses.clear(); });
 const picture = (path: string): HTMLCanvasElement | null => {
   if (!pictures.has(path)) {
     pictures.set(path, null);
@@ -88,8 +89,9 @@ export function wholes(w: World, sky = false): Use[] {
 /** TIME: seconds of the game's own ticks, `along` of the way to the tick from the one before; around again each hour, as Godot's. */
 export const timeOf = (w: World, along = 1): number => (Math.max(0, w.tick - 1 + along) / w.hz) % 3600;
 
-/*play*//** Files saved again: the shaders and pictures among them are read anew. The ones before are drawn until then. */
-export async function renew(names: Set<string>, base: URL): Promise<void> {
-  await Promise.all([...files.keys()].filter((f) => names.has(new URL(f, game).href)).map((f) => load(f, base)));
+/*play*//** Files saved again: the shaders and pictures among them are read anew. The ones before are drawn until then. Gives what is wrong. */
+export async function renew(names: Set<string>, base: URL): Promise<string[]> {
+  const wrong = (await Promise.all([...files.keys()].filter((f) => names.has(new URL(f, game).href)).map((f) => load(f, base)))).filter((x) => x !== undefined);
   for (const f of [...pictures.keys()]) if (names.has(new URL(f, game).href)) { pictures.delete(f); uses.clear(); arrived++; }
+  return wrong;
 }/*/play*/

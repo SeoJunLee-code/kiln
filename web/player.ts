@@ -211,7 +211,8 @@ try {
   let art: ReturnType<typeof ar.artOf> = null;/*/art*/
   // Shaders the game writes (the part `shaders`): the files, and the 2D view's side; web/view3.ts has the 3D view's.
   /*shaders*/const shaders = await import('./shaderfiles.ts');
-  shaders.start(GAME, loading, (text) => { $('error').textContent = text; });
+  // (Shown once the game runs: words there before that say it did not start.)
+  shaders.start(GAME, loading, function show(text) { if ('kiln' in window) $('error').textContent = text; else setTimeout(show, 50, text); });
   const fx = (await import('./shader2.ts')).makeShader2();/*/shaders*/
   // Particles are a part too, wanted from the first tick on.
   const dots = cfg.particles === false ? null : await part(import('./particles.ts').then((m) => m.makeParticles()));
@@ -691,7 +692,7 @@ try {
     for (const [k, v] of defs.parts) registry.set(k, v);
     if (shapes && defs.models) { shapes.MODELS.clear(); for (const [k, v] of defs.models) shapes.MODELS.set(k, v); }
   };
-  const SHOWN = /\.(svg|png|jpe?g|webp|gif|mp3|ogg|wav)$/i, MODEL = /\.(obj|gltf|glb|bin)$/i;
+  const SHOWN = /\.(svg|png|jpe?g|webp|gif|mp3|ogg|wav|gdshader)$/i, MODEL = /\.(obj|gltf|glb|bin)$/i;
   // The next frame; a page nobody looks at has none, and goes on without.
   const soon = (): Promise<unknown> => new Promise((r) => { requestAnimationFrame(r); setTimeout(r, 200); });
   const ends = (w: World): boolean => w.events.some((e) => e.name === 'load' && !!e.a);
@@ -699,16 +700,16 @@ try {
     // A new path each time, so a script and what it imports are fetched again, not taken from the cache.
     const base = new URL(`v/${++asks}/game/`, location.href), r: Reload = { files, tick: 0, reached: 0 };
     const report = (): void => { reloads.push(r); console.info(`reload ${files.join(' ')}: ${said(r)}`); };
-    const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names);
+    const names = new Set(files.map((f) => new URL(f, GAME).href)), pictures = renew(names, base), tunes = sounds?.renew?.(names), meshes = view3?.renew?.(names), drawing = shaders.renew(names, base);
     await shapely(sceneText);
     // Nothing of the state comes from a picture, a sound or a model that is only drawn: what is seen and heard changes,
     // and the game goes on. A model that shapes a rigid body (or a file beside one) is run again like a scene.
     const bodies = shapes ? shapes.shapeModels(sceneText).map((m) => new URL(m, GAME).href) : [];
     if (files.every((f) => SHOWN.test(f) || (MODEL.test(f) && !bodies.includes(new URL(f, GAME).href) && !(bodies.length && /\.bin$/i.test(f))))) {
       await Promise.all([pictures, tunes]);
-      const wrong = await meshes, now = Date.now();
-      // One that cannot be read leaves the model that was there.
-      if (wrong?.length) r.error = wrong.join('; ');
+      const wrong = [...await meshes ?? [], ...await drawing], now = Date.now();
+      // One that cannot be read leaves the model or the shader that was there.
+      if (wrong.length) r.error = wrong.join('; ');
       $('error').textContent = r.error ? `reload: ${r.error}` : '';
       if (!r.error) news.push({ files, first: now, there: now });
       r.tick = r.reached = world.tick;

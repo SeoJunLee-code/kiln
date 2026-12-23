@@ -11,7 +11,7 @@
 import { defineComponent } from './world.ts';
 
 const f = (name: string, type: 'fx' | 'str', def?: number | string) => ({ name, type, def });
-defineComponent('shader', 'draws the entity by a shader the game writes, FILE.gdshader (Godot 4 shading language, a subset). set: its uniforms, NAME:VALUE;NAME:X,Y;NAME:#color;NAME:FILE.png. amount: its `uniform float amount`, for tweens. grow: units of room round the box to draw in. On an entity with no box: the whole view, or the sky',
+defineComponent('shader', 'draws the entity by FILE.gdshader. set: its uniforms, NAME:VALUE;... (X,Y #rrggbb FILE.png). amount: its `uniform float amount`, for tweens. grow: units of room round the box (2D). No box: the whole view, or the sky',
   [f('file', 'str'), f('set', 'str', ''), f('amount', 'fx', 65536), f('grow', 'fx', 0)], 'shader');
 
 export type Kind = 'canvas_item' | 'spatial' | 'sky';
@@ -831,7 +831,7 @@ export function values(sh: Shader, set: string, amount: number, say: (msg: strin
     if (c.length !== n && !(c.length === 3 && n === 4) && !(c.length === 4 && n === 3 && v[0] === '#')) { say(`set gives '${name}' ${c.length} number${c.length > 1 ? 's' : ''}, and it is ${u.type}`, `e.g. ${name}:${n > 1 ? Array(n).fill('1').join(',') : '1'}`); continue; }
     const out = [...c, ...(c.length === 3 && n === 4 ? [1] : []), 0, 0, 0].slice(0, 4);
     // A loop may count to it: it is held in what the check counted with.
-    numbers.set(name, u.range && u.type === 'int' ? out.map((x) => Math.min(Math.max(x, u.range![0]), u.range![1])) : out);
+    numbers.set(name, u.range && u.type === 'int' ? out.map((x, i) => (i < n ? Math.min(Math.max(x, u.range![0]), u.range![1]) : x)) : out);
   }
   return { numbers, files };
 }

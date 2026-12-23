@@ -42,7 +42,7 @@ const both = (text: string, wgsl: boolean): string => wgsl
 //   point and the way in the unit cube, whose y points down.
 // `k_shine`: what a surface sends of the sun and of the sky around, for ROUGHNESS, METALLIC and SPECULAR (GGX, as `shine`
 //   in web/gpu.ts; the sky pale above and dark below). In the numbers colours are shown in, as the plain material's light.
-const SHARED = `
+const SHARED = /*shader*/ `
 fn k_uv(vec3 p, vec3 n) vec2 {
   let vec3 a = abs(n);
   if (a.y > max(a.x, a.z)) { return vec2(p.x, pick(1.0 - p.z, p.z, n.y < 0.0)); }
@@ -83,13 +83,13 @@ function bend(sh: Shader, wgsl: boolean, m: string[], pos: string, nor: string, 
   const L = (t: string, n: string, v: string): string => (wgsl ? `var ${n}: ${wgslType(t)} = ${v};` : `${t} ${n} = ${v};`), V3 = wgsl ? 'vec3f' : 'vec3', V4 = wgsl ? 'vec4f' : 'vec4', M4 = wgsl ? 'mat4x4f' : 'mat4';
   const uv = (p: string): string => { const box = `k_uv(${p}, ${nor})`; return own ? (wgsl ? `select(${box}, ${own}, k_p[0].y > 0.5)` : box) : box; };
   const run = sh.vertex ? 'Fvertex();' : '', probe = sh.vertex && sh.writes.has('VERTEX') && !vertexWrites(sh, 'NORMAL');
-  return `
+  return /*shader*/ `
   ${L('vec3', 'k_s', `max(${V3}(length(${m[0]}.xyz), length(${m[1]}.xyz), length(${m[2]}.xyz)), ${V3}(0.000001)) * ${V3}(1.0, -1.0, 1.0)`)}
   BSIZE = abs(k_s);
   BMODEL_MATRIX = ${M4}(${V4}(${m[0]}.xyz / k_s.x, 0.0), ${V4}(${m[1]}.xyz / k_s.y, 0.0), ${V4}(${m[2]}.xyz / k_s.z, 0.0), ${V4}(${m[3]}.xyz + (${m[0]}.xyz + ${m[1]}.xyz + ${m[2]}.xyz) * 0.5, 1.0));
   ${L('vec3', 'k_v', `(${pos} - 0.5) * k_s`)}
   ${L('vec3', 'k_w', `normalize(${nor} / k_s)`)}
-  ${probe ? `${L('vec3', 'k_t', `normalize(cross(k_w, ${wgsl ? `select(${V3}(1.0, 0.0, 0.0), ${V3}(0.0, 1.0, 0.0), abs(k_w.y) < 0.9)` : `(abs(k_w.y) < 0.9 ? ${V3}(0.0, 1.0, 0.0) : ${V3}(1.0, 0.0, 0.0))`}))`)}
+  ${probe ? /*shader*/ `${L('vec3', 'k_t', `normalize(cross(k_w, ${wgsl ? `select(${V3}(1.0, 0.0, 0.0), ${V3}(0.0, 1.0, 0.0), abs(k_w.y) < 0.9)` : `(abs(k_w.y) < 0.9 ? ${V3}(0.0, 1.0, 0.0) : ${V3}(1.0, 0.0, 0.0))`}))`)}
   ${L('vec3', 'k_b', 'cross(k_w, k_t)')}
   ${L('float', 'k_e', 'length(k_s) * 0.002')}
   BNORMAL = k_w; BCOLOR = ${color}; BVERTEX = k_v + k_t * k_e; BUV = ${uv('(BVERTEX / k_s + 0.5)')}; ${run}
@@ -108,7 +108,7 @@ const vertexWrites = (sh: Shader, k: string): boolean => new RegExp(`\\bB${k}(\\
 const lightOf = (sh: Shader, light: string, v3: string, sunny: string, lit: string): string => sh.modes.has('unshaded') ? 'BALBEDO + BEMISSION'
   : shines(sh) ? `BALBEDO * (1.0 - 0.7 * BMETALLIC) * ${light} + k_shine(n, BVIEW, ${sunny}, BALBEDO, BROUGHNESS, BMETALLIC, BSPECULAR, ${lit}) + BEMISSION` : `BALBEDO * ${light} + BEMISSION`;
 /** What fragment() starts from, in both languages. */
-const begin = (sh: Shader, v3: string, at: { uv: string; col: string; world: string; eye: string; size: string; front: string; frag: string; view: string }): string => `
+const begin = (sh: Shader, v3: string, at: { uv: string; col: string; world: string; eye: string; size: string; front: string; frag: string; view: string }): string => /*shader*/ `
   given();
   BUV = ${at.uv}; BCOLOR = ${at.col}; BVERTEX = ${at.world}; BVIEW = normalize(${at.eye} - ${at.world}); BSIZE = ${at.size}; BFRONT_FACING = ${at.front};
   BCAMERA_POSITION_WORLD = ${at.eye}; BSCREEN_UV = ${at.view}; BFRAGCOORD = ${at.frag};
@@ -118,7 +118,7 @@ const cut = `if (BCUT || BALPHA < BALPHA_SCISSOR_THRESHOLD) { discard; }`;
 // --- WGSL ---
 const nums = (sh: Shader): Shader['uniforms'] => sh.uniforms.filter((u) => !u.tex);
 /** Uniforms in WGSL, in the bind group `group`: two vec4 of the frame (time, a mesh with its own UV, the picture's size; the page's size), then the shader's; then its textures, each with its sampler. */
-const declared = (sh: Shader, group: number): string => `
+const declared = (sh: Shader, group: number): string => /*shader*/ `
 @group(${group}) @binding(0) var<uniform> k_p: array<vec4f, ${nums(sh).length + 2}>;
 ${sh.uniforms.filter((u) => u.tex).map((u, i) => `@group(${group}) @binding(${1 + i * 2}) var ${named('T', u.name)}: texture_2d<f32>;\n@group(${group}) @binding(${2 + i * 2}) var S${named('T', u.name)}: sampler;`).join('\n')}
 ${nums(sh).map((u) => `var<private> ${named('K', u.name)}: ${wgslType(u.type)};`).join('\n')}
@@ -134,12 +134,12 @@ const MATRIX = ['v.m0', 'v.m1', 'v.m2', 'v.m3'];
 export function surface(main: string, sh: Shader): string {
   const vary = sh.varyings.map((v, i) => `@location(${11 + i}) ${named('V', v.name)}: ${wgslType(v.type)},`).join(' ');
   return LOOSE + swaps(main, [
-    ['struct Varying {', `struct Varying {\n  @location(7) k_size: vec3f, @location(10) k_col: vec4f, ${vary}`],
-    [/(\/\*\/paved\*\/)?@vertex fn vs\(/, `/*/paved*/${declared(sh, 3)}@vertex fn vs(`],
-    ['let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);', `given();${bend(sh, true, MATRIX, 'v.pos', 'v.normal', 'v.uv', 'vec4f(v.color.rgb, 1.0)')}\n  let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(k_p0, 1.0);`],
+    ['struct Varying {', /*shader*/ `struct Varying {\n  @location(7) k_size: vec3f, @location(10) k_col: vec4f, ${vary}`],
+    ['@vertex fn vs(', `${declared(sh, 3)}@vertex fn vs(`],
+    ['let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);', /*shader*/ `given();${bend(sh, true, MATRIX, 'v.pos', 'v.normal', 'v.uv', 'vec4f(v.color.rgb, 1.0)')}\n  let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(k_p0, 1.0);`],
     ['* (v.normal / stretch)', '* (k_n0 / stretch)'],
     ['o.uv = v.uv;', `o.uv = BUV; o.k_size = BSIZE; o.k_col = BCOLOR; ${sh.varyings.map((v) => `o.${named('V', v.name)} = ${named('V', v.name)};`).join(' ')}`],
-    ['let n = normalize(f.normal);', `${begin(sh, 'vec3f', { uv: 'f.uv', col: 'f.k_col', world: 'f.world', eye: 'frame.eye.xyz', size: 'f.k_size', front: 'front', view: 'f.clip.xy / k_p[0].zw', frag: 'vec4f(f.clip.xy / k_p[0].zw * k_p[1].xy, f.clip.zw)' })}
+    ['let n = normalize(f.normal);', /*shader*/ `${begin(sh, 'vec3f', { uv: 'f.uv', col: 'f.k_col', world: 'f.world', eye: 'frame.eye.xyz', size: 'f.k_size', front: 'front', view: 'f.clip.xy / k_p[0].zw', frag: 'vec4f(f.clip.xy / k_p[0].zw * k_p[1].xy, f.clip.zw)' })}
   BNORMAL = normalize(f.normal);
   BALBEDO = select(f.k_col.rgb, pow(base.rgb, vec3f(1.0 / 2.2)) * f.k_col.rgb, material.kind.x > 0.0);
   BALPHA = f.k_col.a * select(1.0, base.a, material.kind.x > 0.0);
@@ -164,12 +164,12 @@ export function through(code: string): string {
 /** The renderer's shadow shader with the game's vertex() in it. */
 export const bent = (depth: string, sh: Shader): string => swaps(depth, [
   ['@vertex', `${declared(sh, 3)}@vertex`],
-  [/return (frame\.light\[0\]) \* \(mat4x4f\(v\.m0, v\.m1, v\.m2, v\.m3\) \* vec4f\(v\.pos, 1\.0\)\);/, `given();${bend(sh, true, MATRIX, 'v.pos', 'v.normal', 'v.uv', 'vec4f(v.color.rgb, 1.0)')}\n  return frame.light[0] * (mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(k_p0, 1.0));`],
+  [/return (frame\.light\[0\]) \* \(mat4x4f\(v\.m0, v\.m1, v\.m2, v\.m3\) \* vec4f\(v\.pos, 1\.0\)\);/, /*shader*/ `given();${bend(sh, true, MATRIX, 'v.pos', 'v.normal', 'v.uv', 'vec4f(v.color.rgb, 1.0)')}\n  return frame.light[0] * (mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(k_p0, 1.0));`],
 ]);
 
 const SKY_IN = (wgsl: boolean): string => { const v = wgsl ? 'vec2f' : 'vec2', a = wgsl ? 'atan2' : 'atan'; return `BEYEDIR = d; BSKY_COORDS = ${v}(${a}(d.x, -d.z) / 6.2831853 + 0.5, acos(clamp(d.y, -1.0, 1.0)) / 3.14159265); BLIGHT0_DIRECTION = SUN; BLIGHT0_ENERGY = DAY; BLIGHT0_COLOR = ${wgsl ? 'vec3f' : 'vec3'}(1.0); BLIGHT0_ENABLED = true; BAT_CUBEMAP_PASS = false;`; };
 /** The sky's shader: a triangle over the view at the far end, each pixel's way as web/sky.ts finds it. */
-export const skyText = (sh: Shader): string => `${LOOSE}
+export const skyText = (sh: Shader): string => /*shader*/ `${LOOSE}
 struct Frame { vp: mat4x4f, light: array<mat4x4f, 4>, eye: vec4f, sun: vec4f, sky: vec4f };
 @group(0) @binding(0) var<uniform> frame: Frame;
 override hdr = false;
@@ -190,7 +190,7 @@ fn row(i: u32) -> vec3f { return vec3f(frame.vp[0][i], frame.vp[1][i], frame.vp[
 
 const WIDE = 24;
 /** A canvas_item shader over the whole view. `k_p[0].zw`: the picture's size; `k_p[1]`: the page's, then SIZE. */
-export const wholeText = (sh: Shader): string => `${LOOSE}
+export const wholeText = (sh: Shader): string => /*shader*/ `${LOOSE}
 ${declared(sh, 3)}
 @group(0) @binding(0) var k_screen: texture_2d<f32>;
 @group(0) @binding(1) var k_smooth: sampler;
@@ -311,13 +311,13 @@ export function makeShadersGpu(device: any, format: string, frame: any, material
     /**
      * Before a mesh with a shader is drawn: sets its pipeline and what it reads. 0: nothing set, it is drawn plain; 1: set;
      * -1: it is not to be drawn (what is seen through throws no shadow). `basic`: the sun's one shadow map, where a vertex()
-     * bends the shadow too (in cascades and a lamp's map the shadow is the unbent thing's).
+     * bends the shadow too (in cascades and a lamp's map it throws none: the unbent thing's would lie on it in patches).
      */
     begin(pass: any, mesh: MeshOf, shaded: boolean, basic: boolean, basis: () => Basis, cells: boolean, w: number, h: number): number {
       const { use, clear: glass, own } = mesh.fx!, sh = use.sh;
       if (!shaded) {
-        if (glass || sh.modes.has('shadows_disabled')) return -1;
-        const p = basic && sh.vertex && pipeline(sh, 'shadow', () => [bent(depth, sh), (module) => ({ ...shadow, layout: device.createPipelineLayout({ bindGroupLayouts: [alone, none, none, layoutOf(sh)] }), vertex: { ...shadow.vertex, module } })]);
+        if (glass || sh.modes.has('shadows_disabled') || (sh.vertex && !basic)) return -1;
+        const p = sh.vertex && pipeline(sh, 'shadow', () => [bent(depth, sh), (module) => ({ ...shadow, layout: device.createPipelineLayout({ bindGroupLayouts: [alone, none, none, layoutOf(sh)] }), vertex: { ...shadow.vertex, module } })]);
         if (!p) return 0;
         pass.setPipeline(p);
         pass.setBindGroup(0, aloneBind);
@@ -395,7 +395,7 @@ const AM = ['a_m[0]', 'a_m[1]', 'a_m[2]', 'a_m[3]'];
 const GL_VARY = (sh: Shader, how: 'in' | 'out'): string => `${how} vec2 k_uv0; ${how} vec4 k_col; flat ${how} vec3 k_size; uniform float k_time; uniform vec4 k_view;\n${passed(sh, how)}\n${PICK}`;
 export const surfaceVs = (vs: string, sh: Shader): string => swaps(vs, [
   ['#version 300 es\n', '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n'],
-  ['void main() {', `${GL_VARY(sh, 'out')}\n${staged(sh, 'vertex')}\n${both(SHARED, false)}\nvoid main() {\n  given(); BTIME = k_time;${bend(sh, false, AM, 'a_pos', 'a_normal', '', 'vec4(a_color, 1.0)')}
+  ['void main() {', /*shader*/ `${GL_VARY(sh, 'out')}\n${staged(sh, 'vertex')}\n${both(SHARED, false)}\nvoid main() {\n  given(); BTIME = k_time;${bend(sh, false, AM, 'a_pos', 'a_normal', '', 'vec4(a_color, 1.0)')}
   k_uv0 = BUV; k_col = BCOLOR; k_size = BSIZE;`],
   ['vec4(a_pos, 1.0)', 'vec4(k_p0, 1.0)'],
   ['(a_normal / vec3(dot(', '(k_n0 / vec3(dot('],
@@ -403,7 +403,7 @@ export const surfaceVs = (vs: string, sh: Shader): string => swaps(vs, [
 export const surfaceFs = (fs: string, sh: Shader): string => swaps(fs, [
   ['precision mediump float;', 'precision highp float;\nprecision highp int;\nprecision highp sampler2D;'],
   [/void main\(\) \{/, `${GL_VARY(sh, 'in')}\n${staged(sh, 'fragment')}\n${both(SHARED, false)}\nvoid main() {`],
-  ['vec3 n = normalize(v_normal);', `${begin(sh, 'vec3', { uv: 'k_uv0', col: 'k_col', world: 'v_world', eye: 'u_eye.xyz', size: 'k_size', front: 'gl_FrontFacing', view: 'vec2(gl_FragCoord.x, k_view.y - gl_FragCoord.y) / k_view.xy', frag: 'vec4(vec2(gl_FragCoord.x, k_view.y - gl_FragCoord.y) / k_view.xy * k_view.zw, gl_FragCoord.zw)' })}
+  ['vec3 n = normalize(v_normal);', /*shader*/ `${begin(sh, 'vec3', { uv: 'k_uv0', col: 'k_col', world: 'v_world', eye: 'u_eye.xyz', size: 'k_size', front: 'gl_FrontFacing', view: 'vec2(gl_FragCoord.x, k_view.y - gl_FragCoord.y) / k_view.xy', frag: 'vec4(vec2(gl_FragCoord.x, k_view.y - gl_FragCoord.y) / k_view.xy * k_view.zw, gl_FragCoord.zw)' })}
   BTIME = k_time; BNORMAL = normalize(v_normal); BALBEDO = k_col.rgb; BALPHA = k_col.a;
   ${/void Ffragment\(/.test(sh.glsl.fragment) ? 'Ffragment();' : ''}
   ${cut}
@@ -412,7 +412,7 @@ export const surfaceFs = (fs: string, sh: Shader): string => swaps(fs, [
   ['o = vec4(mix(c, u_sky.rgb, fog), 1.0);', `o = vec4(mix(c, u_sky.rgb, fog), ${clear(sh) ? 'clamp(BALPHA, 0.0, 1.0)' : '1.0'});`],
 ]);
 const SKY_VS = '#version 300 es\nout vec2 at;\nvoid main() { at = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0; gl_Position = vec4(at, 1.0, 1.0); }';
-export const skyFs = (sh: Shader): string => `#version 300 es
+export const skyFs = (sh: Shader): string => /*shader*/ `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 at; uniform mat4 u_vp; uniform vec4 u_sky; uniform vec3 u_sun; uniform float k_time; uniform vec4 k_view; out vec4 o;
 ${staged(sh, 'fragment')}

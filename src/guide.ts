@@ -4,6 +4,7 @@ import { PROVE_TOPIC } from './proveguide.ts';
 import { schemaText } from './scene.ts';
 import { registry } from './world.ts';
 import { FIND_GUIDE } from './parts/findguide.ts';
+import { EFFECTS_GUIDE, SHADER_GUIDE } from './shaderguide.ts';
 
 /**
  * Parts of the manual that only some games need. The core guide names each topic and its
@@ -303,6 +304,8 @@ renames), fading over 0.2 s; a clip plays from the tick it was set.
 clip run mix=walk w=0.3: 30% of walk over run.
 check: a clip or node the model lacks (K315), face or sky doing nothing (K341).`,
   },
+  shader: { about: 'your effects: water, outline, sky', text: SHADER_GUIDE },
+  effects: { about: 'shaders to copy: outline, dissolve, flash, water, shake, sky', text: EFFECTS_GUIDE },
   levels: {
     about: 'kept across scenes',
     text: `A value that lasts is a component, and tally is the ready-made one:
@@ -644,11 +647,11 @@ new DIR --from NAME (MCP from=) first when near: platformer, runner, race, edito
 
 SCENE
 world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]   optional
-entity NAME                         then components, indented 2 spaces
+entity NAME           then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
-prefab NAME                         components, for w.spawn, tiles spawn= or like NAME
-use ./file.ts                       load a script (SCRIPTS)
-expect ...                          a check (EXPECT)
+prefab NAME           components, for w.spawn, tiles spawn= or like NAME
+use ./file.ts         load a script (SCRIPTS)
+expect ...            a check (EXPECT)
 # comment
 A game is its folder; kiln.json {"start":"title.kiln"} names its first scene (play DIR).
 Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.

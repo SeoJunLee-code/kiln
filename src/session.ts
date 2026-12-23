@@ -98,13 +98,13 @@ function parts(line: string): { lead: string; rest: string } {
 
 /** The same failure with other numbers or in another file reads the same. */
 export function signature(rest: string): string | null {
-  if (/^E K\d+/.test(rest)) return rest.replace(/ \(hint:.*$/, '').replace(/\S+\.(kiln|ts|input|js):\d+ ?/g, '').replace(/-?\d+(\.\d+)?/g, '#').replace(/^E K#/, rest.slice(0, 6));
+  if (/^E K\d+/.test(rest)) return rest.replace(/ \(hint:.*$/, '').replace(/\S+\.(kiln|ts|input|js|gdshader):\d+ ?/g, '').replace(/-?\d+(\.\d+)?/g, '#').replace(/^E K#/, rest.slice(0, 6));
   if (/^FAIL /.test(rest)) return rest.replace(/ -- .*$/, '').replace(/\S+\.kiln:\d+ /, '');
   return null;
 }
 
 /** Where a line points: `a.kiln:5`, or the label in front of it. */
-const place = (lead: string, rest: string): string => /\S+\.(kiln|ts|input|js):\d+/.exec(rest)?.[0] ?? lead.replace(/^(test |check )/, '').trim();
+const place = (lead: string, rest: string): string => /\S+\.(kiln|ts|input|js|gdshader):\d+/.exec(rest)?.[0] ?? lead.replace(/^(test |check )/, '').trim();
 
 /** The guide topic that explains a component an error names, if it has one. */
 function topicFor(rest: string): string | undefined {
@@ -196,7 +196,7 @@ export class Session {
     for (const l of lines) {
       const { lead, rest } = parts(l);
       if (!/^(E K|W K|FAIL )/.test(rest)) { out.push(l); continue; }
-      const norm = rest.replace(/\S+\.(kiln|ts|input|js):\d+/g, 'FILE');
+      const norm = rest.replace(/\S+\.(kiln|ts|input|js|gdshader):\d+/g, 'FILE');
       const at = firstAt.get(norm);
       if (at === undefined) { firstAt.set(norm, out.length); out.push(l); continue; }
       also.set(at, [...(also.get(at) ?? []), place(lead, rest)]);
