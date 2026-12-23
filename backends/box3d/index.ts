@@ -140,6 +140,8 @@ const PAR_MIN = Math.max(1, Number(env?.KILN_BOX3D_PAR_MIN ?? 3000) | 0);
  * Steps under BUSY ms (a running mean) are left as they are, and worlds of fewer than FEW bodies, which gained nothing from a
  * second thread. A world whose steps fall under half of BUSY, as a pile that came to rest, goes back to one thread, where such
  * steps are quickest, and is tried again from the start once they are over BUSY (between the two nothing changes back and forth).
+ * A big world is not tried on one thread while it is busy: two were quicker on every machine measured, also with other programs on all
+ * its cores, and one thread for a dozen steps in the middle of a collapse was the slowest tick of the run (docs/TICK3D-2026-12-19.ko.md).
  * (A worker too many is not ended: `terminate` stops it some time later, in the middle of a task the step then waits for.)
  * What a clock decides here is only how many threads run, which no hash sees. (KILN_BOX3D_TRY: 0 never tries, 1 tries big
  * worlds in Node too, 2 tries whatever it takes, for tests.)
@@ -224,6 +226,12 @@ function hand(world: number, n: number): number {
   if (n > 1) M._k3_threads?.(n);
   M._k3_world_workers(world, n);
   return n;
+}
+
+/** The number to try next from n: one more, or one fewer where there is no more or that is whose turn it is. A big world is never tried on one (0: no try). */
+function tried(n: number, fewer: boolean, big: boolean): number {
+  const fewest = big ? 2 : 1;
+  return n > fewest && (n === THREADS || fewer) ? n - 1 : n < THREADS ? n + 1 : 0;
 }
 
 const untried = (): Tries => ({ other: 0, at: 0, now: 0, then: 0, wait: LOOK, gap: LOOK, fewer: false, whole: false, mean: BUSY });
@@ -376,7 +384,7 @@ function wrap(st: State): BackendWorld {
             st.tries = { ...untried(), mean: n.mean };
           } else if (--n.wait === 0) {
             n.wait = n.gap; n.now = n.then = n.at = 0;
-            if (n.mean >= (st.threads > 1 ? BUSY / 2 : BUSY)) n.other = st.threads === 1 ? 2 : st.threads === THREADS || n.fewer ? st.threads - 1 : st.threads + 1;
+            if (n.mean >= (st.threads > 1 ? BUSY / 2 : BUSY)) n.other = tried(st.threads, n.fewer, big);
             // A page starts the worker it lacks now, and the try waits until it is up.
             if (n.other > st.threads) M._k3_threads?.(n.other);
           }

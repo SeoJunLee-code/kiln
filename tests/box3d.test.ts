@@ -74,10 +74,11 @@ test('box3d: one thread, two and four, the same build alone on a memory of its o
 // 2026-12-22 (#498's review): a pile that fell on three threads stayed on them at rest, where each step was then slower than on one.
 test('box3d: a world whose steps became short goes back to one thread and stays there, and gets more when they are long again', { skip }, () => {
   // (The second: a world that counts as big, timed as on a page.)
-  for (const env of [{}, { KILN_BOX3D_PAR_MIN: '600', KILN_BOX3D_TRY: '1' }]) {
+  // 2026-12-23: that one is never tried on one thread while it is busy: in Safari those steps were the slowest of a collapse.
+  for (const [env, fewest] of [[{}, 1], [{ KILN_BOX3D_PAR_MIN: '600', KILN_BOX3D_TRY: '1' }, 2]] as const) {
     const r = spawnSync(process.execPath, [root('tests/fixtures/calm3d.ts')], { encoding: 'utf8', timeout: 120_000, env: { ...process.env, KILN_PHYS_THREADS: '3', ...env } });
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^busy [23] \d+\ncalm 1 0\nbusy [23] \d+\ncalm 1 0\n$/);
+    assert.match(r.stdout, new RegExp(`^shared 2 \\d+ ${fewest}\\ncalm 1 0 1\\nbusy 3 \\d+ 1\\ncalm 1 0 1\\n$`));
   }
 });
 
