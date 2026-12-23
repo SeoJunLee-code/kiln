@@ -50,17 +50,24 @@ function flat(w: World, tick: number): void {
 
 test('rigid 2D: bodies keep to the x/y plane, turn about z only, rest by friction, and are shoved by the hero', { skip }, () => {
   const w = parseScene(ROOM).world;
+  // Where the crate and what the hero pushed are, as the backend has them, not rounded.
+  const out = new Float64Array(13);
+  const places = (): number[][] => ['crate', 'under'].map((b) => { (w.link as Link).world.read(w.ids.get(b)!, out); return [...out.slice(0, 3)]; });
+  let rest: number[][] = [];
   for (let t = 1; t <= 400; t++) {
     step(w, HOLD_RIGHT);
     flat(w, t);
+    // Friction stops them: from tick 300 on they stay in one place, to the bit. (Their speed may be 1/65536, the least there
+    // is, by the last digits of a stack that lies still.)
+    if (t === 300) rest = places();
+    if (t > 300) assert.deepEqual(places(), rest, `tick ${t}: something still slides`);
   }
   // The crate started turned 30 degrees and came down on a face: turned a quarter, a half or not at all.
   const turn = Math.abs((Math.atan2(at(w, 'crate', 'quat', 'z'), at(w, 'crate', 'quat', 'w')) * 360) / Math.PI) % 90;
   assert.ok(turn < 1 || turn > 89, `the crate rests turned ${turn} degrees`);
-  // It rests on the floor (top of the bottom row, y 9), and so does what the hero pushed: friction stops them.
+  // It rests on the floor (top of the bottom row, y 9), and so does what the hero pushed.
   for (const b of ['crate', 'under']) {
     assert.ok(Math.abs(at(w, b, 'pos', 'y') + 1 - 9) < 0.01, `${b} lies at y ${at(w, b, 'pos', 'y')}`);
-    assert.equal(at(w, b, 'vel', 'x'), 0, `${b} still slides`);
   }
   // The hero walked into the crate and shoved it right, and the ball rolled down the wedge's slope, which falls to the left.
   assert.ok(at(w, 'crate', 'pos', 'x') > 4.5, `crate at ${at(w, 'crate', 'pos', 'x')}`);
