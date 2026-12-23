@@ -1082,6 +1082,12 @@
       "lane": "physics-wasm",
       "state": "active",
       "id": "session_013tULnSywFB2Fc9rTLV6L5L"
+    },
+    {
+      "title": "rot on a moving 3D body is dropped without a word on Box3D: make it mean what it says, or let check say so ($0)",
+      "kind": "feature",
+      "lane": "physics-wasm",
+      "state": "queued"
     }
   ]
 }
