@@ -1,1 +1,1 @@
---arms plain:0,head:0:-2 --rounds 12
+--arms plain:0:1,head:0:-2,long:0:-2 --rounds 10
