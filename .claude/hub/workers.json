@@ -1197,7 +1197,7 @@
       "title": "Physics reviewer 11: the new heads of #564 and #561, then the PR that takes back the costs of #555, #498, and main with all ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTCvrRmnv1WuhsT6q3"
     },
     {
@@ -1211,6 +1211,19 @@
       "title": "Why a game in Kiln cost an agent 2.5 times what it cost on the web: read the 18 runs, cut the waste at its cause ($0)",
       "kind": "feature",
       "lane": "agent-cost",
+      "state": "queued"
+    },
+    {
+      "title": "Physics reviewer 12: #566 (lifts, mirror and the costs of #555 as one), then #498 on it ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnSjT7HYrLabdXDg25u"
+    },
+    {
+      "title": "Look of a Kiln game: six of six lost to the web in the covered look, win it back by the engine's defaults ($0)",
+      "kind": "core",
+      "lane": "look",
       "state": "queued"
     }
   ]
