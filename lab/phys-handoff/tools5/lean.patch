@@ -1,0 +1,25 @@
+diff --git a/src/rigid.ts b/src/rigid.ts
+index 794e049..7f539af 100644
+--- a/src/rigid.ts
++++ b/src/rigid.ts
+@@ -1407,14 +1407,18 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
+     const t = touched[i], its = world.mass(t.key), back = VEC, held = walker ? world.braced!(t.key) : undefined;
+     back[0] = back[1] = back[2] = 0;
+     let moved = false;
++    // How much of the blow what holds the body answers for, along the blow: a crate that is askew between a roof and a hero presses him
++    // sideways as hard as the roof holds it down.
++    let lean = 0;
++    if (held) { const jj = t.j[0] * t.j[0] + t.j[1] * t.j[1] + t.j[2] * t.j[2]; if (jj > 0) lean = Math.max(0, Math.min(1, (held[0] * t.j[0] + held[1] * t.j[1] + held[2] * t.j[2]) / jj)); }
+     for (let a = 0; a < 3; a++) {
+       if (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz)) continue;
+       let j = t.j[a], out = 0;
+       // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
+       // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
+       // of the body, and no more. (Given back to the ball as a blow it shot up through the walker at 20 units a second.)
+-      if (held && held[a] * j > 0) {
+-        const wall = Math.abs(held[a]) < Math.abs(j) ? held[a] : j, most = toFx(APART / w.hz);
++      if (held && (held[a] * j > 0 || lean > 0)) {
++        const own = held[a] * j > 0 ? Math.min(Math.abs(held[a]), Math.abs(j)) : 0, wall = Math.sign(j) * Math.max(own, lean * Math.abs(j)), most = toFx(APART / w.hz);
+         out = Math.max(-most, Math.min(most, toFx(wall / (mine + its) / w.hz)));
+         j -= wall;
+       }
