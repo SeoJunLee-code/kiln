@@ -7,23 +7,18 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { freeLink, loadBackend } from '../src/physics.ts';
+import { parseScene } from '../src/scene.ts';
+import { step } from '../src/sim.ts';
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const skip = (backend: string): string | false => backend === 'rapier' && !existsSync(here('../backends/rapier/node_modules')) ? 'npm ci --prefix backends/rapier' : false;
-// Not right yet, and so held as they are (docs/MOVER-PUSH-2026-12-22.ko.md): a load stops a lift and presses it away (#382).
-const WRONG: Record<string, string[]> = {
-  rapier: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate', 'three crates, one on another'],
-  box2d: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate'],
-  box3d: ['plate pacing along y', 'lift with a crate', 'three crates, one on another'],
-};
-
 for (const backend of ['rapier', 'box2d', 'box3d']) {
   test(`${backend}: bodies move the hero as their weights say`, { skip: skip(backend) }, () => {
     const r = spawnSync(process.execPath, [here('../bench/physbench/pushgate.ts'), '--backends', backend], { encoding: 'utf8', timeout: 120_000 });
     const rows = r.stdout.split('\n').filter((l) => /\| (ok|\*\*off\*\*) \|$/.test(l));
     assert.equal(rows.length, 27, `${r.stdout}${r.stderr}`);
-    const right = (l: string): boolean => !WRONG[backend]!.some((k) => l.includes(k));
-    assert.deepEqual(rows.filter((l) => l.endsWith('| ok |') !== right(l)), [], 'came out otherwise than listed');
+    assert.deepEqual(rows.filter((l) => !l.endsWith('| ok |')), []);
   });
 }
 
@@ -36,6 +31,61 @@ for (const backend of ['rapier', 'box3d']) {
     assert.deepEqual(row, ['flush', 'jump', 'drop'].map((how) => `row, ${how}: stuck 0/20, deep 0/20`));
     assert.equal(plate.length, 6);
     for (const l of plate) assert.match(l, /: stopped 0\/3, deep 0\/3/);
+  });
+}
+
+// What lies on a lift goes with it. Until 2026-12-23 the load stopped the lift, or was crushed by it under a roof: a crate was lost in 182 of 480
+// rides in 3D, and 291 lifts did not get where they were sent.
+for (const [phys, gate] of [['box2d', 'movergate'], ['box3d', 'movergate3'], ['rapier', 'movergate3']] as const) {
+  test(`${phys}: a lift gets where it goes, and no crate falls off it or is pressed into it`, { skip: skip(phys) }, () => {
+    const lines = spawnSync(process.execPath, [here(`../bench/physbench/${gate}.ts`), '--physics', phys, '--only', phys === 'box2d' ? 'carry' : 'lift', '--runs', '12', '--seed', '1'], { encoding: 'utf8', timeout: 120_000 }).stdout.trim().split('\n').filter((l) => !/speed 5|puts that/.test(l));
+    assert.ok(lines.length >= 7, lines.join('\n'));
+    const each = (what: RegExp): number => lines.reduce((n, l) => n + Number(what.exec(l)?.[1] ?? 0), 0);
+    assert.equal(each(/ (?:fell=|fell )(\d+)/), 0, lines.join('\n'));
+    // (A crate that was thrown up as the lift turned is in it by 0.109 for the one tick it comes down in, in one of 60 rides past a ledge.)
+    assert.ok(each(/ (?:sunk>0\.1=|deep )(\d+)/) <= 1, lines.join('\n'));
+  });
+}
+
+// Under a roof the lift has no room for a hero with a crate on its head: it turns round where the crate meets the roof. It looked over its own load
+// for a roof and not over the hero's, went on, and the hero was pressed out from under the crate, up to half a unit in one tick.
+for (const phys of ['box2d', 'box3d', 'rapier'] as const) {
+  test(`${phys}: a lift under a roof turns round before it presses the hero and the crate on its head together`, { skip: skip(phys) }, async () => {
+    const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+    await loadBackend(phys);
+    const z = phys === 'box2d' ? ['', '', '', '', '', '', '', ''] : [' -2', ' 4', ' -8', ' 16', ' -0.4', ' 0.8', ' -0.3', ' 0.6'];
+    for (const speed of [1, 2.5, 4]) for (const x of [-0.5, -0.3, -0.1]) {
+      const w = parseScene(`world gravity=0,30 physics=${phys}\nentity lift\n  pos -2 0${z[0]}\n  box 4 0.5${z[1]}\n  solid\n  vel\n  pace y -6 0 ${speed}\nentity roof\n  pos -8 -7${z[2]}\n  box 16 1${z[3]}\n  solid\nentity hero\n  pos -0.4 -1${z[4]}\n  box 0.8 1${z[5]}\n  vel\n  body\n  ctrl 4 12\nentity crate\n  pos ${x} -3${z[6]}\n  box 0.6 0.6${z[7]}\n  rigid\n`).world, keys = parseInput('');
+      const at = (name: string, k: string): number => (w.get(w.ids.get(name)!, 'pos')![k] as number) / 65536;
+      let side = 0, top = 0;
+      for (let n = 0; n < 900; n++) { step(w, keys); side = Math.max(side, Math.abs(at('hero', 'x') + 0.4)); if (at('crate', 'y') < at('hero', 'y') - 0.5) top = Math.min(top, at('lift', 'y')); }
+      freeLink(w);
+      assert.ok(side < 0.1, `lift at ${speed}, crate at ${x}: the hero went ${side.toFixed(3)} aside`);
+      // While the crate is on his head (thrown up and down long enough, it can fall off): the roof's underside is at -6, the crate 0.6 high, the hero 1.
+      assert.ok(top > -4.41 && top < -4.4 + speed / 60 + 0.03, `lift at ${speed}, crate at ${x}: it went up to ${top.toFixed(3)}, there is room to -4.4`);
+    }
+  });
+}
+
+// A hero rides a lift up and a crate falls on its head, and one on the lift beside it. The lift took the hero on into the crate, which then lay
+// 0.1 to 0.7 inside it for the rest of the way: no blow ahead, it was taken for one that the hero goes by, and the hero was put there, not driven.
+for (const phys of ['box2d', 'box3d', 'rapier']) {
+  test(`${phys}: a crate that falls on a hero who rides a lift up goes up on its head, not into it, nor into the lift`, { skip: skip(phys) }, async () => {
+    const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+    await loadBackend(phys);
+    const z = phys === 'box2d' ? ['', '', '', ''] : [' -2', ' 4', ' -0.4', ' 0.8'];
+    for (const [speed, from] of [[1, -4], [2, -3], [3, -6], [4, -9]]) {
+      const crate = (name: string, x: number): string => `entity ${name}\n  pos ${x} ${from}${z[2]}\n  box 0.6 0.6${z[3]}\n  rigid density=2\n`;
+      const w = parseScene(`world gravity=0,30 physics=${phys}\nentity lift\n  pos -2 0${z[0]}\n  box 4 0.5${z[1]}\n  solid\n  vel\n  pace y -8 0 ${speed}\nentity hero\n  pos -0.4 -1${z[2]}\n  box 0.8 1${z[3]}\n  vel\n  body\n  ctrl 4 12\n${crate('head', -0.3)}${crate('side', 1)}`).world, keys = parseInput('');
+      const y = (n: string): number => (w.get(w.ids.get(n)!, 'pos')!.y as number) / 65536;
+      let head = -9, side = -9, last = 0;
+      for (let n = 0; n < 480 / speed!; n++) { step(w, keys); head = Math.max(head, y('head') + 0.6 - y('hero')); side = Math.max(side, y('side') + 0.6 - y('lift')); last = y('hero') - y('head') - 0.6; }
+      freeLink(w);
+      // (Rapier sweeps nothing at this speed: what falls is in what it falls on for a tick or two.)
+      const deep = phys === 'rapier' ? 0.2 : 0.05;
+      assert.ok(head < deep && side < deep, `lift at ${speed}: ${head.toFixed(3)} into the hero, ${side.toFixed(3)} into the lift`);
+      assert.ok(Math.abs(last) < 0.03, `lift at ${speed}: the crate ends ${last.toFixed(3)} over the hero's head`);
+    }
   });
 }
 
@@ -144,6 +194,23 @@ for (const backend of ['box2d', 'box3d']) {
       freeLink(w);
       assert.ok(most < 0.05, `${shape} ${size.toFixed(2)} from ${high.toFixed(2)} up, keys ${JSON.stringify(input)}: ${most.toFixed(3)} inside the hero`);
       assert.ok(struck, `${shape} ${size.toFixed(2)} from ${high.toFixed(2)} up, keys ${JSON.stringify(input)}: it never came down on the hero`);
+    }
+  });
+}
+
+// A lift went up to 0.3 into a crate that a joint holds, for a tenth of a second, and a hero on a lift was taken right through it.
+for (const backend of ['box2d', 'box3d']) {
+  test(`${backend}: a lift, and a hero on one, stop under a crate that a joint holds in its place, and take up one that hangs on none`, { skip: skip(backend) }, async () => {
+    await loadBackend(backend);
+    const deep = backend === 'box3d', z = (v: number): string => (deep ? ` ${v}` : '');
+    for (const hero of [false, true]) for (const joint of ['fixed', 'slider', '']) for (const [hz, pace] of [[30, 6], [60, 2], [60, 6]]) {
+      const top = hero ? 1 : 0, w = parseScene(`world hz=${hz} gravity=0,20 physics=${backend}\nentity l\n  pos -1.5 0${z(-1.5)}\n  box 3 0.4${z(3)}\n  vel\n${hero ? '  solid\n' : ''}  pace y -4 0 ${pace}\n${hero ? `entity h\n  pos -0.4 -1${z(-0.4)}\n  box 0.8 1${z(0.8)}\n  vel\n  body\n` : ''}entity c\n  pos -0.4 ${-2.9 - top}${z(-0.4)}\n  box 0.8 0.8${z(0.8)}\n  rigid\n${joint ? `  joint ${joint} world${joint === 'slider' ? ` 0 0${z(0)} axis=x min=-1 max=1` : ''}\n` : ''}`).world;
+      const y = (n: string): number => (w.get(w.ids.get(n)!, 'pos')!.y as number) / 65536; let into = 0, up = 0;
+      for (let t = 0; t < 3 * hz; t++) { step(w); const under = y(hero ? 'h' : 'l'); into = Math.max(into, y('c') + 0.8 - under); up = Math.min(up, under); }
+      freeLink(w);
+      const what = `${hero ? 'hero' : 'lift'}, ${joint || 'loose'}, ${hz} Hz, speed ${pace}`;
+      if (joint) assert.ok(into < 0.01, `${what}: ${into.toFixed(3)} into the crate`);
+      else assert.ok(up < -3.9 - top, `${what}: went up to ${up.toFixed(3)} only`);
     }
   });
 }

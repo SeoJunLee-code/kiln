@@ -749,17 +749,16 @@ static float castHit( b3ShapeId shapeId, b3Pos point, b3Vec3 normal, float fract
 	return on < 1.0 ? (float)on : 1.0f;
 }
 
-/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. `round`: what is
-round is told where it is (see castHit). */
+/** An unturned box (half extents) swept from (ox, oy, oz) by (tx, ty, tz): the dynamic bodies it hits, (handle, fraction) each. */
 K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float oy, float oz, float tx, float ty, float tz, double dx,
-						  double dy, double dz, int round )
+						  double dy, double dz )
 {
 	b3Vec3 pts[8];
 	for ( int i = 0; i < 8; ++i )
 		pts[i] = (b3Vec3){ ( i & 1 ) ? hx : -hx, ( i & 2 ) ? hy : -hy, ( i & 4 ) ? hz : -hz };
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
 	double way = sqrt( (double)tx * tx + (double)ty * ty + (double)tz * tz );
-	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, round && way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
+	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
 	b3QueryFilter filter = b3DefaultQueryFilter();
 	filter.categoryBits = filterCategory;
 	filter.maskBits = filterMask;

@@ -1,5 +1,5 @@
 import { ONE, fdiv, isqrt, mul/*quat*/, sinCos24/*/quat*/, tickShare, wrapDeg } from './fx.ts';
-import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
+import { physicsHash, /*body*/physicsRise, /*/body*/physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
@@ -1186,6 +1186,19 @@ export function reach(id: number, cur: number[], size: number[], on: number, to:
   return to;
 }
 
+/** How far a box goes along `a`, up to `want`, before something solid (never back): what lies on a lift, asked by src/rigid.ts. */
+function headroom(id: number, cur: number[], size: number[], a: number, want: number): number {
+  const got = reach(id, cur, size, a, (cur[a] + want) | 0, want, true) - cur[a];
+  return want > 0 ? Math.max(0, got) : Math.min(0, got);
+}
+
+/*body*/
+/** Where a mover that a moving solid takes along to `to` (all that `reach` lets it) ends: up, no further than what lies on its head has room for. */
+function taken(w: World, id: number, cur: number[], size: number[], a: number, to: number, way: number): number {
+  return w.physics && (to - cur[a]) * way > 0 ? cur[a] + physicsRise(w, cur, size, a, to - cur[a], id, headroom) : to;
+}
+/*/body*/
+
 /**
  * A ledge in the way of a walking body: up by no more than `step`, across at that height,
  * and down again onto it, each a swept move like any other. True, with `cur` moved on
@@ -1517,7 +1530,7 @@ function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], siz
       /*oneway*/if (OWD.has(sp) && (a !== 1 || by * ow >= 0 || (ow > 0 ? cur[1] + size[1] > from - by : cur[1] < from - by + sb.h))) continue;/*/oneway*/
       for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
       const want = cur[a] + push;
-      if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+      if ((cur[a] = /*body*/taken(w, id, cur, size, a, /*/body*/reach(id, cur, size, a, want, by)/*body*/, by)/*/body*/) === want) continue;
       sp[P[a]] = from + cur[a] - want;
       sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
       reindex(w);
@@ -1669,7 +1682,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         d[0] += part(pv.x);
         d[2] += part(pv.z);
         const py = lifts ? part(pv.y) : 0;
-        if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
+        if (py) cur[1] = /*body*/taken(w, id, cur, size, 1, /*/body*/reach(id, cur, size, 1, (cur[1] + py) | 0, py)/*body*/, py)/*/body*/;
       }
     }
     // What a moving solid came into this tick goes ahead of it. Where there is no room for that
@@ -1714,7 +1727,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
       // Rigid bodies stand in the way too. They are turned boxes and balls that only the
       // backend knows exactly, so it is asked how far this box can go before touching one.
       if (w.physics && to !== from) {
-        const hit = physicsSweep(w, cur, size, a, to - from, d[a], id);
+        const hit = physicsSweep(w, cur, size, a, to - from, d[a], id, headroom);
         if (hit) { to = from + hit.go; under = hit.id; }
       }
       // A body that stood on the ground and has `step` walks up a ledge no higher than that.

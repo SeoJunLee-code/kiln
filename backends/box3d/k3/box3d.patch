@@ -14,7 +14,7 @@ index 10f3b96..a280a2b 100644
  	set(EMSCRIPTEN_PTHREADS_LINKER_FLAGS "${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS} -s ALLOW_MEMORY_GROWTH")
  	string(APPEND CMAKE_C_FLAGS " ${EMSCRIPTEN_PTHREADS_COMPILER_FLAGS}")
 diff --git a/src/body.h b/src/body.h
-index 29cd7d2..328d3eb 100644
+index 29cd7d2..09e15f6 100644
 --- a/src/body.h
 +++ b/src/body.h
 @@ -11,6 +11,12 @@
@@ -50,7 +50,7 @@ index 29cd7d2..328d3eb 100644
  }
  
  // Make a sweep relative to a base position to keep TOI in float precision far from the origin.
-+// Kiln (k3/box3d.patch): a mover with `body` (a hero): the kinematic bodies glue.c makes without contact recycling.
++// Kiln (k3/box3d.patch): a mover (a hero, a lift): the kinematic bodies glue.c makes without contact recycling.
 +static inline bool b3IsWalker( const b3Body* body )
 +{
 +	return body->type == b3_kinematicBody && ( body->flags & b3_enableContactRecycling ) == 0;
@@ -686,7 +686,7 @@ index 314580f..f6963f2 100644
  
  		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
 diff --git a/src/solver.c b/src/solver.c
-index 7f5306c..438e278 100644
+index 7f5306c..db74ee9 100644
 --- a/src/solver.c
 +++ b/src/solver.c
 @@ -26,8 +26,13 @@
@@ -947,10 +947,17 @@ index 7f5306c..438e278 100644
  		b3DynamicTree_Query( staticTree, sweptBox, B3_DEFAULT_MASK_BITS, false, b3ContinuousQueryCallback, &context );
  
  		if ( isBullet )
-@@ -566,6 +700,12 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -566,6 +700,19 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  
  	const float speculativeScalar = B3_SPECULATIVE_DISTANCE;
  
++	// Kiln (k3/box3d.patch): one swept because a walker was near it is not fast: its contacts are kept from step to step as any slow body's.
++	// Only where the sweep waited for the walkers: b3FinalizeBodiesTask reads the flag of the others to see that their bounds are done.
++	if ( onlyWalkers && nearWalker )
++	{
++		fastBodySim->flags &= ~b3_isFast;
++	}
++
 +	if ( context.walkerFraction < context.fraction )
 +	{
 +		context.fraction = context.walkerFraction;
@@ -960,7 +967,7 @@ index 7f5306c..438e278 100644
  	if ( context.fraction < 1.0f )
  	{
  		// Handle time of impact event. The sweep is relative to the base, so re-add the base
-@@ -593,6 +733,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -593,6 +740,10 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  		// The move event was written before CCD, so correct it with the impact pose
  		b3BodyMoveEvent* event = b3Array_Get( world->bodyMoveEvents, bodySimIndex );
  		event->transform = fastBodySim->transform;
@@ -971,7 +978,7 @@ index 7f5306c..438e278 100644
  
  		// Prepare AABBs for broad-phase.
  		// Even though a body is fast, it may not move much. So the AABB may not need enlargement.
-@@ -613,7 +757,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
+@@ -613,7 +764,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  
  				// Regular bodies mark the hierarchy as moved using atomic operations.
  				// Bullets are handled separately at a later stage.
@@ -980,20 +987,6 @@ index 7f5306c..438e278 100644
  				{
  					b3BroadPhase_MarkProxyMoved( &world->broadPhase, shape->proxyKey, *shapeFatAABB );
  				}
-@@ -630,6 +774,13 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
- 	{
- 		// No time of impact event
- 
-+		// Kiln (k3/box3d.patch): one swept only because a walker was near it met none: its contacts are recycled as ever, or it would
-+		// fall another way for a walker that lets it pass. (Its bounds are looked at again only in the bullets' stage, where this is.)
-+		if ( onlyWalkers && ( fastBodySim->flags & b3_maySink ) == 0 )
-+		{
-+			fastBodySim->flags &= ~b3_isFast;
-+		}
-+
- 		// Advance body
- 		fastBodySim->rotation0 = fastBodySim->transform.q;
- 		fastBodySim->center0 = fastBodySim->center;
 @@ -647,7 +798,7 @@ static void b3SolveContinuous( b3World* world, int bodySimIndex, b3TaskContext*
  			{
  				*shapeFatAABB = b3AABB_Inflate( shape->aabb, shape->aabbMargin );

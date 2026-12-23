@@ -1,5 +1,5 @@
 diff --git a/src/body.h b/src/body.h
-index e7b7139..6acd1d6 100644
+index e7b7139..8c57ade 100644
 --- a/src/body.h
 +++ b/src/body.h
 @@ -11,6 +11,12 @@
@@ -38,7 +38,7 @@ index e7b7139..6acd1d6 100644
  	return s;
  }
  
-+// Kiln (kb/box2d.patch): a mover with `body` (a hero): the kinematic bodies glue.c makes without contact recycling.
++// Kiln (kb/box2d.patch): a mover (a hero, a lift): the kinematic bodies glue.c makes without contact recycling.
 +static inline bool b2IsWalker( const b2Body* body )
 +{
 +	return body->type == b2_kinematicBody && ( body->flags & b2_bodyEnableContactRecycling ) == 0;
