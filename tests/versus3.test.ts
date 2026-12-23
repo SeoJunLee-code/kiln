@@ -145,6 +145,14 @@ test('versus3: the right Snake keeps every part of the request, as a page and in
   for (const b of BROKEN.filter((x) => x.game === 'snake' && x.way !== 'godot' && [5, 6, 8].includes(x.breaks))) { const c = breakIt(b); try { const r = await score(b.game, b.way, c.dir, { only: [1, b.breaks] }); assert.deepEqual(r.checks.map((k) => k.v === 'pass'), [true, false], b.says); } finally { c.drop(); } }
 });
 
+test('versus3: food that lies right before the snake is luck, not a fault of the game', { skip }, async () => {
+  // One right game in 119 began so, and was called wrong (#537's CI, 2026-12-23).
+  for (const x of [11, 12]) {
+    const c = breakIt({ game: 'snake', way: 'web', file: 'rules.js', from: '  feed(g, random);\n  return g;', to: `  g.food = [${x}, 6];\n  return g;`, breaks: 5, says: '' });
+    try { for (const k of (await score('snake', 'web', c.dir)).checks) assert.ok(k.v === 'pass' || (k.v === 'unreached' && /first food/.test(k.why!)), `${x}: ${k.n} ${k.v} ${k.why}`); } finally { c.drop(); }
+  }
+});
+
 test('versus3: a made-up agent goes through every step, for nothing', { skip }, () => {
   const out = mkdtempSync(join(tmpdir(), 'versus3-test-')), godot = existsSync(root('bench/versus3/.deps/godot-docs'));
   try {
