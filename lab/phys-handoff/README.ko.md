@@ -18,6 +18,10 @@
 
 3. **#561의 거울이 덜 된 곳**(검토자 10의 `sym.ts`, 가지 `claude/review-physics-10`): 3D 원기둥은 아직 좌우가 0.37칸 다르다(원뿔은 옆으로 0.12칸). 2D는 히어로가 상자를 미는 장면이 비트까지 거울인 판이 0%이고 원뿔·캡슐도 다가 아니다. 완료의 정의는 "좌우가 비트까지 거울"이다. #564는 검토자 10이 59fcc5d를 "병합"으로 판정했다.
 
+4. **#565와 만나는 곳**(session_013tULnSQ9W2KMP5ct6GiBFS가 08:42 UTC에 알림, 제가 확인하지 않음): #565(`claude/phys-losses` cbd2dacd)도 Box3D의 wasm과 `box3d.patch`를 바꾼다(`glue.c`의 메시 부분, 새 `k3/tiles.h`, `joint.c`의 `b3TurnInertia`, `mesh_contact.c`, `shape.c`, `shape.h`). 3D 타일이 메시가 된다. #561과 합치면 다시 잰다.
+   - 좌우: `mirror.ts --on box3d --floor tiles --shape box --bounce 0.9 --tilt 0`. #565만으로는 3.04 대 0.30, #555는 2.88 대 0.62.
+   - 저절로 도는 막대: `lab/tile-mesh/bars.ts ROOT 4|8|16 --joint ball --bars 1`(#565에서 450판에 0). #561이 느린 회전의 관성 보정을 건너뛰어서다.
+
 ## 배운 것
 
 - `moverpush`의 "rooms"는 `--seed 4`로 돈다. 씨앗 0으로 재면 다른 답이 나온다.
