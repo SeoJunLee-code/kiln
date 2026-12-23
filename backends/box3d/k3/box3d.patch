@@ -232,7 +232,7 @@ index b41aa68..33364ad 100644
  				float newImpulse = b3MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index bfdbed9..377f911 100644
+index bfdbed9..97002f4 100644
 --- a/src/joint.c
 +++ b/src/joint.c
 @@ -1800,10 +1800,138 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
@@ -375,7 +375,74 @@ index bfdbed9..377f911 100644
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
-@@ -2037,6 +2165,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
+@@ -1864,6 +1992,35 @@ void b3PrepareJoint( b3JointSim* joint, b3StepContext* context )
+ 	}
+ }
+ 
++// Kiln (k3/box3d.patch): Box3D turns a body's inertia with it once a step. A thin bar that swung on through the sub-steps was pushed by what
++// it had been at the start, and as it is so much easier to turn about its own length, a part of each push went there: a bar hung by one end
++// from a ball joint spun up by itself. A joint takes the inertia as the body lies in this sub-step.
++static b3Matrix3 b3TurnedInertia( const b3StepContext* context, int index )
++{
++	b3Matrix3 m = context->sims[index].invInertiaWorld;
++	b3Quat q = context->states[index].deltaRotation;
++	if ( b3Dot( q.v, q.v ) < 1.0e-10f )
++	{
++		return m;
++	}
++
++	b3Matrix3 r = b3MakeMatrixFromQuat( q );
++	return b3MulMM( b3MulMM( r, m ), b3Transpose( r ) );
++}
++
++static void b3TurnInertia( b3JointSim* joint, const b3StepContext* context, int indexA, int indexB )
++{
++	if ( indexA != B3_NULL_INDEX )
++	{
++		joint->invIA = b3TurnedInertia( context, indexA );
++	}
++
++	if ( indexB != B3_NULL_INDEX )
++	{
++		joint->invIB = b3TurnedInertia( context, indexB );
++	}
++}
++
+ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context )
+ {
+ 	switch ( joint->type )
+@@ -1873,6 +2030,7 @@ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context )
+ 			break;
+ 
+ 		case b3_distanceJoint:
++			b3TurnInertia( joint, context, joint->distanceJoint.indexA, joint->distanceJoint.indexB );
+ 			b3WarmStartDistanceJoint( joint, context );
+ 			break;
+ 
+@@ -1884,18 +2042,22 @@ void b3WarmStartJoint( b3JointSim* joint, b3StepContext* context )
+ 			break;
+ 
+ 		case b3_prismaticJoint:
++			b3TurnInertia( joint, context, joint->prismaticJoint.indexA, joint->prismaticJoint.indexB );
+ 			b3WarmStartPrismaticJoint( joint, context );
+ 			break;
+ 
+ 		case b3_revoluteJoint:
++			b3TurnInertia( joint, context, joint->revoluteJoint.indexA, joint->revoluteJoint.indexB );
+ 			b3WarmStartRevoluteJoint( joint, context );
+ 			break;
+ 
+ 		case b3_sphericalJoint:
++			b3TurnInertia( joint, context, joint->sphericalJoint.indexA, joint->sphericalJoint.indexB );
+ 			b3WarmStartSphericalJoint( joint, context );
+ 			break;
+ 
+ 		case b3_weldJoint:
++			b3TurnInertia( joint, context, joint->weldJoint.indexA, joint->weldJoint.indexB );
+ 			b3WarmStartWeldJoint( joint, context );
+ 			break;
+ 
+@@ -2037,6 +2199,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
  	b3TracyCZoneEnd( solve_joints );
  }
  
@@ -519,10 +586,21 @@ index 20f293b..fe9fff7 100644
  											 b3Vec3 rhs )
  {
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 9e696a3..1a7b846 100644
+index 9e696a3..7a19cf2 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
-@@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
+@@ -717,7 +717,9 @@ static void b3CollideTask( int startIndex, int endIndex, int workerIndex, void*
+ 		b3WorldTransform transformB = bodySimB->transform;
+ 
+ 		// This is really just needed for mesh collision to prevent tunneling.
+-		bool isFast = ( ( bodySimA->flags | bodySimB->flags ) & b3_isFast ) != 0;
++		// Kiln (k3/box3d.patch): one that is swept only because it comes by a walker (solver.c) is not fast.
++		const uint32_t fastFlags = b3_isFast | b3_onlyWalkers;
++		bool isFast = ( bodySimA->flags & fastFlags ) == b3_isFast || ( bodySimB->flags & fastFlags ) == b3_isFast;
+ 
+ 		float recycleTolerance = wasTouching ? recycleDistance : recycleDistanceNonTouching;
+ 
+@@ -1128,7 +1130,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
  	world->inv_dt = context->inv_dt;
  
  	// Hertz values get reduced for large time steps
@@ -532,7 +610,7 @@ index 9e696a3..1a7b846 100644
  	context->contactSoftness = b3MakeSoft( contactHertz, world->contactDampingRatio, context->h );
  	context->staticSoftness = b3MakeSoft( 2.0f * contactHertz, 0.5f * world->contactDampingRatio, context->h );
  
-@@ -1268,6 +1269,10 @@ static b3TaskBatch b3AdvanceStep( b3World* world )
+@@ -1268,6 +1271,10 @@ static b3TaskBatch b3AdvanceStep( b3World* world )
  				context->solveSkipped =
  					( context->dt > 0.0f ) == false || b3GetSolverSet( world, b3_awakeSet )->bodySims.count == 0;
  
