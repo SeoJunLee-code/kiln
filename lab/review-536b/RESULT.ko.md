@@ -1,6 +1,6 @@
 # #536의 새 head `claude/lifts-last` dda3baa (밑 0b66b5c5) (12-23, 검토자 9)
 
-**판정: 병합. 고칠 것 없음.** #555 다음, 세 OS의 CI 뒤(이 head에서는 CI가 아직 돌지 않았다). 서준의 답이 있어야 하는 것은 앞 판정 그대로다(`review-536/RESULT.ko.md` 1: 선반을 스치는 승강기의 겹침 22 → 42 / 6,000).
+**판정: 병합. 고칠 것 없음.** #555 다음, 세 OS의 CI 뒤(이 head에서는 CI가 아직 돌지 않았다). 앞 판정이 서준에게 남긴 물음(선반을 스치는 승강기의 겹침 22 → 42 / 6,000)은 **없어졌다: 여기서는 0 / 6,000**(아래). 서준에게 알릴 것은 하나, 아래 "기준을 넘었지만 막지 않는 것"이다.
 **#554와 엔진 파일에서 부딪힌다**: `box3d.patch`와 wasm 넷. 나중에 들어가는 쪽은 엔진을 다시 지어야 하고, 그 판은 따로 짧게 보아야 한다(아래).
 기준은 `CRITERIA.ko.md`(재기 전). main은 75ecfaa9.
 
@@ -24,6 +24,16 @@
 ## 만든 쪽의 의심: 속도 5에 상자 셋 (Box3D)
 
 나빠지지 않았다. 씨앗 31~35, 400판: 떨어뜨림 373 → **354**, 못 간 것 111 → **104**, 묻힘 0 → 0(c132286 → 여기). 씨앗 11~15의 135판도 123 → 112.
+
+## 선반에 놓인 상자를 스치는 승강기 (앞 판정의 1)
+
+Box3D, `review-382/scenes.ts --only worse3`, 새 씨앗 39001·39002, 3,000판씩. 0.1칸 넘게 겹친 판 / 가장 깊은 것 / 제 길을 벗어난 판:
+
+| main | #555 | 989b8121 | 989b8121의 `solid` 승강기 | **여기** | 여기의 `solid` 승강기 |
+|---|---|---|---|---|---|
+| 25 / 0.107 / 6,000 | 25 / 0.107 / 6,000 | 52 / 0.112 / 0 | 52 / 0.112 / 0 | **0 / 0.002 / 0** | 0 / 0.002 / 0 |
+
+`solid` 승강기와 같을 뿐 아니라 겹침이 사라졌다. 승강기도 쓸어 보는 대상이 되어서로 보인다(README "하나". 갈라서 재지는 않았다).
 
 ## 결정론과 시험
 
@@ -68,4 +78,4 @@
 
 ## 다시 해 보기
 
-`node lab/review-536b/hero.ts --root DIR --on box2d|box3d --n 120 [--only WORD] [--sub 8]`, `same.ts --root DIR --on X --n 40`, `fixed.ts --root DIR --on X --joint fixed|hinge|solid --who lift|hero`, `time.ts --on X --scene lifts40|lifts300|heroes|none DIR DIR`, `node bench/physbench/movergate3.ts --only lift --runs 240 --seed 31`
+`node lab/review-382/scenes.ts --root DIR --physics box3d --only worse3 --runs 3000 --seed 39001 [--solid] --out F`, `node lab/review-536b/hero.ts --root DIR --on box2d|box3d --n 120 [--only WORD] [--sub 8]`, `same.ts --root DIR --on X --n 40`, `fixed.ts --root DIR --on X --joint fixed|hinge|solid --who lift|hero`, `time.ts --on X --scene lifts40|lifts300|heroes|none DIR DIR`, `node bench/physbench/movergate3.ts --only lift --runs 240 --seed 31`
