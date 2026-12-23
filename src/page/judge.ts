@@ -126,9 +126,15 @@ const apart = (a: string[], b: string[]): number => a.reduce((n, v, i) => n + (v
 /** What a check is given. */
 function hand(p: Player): object {
   const ok = (v: unknown, what?: string): void => { p.asked = true; if (!v) throw new No(what ?? `is ${said(v)}`); };
+  /** The one patch of a colour, and whether it is what it should be: each number within `by`, or between two. */
+  const one = (color: string, is: Record<string, number | number[]> = {}, by = 2, area?: number[]): Spot => {
+    p.asked = true; const all = p.see(color, area); if (all.length !== 1) throw new No(`${all.length} patches of ${color}, should be one${all.length ? `: at ${all.slice(0, 4).map((s) => `${said(s.cx)}, ${said(s.cy)}`).join(' and ')}` : ''}`);
+    for (const [k, v] of Object.entries(is)) { const got = (all[0] as unknown as Record<string, number>)[k]; if (got === undefined) throw new No(`a patch has x y w h cx cy n, no ${k}`); if (Array.isArray(v) ? got < v[0] || got > v[1] : Math.abs(got - v) > by) throw new No(`${color}: ${k} is ${said(got)}, should be ${Array.isArray(v) ? `${said(v[0])} to ${said(v[1])}` : `${said(v)}, give or take ${by}`}`); }
+    return all[0];
+  };
   return {
     get page() { return p.page; }, get steps() { return p.steps; }, wait: (n?: number) => p.wait(n), press: (k: string, n?: number) => p.press(k, n), hold: (k: string, n: number | (() => void)) => p.hold(k, n), until: (is: () => unknown, most?: number) => { p.asked = true; return p.until_(is, most); },
-    click: (x: number | Spot, y?: number) => { if (x === undefined) throw new No('click: nothing is there to be clicked'); p.click(x, y); }, move: (x: number, y: number) => p.move(x, y), see: (c: string, a?: number[]) => p.see(c, a), speed: (c: string, a?: number[]) => p.speed(c, a), says: (s: string) => p.says(s), says_: (s: string) => { p.asked = true; if (!p.says(s)) { const all = p.words(); throw new No(`the screen says ${all ? `"${all.length > 90 ? `${all.slice(0, 88)}..` : all}"` : 'nothing'}`); } }, reopen: () => p.reopen(), ok,
+    click: (x: number | Spot, y?: number) => { if (x === undefined) throw new No('click: nothing is there to be clicked'); p.click(x, y); }, move: (x: number, y: number) => p.move(x, y), see: (c: string, a?: number[]) => p.see(c, a), speed: (c: string, a?: number[]) => p.speed(c, a), one, none: (...cs: string[]) => { p.asked = true; for (const c of cs.flat()) { const s = p.see(c); if (s.length) throw new No(`${c} is on the screen, at ${said(s[0].cx)}, ${said(s[0].cy)}`); } }, says: (s: string) => p.says(s), says_: (s: string) => { p.asked = true; if (!p.says(s)) { const all = p.words(); throw new No(`the screen says ${all ? `"${all.length > 90 ? `${all.slice(0, 88)}..` : all}"` : 'nothing'}`); } }, reopen: () => p.reopen(), ok,
     eq: (a: unknown, b: unknown, what?: string) => { p.asked = true; if (!alike(a, b)) throw new No(`${what ? `${what}: ` : ''}is ${said(a)}, should be ${said(b)}`); },
     near: (a: number, b: number, by: number, what?: string) => { p.asked = true; if (!(Math.abs(a - b) <= by)) throw new No(`${what ? `${what}: ` : ''}is ${said(a)}, should be ${said(b)}, give or take ${said(by)}`); },
   };

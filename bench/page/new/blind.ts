@@ -7,24 +7,10 @@ import { backendOf } from '../../../src/page/build.ts';
 import { gameOf, Player } from '../../../src/page/judge.ts';
 import { rgba, SOLID } from '../../../src/page/pen.ts';
 import type { Spot } from '../../../src/page/pen.ts';
+import { at, B, C, dist, G, M, near, num, O, ok, one, over, pages, R, texts, until, Y } from './look.ts';
+import type { Do } from './look.ts';
+import { MORE } from './more.ts';
 import { ready } from '../../../src/page/words.ts';
-
-export const R = '#FF2020', O = '#FF9020', Y = '#FFE020', G = '#20D040', C = '#20D0FF', B = '#3050FF', M = '#FF30D0', ALL = [R, O, Y, G, C, B, M];
-type Do = (p: Player) => void;
-const ok = (v: unknown, why: string): void => { if (!v) throw new Error(why); };
-const near = (a: number, b: number, by: number, what: string): void => ok(Math.abs(a - b) <= by, `${what}: ${Math.round(a * 100) / 100}, should be ${b} +- ${by}`);
-const one = (p: Player, c: string, what: string, area?: number[]): Spot => { const s = p.see(c, area); ok(s.length === 1, `${what}: ${s.length} patches of ${c}, should be one`); return s[0]; };
-const texts = (p: Player): Player['pen']['said'] => { p.screen(); return p.pen.read(); };
-const at = (p: Player, x: number, y: number): string => { const id = p.screen()[Math.round(y) * 960 + Math.round(x)]; return id >= SOLID ? p.kit.solids[id - SOLID].color : id ? p.pen.colors[id - 1] : '#000'; };
-const until = (p: Player, is: () => unknown, most: number, what: string): number => { for (let i = 0; i <= most; i++) { if (is()) return i; p.wait(1); } throw new Error(`${what}: not in ${most} steps`); };
-const num = (p: Player, area: number[]): number => { const t = texts(p).filter((s) => s.x >= area[0] && s.x < area[0] + area[2] && s.y >= area[1] && s.y < area[1] + area[3]).map((s) => /-?[\d,.]*\d/.exec(s.text)?.[0].replace(/,/g, '')).filter(Boolean); ok(t.length, `no number is shown in ${area}`); return Number(t[0]); };
-const over = (p: Player): boolean => p.see(M).some((s) => s.w >= 200 && s.h >= 40) && p.page !== 'title';
-/** Kept by every request: the two bars, Enter on, nothing left of the last game. `end`: play until it is over. */
-const pages = (end: Do): [string, Do][] => [
-  ['title: a cyan bar, no other colour', (p) => { p.reopen(); p.wait(2); ok(p.see(C).some((s) => s.w >= 200 && s.h >= 40), 'no cyan bar'); for (const c of ALL) if (c !== C) ok(!p.see(c).length, `${c} on the title`); }],
-  ['no bar in the game, one at its end, Enter begins again', (p) => { ok(!p.see(M).some((s) => s.w >= 200 && s.h >= 40) && !p.see(C).some((s) => s.w >= 260), 'a bar in the game'); end(p); ok(over(p), 'no magenta bar at the end'); p.press('enter'); p.wait(2); ok(!over(p), 'Enter does not begin a new game'); }],
-];
-const dist = (a: { x: number; y: number }, x: number, y: number): number => Math.hypot(a.x - x, a.y - y);
 
 const land = (p: Player, most = 3000): number => { // Down on the pad gently; the pixels of fuel just before.
   let fuel = 200, was = p.see(G)[0];
@@ -82,7 +68,7 @@ export const BLIND: Record<string, [string, Do][]> = {
     ['a crash: a red burst for a second, then the end', (p) => { p.wait(20); until(p, () => p.see(R).length, 900, 'a red burst'); let most = 0; const n = until(p, () => { most = Math.max(most, ...p.see(R).map((s) => s.w)); return over(p); }, 120, 'the end'); near(n, 60, 6, 'steps of the burst'); ok(most >= 60 && most <= 120, `burst ${most} wide`); }],
     ['out at the side is a crash', (p) => { p.hold('right', 60); for (let i = 0; i < 400 && !over(p) && !p.see(R).length; i++) p.hold(i % 2 ? 'right up' : 'right', 1); ok(p.see(R).length, 'no red burst at the side'); }],
     ['a soft landing: 100 and a point for each 2 pixels of fuel; a new round, full tank, the pad elsewhere', (p) => { const pad = p.see(O)[0].x, f = land(p); const want = 100 + Math.floor(f / 2); ok([0, 1, -1].some((d) => p.says(String(want + d))), `points of ${want} are not shown`); near(one(p, Y, 'fuel').w, 200, 1, 'fuel'); ok(p.see(O)[0].x !== pad, 'the pad is where it was'); const a = p.see(G)[0]; near(a.cx, 480, 6, 'lander'); land(p); crash(p); ok(/\d{3}/.test(texts(p).map((s) => s.text).join(' ')), 'the end does not say the points'); }],
-    ['a fast touch of the pad is a crash', (p) => { for (let i = 0; i < 900; i++) { const s = p.see(G)[0], pad = p.see(O)[0]; if (!s || p.see(R).length) break; const d = pad.cx - s.cx, v = p.steps > 1 ? 0 : 0; if (Math.abs(d) > 20 && pad.y - s.y > 0) p.hold(`${d > 0 ? 'right' : 'left'} up`, 1); else p.wait(1); void v; } ok(p.see(R).length || over(p), 'a fast landing is not a crash'); }],
+    ['a fast touch of the pad is a crash', (p) => { let was = p.see(G)[0]; for (let i = 0; i < 900; i++) { const s = p.see(G)[0], pad = p.see(O)[0]; if (!s || p.see(R).length) break; const vx = (s.cx - was.cx) * 60, vy = (s.cy - was.cy) * 60, dx = pad.cx - s.cx, want = Math.max(-60, Math.min(60, dx * 0.8)), k: string[] = []; was = s; if (vx < want - 4) k.push('right'); else if (vx > want + 4) k.push('left'); if (Math.abs(dx) > 20 && vy > (s.y > 200 ? 0 : 30)) k.push('up'); if (k.length) p.hold(k.join(' '), 1); else p.wait(1); } ok(p.see(R).length || over(p), 'a fast landing is not a crash'); }],
   ],
   stacker: [...pages((p) => { sync(p, 0); until(p, () => { const c = p.see(C)[0]; return c && c.x + c.w < 340; }, 900, 'the block at the left'); p.press('space'); until(p, () => over(p), 120, 'the end'); }),
     ['the lowest block: 240 x 30, blue, in the middle at the bottom; the next cyan above it, as wide', (p) => { const b = one(p, B, 'lowest'); near(b.w, 240, 1, 'width'); ok(b.h >= 26 && b.h <= 30, `height ${b.h}`); near(b.cx, 480, 1, 'middle'); ok(b.y + b.h > 500, 'not at the bottom'); p.wait(60); const c = one(p, C, 'next'); near(c.w, 240, 1, 'width of the next'); ok(c.y + c.h <= b.y, 'not above'); }],
@@ -163,10 +149,11 @@ export const BLIND: Record<string, [string, Do][]> = {
   ],
 };
 
+const ALL_: Record<string, [string, Do][]> = { ...BLIND, ...MORE };
 /** `first`: only until one does not hold. */
 export async function blind(game: string, src: string, first = false): Promise<{ held: number; of: number; not: [string, string][] }> {
   const r = ready(src, false), cut = r.shape.checks.reduceRight((s, [a, b]) => s.slice(0, r.words[a].at) + s.slice(r.words[b].end), src), n = backendOf(src), backend = n ? (await import(`../../../backends/${n}/index.ts`)).default : undefined, g = gameOf(cut, backend), not: [string, string][] = [];
-  for (const [i, [name, run]] of BLIND[game].entries()) { if (first && not.length) break; let p: Player | undefined; try { p = new Player(g, 311 + i); p.quick = true; p.until = performance.now() + 60000; if (p.page === 'title') p.press('enter'); run(p); } catch (e) { not.push([name, `${(e as Error).message || (e as Error).constructor.name} (step ${p?.steps})`]); } finally { p?.free(); } }
-  return { held: BLIND[game].length - not.length, of: BLIND[game].length, not };
+  for (const [i, [name, run]] of ALL_[game].entries()) { if (first && not.length) break; let p: Player | undefined; try { p = new Player(g, 311 + i); p.quick = true; p.until = performance.now() + 60000; if (p.page === 'title') p.press('enter'); run(p); } catch (e) { not.push([name, `${(e as Error).message || (e as Error).constructor.name} (step ${p?.steps})`]); } finally { p?.free(); } }
+  return { held: ALL_[game].length - not.length, of: ALL_[game].length, not };
 }
 if (process.argv[1]?.endsWith('blind.ts')) { const [game, ...files] = process.argv.slice(2); for (const f of files) { const t = performance.now(), r = await blind(game, readFileSync(existsSync(join(f, 'game.js')) ? join(f, 'game.js') : f, 'utf8')); console.log(`${game} ${f.split('/').slice(-2).join('/')}: ${r.held} of ${r.of} (${((performance.now() - t) / 1000).toFixed(1)} s)`); for (const [n, w] of r.not) console.log(`  NOT ${n}\n      ${w}`); } }

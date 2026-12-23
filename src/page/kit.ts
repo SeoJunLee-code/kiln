@@ -3,6 +3,7 @@
 import type { Backend } from '../physics.ts';
 import { Bodies, gap } from './bodies.ts';
 import type { Body } from './bodies.ts';
+import { rgba } from './color.ts';
 import { cos, mathOf, PI, rows, sin } from './exact.ts';
 import type { Ready } from './words.ts';
 
@@ -133,6 +134,16 @@ export class Kit {
       return b.r !== undefined ? hits(b, a) : a.x < b.x + b.w! && b.x < a.x + a.w! && a.y < b.y + b.h! && b.y < a.y + a.h!;
     };
     const random = (a?: number, b?: number): number => (a === undefined ? kit.random() : b === undefined ? kit.random() * a : a + kit.random() * (b - a));
+    /** What stands on a page: its name large, a bar of a colour if there is one, lines, and which key goes on. */
+    const card = (head: unknown, bar?: string, ...lines: unknown[]): void => {
+      const said = lines.filter((l) => l !== undefined && l !== '').map(String), last = kit.page === 'over', big = (i: number): number => Math.min(last && !i ? 40 : 24, 1500 / Math.max(1, said[i].length)), name = String(head), size = Math.min(76, 1240 / Math.max(1, name.length));
+      const tall = said.reduce((h, _, i) => h + big(i) * 1.55, 0), high = 36 + size * 1.2 + (bar ? 78 : 16) + tall + 66, top = (H - high) / 2;
+      rect(110, top, W - 220, high, '#0c0f14e0', 22); c.strokeStyle = '#ffffff24'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(110, top, W - 220, high, 22); c.stroke();
+      let y = top + 30 + size * 0.6; text(name, W / 2, y + 3, size, '#00000066'); text(name, W / 2, y, size, '#f2f4f7'); y += size * 0.6 + 14; if (bar) { rect(W / 2 - 170, y, 340, 44, bar); y += 62; }
+      said.forEach((l, i) => { const z = big(i); text(l, W / 2, y + z * 0.8, z, last && !i ? '#ffffff' : '#c3c8d0'); y += z * 1.55; });
+      const lit = 150 + Math.round(90 * Math.abs(((kit.since / 45) % 2) - 1)); text(last ? 'Enter: play again' : kit.page === 'title' ? 'Enter: start' : '', W / 2, top + high - 36, 22, `rgb(${lit},${lit},${lit})`);
+    };
+    const record = (v?: number, low = false): number => { const had = kit.io.store.getItem('record'), old = had === null ? undefined : Number(had); if (v === undefined || (old !== undefined && (low ? old <= v : old >= v))) return old ?? 0; num('record', v); kit.io.store.setItem('record', String(v)); return v; };
     const page = Object.freeze({ get name() { return kit.page; }, get t() { return kit.since; } });
     return {
       W, H, ctx: c, Math: mathOf(() => kit.random()), localStorage: kit.io.store, mouse: kit.mouse, page,
@@ -141,14 +152,14 @@ export class Kit {
       after: (steps: number, run: () => void) => { num('after', steps); kit.timers.push({ at: Math.max(1, Math.round(steps)), run }); },
       random, pick: (a: unknown[]) => a[Math.floor(kit.random() * a.length)], shuffle: (a: unknown[]) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(kit.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
       clamp: (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v)), hits,
-      rect, circle, poly, line, text,
+      rect, circle, poly, line, text, card, record,
       button: (label: string, x: number, y: number, w: number, h: number, color = '#444') => {
         rect(x, y, w, h, color, 8); const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)); text(label, x + w / 2, y + h / 2, Math.min(h * 0.45, 30), color.length === 7 && r * 0.3 + g * 0.6 + b * 0.1 > 130 ? '#000' : '#fff');
         kit.buttons.push({ label, x, y, w, h }); const m = kit.mouse; return m.hit && m.x >= x && m.x < x + w && m.y >= y && m.y < y + h;
       },
       beep: (freq = 440, secs = 0.1, type = 'square', loud = 0.15) => { num('beep', freq, secs); kit.io.beep?.(freq, secs, type, loud); },
       gravity: (x: number, y: number, z = 0) => { num('gravity', x, y, z); kit.bodies.gravity = [x, y, z]; }, body: (o: Partial<Body>) => kit.bodies.add(o), bodies: kit.bodies.list, show, gap,
-      camera, sky: (color: string) => { kit.eye = { at: [0, 2, 5], look: [0, 0, 0], fov: 60, ...kit.eye, sky: color }; },
+      camera, sky: (color: string) => { if (!kit.three) { const [r, g, b] = rgba(color), shade = (k: number): string => `rgb(${[r, g, b].map((v) => Math.round(Math.min(255, v * k + (k > 1 ? 10 : 0)))).join()})`, f = c.createLinearGradient(0, 0, 0, H); f.addColorStop(0, shade(1.25)); f.addColorStop(1, shade(0.6)); c.fillStyle = f; c.fillRect(0, 0, W, H); return; } kit.eye = { at: [0, 2, 5], look: [0, 0, 0], fov: 60, ...kit.eye, sky: color }; },
       box: (x: number, y: number, z: number, w: number, h: number, d: number, color: string, rot?: number[]) => solid([x, y, z], [w, h, d], color, rot),
       ball: (x: number, y: number, z: number, r: number, color: string) => solid([x, y, z], [2 * r, 2 * r, 2 * r], color, undefined, 'ball'),
       tube: (x: number, y: number, z: number, r: number, h: number, color: string, rot?: number[]) => solid([x, y, z], [2 * r, h, 2 * r], color, rot, 'tube'), lathe,
