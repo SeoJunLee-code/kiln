@@ -39,12 +39,12 @@ export function defects(file: string, text: string): Planted[] {
 
 export interface Caught { planted: number; caught: number; tried: number; all: (Planted & { breaks: number; caught: boolean })[] }
 /** Plant until `want` defects are met or `most` were tried. `ask` is the way's own check of a folder: true when it says something is wrong. */
-export async function plant(game: string, way: Way, dir: string, kept: number[], ask: (dir: string) => boolean, o: { seed: string; want?: number; most?: number; tools?: Parameters<typeof score>[3] extends { tools?: infer T } | undefined ? T : never }): Promise<Caught> {
-  const next = rng(o.seed), by = new Map(sources(dir, way).map((f) => [f, defects(f, readFileSync(join(dir, f), 'utf8'))])), out: Caught = { planted: 0, caught: 0, tried: 0, all: [] }, want = o.want ?? 5, most = o.most ?? 40;
+export async function plant(game: string, way: Way, dir: string, kept: number[], ask: (dir: string) => boolean, o: { seed: string; want?: number; most?: number; /** Begin no more after so many. */ minutes?: number; tools?: Parameters<typeof score>[3] extends { tools?: infer T } | undefined ? T : never }): Promise<Caught> {
+  const began = performance.now(), next = rng(o.seed), by = new Map(sources(dir, way).map((f) => [f, defects(f, readFileSync(join(dir, f), 'utf8'))])), out: Caught = { planted: 0, caught: 0, tried: 0, all: [] }, want = o.want ?? 5, most = o.most ?? 40;
   // The same chance for every line that can be wrong, however many ways it can be.
   const left = [...by.values()].flatMap((d) => [...Map.groupBy(d, (p) => p.line).values()]);
   const one = async (): Promise<void> => {
-    while (out.planted < want && out.tried < most && left.length && kept.length) {
+    while (out.planted < want && out.tried < most && left.length && kept.length && performance.now() - began < (o.minutes ?? Infinity) * 60000) {
       const line = left.splice(Math.floor(next() * left.length), 1)[0], p = line[Math.floor(next() * line.length)], t = mkdtempSync(join(tmpdir(), 'versus3-plant-')), copy = join(t, 'game');
       out.tried++;
       try {

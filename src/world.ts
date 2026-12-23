@@ -158,6 +158,9 @@ export const whose = (w: World, id: number): number => {
 defineComponent('pin', 'drawn at a place on the screen instead of at pos (2D, and over a 3D view: the score, a menu). where: top-left top top-right left center right bottom-left bottom bottom-right, pos edge (guide sign). dx dy: offset; 1 = a twelfth of the shorter side of the view',
   [f('where', 'str', 'center'), f('dx', 'fx', 0), f('dy', 'fx', 0)], 'ui');
 defineComponent('camera', '2D view: follows this entity, shows w x h units, drawn only. limit=1: kept in the level (or L,T,R,B)', [f('w', 'fx'), f('h', 'fx')/*limit*/, f('limit', 'str', '')/*/limit*/], 'view');
+// Only a game with the part `shaders` carries it (src/build.ts, MARKED; its files are read by src/shadertext.ts, drawn by web/shader2.ts and web/shader3.ts).
+/*shaders*/defineComponent('shader', 'draws the entity by FILE.gdshader. set: its uniforms, NAME:VALUE;... (X,Y #rrggbb FILE.png). amount: its `uniform float amount`, for tweens. grow: units of room round the box (2D). No box: the whole view, or the sky',
+  [f('file', 'str'), f('set', 'str', ''), f('amount', 'fx', 65536), f('grow', 'fx', 0)], 'shader');/*/shaders*/
 
 /** The engine's own definitions, as they were before any script ran: a script that defines a component of the
  *  same name (an old game's `car`) replaces it, and the engine's systems for that name then leave it to the script. */

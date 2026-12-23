@@ -200,7 +200,7 @@ const open = async (): Promise<void> => {
     const names = [...game.files.keys()], kb = [...game.files.values()].reduce((n, b) => n + b.length, 0) / 1024;
     $('title').textContent = T.title;
     $('what').textContent = T.what(game.scene, names.length, names.filter((n) => n.endsWith('.js')).length, kb.toFixed(1));
-    pick.replaceChildren(...[game.scene, ...names.filter((n) => n !== game!.scene && /\.(kiln|js)$/.test(n))].map((n) => new Option(n, n)));
+    pick.replaceChildren(...[game.scene, ...names.filter((n) => n !== game!.scene && /\.(kiln|js|gdshader)$/.test(n))].map((n) => new Option(n, n)));
     show();
     $('play').hidden = $('warn').hidden = false;
     $('play').focus();

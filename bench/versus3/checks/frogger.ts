@@ -13,6 +13,11 @@ async function hop(s: Stage, key: string): Promise<Patch | undefined> { await s.
 
 /** What each row does, seen over 30 frames: pixels a frame to the right. */
 async function speeds(s: Stage): Promise<Map<number, number>> {
+  // A row of the road may be empty for a while: its cars come in one after the other. What is not seen yet is waited for.
+  const out = await pass(s); for (let n = 0; out.size < 8 && n < 20; n++) { await s.step(10); for (const [r, w] of await pass(s)) if (!out.has(r)) out.set(r, w); }
+  return out;
+}
+async function pass(s: Stage): Promise<Map<number, number>> {
   const rows = [2, 3, 4, 5, 7, 8, 9, 10], see = (): Map<number, Patch[]> => new Map(rows.map((r) => [r, inRow(s, r < 6 ? 'orange' : 'red', r)])), a = see(); await s.step(20); const b = see(), out = new Map<number, number>();
   for (const r of rows) {
     const d: number[] = [];
@@ -106,7 +111,7 @@ export const checks: Check[] = [
   { says: 'cars in four rows: size, gaps, steady, one speed, turn about', async run(s) {
     await begin(s); const v = await speeds(s);
     for (const r of [7, 8, 9, 10]) {
-      const cars = inRow(s, 'red', r); if (!cars.length) return `no red car in row ${r}`;
+      const cars = inRow(s, 'red', r); if (!cars.length && !v.has(r)) return `no red car in row ${r}`;
       for (const c of cars) if (c.x > X0 + 2 && c.x + c.w < X1 - 2 && (c.w < 57 || c.w > 103 || c.h < 22 || c.h > 38)) return `a car of ${Math.round(c.w)} x ${Math.round(c.h)} pixels`;
       for (let i = 1; i < cars.length; i++) if (cars[i].x - cars[i - 1].x - cars[i - 1].w < 155) return `a gap of ${Math.round(cars[i].x - cars[i - 1].x - cars[i - 1].w)} pixels in row ${r}`;
       const w = v.get(r); if (w === undefined) return `the cars of row ${r} are not seen to move steadily`;
@@ -114,16 +119,26 @@ export const checks: Check[] = [
       if (r > 7 && Math.sign(w) === Math.sign(v.get(r - 1)!)) return `rows ${r - 1} and ${r} go the same way`;
       if (Math.abs(Math.abs(w) - Math.abs(v.get(7)!)) > 0.12) return 'the rows of the road go at different speeds';
     }
-    await s.step(600); for (const r of [7, 8, 9, 10]) if (!inRow(s, 'red', r).length) return `after ten seconds row ${r} is empty`;
+    for (let n = 0; n < 20; n++) {
+      await s.step(60);
+      for (const r of [7, 8, 9, 10]) { const cars = inRow(s, 'red', r); for (let i = 1; i < cars.length; i++) { const gap = cars[i].x - cars[i - 1].x - cars[i - 1].w; if (gap < 155) return `a gap of ${Math.round(gap)} pixels in row ${r}`; } if (n === 9 && !cars.length) return `after ten seconds row ${r} is empty`; }
+    }
   } },
   { says: 'logs in four rows: size and gaps', async run(s) {
     await begin(s); const v = await speeds(s);
     for (const r of [2, 3, 4, 5]) {
       const logs = inRow(s, 'orange', r); if (!logs.length) return `no orange log in row ${r}`;
       for (const c of logs) if (c.x > X0 + 2 && c.x + c.w < X1 - 2 && (c.w < 116 || c.w > 204 || c.h < 22 || c.h > 40)) return `a log of ${Math.round(c.w)} x ${Math.round(c.h)} pixels`;
-      for (let i = 1; i < logs.length; i++) if (logs[i].x - logs[i - 1].x - logs[i - 1].w > 165) return `a gap of ${Math.round(logs[i].x - logs[i - 1].x - logs[i - 1].w)} pixels in row ${r}`;
       const w = v.get(r); if (w === undefined || Math.abs(w) * 60 < 5) return `the logs of row ${r} do not drift`;
       if (r > 2 && Math.sign(w) === Math.sign(v.get(r - 1)!)) return `rows ${r - 1} and ${r} go the same way`;
+    }
+    // The board is narrower than a row is long: a gap may be out of view for a while. Twenty seconds, the edges of the board included.
+    for (let n = 0; n < 20; n++) {
+      for (const r of [2, 3, 4, 5]) {
+        const logs = inRow(s, 'orange', r);
+        for (let i = 0; i <= logs.length; i++) { const from = i ? logs[i - 1].x + logs[i - 1].w : X0, to = logs[i]?.x ?? X1, gap = to - from; if (gap > 165 || (gap < 75 && i && i < logs.length)) return `a gap of ${Math.round(gap)} pixels in row ${r}`; }
+      }
+      await s.step(60);
     }
   } },
   { says: 'a car costs a life, and a new frog starts; the third ends the game; Enter begins anew', async run(s) {
@@ -152,9 +167,12 @@ export const checks: Check[] = [
     if (!await s.until(() => lives(s) < had || s.bar('magenta'), 60)) return 'a frog in the water stays alive';
   } },
   { says: 'a log carries the frog, over the edge too', async run(s) {
-    await begin(s); const v = await reach(s, 5), f = frog(s)!, had = lives(s); await s.step(20); const g = frog(s);
+    await begin(s); const v = await reach(s, 5), f = frog(s)!, had = lives(s), w = v.get(5) ?? 0;
+    // Not so long that the log takes it over the edge meanwhile.
+    const long = Math.min(20, Math.floor((w > 0 ? X1 - f.cx : f.cx - X0) / Math.abs(w)) - 3); if (long < 6) throw new Unreached('the frog came to the logs right at the edge');
+    await s.step(long); const g = frog(s);
     if (lives(s) < had || !g) return 'a frog on a log is lost';
-    const w = v.get(5) ?? 0; if (Math.abs(g.cx - f.cx - w * 20) > 8) return `the log moves ${Math.round(w * 20)} pixels and the frog ${Math.round(g.cx - f.cx)}`;
+    if (Math.abs(g.cx - f.cx - w * long) > 8) return `the log moves ${Math.round(w * long)} pixels and the frog ${Math.round(g.cx - f.cx)}`;
     if (!await s.until(() => lives(s) < had || s.bar('magenta'), 2400, 12)) return 'a frog that is carried off the board is not lost';
   } },
   { says: 'a home turns yellow and a new frog starts', async run(s) {
@@ -175,3 +193,5 @@ export const checks: Check[] = [
     if (!await s.until(() => s.bar('magenta'), 180)) return 'no end screen with all five homes filled';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> { await begin(s); const v = (await speeds(s)).get(7); if (!v) throw new Unreached('no car is seen to move'); return 40 / Math.abs(v); }

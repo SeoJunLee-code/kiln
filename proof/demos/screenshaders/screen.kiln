@@ -1,0 +1,62 @@
+# Ten things a shader does to the whole view. Left and right (or the two buttons) go from one to the next; the words and
+# the buttons are pinned, so they stay readable. The scene behind is only there to be looked at.
+world hz=60
+use ./pick.ts
+entity cam
+  pos 8 5
+  camera 16 10
+entity style
+  art kind=hills
+entity ground
+  pos -20 8
+  box 56 4
+  solid
+entity step1
+  pos 10 6.5
+  box 3 1.5
+  solid
+entity step2
+  pos 1 5.5
+  box 2.5 0.6
+  solid
+entity hero
+  pos 4 6.8
+  box 1 1.2
+  vel 2 0
+  pace x 3 9 2
+  sprite glyph=@ color=#ff7a59
+entity coin1
+  pos 1.8 4.6
+  box 0.6 0.6
+  sprite glyph=o color=#ffd34d
+entity coin2
+  pos 11.2 5.6
+  box 0.6 0.6
+  sprite glyph=o color=#ffd34d
+entity bat
+  pos 7 3
+  box 1 1
+  vel 1 0
+  pace x 5 12 2.4
+  sprite glyph=b color=#8a6bd1
+entity effect
+  shader vignette.gdshader
+entity name
+  pin top 0 0.4
+  box 5 1
+  sprite color=#101420c0
+  label vignette white
+  wrap 5
+entity prev
+  pin bottom-left 0.4 -0.4
+  box 2.4 1.2
+  button prev key=left
+  label <_left
+entity next
+  pin bottom-right -0.4 -0.4
+  box 2.4 1.2
+  button next key=right
+  label right_>
+expect at 5 effect.shader.file == vignette.gdshader
+expect at 60 effect.shader.file == pixelize.gdshader
+expect at 120 effect.shader.file == crt.gdshader

@@ -11,6 +11,9 @@ import { paintOf } from '../src/scene.ts';
 import type { Cam } from '../src/sign.ts';/*/sign*/
 import { ask, find, round, tileRows } from '../src/sim.ts';
 import type { Vals, World } from '../src/world.ts';
+/*shaders*/import { arrived, say, timeOf, useOf, wholes } from './shaderfiles.ts';
+import type { Use } from './shaderfiles.ts';
+import { WORK } from './shader2.ts';/*/shaders*/
 
 export interface View3 {
   name: string;
@@ -95,6 +98,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       loading.push(part(get()).then((m) => { if (m) renderer[k]!(m); drawn = []; }));
     }
   };
+  /*shaders*/// Shaders the game writes (web/shader3.ts): `now` is what the renderer is told each frame. Each use has a number, for `by`.
+  let own: { now: import('./shader3.ts').Now } | undefined, heavy = false;
+  const nth = new WeakMap<object, number>();
+  let uses = 0;
+  const of = (u: Use): number => { let n = nth.get(u); if (!n) nth.set(u, (n = ++uses)); return n; };/*/shaders*/
   // What models load with, once the sky asks: 1 their levels of detail (`sky lod`), 2 their compressed images (`sky vram`).
   let drawn: unknown[] = [], extra = 0;
   /*gltfx*/// The lights models bring (KHR_lights_punctual, web/gltf.ts), by the model's path.
@@ -332,6 +340,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
       /*paved*/const paved = art && !mesh && !TR[i] && !still!.moves?.(world, id) ? 1 + (id % 999) : 0;
       if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
+      /*shaders*/let fx = own && useOf(world, id) || undefined;
+      if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;
+      if (x.fx !== fx) { x.fx = fx; same = false; }/*/shaders*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
       /*pose*/// A chain reaching for an entity (`ik`): that one's middle in the unit cube the model is
@@ -348,6 +359,10 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     if (boxes.length !== tiles + ids.length) { boxes.length = tiles + ids.length; same = false; }
     // What only the picture has (particles) goes last, and is new each frame.
     if (dots?.length) { boxes.push(...dots); same = false; }
+    /*shaders*/if (world.query('shader').length && !asked.has('shaders')) {
+      asked.add('shaders');
+      loading.push(part(import('./shader3.ts')).then((m) => { if (m) own = renderer.shaders?.(m); drawn = []; }));
+    }/*/shaders*/
     const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
     // A spot (`light cone=`, the part `spot`) shines down as its rot or quat turns it (into OUT, by `mid`). One that casts
     // shadows (`light shadow=1`, the part `shade`) casts them from beyond its own box (S, by `mid`).
@@ -412,6 +427,18 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     // (unless the renderer is still settling it).
     /*play*/cam = [eye, target, e.fov]; seen = ids;/*/play*/
     const by = [canvas3.clientWidth, canvas3.clientHeight, devicePixelRatio, ...eye, ...target, e.fov, ...lit, ...lamps.flatMap((l) => [...l.p, ...l.color, l.range/*spot*/, ...l.a!/*/spot*//*shade*/, l.cast!/*/shade*/])];
+    /*shaders*/if (own) {
+      const w = canvas3.clientWidth, h = canvas3.clientHeight, px = w * h * devicePixelRatio ** 2, now = { time: timeOf(world, along), wholes: wholes(world), sky: wholes(world, true)[0], cw: w, ch: h };
+      // What the frame's shaders may take at most: those of the view, and each thing's by about how much of the view it fills.
+      let work = 0;
+      const room = (u: Use, n: number): boolean => { work += u.sh.cost * n; if (work <= WORK) return true; if (!heavy) { heavy = true; say(`the shaders of this frame can take over ${WORK} steps: those past that are left out (${u.sh.file})`); } return false; };
+      now.wholes = now.wholes.filter((u) => room(u, px));
+      if (now.sky && !room(now.sky, px)) now.sky = undefined;
+      for (const b of boxes) if (b.fx && !room(b.fx, px * Math.min(1, (Math.hypot(...b.s) / Math.max(0.1, Math.hypot(...b.p.map((v, i) => v + b.s[i] / 2 - eye[i])) * 2 * Math.tan((e.fov * Math.PI) / 360))) ** 2))) { b.fx = undefined; same = false; }
+      own.now = now;
+      const all = [...now.wholes, ...(now.sky ? [now.sky] : [])];
+      by.push(arrived, ...all.map(of), [...all, ...boxes.flatMap((b) => b.fx ?? [])].some((u) => u.sh.reads.has('TIME')) ? now.time : 0);
+    }/*/shaders*/
     /*sign*/view = camOf(eye, lookAt([eye[0], -eye[1], eye[2]], [target[0], -target[1], target[2]]));
     wide = e.fov;
     middle = mid;
