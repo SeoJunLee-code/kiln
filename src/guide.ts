@@ -184,8 +184,8 @@ Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
 bowl, terrain; add solid for movers, who meet its box). solid and tiles are fixed. Movers
 (pos+vel+box, such as the ctrl character) stop at a body, shove it by their weight, and can
-stand and ride on it. A body that hits a mover moves it by weight (a mover's: box volume; not on
-Box2D yet), never through a solid.
+stand and ride on it. A body that hits a mover moves it by weight (a mover's: box volume);
+one without body (a lift) carries its load.
 pos, vel, quat of a rigid show the backend's, rounded. A script moves a body by writing
 them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz its spin.
 Or add a push: w.add(id, 'impulse', { x, y, z });
