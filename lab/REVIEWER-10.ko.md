@@ -3,7 +3,7 @@
 | PR | 본 head | 판정 | 글 |
 |---|---|---|---|
 | #564 (#554 + #536) | 59fcc5d | 병합, 세 OS의 CI 뒤 | `review-both/RESULT.ko.md` |
-| #561 (좌우 거울) | 6608b72 | 글 하나를 고치고 병합, #564와 CI 뒤 | `review-mirror/RESULT.ko.md` |
+| #561 (좌우 거울) | e98b804c | 병합, #564와 CI 뒤 | `review-mirror/RESULT.ko.md` |
 
 **남은 일**(인계의 3, 4): #555의 손해를 되돌리는 PR(session_013tULnSQ9W2KMP5ct6GiBFS), #498의 새 head, 모두 들어간 main에서 짧게 한 번.
 
