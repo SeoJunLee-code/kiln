@@ -5,6 +5,7 @@
 - `perf.ts`, `physics.ts`: simulation speed (`PERF.md`, `PHYSICS.md`).
 - `frames.ts`: frame rate of the Lite proof game in a browser window, by `PROTOCOL.md`. Result in `proof/lite/FPS.md`, per-frame times in `raw/`; `--summary raw/FILE.json.gz` recomputes a row.
 - `start.ts`: time to the first frame and memory after loading, for the built proof game. Result in `proof/lite/START.md`.
+- `linkplay.ts`: from a press on a `kiln share` link to playing, on a phone's screen and line (`docs/SHARE.md`, "From the press to playing").
 - `crowd.ts`, `scaling.ts`: many entities, and how each stage of a tick grows with their number (`CROWD.md`, `SCALING.md`).
 - `net.ts`: many players on an authoritative server, each a page over its own WebSocket (`NET.md`).
 - `ab.ts`: one `scaling.ts` scene on two versions of the engine (a git ref and this checkout), each run a fresh process on one core, in turns; compares the pooled chunk times and prints both sides' hashes. Use it to say what a change gains.

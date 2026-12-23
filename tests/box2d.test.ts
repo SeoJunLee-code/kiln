@@ -28,7 +28,7 @@ const ROOM = readFileSync(ROOM_FILE, 'utf8').replace('physics=rapier', 'physics=
 const BODIES = ['crate', 'wedge', 'ball', 'bob', 'under', 'over'];
 // Hash of ROOM on box2d after 400 ticks (the right arrow held for the first 180): one thread, four, and the
 // build without SIMD or threads (the one a page that is not cross-origin isolated loads) give it alike.
-const PINNED = '3b44bc9e';
+const PINNED = '01bff855';
 
 test('box2d: the room of tests/rigid2d.test.ts behaves alike, on the plane, with the cache check on', { skip }, () => {
   const w = parseScene(ROOM).world;
@@ -144,6 +144,44 @@ test('box2d: bodies that start deep inside each other come apart along x and y',
   }
   assert.ok(at(w, 'b', 'pos', 'y') - at(w, 'a', 'pos', 'y') > 2.9, 'a stands on b');
   freeLink(w);
+});
+
+// What a joint holds is worked out from what pressed on its body in the step (src/rigid.ts `snap`). Before 2026-12-22 that
+// was the last of four substeps only: the floor seemed to carry a quarter of a crate, the rope the rest, and it broke.
+test('box2d: what a body stands on carries it, not its slack rope; hung from the rope it breaks where its weight says', { skip }, () => {
+  const tied = (length: number, brk: number, floor: string): boolean => {
+    const w = parseScene(`world hz=60 gravity=0,30 physics=box2d\n${floor}entity crate\n  pos 3 -1\n  box 1 1\n  rigid density=4\n  joint rope world 0 -3 length=${length} break=${brk}\n`).world;
+    for (let t = 0; t < 240; t++) step(w);
+    return w.has(w.ids.get('crate')!, 'joint');
+  };
+  const floor = 'entity floor\n  pos 0 0\n  box 10 1\n  solid\n';
+  assert.ok(tied(3.5, 1, floor), 'it stands on the floor: the rope holds nothing');
+  // No floor, the rope taut from the start: it holds the crate's weight, 4 times 30.
+  assert.deepEqual([tied(3, 126, ''), tied(3, 114, '')], [true, false]);
+  const w = parseScene(`world hz=60 gravity=0,30 physics=box2d\n${floor}entity crate\n  pos 3 -1\n  box 1 1\n  rigid density=4\n`).world, got = [0, 0, 0];
+  for (let t = 0; t < 60; t++) step(w);
+  (w.link as Link).world.contacts(w.ids.get('crate')!, got);
+  // 4 of mass under gravity 30 for a sixtieth of a second.
+  assert.ok(Math.abs(got[1] + 2) < 0.01, `the floor gives it ${got[1]} a tick, its weight is -2`);
+});
+
+// Box2D's shape cast stops its linear slop (0.005) short of a crate and as far inside a ball: a mover with `body` is told the distance to contact.
+test('box2d: a cast finds a crate, a ball and a capsule where they are, and misses what lies just beside its way', { skip }, () => {
+  for (const kind of ['box', 'ball', 'capsule']) {
+    const w = parseScene(`world physics=box2d\nentity c\n  pos 2 0\n  box 1 ${kind === 'capsule' ? 2 : 1}\n  rigid ${kind}\n`).world;
+    step(w);
+    const { world } = w.link as Link;
+    for (const gap of [1.5, 0.2, 0.02, ...(kind === 'box' ? [0.004, 0.0009, 0] : [])]) {
+      const hit = world.cast([0.5, 0.5, 0.5], [1.5 - gap, 0.5, 0], [1, 0, 0], 3);
+      assert.ok(hit && Math.abs(hit.dist - gap) < 5e-4, `${kind}, ${gap} off: ${hit?.dist}`);
+    }
+    assert.equal(world.cast([0.5, 0.5, 0.5], [0, 0.5, 0], [1, 0, 0], 1.497), null, kind);
+    if (kind === 'box') for (const gap of [0.0002, 0.001, 0.004]) {
+      assert.equal(world.cast([0.5, 0.5, 0.5], [1.2, -0.5 - gap, 0], [1, 0, 0], 3), null, `over it by ${gap}`);
+      assert.equal(world.cast([0.5, 0.5, 0.5], [1.5 - gap, 0.5, 0], [-1, 0, 0], 3), null, `away from it, ${gap}`);
+    }
+    freeLink(w);
+  }
 });
 
 test('box2d: a saved state continues exactly', { skip }, () => {

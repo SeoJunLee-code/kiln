@@ -12,10 +12,11 @@ export interface Bounds { x: number; y: number; w: number; h: number }
 type Place = (id: number) => number[];
 /**
  * The 2D view: its size and the pixels of one unit, where the world's origin is, how far its top left is from that (pixels),
- * where an entity is (`placeOf`, or between two ticks), whether it is only the screen's own layer over a 3D view (`hud`), and
- * the cells grids lay out (src/ui.ts `layout`). `me`: in a network game, which player's page it is; without it everyone's things are shown.
+ * where an entity is (`placeOf`, or between two ticks), whether it is only the screen's own layer over a 3D view (`hud`),
+ * the cells grids lay out (src/ui.ts `layout`), and where what is pinned to its own place is (src/sign.ts `spots`).
+ * `me`: in a network game, which player's page it is; without it everyone's things are shown.
  */
-export interface View2 { cw: number; ch: number; scale: number; ox: number; oy: number; px: number; py: number; place: Place; hud?: boolean; cells?: Map<number, number[]>; me?: number }
+export interface View2 { cw: number; ch: number; scale: number; ox: number; oy: number; px: number; py: number; place: Place; hud?: boolean; cells?: Map<number, number[]>; spots?: Map<number, number[] | undefined>; me?: number }
 
 /** A field of an entity in units, 0 when it has none. */
 export const num = (w: World, id: number, c: string, f: string): number => ((w.get(id, c)?.[f] as number) ?? 0) / ONE;
@@ -73,7 +74,7 @@ export function fit(w: World, b: Bounds, cw: number, ch: number, place: Place): 
 export const hides = (w: World, id: number, me?: number): boolean => me !== undefined && ![0, me].includes(whose(w, id));/*/net*/
 
 /** Whether an entity is drawn at all: placed in the world (not over a 3D one), pinned, or a cell in sight. A pause menu (`menu`, the part `pause`) only while the game is paused. */
-export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*//*net*/, me/*/net*/ }: View2): boolean => /*net*/hides(w, id, me) ? false : /*/net*//*pause*/w.has(id, 'menu') && !w.paused ? false : /*/pause*//*ui*/cells?.has(id) ? cells.get(id)!.length > 0 : /*/ui*/w.has(id, 'pin') || (!hud && w.has(id, 'pos'));
+export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*//*sign*/, spots/*/sign*//*net*/, me/*/net*/ }: View2): boolean => /*net*/hides(w, id, me) ? false : /*/net*//*sign*/spots?.has(id) && !spots.get(id) ? false : /*/sign*//*pause*/w.has(id, 'menu') && !w.paused ? false : /*/pause*//*ui*/cells?.has(id) ? cells.get(id)!.length > 0 : /*/ui*/w.has(id, 'pin') || (!hud && w.has(id, 'pos'));
 
 /**
  * The boxes in the order they are drawn, each with its layer. Below 0, a far layer (a sprite with parallax below 100), it
@@ -94,6 +95,8 @@ export function rectOf(w: World, id: number, view: View2): number[] {
   const where = w.get(id, 'pin')?.where as string | undefined, [x, y, t] = view.place(id), { cw, ch, ox, oy } = view;
   // A pinned entity is placed against the edges of the view, in units the camera does not change.
   const u = where === undefined ? view.scale : Math.min(cw, ch) / 12, bw = /*ui*/c ? c[2] * u : /*/ui*/num(w, id, 'box', 'w') * u, bh = /*ui*/c ? c[3] * u : /*/ui*/num(w, id, 'box', 'h') * u;
+  /*sign*/const spot = view.spots?.get(id);
+  if (spot) return [spot[0] - bw / 2 + num(w, id, 'pin', 'dx') * u, spot[1] - bh / 2 + num(w, id, 'pin', 'dy') * u, bw, bh, u, t];/*/sign*/
   /*parallax*/const far = 1 - ((w.get(id, 'sprite')?.parallax as number) ?? 100) / 100;/*/parallax*/
   return where === undefined ? [x * u + ox/*parallax*/ + far * view.px/*/parallax*/, y * u + oy/*parallax*/ + far * view.py/*/parallax*/, bw, bh, u, t]
     : [(cw - bw) * side(where, X) / 2 + num(w, id, 'pin', 'dx') * u, (ch - bh) * side(where, Y) / 2 + num(w, id, 'pin', 'dy') * u, bw, bh, u, t];
