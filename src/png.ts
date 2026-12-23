@@ -62,15 +62,22 @@ export interface Summary {
   box: { x0: number; y0: number; x1: number; y1: number } | null;
 }
 
+/** What is behind a 2D scene without a look of its own: from the top of the picture to its bottom (web/player.ts `back`). It counts as one colour here. */
+const BACKDROP = [[37, 46, 66], [21, 24, 32]];
+
 export function summarize(p: Picture): Summary {
-  const counts = new Map<number, number>();
-  const key = (i: number): number => ((p.rgba[i] >> 4) << 8) | ((p.rgba[i + 1] >> 4) << 4) | (p.rgba[i + 2] >> 4);
-  for (let i = 0; i < p.rgba.length; i += 4) counts.set(key(i), (counts.get(key(i)) ?? 0) + 1);
+  const counts = new Map<number, number>(), BEHIND = -1;
+  const key = (x: number, y: number): number => {
+    const i = (y * p.width + x) * 4, t = (y + 0.5) / p.height;
+    if (BACKDROP[0].every((a, k) => Math.abs(p.rgba[i + k] - a - (BACKDROP[1][k] - a) * t) <= 1.5)) return BEHIND;
+    return ((p.rgba[i] >> 4) << 8) | ((p.rgba[i + 1] >> 4) << 4) | (p.rgba[i + 2] >> 4);
+  };
+  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) { const k = key(x, y); counts.set(k, (counts.get(k) ?? 0) + 1); }
   let background = 0, most = -1;
   for (const [k, n] of counts) if (n > most) { most = n; background = k; }
   let x0 = p.width, y0 = p.height, x1 = -1, y1 = -1, drawn = 0;
   for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
-    if (key((y * p.width + x) * 4) === background) continue;
+    if (key(x, y) === background) continue;
     drawn++;
     if (x < x0) x0 = x;
     if (x > x1) x1 = x;

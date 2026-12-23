@@ -1,5 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
-import { KilnFail, expectWords, meant } from './scene.ts';
+import { KilnFail, expectWords/*play*/, meant/*/play*/ } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
 import { labelText, meets } from './sim.ts';
 /*play*/import { changes } from './store.ts';
@@ -174,8 +174,8 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
     const int = (s: string | undefined): number => (/^\d+$/.test(s ?? '') ? +s! : NaN);
     const ref = (s: string): string => {
       if (w.match(s).length) return s;
-      if (s.startsWith('#')) err('K110', `'${s}' matches no entity`, 'no entity has that tag');
-      else { const m = meant(s, w.ids.keys()); err('K110', `'${s}' matches no entity`, m.hint, m.fix); }
+      if (s.startsWith('#')) err('K110', `'${s}' matches no entity`/*play*/, 'no entity has that tag'/*/play*/);
+      else { /*play*/const m = meant(s, w.ids.keys());/*/play*/ err('K110', `'${s}' matches no entity`/*play*/, m.hint, m.fix/*/play*/); }
       return s;
     };
     // Whose event: `of WHO` goes out of the words and into `b`. (A line with it was one word too many or two before.)
@@ -192,7 +192,7 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
       e.kind = 'count'; e.a = said(t[1]); e.op = t[2]; e.by = int(t[5]);
       e.val = int(t[3]);
       if (Number.isNaN(e.val)) err('K104', `'${t[3]}' is not a valid count`);
-      if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
+      if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`/*play*/, 'valid: < <= > >= == !='/*/play*/);
     }
     /*play*/
     else if (t[0] === 'at' && t.length > 4 && (t.length > 5 || (numeric(t[2]) && numeric(t[4]))) && two(e, t)) {
@@ -201,7 +201,7 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
     /*/play*/
     else if (t[0] === 'at' && t.length === 5) {
       e.kind = 'at'; e.by = int(t[1]); e.path = t[2].split('.'); e.op = t[3];
-      if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
+      if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`/*play*/, 'valid: < <= > >= == !='/*/play*/);
       const [name, comp, field] = e.path;
       const fd = registry.get(comp)?.fields.find((x) => x.name === field);
       if (e.path.length !== 3) err('K111', `'${t[2]}' must be ENTITY.component.field`);

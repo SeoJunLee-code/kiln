@@ -2,8 +2,8 @@
  * Take out of a JavaScript module what only a reader needs: comments, indentation,
  * blank lines, the runs of spaces that stripped types leave behind, and a space that
  * has punctuation on one side (`x = f(a, b) => {`: `x=f(a,b)=>{`), except where taking it out
- * would join two tokens into another (`a - -b`, `a + ++b`, a `/` that is not a division, a `.` after a number). Line breaks
- * between statements stay (so semicolon insertion sees the same lines), and nothing
+ * would join two tokens into another (`a - -b`, `a + ++b`, a `/` that is not a division, a `.` after a number). A line break
+ * stays where a semicolon may stand for it (so not after `;`, `,`, `(` or `{`), and nothing
  * inside a string, a template literal or a regular expression is touched.
  *
  * A template literal just after the block comment `shader` (WGSL or GLSL, where indentation means nothing) also
@@ -40,7 +40,8 @@ export function squeeze(code: string): string {
   const space = (): void => { if (last() !== ' ' && last() !== '\n') out.push(' '); };
   const line = (): void => {
     if (last() === ' ') out.pop();
-    if (out.length && last() !== '\n') out.push('\n');
+    // After one of these the next line goes on as well on this one, whatever it starts with.
+    if (out.length && !'\n;,({'.includes(last())) out.push('\n');
   };
   /** Would a `/` here start a regular expression? Decided by what was written just before it. */
   const regexHere = (): boolean => {

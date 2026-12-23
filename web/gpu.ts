@@ -87,8 +87,8 @@ struct Varying {
   @builtin(position) clip: vec4f,
   @location(0) normal: vec3f, @location(1) world: vec3f, @location(2) shadow: vec4f, @location(3) color: vec3f,
   @location(4) uv: vec2f,
-  /*3d*/@location(8) q: vec2f, @location(9) @interpolate(flat) seed: f32,
-/*/3d*/};
+  @location(8) q: vec3f, @location(9) @interpolate(flat) seed: f32,
+};
 const PI = 3.14159265;
 const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);
 const GROUND_LIGHT = vec3f(0.12, 0.11, 0.10);
@@ -114,11 +114,11 @@ fn shadowed(lamp: Lamp, to: vec3f) -> f32 {
   if (s.w <= 0.0 || any(abs(uv - 0.5) > vec2f(0.5))) { return 1.0; }
   return textureSampleCompareLevel(lampMap, shadowSampler, uv, n, s.z / s.w);
 }
-/*/shade*/fn reach(lamp: Lamp, to: vec3f) -> vec3f {
+/*/shade*//*light*/fn reach(lamp: Lamp, to: vec3f) -> vec3f {
   let near = clamp(1.0 - dot(to, to) / (lamp.at.w * lamp.at.w), 0.0, 1.0);
   return lamp.color.rgb * near * near/*spot*/ * clamp(dot(lamp.aim.xyz, -normalize(to)) - lamp.aim.w, 0.0, 1.0)/*/spot*//*shade*/ * shadowed(lamp, to)/*/shade*/;
 }
-fn neutral(c: vec3f) -> vec3f {
+/*/light*/fn neutral(c: vec3f) -> vec3f {
   let x = min(c.r, min(c.g, c.b));
   let col = c - select(0.04, x - 6.25 * x * x, x < 0.08);
   let peak = max(col.r, max(col.g, col.b));
@@ -138,12 +138,13 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let specular = fresnel * (d * g / (4.0 * nl * nv + 0.0001));
   return ((1.0 - fresnel) * diffuse / PI + specular) * nl;
 }
-/*3d*/fn paved(f: Varying) -> vec3f {
-  let i = floor(f.q); let w = fwidth(f.q) + 0.0001; let l = (abs(f.q - i - 0.5) - 0.48) / w + 0.5;
+fn paved(f: Varying) -> vec3f {
+  let i = floor(f.q.xy); let w = fwidth(f.q.xy) + 0.0001; let l = (abs(f.q.xy - i - 0.5) - 0.48) / w + 0.5;
   let t = fract(dot(vec3f(i, f.seed), vec3f(0.7549, 0.5698, 0.618)));
-  return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  let hue = max(max(f.color.r, f.color.g), f.color.b) - min(min(f.color.r, f.color.g), f.color.b);
+  return f.q.z + min(f.seed, 1.0) * clamp(1.6 - 8.0 * hue, 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
-/*/3d*/@vertex fn vs(v: Vertex) -> Varying {
+@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
   let stretch = vec3f(dot(v.m0.xyz, v.m0.xyz), dot(v.m1.xyz, v.m1.xyz), dot(v.m2.xyz, v.m2.xyz));
   var o: Varying;
@@ -153,10 +154,10 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   o.clip = frame.vp * world;
   o.color = v.color.rgb/*tint*/ * pow(v.tint.rgb, vec3f(1.0 / 2.2))/*/tint*/;
   o.uv = v.uv;
-  /*3d*/let side = abs(v.normal); let p = v.pos * sqrt(stretch);
-  o.q = select(select(p.xy, p.zy, side.x > 0.5), p.xz, side.y > 0.5);
+  let side = abs(v.normal); let p = v.pos * sqrt(stretch);
+  o.q = vec3f(select(select(p.xy, p.zy, side.x > 0.5), p.xz, side.y > 0.5), 1.0 + (0.1 - 0.2 * v.pos.y) * (1.0 - side.y));
   o.seed = v.color.a;
-/*/3d*/  return o;
+  return o;
 }
 @fragment fn fs(f: Varying, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(colorMap, textureSampler, f.uv) * material.color;
@@ -192,12 +193,12 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   if (material.kind.x == 0.0) {
     let sun = max(facing, 0.0) * lit;
     let fill = max(dot(n, normalize(vec3f(-0.5, 0.2, -0.6))), 0.0);
-    var lamps = vec3f(0.0);
+    /*light*/var lamps = vec3f(0.0);
     for (var i = 0u; i < u32(frame.count.x); i++) {
       let to = frame.lamps[i].at.xyz - f.world;
       lamps += reach(frame.lamps[i], to) * max(dot(n, normalize(to)), 0.0);
-    }
-    let c = f.color * /*3d*/paved(f) * /*/3d*/(vec3f(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * frame.sky.a + lamps);
+    }/*/light*/
+    let c = f.color * paved(f) * (vec3f(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * frame.sky.a/*light*/ + lamps/*/light*/);
     return vec4f(mix(c, haze, fog), 1.0);
   }
 
@@ -218,10 +219,10 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let f0 = mix(vec3f(0.04), albedo, metallic);
   let diffuse = albedo * (1.0 - metallic);
   var direct = shine(m, v, frame.sun.xyz, f0, diffuse, rough) * lit * PI * frame.sky.a;
-  for (var i = 0u; i < u32(frame.count.x); i++) {
+  /*light*/for (var i = 0u; i < u32(frame.count.x); i++) {
     let to = frame.lamps[i].at.xyz - f.world;
     direct += shine(m, v, normalize(to), f0, diffuse, rough) * reach(frame.lamps[i], to) * PI;
-  }
+  }/*/light*/
   let grazing = f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
   let shade = mix(1.0, occlusion, material.extra.x);
   var ambient = (diffuse * around(m, 0.6) * 0.45 + grazing * around(reflect(-v, m), rough)) * shade;
@@ -501,7 +502,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     else {
       boxMatrix(instances, at, b);
       instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
-      /*3d*/instances[at + 19] = b.paved || 0;/*/3d*/
+      instances[at + 19] = b.paved || 0;
       if (b.fixed) b.m = instances.slice(at, at + INSTANCE_FLOATS);
     }
     post?.put(b, instances, at, at / INSTANCE_FLOATS);
@@ -580,12 +581,12 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     for (let n = 0; n < 4; n++) frame[96 + n] = n < split - 1 ? far[n] : 1e9;
     // Height fog (`sky fogheight`, the part fog): the height over which it thins by e, in far.w, which no cascade uses (0: plain fog).
     /*fog*/frame[99] = sky[15] || 0;/*/fog*/
-    // With more lights than there is room for, the ones nearest what the camera looks at count.
+    frame[93] = hasEnv;
+    /*light*/// With more lights than there is room for, the ones nearest what the camera looks at count.
     const off = (l: Lamp): number => Math.hypot(...sub(l.p, target));
     const near = lamps.length > MAX_LAMPS ? [...lamps].sort((x, y) => off(x) - off(y)).slice(0, MAX_LAMPS) : lamps;
     frame[92] = near.length;
-    frame[93] = hasEnv;
-    near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, /*shade*/l.k ||/*/shade*/ 0/*spot*/, ...(l.a ?? [0, 0, 0, -1])/*/spot*/], 100 + i * 8/*spot*/ * 1.5/*/spot*/));
+    near.forEach((l, i) => frame.set([l.p[0], -l.p[1], l.p[2], l.range, ...l.color, /*shade*/l.k ||/*/shade*/ 0/*spot*/, ...(l.a ?? [0, 0, 0, -1])/*/spot*/], 100 + i * 8/*spot*/ * 1.5/*/spot*/));/*/light*/
     device.queue.writeBuffer(frameBuffer, 0, frame);
 
     // The shadow map takes what is in view too: what of that lies outside the sun's box the GPU drops.

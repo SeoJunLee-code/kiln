@@ -11,8 +11,6 @@ import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import { boundsOf, cornersOf, /*crop*/cropsOf, /*/crop*/fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
-import { box, edges, many } from '../src/dress.ts';
-/*3d*/import { movers } from '../src/still.ts';/*/3d*/
 import type { Bounds, View2, Words } from '../src/view2.ts';
 /*sign*/import { spots } from '../src/sign.ts';/*/sign*/
 import type { InputScript } from '../src/sim.ts';
@@ -165,7 +163,7 @@ try {
   // A reload (`play`) imports them again from another base.
   let mouse = false;
   // What the scripts say, for the 3D view to know what they move.
-  /*3d*/let scriptText = '';/*/3d*/
+  /*paved*/let scriptText = '';/*/paved*/
   const found = async (text: string, base: URL/*play*/, played = true/*/play*/): Promise<[string, Parameters<typeof useScript>[0]][]> => {
     const out: [string, Parameters<typeof useScript>[0]][] = [];
     /*play*/if (played)/*/play*/ mouse = false;
@@ -174,7 +172,7 @@ try {
       const url = new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href;
       // The pointer and the mouse button are input only for a game whose scripts read them.
       /*play*/if (played)/*/play*/ mouse ||= /\bpointer\b|['"`]mouse['"`]/.test(await (await fetch(url)).text());
-      /*3d*/scriptText += `${await (await fetch(url)).text()}\n`;/*/3d*/
+      /*paved*/scriptText += `${await (await fetch(url)).text()}\n`;/*/paved*/
       out.push([m[1], await import(url)]);
     }
     return out;
@@ -466,6 +464,83 @@ try {
     }
   };
 
+  // How a 2D scene is drawn that says nothing of its look (no `art`; docs/LOOK-DEFAULT-2026-12-23.ko.md). What is painted here is painted once, on a
+  // canvas of its own by its `key`, and laid down again each frame: `paint` paints it where it is (x, y, w, h), up to `m` beyond. Too large a one is painted each time.
+  const made = new Map<string, HTMLCanvasElement>();
+  let floor = '', room = 0;
+  const lay = (key: string, x: number, y: number, w: number, h: number, m: number, paint: () => void): void => {
+    // Laid on whole pixels of the screen, so that it is copied and not made anew from its neighbours. What fills its place to the edge (m 0) begins and ends on
+    // them, and what touches goes on touching; another is painted for each quarter of a pixel it can be off them (px, py).
+    const d = window.devicePixelRatio || 1, q = m ? 4 : 1, at = (v: number): number => Math.round((v - m) * d * q) / q, left = Math.floor(at(x)), top = Math.floor(at(y)), px = at(x) - left, py = at(y) - top;
+    const wide = m ? Math.ceil((w + 2 * m) * d) + 1 : at(x + w) - left, high = m ? Math.ceil((h + 2 * m) * d) + 1 : at(y + h) - top, to = g;
+    if (wide < 1 || high < 1) return;
+    if (wide * high > 9e6) return g.save(), paint(), g.restore();
+    let c = made.get(key += ` ${wide} ${high} ${px} ${py} ${d}`);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = wide;
+      c.height = high;
+      // One without holes is copied faster when it says so.
+      g = c.getContext('2d', { alpha: m > 0 })!;
+      g.setTransform(d, 0, 0, d, (m - x) * d + px, (m - y) * d + py);
+      g.fillStyle = to.fillStyle;
+      paint();
+      g = to;
+      // No more than some screens of them are kept.
+      if ((room += wide * high) > 3e7) { made.clear(); room = wide * high; }
+      made.set(key, c);
+    }
+    g.drawImage(c, left / d, top / d, wide / d, high / d);
+  };
+  /** What is behind a 2D scene: dark, a little lighter above than below. */
+  const back = (): void => {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    lay('', 0, 0, cw, ch, 0, () => {
+      const s = g.createLinearGradient(0, 0, 0, ch);
+      s.addColorStop(0, '#252e42');
+      s.addColorStop(1, '#151820');
+      g.fillStyle = s;
+      g.fillRect(0, 0, cw + 1, ch + 1);
+    });
+  };
+  // From the top of a box to its bottom: light on its upper edge and shade on its lower, `t` deep; the colour the scene gave it between them.
+  const sheen = (x: number, y: number, w: number, h: number, t: number, a = '4', b = '5'): void => {
+    const s = g.createLinearGradient(0, y, 0, y + h);
+    [`#fff${a}`, '#fff0', '#0000', `#000${b}`].forEach((c, i) => s.addColorStop([0, t, 1 - t, 1][i], c));
+    g.fillStyle = s;
+    g.fillRect(x, y, w + 1, h + 1);
+  };
+  /** A box or a `ball` in the fill style that is set, `u` pixels a unit: a thing has a shadow and round corners, a wall straight ones, a wide dull floor smaller than the view its cells. */
+  const box = (x: number, y: number, w: number, h: number, u: number, wall: boolean, ball?: boolean): void => {
+    const c = g.fillStyle as string, nx = w / u, ny = h / u, whole = (n: number): boolean => n > 7.9 && Math.abs(n - Math.round(n)) < 0.01, big = Math.max(nx, ny) > 8;
+    // A box in the colour said to be behind everything (`sky`'s own, until 2026-12-23 the page's) is there to hide what goes under it: it still does.
+    if (c === '#14161a') return lay(`${x} ${y} ${canvas.clientHeight}`, x, y, w, h, 0, back);
+    if (c[0] !== '#' || Math.min(w, h) < 3) return ball ? (g.beginPath(), g.roundRect(x, y, w, h, Math.min(w, h) / 2), g.fill()) : g.fillRect(x, y, w, h);
+    // How light it is, and that it is no bright hue.
+    let most = 0;
+    const dull = (): boolean => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); most = Math.max(...v); return most - Math.min(...v) < 90; };
+    const board = big && !wall && whole(nx) && whole(ny) && u >= 12 && (w < canvas.clientWidth || h < canvas.clientHeight) && dull(), soft = !wall && (!big || board), m = soft ? u * 0.3 : ball ? 1 : 0;
+    lay(c + wall + ball + u, x, y, w, h, m, () => {
+      g.beginPath();
+      // (A pixel more where it is cut there anyway.)
+      m ? g.roundRect(x, y, w, h, ball ? Math.min(w, h) / 2 : soft ? Math.min(u * 0.2, Math.min(w, h) * 0.2) : 0) : g.rect(x, y, w + 1, h + 1);
+      if (soft) {
+        const d = window.devicePixelRatio || 1;
+        g.shadowColor = '#0008';
+        g.shadowBlur = u * 0.24 * d;
+        g.shadowOffsetY = u * 0.09 * d;
+      }
+      g.fill();
+      g.shadowColor = '#0000';
+      g.clip();
+      if (board) {
+        g.fillStyle = most > 128 ? '#0001' : '#ffffff0d';
+        for (let r = 0; r < ny - 0.5; r++) for (let i = r % 2; i < nx - 0.5; i += 2) g.fillRect(x + i * u, y + r * u, u, u);
+      }
+      big && !wall ? sheen(x, y, w, h, 0.5, board ? '0' : '1', '3') : sheen(x, y, w, h, Math.min(0.3, u * 0.08 / h));
+    });
+  };
+
   // `edge`: with a dark edge and the shade that is set, one line of it round the letters.
   const write = (s: string, q: Words, edge = false): void => {
     g.font = `600 ${q.px}px ui-monospace, Consolas, monospace`;
@@ -486,7 +561,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    /*3d*/if (view3?.still) view3.still.moves ??= movers(scriptText);/*/3d*/
+    /*paved*/if (view3?.still) view3.still.moves ??= ar.movers(scriptText);/*/paved*/
     /*sign*/if (view3?.pics) view3.pics.of ??= image/*net*/, view3.pics.me = net?.me()/*/net*/;/*/sign*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
@@ -511,28 +586,38 @@ try {
       canvas.height = high;
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.clearRect(0, 0, cw, ch);
+    if (hud) g.clearRect(0, 0, cw, ch);
     // The level's tiles go over a far layer (a sprite with parallax below 100) and under everything else.
     let tiles = (): void => {};
+    // What is lowest and as it was a frame ago (what is behind all, the boards, the walls, a map) is kept as one picture of the whole view.
+    let low: [string, () => void][] | undefined;
+    const lift = (): void => {
+      const all = low, key = `${all?.map((e) => e[0]).join('|')}`, paint = (): void => { back(); for (const e of all!) e[1](); };
+      low = undefined;
+      if (!all) return;
+      if (key === floor) lay(key, 0, 0, cw, ch, 0, paint); else paint();
+      floor = key;
+    };
     /*art*/art = ar.artOf(world, share - 1);/*/art*/
     if (!hud) {
     view = fit(world, bounds, cw, ch, place);
-    g.fillStyle = '#14161a';
-    g.fillRect(0, 0, cw, ch);
     const { scale, ox, oy } = view;
+    low = [];
+    /*art*/if (art) lift();/*/art*/
     /*art*/if (art) ar.back(g, art, cw, ch, view.px, view.py, world, image, scale, ox, oy);/*/art*/
     tiles = () => { for (const m of maps(world)) {
       const t = world.get(m, 'tiles')!, [mx, my] = placeOf(world, m);
       const size = ((t.size as number) / ONE) * scale;
-      const paint = paintOf(t.paint as string), lines = tileRows(t), wall = (r: number, c: number): boolean => !!lines[r]?.[c] && (t.solid as string).includes(lines[r][c]), rim = edges(m, `${mx * scale + ox} ${my * scale + oy} ${size} ${t.rows} ${t.solid} ${t.paint}`);
+      const paint = paintOf(t.paint as string), lines = tileRows(t), wall = (r: number, c: number): boolean => !!lines[r]?.[c] && (t.solid as string).includes(lines[r][c]), left = mx * scale + ox, top = my * scale + oy;
+      const paintMap = (): void => {
       /*art*/const rows = art && tileRows(t), solid = (r: number, c: number): boolean => !!rows?.[r]?.[c] && (t.solid as string).includes(rows[r][c]);/*/art*/
       lines.forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
           // A painted character has its own color or image; that goes for '.' too, otherwise empty.
           const how = paint.get(row[c]), im = how?.[1] ? image(how[1]) : null;
           if (row[c] === '.' && !how) continue;
-          const x = mx * scale + ox + c * size, y = my * scale + oy + r * size;
-          g.fillStyle = how?.[0] || ((t.solid as string).includes(row[c]) ? '#3a404b' : '#59616e');
+          const x = left + c * size, y = top + r * size;
+          g.fillStyle = how?.[0] || ((t.solid as string).includes(row[c]) ? '#4c5668' : '#59616e');
           /*art*/if (art && !im) {
             if (solid(r, c)) ar.ground(g, art, x, y, size, size, size, how?.[0] || art.land, r, c, solid(r - 1, c), solid(r + 1, c), solid(r, c - 1), solid(r, c + 1), art.grass && !how?.[0]);
             else ar.floor(g, art, x, y, size, how?.[0] || '', r, c);
@@ -542,11 +627,16 @@ try {
           if (im) g.drawImage(im, x, y, size + 0.5, size + 0.5);
           else {
             g.fillRect(x, y, size + 0.5, size + 0.5);
-            if (!rim.made && !how?.[0] && wall(r, c)) rim.cell(x, y, size, !wall(r - 1, c), !wall(r + 1, c));
+            // A wall of no colour of its own has light on a cell with none above it and shade on one with none below.
+            if (!how?.[0] && wall(r, c)) for (const k of [-1, 1]) if (!wall(r + k, c)) { g.fillStyle = k < 0 ? '#fff3' : '#0005'; g.fillRect(x, y + (k < 0 ? 0 : size * 0.88), size + 0.5, size * 0.12); }
           }
         }
       });
-      rim.draw(g);
+      };
+      // A map is painted once too, and again when a picture of it has come.
+      const key = `${t.rows} ${t.solid} ${t.paint} ${[...paint.values()].map((p) => p[1] && !!image(p[1]))}`;
+      const one = (): void => { /*parallax*/g.globalAlpha = 1; /*/parallax*//*art*/if (art) paintMap(); else /*/art*/lay(key, left, top, Math.max(...lines.map((l) => l.length)) * size, lines.length * size, 1, paintMap); };
+      if (low) low.push([key + [left, top, size], one]); else one();
     } };
     } else view = { ...view, cw, ch, hud };
     /*ui*/view.cells = L;/*/ui*/
@@ -555,17 +645,22 @@ try {
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     /*crop*/const crops = hud ? [] : cropsOf(world, rect);/*/crop*/
     // Not in a scene with a shader of its own, which is given the things as they are said and what is under them.
-    const plain = world.query('box').length < 400/*shaders*/ && !(world.query('shader').length && fx.works())/*/shaders*//*art*/ && !art/*/art*/ && many(world);
+    const plain = true/*shaders*/ && !(world.query('shader').length && fx.works())/*/shaders*//*art*/ && !art/*/art*/;
+    if (!plain) lift();
+    // More than forty of one size are the cells of a board: the lines between them are to be seen, so these stay as they were said.
+    const all = world.query('box'), same = new Map<string, number>();
+    if (all.length > 40) for (const id of all) if (!world.has(id, 'vel')) { const [, , w, h] = rect(id), k = `${w} ${h}`; same.set(k, (same.get(k) ?? 0) + 1); }
     for (const [far, id] of /*shaders*/fx.order(/*/shaders*/inOrder(world, view)/*shaders*/, {
       world, g, dpr, cw, ch, hud, along: share, rect, on: (to) => { g = to; }, under: () => { g.globalAlpha = 1; tiles(); tiles = () => {}; dots?.draw(g, world, view.scale, view.ox, view.oy, image); },
       image: (id) => { const p = world.get(id, 'sprite')?.image as string, im = p ? image(p) : null, an = im && world.get(id, 'anim'), n = Math.max(1, (an?.frames as number) || 1), c = Math.min(n, (an?.cols as number) || n); return im ? [im.naturalWidth / c, im.naturalHeight / Math.ceil(n / c)] : undefined; },
     })/*/shaders*/) {
-      if (far >= 0) /*parallax*/g.globalAlpha = 1, /*/parallax*/tiles(), tiles = () => {};
+      if (far >= 0) tiles(), tiles = () => {};
       /*shaders*/if (fx.drawn(id)) continue;/*/shaders*/
       const sp = world.get(id, 'sprite'), [x, y, w, h, u, deg] = rect(id);
-      const color = (sp?.color as string) ?? 'white';
+      const color = (sp?.color as string) ?? 'white', dress = plain && (world.has(id, 'vel') || !(same.get(`${w} ${h}`)! > 40));
+      const one = (): void => {
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
-      g.fillStyle = color !== 'white' ? color : world.has(id, 'solid') || world.has(id, 'button') ? '#3a404b' : '#d7dbe2';
+      g.fillStyle = color !== 'white' ? color : world.has(id, 'solid') || world.has(id, 'button') ? '#4c5668' : '#d7dbe2';
       /*ui*/ui.tint(g, world, id, stateOf(id, [x, y, w, h]));/*/ui*/
       const im = sp?.image ? image(sp.image as string) : null;
       /*crop*/const cut = crops.length > 0 && world.has(id, 'vel') && !world.has(id, 'pin');
@@ -596,7 +691,7 @@ try {
         // A polygon's corners are x,y pairs from its pos; one that does not name three is a box
         // (check says K338). Its glyph goes in the middle of its corners: inside it, not on its slope.
         const c = cornersOf(world, id), n = c.length;
-        if (world.has(id, 'round')) {
+        if (world.has(id, 'round') && !dress) {
           g.beginPath();
           // On a box that is not square: a capsule (the part capsule).
           /*capsule*/w !== h ? g.roundRect(x, y, w, h, Math.min(w, h) / 2) : /*/capsule*/g.arc(gx, gy, Math.min(w, h) / 2, 0, 2 * Math.PI);
@@ -608,7 +703,7 @@ try {
           [gx, gy] = middleOf(c, x, y, u);
           g.fill();
           /*art*/if (art) { g.closePath(); ar.shape(g, color === 'white' ? art.land : color, y, h, u); }/*/art*/
-        } else if (plain) box(g, world, id, x, y, w, h, u, cw, ch, color !== 'white', plain);
+        } else if (dress) box(x, y, w, h, u, world.has(id, 'solid'), world.has(id, 'round'));
         else g.fillRect(x, y, w, h);
         if (/*art*/!art && /*/art*/sp?.glyph) {
           g.fillStyle = '#14161a';
@@ -617,7 +712,11 @@ try {
       }
       if (turn || an) g.restore();
       /*crop*/if (cut) g.restore();/*/crop*/
+      };
+      if (low && (sp?.image || ['vel', 'pin', 'button', 'in'].some((c) => world.has(id, c)))) lift();
+      if (!low) one(); else low.push([[x, y, w, h, u, deg, JSON.stringify(sp), ...cornersOf(world, id), dress, world.has(id, 'solid'), world.has(id, 'round')].join(), one]);
     }
+    lift();
     /*alpha*/g.globalAlpha = 1;/*/alpha*/
     tiles();
     /*shaders*/if (!fx.done) /*/shaders*/dots?.draw(g, world, view.scale, view.ox, view.oy, image);

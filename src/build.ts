@@ -12,7 +12,7 @@ import { vramOf } from './vram.ts';
 import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 import { lowest, needs, why } from './edition.ts';
-import { parseScene } from './scene.ts';
+import { fmtDiag, KilnFail, parseScene } from './scene.ts';
 import { packed } from './shader.ts';
 import { compile } from './shadertext.ts';
 import type { Edition } from './world.ts';
@@ -242,6 +242,7 @@ export const MARKS = [
   'car',
   'caret',
   'chain',
+  'checks',
   'clips',
   'crowd',
   'dof',
@@ -255,6 +256,7 @@ export const MARKS = [
   'grade',
   'hover',
   'layer',
+  'light',
   'crop',
   'letters',
   'limit',
@@ -270,7 +272,7 @@ export const MARKS = [
   'parent',
   'pass',
   'pause',
-  '3d',
+  'paved',
   'pose',
   'quat',
   'ray',
@@ -410,7 +412,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   ray   rays between two places (src/ray.ts, and `ray` in world.ts, marked): a script calls .ray(
  *   make    not a module: a script's spawn gives a prefab's components (marked in world.ts and scene.ts): some scene has
  *         a prefab and some script calls spawn
- *   (what a 3D game has in modules a 2D one carries too, its slabs' src/still.ts among them, is marked `3d`)
+ *   paved  not a module: what tells what stands still, to lay it with slabs, in a 3D view with `art` (marked in web/view3.ts and the player; without `art` it is what is solid): a game with
+ *         both `3d` and `art`
  *   sign  words and pictures that stand in a 3D scene (src/sign.ts, web/sign.ts; what the view, the renderers, the player and
  *         world.ts have of them is marked), and what is pinned to its own place (`pin pos`, `pin edge`): see `signed`
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
@@ -718,6 +721,15 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('round') || turnedMet(texts)) parts.add('turnbox');
   if (parts.has('round') && turns.some(([f]) => f.endsWith('.ts'))) parts.add('capsule');
 
+  // A value no component takes (K104) is found here in a game without scripts (they may give a component fields the engine does not know), and its page does
+  // not look for it again (`checks`, src/scene.ts): the game's scene is not built with one, another in the folder is told of.
+  const scripted = texts.some(([f]) => f.endsWith('.ts'));
+  if (!scripted) for (const f of scenes) try { parseScene(readFileSync(join(gameDir, f), 'utf8'), f); } catch (e) {
+    const wrong = e instanceof KilnFail ? e.diags.filter((d) => d.code === 'K104' && !d.msg.startsWith('anim clips')) : [];
+    if (wrong.length && f === basename(sceneFile)) throw new KilnFail(wrong);
+    warnings.push(...wrong.map((d) => fmtDiag(d).replace('E', 'W')));
+  }
+
   // A scene that names a physics backend ships it, and the engine's side of it.
   const named = backendsOf(gameDir, scenes, warnings, opts.scriptMs);
   // Each built scene names the backend chosen here, so the page loads that one and does not choose again.
@@ -742,6 +754,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
+  if (parts.has('3d') && parts.has('art')) parts.add('paved');
   if (signed(texts, parts.has('3d'))) parts.add('sign');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game
   // with a backend or that names one of them.
@@ -752,6 +765,9 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // A script's own turns: k.sinCos.
   const sines = texts.some(([f, t]) => f.endsWith('.ts') && /\bsinCos\b/.test(codeOf(f, t)));
   if (sines || parts.has('car')) marks.add('sines');
+  if (scripted) marks.add('checks');
+  // Point lights, in the two renderers and web/view3.ts: a scene's or a script's `light`, or a model's own.
+  if (['gltf', 'cluster', 'spot', 'shade'].some((p) => parts.has(p)) || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`]light['"`]/ : /^\s+light(\s|$)/m).test(codeOf(f, t)))) marks.add('light');
   // What turns: these parts take their sines from src/fx.ts, turnbox.ts its turn by a quaternion from the step.
   if (sines || TURNS.some((p) => parts.has(p)) || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](quat|rigid)['"`]/ : /^\s+(quat|rigid)(\s|$)/m).test(codeOf(f, t)))) marks.add('quat');
 

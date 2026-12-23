@@ -20,7 +20,7 @@ K008 commands.ts try.ts vary.ts
 K101 edit.ts scene.ts
 K102 commands.ts edit.ts scene.ts set.ts vary.ts
 K103 commands.ts scene.ts set.ts vary.ts
-K104 expect.ts rigid.ts scene.ts set.ts vary.ts
+K104 build.ts expect.ts rigid.ts scene.ts set.ts vary.ts
 K105 scene.ts set.ts vary.ts
 K107 scene.ts set.ts
 K110 expect.ts run.ts scene.ts

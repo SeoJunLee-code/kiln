@@ -199,7 +199,7 @@ const C: number[] = [];
 export interface Renderer3 {
   /** Which backend draws: 'webgl2' or 'webgpu'. */
   name: string;
-  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps` are drawn by WebGPU only. `sky`: its color, then how bright the day is (1 as a rule); sky[8]: the sun's shadow maps (`sky cascades`), sky[9]: the most lamps (`sky lamps`), sky[10]: the pixels a level of detail may be off by (`sky lod`), all WebGPU only. `same`: the boxes are, one for one, as they were at the draw before. */
+  /** `eye`: where the camera is, then the distance the fade to the sky reaches (`sky fog`). `lamps`: the point lights, at most MAX_LAMPS of them. `sky`: its color, then how bright the day is (1 as a rule); sky[8]: the sun's shadow maps (`sky cascades`), sky[9]: the most lamps (`sky lamps`), sky[10]: the pixels a level of detail may be off by (`sky lod`), all WebGPU only. `same`: the boxes are, one for one, as they were at the draw before. */
   draw(boxes: Box3[], eye: number[], target: number[], fovDeg: number, lamps: Lamp[], sky: number[], same?: boolean): void;
   /** Register OBJ text under a name; boxes that ask for it are drawn as that mesh, fitted to their box. */
   addMesh(name: string, obj: string): void;

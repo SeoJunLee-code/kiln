@@ -96,6 +96,7 @@ entity floor
 entity corner
   pos 0 0
   box 1 1
+  sprite
 entity hills
   pos 6 2
   box 1 1

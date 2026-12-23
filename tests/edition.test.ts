@@ -255,15 +255,12 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-22 (Rapier's WebAssembly as a file, not as base64 text): Standard 4,659,548 → 3,624,377, which is the number without
 // the 1,035,299 bytes that carrying it as base64 added. The budget comes down with it, 4,660,000 → 3,685,000 (about 60,000
 // of room for what is to come), so that the room is not filled again unseen. 2D and 3D are the same bytes and stay.
-// 2026-12-23: 2D +1,400, 3D +2,000 for the default look (src/dress.ts; slabs and what moves, src/still.ts, now in every 3D game).
-const BUDGET = { lite2d: 96_600, lite3d: 139_200, standard: 3_685_000 };
+const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 3_685_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 // 2026-12-09: +1,000 gzip (2D and 3D; CI measured 33,607 for 2D) and +2,300 bytes (2D and 3D) for the player (keys by name, the pointer and mouse button, a click held for a tick): input every game can read.
-// 2026-12-23: 2D +1,350, 3D +2,950 for how a scene is drawn that says nothing of its look (src/dress.ts: cells, shade, round corners, edges of walls):
-// measured 34,6xx -> 35,9xx in 2D. docs/LOOK-DEFAULT-2026-12-23.ko.md.
-const GZIP = { lite2d: 36_400, lite3d: 55_600 };
+const GZIP = { lite2d: 34_650, lite3d: 52_650 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';
@@ -283,21 +280,17 @@ test('squeeze: comments, indentation and blank lines go; strings, templates and 
     '  if (a) { /* x */ b() }',
   ].join('\n');
   assert.equal(squeeze(src), [
-    'const a=1;',
-    'const s="  // not a comment  ",t=\'/* nor   this */\';',
-    'const re= /[/"]  \\/ `/g,q=a/2/1;',
-    'const w=`line',
+    'const a=1;const s="  // not a comment  ",t=\'/* nor   this */\';const re= /[/"]  \\/ `/g,q=a/2/1;const w=`line',
     '    // kept   ${a+`in ${{b:1}.b}  ner`}',
-    '  end`;',
-    'if(a){b()}',
+    '  end`;if(a){b()}',
     '',
   ].join('\n'));
   // A space next to punctuation goes, but not where two tokens would become another, nor next to a `/` or a `.`.
-  assert.equal(squeeze(close), 'const x=a- -b+ +c- --d+ ++e,y=a< !b,z=a-- >b,u=1 .toString(),v=[... k,...k],q=x/ /re/.source.length,w=typeof x==="s"? .5:`t`,o=k[0].toFixed(1)+k.length+x1.toString();\n');
+  assert.equal(squeeze(close), 'const x=a- -b+ +c- --d+ ++e,y=a< !b,z=a-- >b,u=1 .toString(),v=[... k,...k],q=x/ /re/.source.length,w=typeof x==="s"? .5:`t`,o=k[0].toFixed(1)+k.length+x1.toString();');
   // A template after the comment `shader` (WGSL, GLSL) also loses each line's indentation, in its text and after a `${}`; the next template keeps its own.
-  assert.equal(squeeze('const S = /*shader*/ `\n  fn f() {\n    ${x}\n    return;\n  }`, T = `\n  kept`;\n'), 'const S=`\nfn f() {\n${x}\nreturn;\n}`,T=`\n  kept`;\n');
+  assert.equal(squeeze('const S = /*shader*/ `\n  fn f() {\n    ${x}\n    return;\n  }`, T = `\n  kept`;\n'), 'const S=`\nfn f() {\n${x}\nreturn;\n}`,T=`\n  kept`;');
   // A division loses its spaces, but not one that would make a comment with a `/` beside it.
-  assert.equal(squeeze('x = a / b / /re/.lastIndex / 2, y = (a) / [b][0] /* c */ / 3;\n'), 'x=a/b/ /re/.lastIndex/2,y=(a)/[b][0]/3;\n');
+  assert.equal(squeeze('x = a / b / /re/.lastIndex / 2, y = (a) / [b][0] /* c */ / 3;\n'), 'x=a/b/ /re/.lastIndex/2,y=(a)/[b][0]/3;');
   assert.equal(squeeze(squeeze(src)), squeeze(src));
 
   // Every module of the engine still parses after squeezing. That it still behaves the
@@ -327,9 +320,7 @@ test('squeeze: the space a stripped type leaves before , ) and ; goes, but not i
   assert.match(js, / [,);]/, 'the stripped types leave such spaces');
   assert.equal(squeeze(js), [
     'function f(a,b){let n;g(a,b);}',
-    'const s="a , b ) c ;",r= /x ,y [ )]z ;/g,t=`p , q ${f(1,2)} r ;`;',
-    'for(let i=0;i<2;i++)h(i, /a [ )]/);',
-    '',
+    'const s="a , b ) c ;",r= /x ,y [ )]z ;/g,t=`p , q ${f(1,2)} r ;`;for(let i=0;i<2;i++)h(i, /a [ )]/);',
   ].join('\n'));
   assert.equal(squeeze(squeeze(js)), squeeze(js));
   // What squeeze leaves runs as what it was given.
@@ -384,7 +375,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.ok(reach.parts.includes('pose') && /'ik'/.test(readFileSync(join(reach.out, 'engine/web/view3.js'), 'utf8')), `reach3d: ${reach.parts}`);
   assert.deepEqual([solo(''), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  sprite mesh=bend.glb\n  clip bend mix=wave w=1\n'), solo('entity c\n  pos 0 0 0\n  box 1 1 1\n  ik bone=high to=lantern\n')].map((p) => p.includes('pose')), [false, true, true]);
   // What each component is for is said in the source for `guide`; a built game does not carry the words.
-  const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('[\w-]+',\s*(''|.)/gm)];
+  const defs = [...readFileSync(join(flat.out, 'engine/src/world.js'), 'utf8').matchAll(/\bdefineComponent\('[\w-]+',\s*(''|.)/g)];
   assert.ok(defs.length > 20 && defs.every((m) => m[1] === "''"), 'a component still carries its description');
   // A component the game does not name is not defined in it (src/world.ts, marked); one it names is, without its part's module.
   // The 3D ones stay in every build (a 3D scene in a build without `3d` still runs).
@@ -393,7 +384,7 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   assert.deepEqual([['eye', 'rigid', 'timer', 'car', 'parent'].map((n) => defines(flat, n)), defines(named, 'force'), named.parts, named.web], [[true, false, false, false, false], true, [], ['player.js']]);
   // The components of path finding go with the part `nav`: a game without it does not carry them, one with it does,
   // and a scene that names only a navlink or a navcost brings the part.
-  const navDefs = (dir: string) => [...readFileSync(join(dir, 'engine/src/world.js'), 'utf8').matchAll(/^defineComponent\('(nav\w*)'/gm)].map((m) => m[1]);
+  const navDefs = (dir: string) => [...readFileSync(join(dir, 'engine/src/world.js'), 'utf8').matchAll(/\bdefineComponent\('(nav\w*)'/g)].map((m) => m[1]);
   assert.deepEqual(navDefs(flat.out), []);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  box 1 1\n  navlink b\n`), ['nav']);
   assert.deepEqual(usedParts('a.kiln', `entity a\n  pos 0 0\n  box 1 1\n  navcost 2\n`), ['nav']);
@@ -504,8 +495,9 @@ test('edition: a built game carries only the parts it uses, within the byte budg
   const pill = built(game([], { 'a.kiln': 'entity a\n  pos 0 0\n  box 1 1\n  vel 1 0\nentity b\n  pos 3 0\n  box 2 1\n  round\n' }), 'a.kiln');
   const js = (b: typeof ball, f: string): string => readFileSync(join(b.out, `engine/${f}`), 'utf8');
   assert.deepEqual([ball.parts, pill.parts], [['round', 'turnbox'], ['capsule', 'round', 'turnbox']]);
-  assert.deepEqual([/partStop|roundRect|capsule\*/.test(js(ball, 'src/round.js') + js(ball, 'src/turnbox.js') + js(ball, 'web/player.js')), /partStop/.test(js(pill, 'src/round.js')), /roundRect/.test(js(pill, 'web/player.js'))], [false, true, true]);
-  assert.ok(!/roundRect/.test(player), 'a game without outlines does not carry it either');
+  assert.deepEqual([/partStop|w!==h|capsule\*/.test(js(ball, 'src/round.js') + js(ball, 'src/turnbox.js') + js(ball, 'web/player.js')), /partStop/.test(js(pill, 'src/round.js')), /w!==h/.test(js(pill, 'web/player.js'))], [false, true, true]);
+  // (Since 2026-12-23 every game has rounded corners, web/player.ts `box`: what is the part's is the capsule of a scene with `art` or shaders.)
+  assert.ok(!/w!==h/.test(player), 'a game without outlines does not carry it either');
   for (const b of [ball, pill]) for (const f of ['src/round.js', 'src/turnbox.js', 'web/player.js']) execFileSync(process.execPath, ['--check', '--input-type=module'], { input: js(b, f), stdio: ['pipe', 'pipe', 'pipe'] });
   assert.ok(pill.engineBytes - ball.engineBytes < 6_600, `the part capsule is ${pill.engineBytes - ball.engineBytes} bytes`);
   // Not the part `shapes` (rigid bodies shaped by a model): the two once shared the name, and a capsule carried the OBJ reader.

@@ -39,6 +39,9 @@ test('png: a picture survives encode and decode, and compare counts what changed
   assert.equal(summarize(flat).box, null);
 });
 
+/** Whether a colour ('r,g,b') is what is behind a 2D scene: dark blue, lighter above than below (web/player.ts `back`). */
+const behind = (c: string): boolean => c.split(',').every((v, k) => +v >= [20, 23, 31][k] && +v <= [38, 47, 67][k]);
+
 test('browser: a press keeps the place it was made at when the pointer moves on in the same tick, as src/prove.ts has it', { skip }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kiln-press-')), file = join(dir, 'p.kiln');
   writeFileSync(join(dir, 'p.ts'), "export default (k) => { k.system((w) => { if (w.pointer && w.on('mouse')) w.emit('at'); }); };\n");
@@ -597,7 +600,8 @@ entity go
       assert.notEqual(r.edge, all.go, where);
       assert.equal(r.log, '40 go tap\n40 sign tap', where);
       // The button's action took the red box away; the recorded taps replay headless to the same hash.
-      assert.deepEqual(r.after, { ...all, tl: '20,22,26' }, where);
+      assert.deepEqual({ ...r.after, tl: '' }, { ...all, tl: '' }, where);
+      assert.ok(behind(r.after.tl), `${where}: ${r.after.tl}`);
       const replay = run(scene, { input: `${r.log}\n`, ticks: 42 });
       assert.equal(r.hash, replay.hash, where);
       assert.deepEqual(replay.world.events.map((e) => `${e.tick} ${e.name}`), ['41 sign', '41 go']);
@@ -706,8 +710,8 @@ entity life
         return out;
       })()`);
       const where = `${width}x${height}`;
-      assert.deepEqual(r.at0, ['0,128,128', '128,0,128', '58,64,75'], where);
-      assert.equal(r.below, '20,22,26', `${where}: quit is scrolled out of sight`);
+      assert.deepEqual(r.at0, ['0,128,128', '128,0,128', '76,86,104'], where);
+      assert.ok(behind(r.below), `${where}: quit is scrolled out of sight: ${r.below}`);
       assert.equal(r.ring, '240,192,64', `${where}: play has the focus`);
       assert.deepEqual(r.life, ['0,255,0', '215,219,226'], `${where}: the meter`);
       const sum = (c: string): number => c.split(',').reduce((a, b) => a + +b, 0);
@@ -830,7 +834,7 @@ entity slide
     assert.deepEqual(r.state, [1, 3, '0', 2, 0, 'abc', 2]);
     assert.deepEqual(r.events, ['tab Green', 'pick Veg', 'level Mad', 'link more']);
     assert.notEqual(r.tree, '61,111,176', 'Veg moved up a row when Fruit shut');
-    assert.deepEqual(r.slid, ['20,22,26', '0,0,255'], 'the tween moved the square');
+    assert.ok(behind(r.slid[0]) && r.slid[1] === '0,0,255', `the tween moved the square: ${r.slid}`);
     assert.equal(r.open, 1);
     const replay = run(scene, { input: `${r.log}\n`, ticks: 70 });
     assert.equal(r.hash, replay.hash, r.log);
@@ -2289,7 +2293,7 @@ entity ramp
       const seen = { under: color(7.5, 5.5), over: color(4.5, 4.5), floor: color(2, 6.5) };
       return { seen, hash: kiln.runTo(90) };
     })()`);
-    assert.deepEqual(got.seen, { under: '255,0,0', over: '20,22,26', floor: '0,0,255' });
+    assert.deepEqual({ ...got.seen, over: behind(got.seen.over) }, { under: '255,0,0', over: true, floor: '0,0,255' });
     assert.equal(got.hash, run(text, { ticks: 90 }).hash);
     assert.deepEqual(page.errors(), []);
   } finally { site.close(); }
@@ -2414,7 +2418,9 @@ entity post
       const seen = { corner: color(1.03, 4.03), middle: color(1.5, 5), side: color(1.05, 5), top: color(6.5, 0.2), under: color(9.5, 1.5), post: color(3.5, 0.2), beside: color(2.2, 1.5) };
       return { seen, hash: kiln.runTo(90) };
     })()`);
-    assert.deepEqual(got.seen, { corner: '20,22,26', middle: '0,255,0', side: '0,255,0', top: '255,0,0', under: '20,22,26', post: '255,255,0', beside: '20,22,26' });
+    const { corner, under, beside, ...rest } = got.seen;
+    assert.deepEqual([corner, under, beside].map(behind), [true, true, true]);
+    assert.deepEqual(rest, { middle: '0,255,0', side: '0,255,0', top: '255,0,0', post: '255,255,0' });
     assert.equal(got.hash, run(text, { ticks: 90 }).hash);
     assert.deepEqual(page.errors(), []);
   } finally { site.close(); }
@@ -2897,11 +2903,13 @@ entity quit
     assert.equal(px(r.size[0] / 2, (r.size[1] - 3.2 * u) / 2 + 0.6 * u), '0,128,128', `${renderer}: play over the 3D view`);
     const d = compare(q, p);
     assert.ok(d.sameSize && d.changed > 0.02 && d.changed < 0.1, `${renderer}: the menu changed ${(d.changed * 100).toFixed(2)}% of the pixels`);
+    // (Its shadow reaches a third of a unit beyond it.)
     let outside = 0;
+    const far = 2 + 0.34 * u * k;
     const [x0, y0, x1, y1] = [(r.size[0] - 6 * u) / 2, (r.size[1] - 3.2 * u) / 2, (r.size[0] + 6 * u) / 2, (r.size[1] + 3.2 * u) / 2].map((v) => v * k);
     for (let i = 0; i < p.rgba.length; i += 4) {
       const x = (i / 4) % p.width, y = Math.floor(i / 4 / p.width);
-      if ((x < x0 - 2 || x > x1 + 2 || y < y0 - 2 || y > y1 + 2) && Math.abs(p.rgba[i] - q.rgba[i]) > 8) outside++;
+      if ((x < x0 - far || x > x1 + far || y < y0 - far || y > y1 + far) && Math.abs(p.rgba[i] - q.rgba[i]) > 8) outside++;
     }
     assert.equal(outside, 0, `${renderer}: the 3D view round the menu is as it was`);
   } finally { await player.close(); }

@@ -7,7 +7,7 @@ import type { Browser } from '../src/chrome.ts';
 import { look } from '../src/look.ts';
 import type { Picture } from '../src/png.ts';
 import { Game, Player } from '../src/prove.ts';
-import { at, hit, rgbOf } from '../src/screen.ts';
+import { at, behindAt, hit, rgbOf } from '../src/screen.ts';
 import type { Item } from '../src/screen.ts';
 
 export interface Agreement {
@@ -103,7 +103,7 @@ export async function agree(dir: string, act: (p: Player) => void, browser: Brow
     const x = ((i + 0.5) * pic.width) / 16, y = ((j + 0.5) * pic.height) / 12;
     if (at(s, x, y) || s.items.some((t: Item) => t.kind === 'text' && x >= t.x - 2 && x <= t.x + t.w + 2 && y >= t.y - 2 && y <= t.y + t.h + 2)) continue;
     out.empty.of++;
-    if (dist(px(pic, x, y), rgbOf(s.background)) <= 24) out.empty.ok++;
+    if (dist(px(pic, x, y), rgbOf(behindAt(s, y))) <= 24) out.empty.ok++;
   }
   return out;
 }
