@@ -1,0 +1,21 @@
+// #543: pass numbers its kinds again when they run out. The same scene twice: names that come and go by the hundred (numbered again many times), and
+// the same four names over and over (never). What stays in the scene must be at the same places to the bit; put back from any tick, the same hash.
+//   node pass.ts --root DIR --on box2d|box3d|rapier [--deep] [--n 20]
+import { resolve } from 'node:path'; import { pathToFileURL } from 'node:url';
+const arg = (n: string, d: string): string => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1]! : d; }, R = pathToFileURL(resolve(arg('--root', '.')) + '/').href, on = arg('--on', 'box2d'), N = +arg('--n', '20'), deep = on === 'box3d' || process.argv.includes('--deep');
+const { parseScene } = await import(R + 'src/scene.ts'), { step, hash } = await import(R + 'src/sim.ts'), { freeLink, loadBackend, saveLink, restoreLink } = await import(R + 'src/physics.ts'), { cloneWorld } = await import(R + 'src/solve.ts'); await import(R + 'src/round.ts'); await loadBackend(on);
+const ONE = 65536, rng = (s: string) => { let a = 2166136261; for (const c of s) a = Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const u = (r: any, a: number, b: number): number => a + (b - a) * r(), f = (v: number): string => v.toFixed(4), z = (v: number): string => (deep ? ` ${f(v)}` : '');
+const ent = (n: string, x: number, y: number, w: number, h: number, more: string, d = w): string => `entity ${n}\n  pos ${f(x - w / 2)} ${f(y - h / 2)}${z(-d / 2)}\n  box ${f(w)} ${f(h)}${z(d)}\n${more}`;
+let moved = 0, undone = 0, stopped = 0; const ex: string[] = [];
+for (let k = 0; k < N; k++) {
+  const r = rng(`P${k}`), hz = [30, 60, 120][k % 3]!; let t = `world hz=${hz} gravity=0,20 physics=${on}\n${deep ? 'entity view\n  pos 0 -90 0\n  eye 0 -20 40\n' : ''}` + ent('floor', 0, 0.5, 60, 1, '  solid\n', 40) + ent('wall', 5, -2, 1, 4, '  solid\n  tag wall\n', 40) + ent('gun', 40, -20, 0.4, 0.4, '  rigid\n'); const keep: string[] = [];
+  for (let i = 0; i < 5; i++) { keep.push(`s${i}`); t += ent(`s${i}`, -5, -0.5 - i, 1, 1, `  rigid\n  tag crate\n`); }
+  for (let i = 0; i < 3; i++) { keep.push(`g${i}`); t += ent(`g${i}`, 4.6 + i * 0.4, -0.5 - i * 1.1, 0.8, 0.8, `  rigid\n  pass #wall${i ? '' : ',s1'}\n`); }
+  keep.push('roll', 'heavy'); t += ent('roll', -2, -0.5, 1, 1, `  rigid ball\n  vel ${f(u(r, 0.5, 2))} 0${z(0)}\n  pass heavy\n`) + ent('heavy', 1, -1, 2, 2, '  rigid density=5\n  tag big\n');
+  const churn = (w: any, i: number, every: boolean): void => { const nm = (j: number): string => (every ? `${j}` : `${j % 4}`); if (i) for (const c of ['p', 'b']) w.despawn(w.ids.get(c + nm(i - 1))); const g = w.ids.get('gun'), p = w.spawn('p' + nm(i)), b = w.spawn('b' + nm(i)); for (const e of [p, b]) for (const c of ['pos', 'box', 'rigid']) w.add(e, c, { ...w.read(g, c) }); w.get(p, 'pos').x += 2 * ONE; w.get(b, 'pos').x += 4 * ONE; w.add(b, 'pass', { what: 'p' + nm(i) }); };
+  try { const A = parseScene(t).world, B = parseScene(t).world; let C: any, off = false, bad = false; const T = 300, cut = 40 + Math.floor(r() * 200); let last = 0;
+    for (let q = 0; q < T; q++) { churn(A, q, true); churn(B, q, false); step(A); step(B); if (C) { churn(C, q, true); step(C); if (hash(C) !== hash(A)) bad = true; } if (q === cut) { C = cloneWorld(A); restoreLink(C, saveLink(A)); }
+      for (const n of keep) { const a = A.get(A.ids.get(n), 'pos'), b = B.get(B.ids.get(n), 'pos'); if (!off && (a.x !== b.x || a.y !== b.y)) { off = true; const d = Math.hypot(a.x - b.x, a.y - b.y) / ONE; if (ex.length < 3) ex.push(`#${k} ${hz} Hz ${n} at tick ${q}, ${d.toFixed(5)} apart`); } } }
+    if (off) moved++; if (bad) undone++; freeLink(A); freeLink(B); freeLink(C); } catch (e) { stopped++; if (ex.length < 3) ex.push(String((e as any).diags?.[0]?.msg ?? e).slice(0, 120)); } }
+console.log(`${on}${deep ? ' 3D' : ' 2D'}: stopped ${stopped}/${N}, what stays elsewhere than without the numbering ${moved}, put back another hash ${undone}   ${ex.join('; ')}`); process.exit(0);
