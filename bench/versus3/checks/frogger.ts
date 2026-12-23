@@ -4,8 +4,8 @@ import { inside, Unreached, type Check, type Stage } from '../stage.ts';
 const X0 = 80, X1 = 880, rowY = (r: number): number => 60 + 40 * (r - 1) + 20, rowOf = (y: number): number => Math.floor((y - 60) / 40) + 1;
 const frog = (s: Stage): Patch | undefined => s.of('green')[0];
 const lives = (s: Stage): number => inside(s.all, 'blue', 0, 6, 960, 54).length;
-const homes = (s: Stage, c: 'magenta' | 'yellow'): Patch[] => inside(s.all, c, X0, 56, X1, 104);
-const inRow = (s: Stage, c: 'red' | 'orange', r: number): Patch[] => inside(s.all, c, X0 - 130, rowY(r) - 14, X1 + 130, rowY(r) + 14);
+const homes = (s: Pick<Stage, 'all'>, c: 'magenta' | 'yellow'): Patch[] => inside(s.all, c, X0, 56, X1, 104);
+const inRow = (s: Pick<Stage, 'all'>, c: 'red' | 'orange', r: number): Patch[] => inside(s.all, c, X0 - 130, rowY(r) - 14, X1 + 130, rowY(r) + 14);
 const at = (f?: Patch): string => (f ? `row ${rowOf(f.cy)}, x ${Math.round(f.cx)}` : 'nowhere');
 
 /** A later try begins later in the game too: one whose cars start with Enter is the very same game however long the title was up. */
@@ -31,7 +31,7 @@ async function pass(s: Stage): Promise<Map<number, number>> {
 
 const TICK = 10;
 /** The first of the moves, ten frames each, that take the frog to row `to` by what is on the screen now and how the rows move. */
-function plan(s: Stage, v: Map<number, number>, f: Patch, to: number): string | undefined {
+export function plan(s: Pick<Stage, 'all'>, v: Map<number, number>, f: Patch, to: number): string | undefined {
   const rows = new Map<number, Patch[]>(), empty = homes(s, 'magenta');
   for (const r of v.keys()) rows.set(r, inRow(s, r < 6 ? 'orange' : 'red', r).map((l) => {
     // A log that is coming in is at least 120 long, however little of it is in view.
