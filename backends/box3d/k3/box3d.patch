@@ -1439,18 +1439,85 @@ index 20f293b..fe9fff7 100644
  											 b3Vec3 rhs )
  {
 diff --git a/src/mesh_contact.c b/src/mesh_contact.c
-index c1f0fcd..697bb62 100644
+index c1f0fcd..244b1d4 100644
 --- a/src/mesh_contact.c
 +++ b/src/mesh_contact.c
-@@ -1174,6 +1174,7 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+@@ -59,8 +59,16 @@ static bool b3CollectTriangleIndicesCallback( b3Vec3 a, b3Vec3 b, b3Vec3 c, int
+ 	return true;
+ }
+ 
++// Kiln (k3/box3d.patch): how deep in the hollow of a tile skin (shape.h b3MeshHollow) shapeB may lie whole, so how much farther its face is
++// looked for: 0 for one too big to have its middle behind the face while the blocks hold it.
++static float b3HollowReach( const b3Shape* shapeA, const b3Shape* shapeB )
++{
++	float hollow = shapeA->type == b3_meshShape ? b3MeshHollow( shapeA->mesh.data ) : 0.0f;
++	return hollow > 0.0f && b3ComputeShapeMinExtent( shapeB, b3Vec3_zero ) < hollow ? hollow : 0.0f;
++}
++
+ static void b3RefreshCache( b3Contact* contact, const b3Shape* shapeA, b3WorldTransform xfA, const b3AABB* bounds,
+-							b3Arena arena )
++							float reach, b3Arena arena )
+ {
+ 	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
+ 
+@@ -83,7 +91,7 @@ static void b3RefreshCache( b3Contact* contact, const b3Shape* shapeA, b3WorldTr
+ 	}
+ 
+ 	// Enlarge to the query bounds to absorb small movement
+-	float radius = B3_MAX_AABB_MARGIN + B3_SPECULATIVE_DISTANCE;
++	float radius = B3_MAX_AABB_MARGIN + B3_SPECULATIVE_DISTANCE + reach;
+ 	b3Vec3 extension = { radius, radius, radius };
+ 	meshContact->queryBounds.lowerBound = b3Sub( bounds->lowerBound, extension );
+ 	meshContact->queryBounds.upperBound = b3Add( bounds->upperBound, extension );
+@@ -1174,8 +1182,10 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
  	float restOffset = B3_MESH_REST_OFFSET;
  
  	const b3HullData* hullB = shapeB->type == b3_hullShape ? shapeB->hull : NULL;
 +	const int backOffset = shapeA->type == b3_meshShape ? b3MeshBackOffset( shapeA->mesh.data ) : 0;
  	float hullSpeculativeDistance = enableSpeculative ? B3_SPECULATIVE_DISTANCE : restOffset;
- 	b3Vec3 hullMargin = { hullSpeculativeDistance, hullSpeculativeDistance, hullSpeculativeDistance };
+-	b3Vec3 hullMargin = { hullSpeculativeDistance, hullSpeculativeDistance, hullSpeculativeDistance };
++	const float hollowReach = b3HollowReach( shapeA, shapeB );
++	b3Vec3 hullMargin = b3MulSV( hullSpeculativeDistance + hollowReach, b3Vec3_one );
  
-@@ -1345,9 +1346,30 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 	int* survivorIndices = b3Bump( arena, triangleCount * sizeof( int ) );
+ 	b3Vec3* survivorVertices = b3Bump( arena, 3 * triangleCount * sizeof( b3Vec3 ) );
+@@ -1340,22 +1350,106 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 	int* survivorManifolds = b3Bump( arena, survivorCount * sizeof( int ) );
+ 	memset( survivorManifolds, 0xFF, survivorCount * sizeof( int ) );
+ 
++	// Kiln (k3/box3d.patch): the face of a tile skin right over a centre that is in its hollow (shape.h b3MeshHollow), the nearest one.
++	const float hollow = shapeA->type == b3_meshShape ? b3MeshHollow( shapeA->mesh.data ) : 0.0f;
++	int outIndex = B3_NULL_INDEX;
++	b3Plane outPlane = { 0 };
++	b3Vec3 outCenter = b3Vec3_zero;
++	if ( hollowReach > 0.0f )
++	{
++		outCenter = hullB != NULL						 ? hullB->center
++					: shapeB->type == b3_sphereShape ? shapeB->sphere.center
++													 : b3Lerp( shapeB->capsule.center1, shapeB->capsule.center2, 0.5f );
++		float nearest = -hollow;
++		for ( int i = 0; i < survivorCount; ++i )
++		{
++			const b3Vec3* v = survivorVertices + 3 * i;
++			b3Plane plane = b3MakePlaneFromPoints( v[0], v[1], v[2] );
++			float offset = b3PlaneSeparation( plane, outCenter );
++			if ( offset >= 0.0f || offset <= nearest )
++			{
++				continue;
++			}
++
++			b3Vec3 p = b3MulSub( outCenter, offset, plane.normal );
++			if ( b3DistanceSquared( p, b3ClosestPointOnTriangle( v[0], v[1], v[2], p ).point ) < linearSlop * linearSlop )
++			{
++				nearest = offset;
++				outIndex = i;
++				outPlane = plane;
++			}
++		}
++	}
++
+ 	for ( int survivorIndex = 0; survivorIndex < survivorCount && totalPointCount + 3 < pointBufferCapacity;
+ 		  ++survivorIndex )
  	{
  		int index = survivorIndices[survivorIndex];
  		int triangleIndex = triangleCaches[index].triangleIndex;
@@ -1482,6 +1549,91 @@ index c1f0fcd..697bb62 100644
  		int pointCapacity = pointBufferCapacity - totalPointCount;
  		b3LocalManifold* manifold = manifoldBuffer + manifoldCount;
  		manifold->points = pointBuffer + totalPointCount;
+ 		manifold->pointCount = 0;
+ 		manifold->feature = b3_featureNone;
+ 
+-		switch ( shapeB->type )
++		bool pushedOut = false;
++		if ( outIndex != B3_NULL_INDEX )
+ 		{
++			b3Plane plane = b3MakePlaneFromPoints( vertices[0], vertices[1], vertices[2] );
++			pushedOut = b3Dot( plane.normal, outPlane.normal ) > 0.999f && b3AbsFloat( plane.offset - outPlane.offset ) < linearSlop;
++			if ( pushedOut )
++			{
++				*cache = (b3ContactCache){ 0 };
++				if ( hullB != NULL )
++				{
++					b3BuildTriangleAndHullFaceContact( manifold, pointCapacity, vertices, hullB, &cache->satCache, enableSpeculative );
++				}
++				else if ( shapeB->type == b3_capsuleShape )
++				{
++					b3BuildTriangleAndCapsuleFaceContact( manifold, vertices, plane, &shapeB->capsule );
++				}
++				else if ( survivorIndex == outIndex )
++				{
++					float offset = b3PlaneSeparation( plane, outCenter );
++					manifold->normal = plane.normal;
++					manifold->feature = b3_featureTriangleFace;
++					manifold->pointCount = 1;
++					manifold->points[0].point = b3MulSub( outCenter, offset, plane.normal );
++					manifold->points[0].separation = offset - shapeB->sphere.radius;
++					manifold->points[0].pair = b3FeaturePair_single;
++				}
++			}
++		}
++
++		switch ( pushedOut ? b3_shapeTypeCount : shapeB->type )
++		{
++			case b3_shapeTypeCount:
++				break;
++
+ 			case b3_capsuleShape:
+ 				b3CollideTriangleAndCapsule( manifold, pointCapacity, vertices, &shapeB->capsule,
+ 											 &cache->simplexCache );
+@@ -1393,6 +1487,13 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 		uint8_t meshFlags = manifold->feature == b3_featureHullFace ? b3_meshContactHullFace : 0;
+ 		if ( handleGhosts && manifold->pointCount > 0 && manifold->feature != b3_featureTriangleFace )
+ 		{
++			// Kiln (k3/box3d.patch): a corner of a tile skin that is only about to be touched.
++			bool ahead = hollow > 0.0f && hullB != NULL && manifold->feature != b3_featureHullFace;
++			for ( int i = 0; ahead && i < manifold->pointCount; ++i )
++			{
++				ahead = manifold->points[i].separation > 0.0f;
++			}
++
+ 			if ( manifold->feature == b3_featureHullFace )
+ 			{
+ 				result =
+@@ -1448,6 +1549,11 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 				}
+ 			}
+ 
++			if ( ahead && result == b3_neighborAdmit )
++			{
++				result = b3_neighborSnap;
++			}
++
+ 			if ( result == b3_neighborSnap )
+ 			{
+ 				meshFlags |= b3_meshContactSnapped;
+@@ -1475,7 +1581,7 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 			{
+ 				b3BuildTriangleAndHullFaceContact( manifold, pointCapacity, vertices, hullB, &cache->satCache,
+ 												   enableSpeculative );
+-				if ( rawSeparation > 0.0f )
++				if ( rawSeparation > 0.0f && ahead == false )
+ 				{
+ 					b3CollideBoundaryEdge( manifold, shapeA, triangleIndex, vertices, relativeMatrix, hullB,
+ 										   hullSpeculativeDistance );
+@@ -1808,7 +1914,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
+ 	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
+ 	b3TaskContext* context = b3Array_Get( world->taskContexts, workerIndex );
+ 
+-	b3RefreshCache( contact, shapeA, xfA, &shapeB->aabb, arena );
++	b3RefreshCache( contact, shapeA, xfA, &shapeB->aabb, b3HollowReach( shapeA, shapeB ), arena );
+ 
+ 	b3MeshContact* meshContact = &contact->meshContact;
+ 	b3Transform transformAtoB = b3InvMulWorldTransforms( xfB, xfA );
 diff --git a/src/physics_world.c b/src/physics_world.c
 index 9e696a3..c193982 100644
 --- a/src/physics_world.c
@@ -1698,10 +1850,10 @@ index 36be48a..c460f2b 100644
  		}
  		else if ( typeA == b3_heightShape )
 diff --git a/src/shape.h b/src/shape.h
-index 96abb1f..b46ffee 100644
+index 96abb1f..743f9cc 100644
 --- a/src/shape.h
 +++ b/src/shape.h
-@@ -203,9 +203,24 @@ static inline bool b3GetNeighborNormal( const b3Shape* shape, int triangleIndex,
+@@ -203,9 +203,32 @@ static inline bool b3GetNeighborNormal( const b3Shape* shape, int triangleIndex,
  }
  
  int b3GetMeshVertexFlag( const b3Mesh* mesh, int triangleIndex, int vertexIndex );
@@ -1712,6 +1864,14 @@ index 96abb1f..b46ffee 100644
 +static inline int b3MeshBackOffset( const b3MeshData* mesh )
 +{
 +	return mesh->degenerateCount == B3_TWO_SIDED ? mesh->triangleCount / 2 : 0;
++}
++
++// Kiln (k3/box3d.patch): the closed skin of tiles (tiles.h) says there how deep under its faces it is hollow, in 1/65536. A triangle holds
++// nothing whose centre is behind it, and small things pressed under a face stayed in the hollow: that deep, the face pushes them out.
++#define B3_SKIN_HOLLOW( depth ) ( -2 - (int)( ( depth ) * 65536.0f ) )
++static inline float b3MeshHollow( const b3MeshData* mesh )
++{
++	return mesh->degenerateCount <= -2 ? (float)( -2 - mesh->degenerateCount ) / 65536.0f + 2.0f * B3_LINEAR_SLOP : 0.0f;
 +}
  bool b3IsInMeshVertexRing( const b3Mesh* mesh, int triangleIndex, int vertexIndex, b3Vec3 normal, float tolerance );
  int8_t b3QuantizeEdgeAngle( float radians );
