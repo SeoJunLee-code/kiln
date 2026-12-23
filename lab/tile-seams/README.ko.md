@@ -54,4 +54,4 @@ Box3D에서 잰 것. `groove.ts`와 `joins.ts`는 가지 `claude/review-physics-
 
 **겹침은 공짜가 아니다.** 쉬는 물체는 겹친 판마다 따로 닿고, 닿을 때마다 푼다. 3D, 몸체 500개에 관절이 섞인 장면(가지 `claude/review-physics-5`의 `lab/review-together/time.ts`, 바닥 칸의 15%가 구멍)에서 바닥과의 접촉이 두 배가 되고 틱의 95%가 main의 1.5배였다. 겹침을 줄여 1.35배가 됐다. 구멍이 3%면 1.15배, 없으면 0.84배다.
 
-남은 것을 없애려면 box3d의 `k3_shape_mesh`에 `identifyEdges`를 켜고 넓은 면만 메시로 만드는 길이 있어 보인다. 그러면 덧판과 겹침이 없어지고, 이 값도 없어질 것으로 보인다. 해 보지 않았다.
+**2026-12-23: Box3D의 3D 장면은 이 길로 갔다**(`lab/tile-mesh/README.ko.md`): 겉면 전체가 메시이고, 겹침·눕힘·덧판은 없다. 이 문서의 3D 이야기는 Rapier에만 남는다.
