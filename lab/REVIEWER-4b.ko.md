@@ -9,7 +9,7 @@
 | #535 | 725c70e1 | 병합 | `review-535/layers.ts` A~F 0 | `review-535/`, `review-543/` |
 | #543(앞의 #539) | b3519bd3 | 병합, 위의 둘이 들어온 뒤 | `review-543/mesh.ts` F, B, R, `pass.ts` | `review-543/` |
 
-- #543이 #533~#535를 다 담은 모은 가지(`claude/phys-bundle`)다. 고친 head에서 달라져야 할 것은 `joint spring`과 팽팽한 고리가 있는 장면뿐이다: `springs.ts --part G`(2D e6c0936a는 #533의 값, #534 위에서는 다르다), `layers.ts --part F`(2D 24359be2, 3D db88eaa2), `mesh.ts --part R`(Box3D 8bf55510)이 b3519bd3과 같으면 나머지는 이어진다.
+- #543이 #533~#535를 다 담은 모은 가지(`claude/phys-bundle`)다. 고친 head에서 달라져야 할 것은 `joint spring`과 팽팽한 고리가 있는 장면뿐이다: `springs.ts --part G`(Box2D ca3edf0a, Box3D 9d8102fb. Box2D는 팽팽한 고리의 식이 바뀌면 달라질 수 있다), `layers.ts --part F`(2D 24359be2, 3D db88eaa2), `mesh.ts --part R`(Box3D 8bf55510)이 b3519bd3과 같으면 나머지는 이어진다.
 - #529와 합친 판에서 `layers.ts --part T`가 0이어야 한다(지금은 33 / 360, #529가 고치는 것).
 - #536은 서준의 답을 기다려 맨 뒤다. 3c의 글(`review-536/`)을 본다.
 - 아직 못 돌린 것: 비공개 `review-399-private/joints.ts`, `flat.ts`의 `joint/`와 `break/`. 열쇠가 오지 않았다.
