@@ -338,8 +338,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       /*shaders*/let fx = own && useOf(world, id) || undefined;
       if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;/*/shaders*/
       // Nor is one of no colour, or at alpha 0, unless a shader of its own draws it.
-      const gone = /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
-      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/gone || TR[i] && !sp || first && id === eyeId ? 0 : S[k]); }
+      const gone = first && id === eyeId || /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/gone || TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
         for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
@@ -425,11 +425,11 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     pull = along < 1 && near > pull ? pull + (near - pull) * Math.min(1, (now - then) / 200) : near;
     then = now;
     const eye = [...off.map((v, i) => target[i] + v * (i === 1 ? Math.max(pull, hold) : pull)), u(sky?.fog ?? 60 * ONE)], lit = sky ? [...rgb(sky.color), u(sky.light), u(sky.bloom), u(sky.ao), u(sky.taa), 0, sky.cascades as number, sky.lamps as number, sky.lod as number] : [0.078, 0.086, 0.102, 1];
-    if (first) target = [eye[0] - sin, eye[1], eye[2] - cos];
     // What the parts grade, fog and dof read, each at its own place after the 11 above (sky[11..14], sky[15], sky[16..18]), so one part's numbers do not move with another's.
     /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
     /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
     /*dof*/if (sky) Object.assign(lit, { 16: u(sky.dof), 17: u((sky.dofrange as number) ?? 2 * ONE), 18: sky.dofblur ?? 6 });/*/dof*/
+    if (first) target = [eye[0] - sin, eye[1], eye[2] - cos];
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).
