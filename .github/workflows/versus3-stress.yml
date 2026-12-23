@@ -1,0 +1,47 @@
+name: versus3-stress
+on:
+  push:
+    branches: [claude/versus-stress-3]
+permissions:
+  contents: read
+jobs:
+  right:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        way: [web, godot, kiln]
+        game: [pinball]
+        busy: [12]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
+          node bench/versus3/run.ts setup
+      - run: |
+          for i in $(seq 1 ${{ matrix.busy }}); do (while :; do :; done) & done
+          case ${{ matrix.game }} in snake|memory-cards|pinball) n=40;; first-person-maze) n=2;; *) n=6;; esac
+          node bench/versus3/run.ts selftest --match "^right ${{ matrix.game }} ${{ matrix.way }}$" --times $n
+  # Every game that must fail, and the other ways to write the right ones, on this code.
+  all:
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
+          node bench/versus3/run.ts setup
+      - run: node bench/versus3/run.ts selftest --part ${{ matrix.part }}/12
