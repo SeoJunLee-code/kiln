@@ -1038,7 +1038,7 @@
       "title": "Three-way comparison, ready to pay: right and broken Frogger and maze in Godot and Kiln, the graders checked on all, one dry step ($0)",
       "kind": "verify",
       "lane": "versus",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSRUP9U6ePcnhTRkDs"
     },
     {
@@ -1120,15 +1120,57 @@
       "title": "Physics line 5: lifts (#536) on the new physics, the floor-sink PR, and the six merges in order ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnUBeV8GF7PJ9VxxCE4"
     },
     {
       "title": "Physics reviewer 8: #551 (round capsule, rot in 3D), the floor-sink branch, then #536 and main with all of them ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQKPT2JimKErt73kbG"
+    },
+    {
+      "title": "Physics line 6: one PR with #543, #545, #529 and #526 on main, ready to land; then #554 and the lift under a ceiling (#536) ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnQ67z65PndLNGMarH4"
+    },
+    {
+      "title": "Physics reviewer 9: the bundle #555 (#543, #545, #529, #526 on main), then #554 on it and #536 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnU4cpGdgsbcKrZDayz"
+    },
+    {
+      "title": "What games written by AI ran into: hiding a 3D box, transparent blackens the screen, 2D draw order, sin and cos ($0)",
+      "kind": "feature",
+      "lane": "defects",
+      "state": "done",
+      "id": "session_013tULnPTTra6jHixh2ukqxZ"
+    },
+    {
+      "title": "Physics line 7: a bouncing crate goes the same to the left as to the right; then #554 and #536 onto main ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSJThbpoZmMD2ceeQt"
+    },
+    {
+      "title": "What #555 costs, taken back: floors with holes, big floor maps, crates on a floor's edge, terrain meshes, a hundred heroes ($0)",
+      "kind": "core",
+      "lane": "physics-floor",
+      "state": "active",
+      "id": "session_013tULnSQ9W2KMP5ct6GiBFS"
+    },
+    {
+      "title": "3D threads in the browser (#498) on the new physics, and why Safari's slowest tick grows ($0)",
+      "kind": "core",
+      "lane": "web-threads",
+      "state": "active",
+      "id": "session_013tULnPQ3xkg2iQnU5ZqU5Y"
     }
   ]
 }

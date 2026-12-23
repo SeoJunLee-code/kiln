@@ -227,8 +227,8 @@ const PLAY = /\/\*play\*\/[^]*?\/\*\/play\*\//g;
 // module every game of its kind carries: compressed textures (`vram`) in the renderer and the 3D view, compressed
 // buffer views (`meshopt`) in the glTF reader, the faster ways through many moving solids and events (`crowd`) in
 // the step, what particles do beyond a coloured square (`sparks`) in web/particles.ts, the hook of crossfades (`pose`) in the step and the player, the components of path finding (`nav`) in world.ts, what sound does beyond a sample per event and one track (`mix`) in web/audio.ts and the player. saves, globals and going back (`stay`) in the player, capsules and turned polygons (`capsule`) in src/round.ts and the player. Vertex colours (`tint`) in the glTF reader and the renderer, points and lines (`lines`) in the glTF reader, the test of whether something meets a turned box (`turned`) in the step. The glTF extensions beyond compression (`gltfx`) in the glTF reader, the renderer and the 3D view. Colour grading (`grade`) and depth of field (`dof`) in web/post.ts and the 3D view, height fog (`fog`) in the renderer and the 3D view; their sky fields in world.ts. The definitions of components in world.ts that
-// only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`), `rules`, and `body` (rigid joint impulse force drive),
-// which is not a part: a game with a physics backend or that names one of them carries it. Turning by a quaternion and the table of sines (`quat`) in fx.ts, the step and the player, not a part either: a game that names quat or rigid carries them, or has a part that turns things. The mirrors of backends that hand their bodies over in one block (`block`) in src/rigid.ts, not a part either: a game with box2d or box3d carries them. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player. The player's lines that ask for nav.ts, kin.ts (`parent`), rules.ts, clips.ts (`clips`), car.ts and netplay.ts (`net`). A game without the part does not carry it.
+// only a game naming them reads: `parent`, `car` (and fx.ts `sinCos`, marked `sines`), `rules`, and `body` (rigid joint impulse force drive),
+// which is not a part: a game with a physics backend or that names one of them carries it. Turning by a quaternion and the table of sines (`quat`) in fx.ts, the step and the player, not a part either: a game that names quat or rigid carries them, or has a part that turns things. The mirrors of backends that hand their bodies over in one block (`block`) in src/rigid.ts, not a part either: a game with box2d or box3d carries them. The camera's arm, pointer lock and the keys' walk by a view turned off a quarter (`arm`) in the 3D view, the player and the step. Spot lights (`spot`) and lamps' shadows (`shade`) in world.ts, the renderer, the 3D view and the clusters. The 2D camera held inside the level (`limit`), a sprite's opacity (`alpha`) and its parallax (`parallax`) in world.ts and the player, its place in the order of drawing (`layer`) in world.ts and view2.ts. The sine and cosine of an angle (`sines`) in fx.ts and the script API (`k.sinCos`), not a part either: a game with the part car, or a script that names sinCos, carries them. The player's lines that ask for nav.ts, kin.ts (`parent`), rules.ts, clips.ts (`clips`), car.ts and netplay.ts (`net`). A game without the part does not carry it.
 /** Every mark, one a line in the order of the alphabet: two changes that each add one then seldom meet. */
 export const MARKS = [
   '3d',
@@ -254,6 +254,7 @@ export const MARKS = [
   'gltfx',
   'grade',
   'hover',
+  'layer',
   'letters',
   'limit',
   'lines',
@@ -277,6 +278,7 @@ export const MARKS = [
   'shade',
   'shaders',
   'sign',
+  'sines',
   'sparks',
   'spot',
   'stay',
@@ -418,6 +420,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         sprite.alpha, or a script names alpha
  *   parallax  not a module: a sprite moved by a share of the 2D camera's motion (marked as limit): some scene's sprite
  *         has parallax=, or a script names parallax
+ *   layer  not a module: which sprite is drawn over which in 2D (marked as limit): some scene's sprite has layer=, or a
+ *         script names 'sprite' and layer
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
@@ -549,10 +553,11 @@ export function usedParts(file: string, text: string): string[] {
   if (script ? /['"`]pass['"`]/.test(code) : /^\s+pass(\s|$)/m.test(code)) found.push('pass');
   if (script ? /['"`]surface['"`]/.test(code) : /^\s+surface(\s|$)/m.test(code)) found.push('surface');
   if (script ? /\.paused\b|['"`](menu|pause|resume)['"`]/.test(code) : /^\s+menu(\s|$)|^\s+(trigger|button|timer|when)\b.*[\s=+](pause|resume)(\s|\+|$)/m.test(code)) found.push('pause');
-  // The 2D view's three small parts (2026-12-17): the camera held inside the level, a sprite's opacity, its parallax.
+  // The 2D view's small parts (2026-12-17): the camera held inside the level, a sprite's opacity, its parallax, and (2026-12-23) its layer.
   if (script ? /['"`]camera['"`]/.test(code) && /\blimit\b/.test(code) : /^\s+camera\b.*\slimit=/m.test(code)) found.push('limit');
   if (script ? /\balpha\b/.test(code) : /^\s+sprite\b.*\salpha=|\bsprite\.alpha\b/m.test(code)) found.push('alpha');
   if (script ? /\bparallax\b/.test(code) : /^\s+sprite\b.*\sparallax=/m.test(code)) found.push('parallax');
+  if (script ? /['"`]sprite['"`]/.test(code) && /\blayer\b/.test(code) : /^\s+sprite\b.*\slayer=/m.test(code)) found.push('layer');
   if (found.includes('round') && (script || code.split(/^(?=\S)/m).some((e) => /^\s+poly\s+(?!turned\b)\S/m.test(e) ? /^\s+rot\b/m.test(e) : /^\s+round\b/m.test(e) && !/^\s+box\s+(\S+)\s+\1(\s|$)/m.test(e)))) found.push('capsule');
   // The camera's arm: an eye that keeps clear of walls, eases, is dragged, or stands turned off a quarter (the keys walk by it).
   if (script ? /['"`]eye['"`]/.test(code) && /\b(wall|ease|drag|turn)\b/.test(code) : (code.match(/^\s+eye\b.*/gm) ?? []).some((l) => /\s(wall|ease|drag)=(?!0*(\.0*)?(\s|$))/.test(l) || Number(/\sturn=(\S+)/.exec(l)?.[1] ?? 0) % 90 !== 0)) found.push('arm');
@@ -742,8 +747,11 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   if (parts.has('rigid') || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](rigid|joint|impulse|force|drive)['"`]/ : /^\s+(rigid|joint|impulse|force|drive)(\s|$)/m).test(codeOf(f, t)))) marks.add('body');
   // A backend that hands its bodies over in one block (box2d, box3d): src/rigid.ts then reads that, not body by body.
   if (parts.has('box2d') || parts.has('box3d')) marks.add('block');
+  // A script's own turns: k.sinCos.
+  const sines = texts.some(([f, t]) => f.endsWith('.ts') && /\bsinCos\b/.test(codeOf(f, t)));
+  if (sines || parts.has('car')) marks.add('sines');
   // What turns: these parts take their sines from src/fx.ts, turnbox.ts its turn by a quaternion from the step.
-  if (TURNS.some((p) => parts.has(p)) || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](quat|rigid)['"`]/ : /^\s+(quat|rigid)(\s|$)/m).test(codeOf(f, t)))) marks.add('quat');
+  if (sines || TURNS.some((p) => parts.has(p)) || texts.some(([f, t]) => (f.endsWith('.ts') ? /['"`](quat|rigid)['"`]/ : /^\s+(quat|rigid)(\s|$)/m).test(codeOf(f, t)))) marks.add('quat');
 
   // Engine: what the player imports, found by following imports after types are stripped;
   // of the parts it fetches later, only the ones this game uses. Engine files go out
