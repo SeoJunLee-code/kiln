@@ -225,11 +225,22 @@ export function view(w: World, plane: 'xy' | 'xz' = 'xy', maxW = 100, maxH = 50)
   return `origin ${x0},${y0}\n${grid.map((r) => r.join('')).join('\n')}\n`;
 }
 
-/** One compact line per entity: name, position, velocity. */
+/** Entities named alike (`cell0`, `cell1`, ...) are listed up to this many, and the first few and a count when there are more. */
+const ALIKE = 20, FIRST = 3;
+
+/** One compact line per entity: name, position, velocity. A board of 1200 cells is a few lines and what they span (28,361 characters before 2026-12-23). */
 export function observe(w: World): string {
-  const out: string[] = [];
+  const out: string[] = [], stem = (name: string): string => name.replace(/\d+/g, '#'), kin = new Map<string, number[]>();
+  w.names.forEach((name, id) => { if (name == null) return; const like = kin.get(stem(name)); if (like) like.push(id); else kin.set(stem(name), [id]); });
+  const spans = (ids: number[]): string => (['x', 'y', 'z'] as const).flatMap((k) => {
+    const at = ids.flatMap((id) => { const p = w.get(id, 'pos'); return p ? [p[k] as number] : []; }), lo = at.reduce((a, b) => Math.min(a, b), Infinity), hi = at.reduce((a, b) => Math.max(a, b), -Infinity);
+    return at.length && (k !== 'z' || lo || hi) ? [`${k} ${lo === hi ? fmtFx(lo) : `${fmtFx(lo)}..${fmtFx(hi)}`}`] : [];
+  }).join(', ');
   w.names.forEach((name, id) => {
     if (name == null) return;
+    const like = kin.get(stem(name))!, nth = like.length <= ALIKE || id < like[FIRST] ? 0 : id === like[FIRST] ? FIRST : ALIKE;
+    if (nth === FIRST) out.push(`... ${like.length} named ${stem(name)}${spans(like) && ` (${spans(like)})`}, ${FIRST} shown: watch=NAME says all of one, out=FILE writes them all`);
+    if (nth) return;
     const p = w.get(id, 'pos'), v = w.get(id, 'vel');
     const xyz = (c: typeof p): string => `${fmtFx(c!.x as number)},${fmtFx(c!.y as number)}${c!.z ? `,${fmtFx(c!.z as number)}` : ''}`;
     out.push(`${name}${p ? ` pos=${xyz(p)}` : ''}${v ? ` vel=${xyz(v)}` : ''}`);

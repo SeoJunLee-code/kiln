@@ -10,20 +10,22 @@ import { fmtWarn, lint } from './lint.ts';
 import { sidecars } from './build.ts';
 import { loadGltf } from '../web/gltf.ts';
 import { lastTick } from './expect.ts';
-import { TOPICS, guideText, recipeText, recipesText, topicText } from './guide.ts';
+import { TOPICS, guideText, meantTopic, partsText, recipeText, recipesText, section, topicText } from './guide.ts';
 import { specMisses } from './spec.ts';
 import { checkLines, checksFile, checksIn, ofList, shortNote, specOf, tagsOf } from './speccheck.ts';
 import type { Ran } from './speccheck.ts';
-import { gameMap, sceneInfo, sceneOf, startScene } from './gamemap.ts';
+import { gameMap, gamesBelow, sceneInfo, sceneOf, startScene } from './gamemap.ts';
 import { fmtFinding, preflight } from './preflight.ts';
 import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
+import { Strain, strained, withSubsteps } from './strain.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
+import { shaderFaults } from './shadercheck.ts';
 import { applySets, fmt, parseSets, unreached, writeSets } from './set.ts';
 import type { SetLine } from './set.ts';
 import { solvePlan, tune } from './solve.ts';
@@ -75,12 +77,7 @@ export function gamePath(base: string, p: string): string {
 
 /** For a folder with no scenes: the folders right inside it that have some, as a hint (an agent that left out file= means ./game). */
 function scenesBelow(dir: string): string {
-  let below: string[] = [];
-  try {
-    below = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.'))
-      .filter((d) => { try { return readdirSync(join(dir, d.name)).some((f) => f.endsWith('.kiln')); } catch { return false; } })
-      .map((d) => relative(process.cwd(), join(dir, d.name)).split(sep).join('/') || d.name).sort();
-  } catch { /* not a folder we can read: no hint */ }
+  const below = gamesBelow(dir);
   return below.length ? ` (hint: the scenes are in ${below.join(', ')}: give file=${below[0]})` : '';
 }
 
@@ -230,6 +227,8 @@ function pickSchema(all: string, focus: string): { text: string; code: number } 
   const [names, fields] = focus.split('.', 2), out: string[] = [];
   const bad = (code: string, msg: string, hint?: string): { text: string; code: number } => ({ text: `E ${code} schema: ${msg}${hint ? ` (hint: ${hint})` : ''}\nfail errors=1\n`, code: 2 });
   for (const name of names.split(',')) {
+    // The world line is no component, and is asked for with them (twice in recorded runs, the other three names with it refused).
+    if (name === 'world' && fields === undefined) { out.push(section('SCENE').split('\n')[1]); continue; }
     const def = registry.get(name);
     if (!def) return bad('K102', `unknown component '${name}'`, suggest(name, registry.keys()) ?? 'schema with no name lists them all');
     if (fields === undefined) { out.push(all.split('\n').find((l) => l === name || l.startsWith(`${name} `))!); continue; }
@@ -240,6 +239,18 @@ function pickSchema(all: string, focus: string): { text: string; code: number } 
     }
   }
   return { text: out.join('\n') + '\n', code: 0 };
+}
+
+/** The words of a failure, where a line of the input that presses a button (`5 random down`) is told the tap it was meant as. */
+function tapped(e: KilnFail, text: string, file: string): string {
+  const pressed = (d: KilnFail['diags'][number]): string => /^unknown action '(\w\w+)'/.exec(d.msg)?.[1] ?? '';
+  if (!e.diags.some(pressed)) return e.message;
+  let buttons: string[] = [];
+  try { const w = parseScene(text, file).world; buttons = w.query('button').map((id) => w.names[id]!); } catch { /* the scene's own errors are said when it is checked */ }
+  return e.diags.map((d) => {
+    const word = pressed(d), its = !word ? [] : buttons.includes(word) ? [word] : buttons.filter((b) => b.includes(word));
+    return fmtDiag(its.length === 1 ? { ...d, hint: `a button takes one line: TICK ${its[0]} tap` } : d);
+  }).join('\n');
 }
 
 /** Where two worlds differ, as `name.comp.field a -> b` lines. */
@@ -571,6 +582,8 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
       const r = recipeText(a.topic.slice(8));
       return r === null ? (out.push(`E K003 no recipe '${a.topic.slice(8)}' (hint: guide recipes lists them)`), done(2)) : { text: r, code: 0 };
     }
+    const parts = Object.hasOwn(TOPICS, a.topic) ? undefined : meantTopic(a.topic);
+    if (parts) return { text: partsText(a.topic, parts), code: 0 };
     if (!Object.hasOwn(TOPICS, a.topic)) return out.push(`E K003 unknown guide topic '${a.topic}' (hint: valid: ${Object.keys(TOPICS).join(' ')} recipes)`), done(2);
     return { text: topicText(a.topic), code: 0 };
   }
@@ -763,7 +776,11 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
     // that folder is the game (H1 2026-12-02: two applies to game/ checked '.' and failed).
     const touched = [...(a.files ?? []), ...(a.edits ?? [])].map((x) => (typeof x?.path === 'string' ? inside(x.path) : null)).filter((x): x is string => !!x);
     const tops = [...new Set(touched.map((f) => relative(base, f).split(sep)[0]))];
-    if (a.file === undefined && tops.length === 1 && touched.every((f) => f !== join(base, tops[0])) && !readdirSync(base).some((f) => f.endsWith('.kiln'))
+    // Or file names a scene of that folder without the folder (race.kiln, written as game/race.kiln).
+    if (a.file !== undefined && !existsSync(target) && tops.length === 1 && existsSync(join(base, tops[0], basename(a.file)))) {
+      target = a.root ? join(base, tops[0], basename(a.file)) : relative(process.cwd(), join(base, tops[0], basename(a.file)));
+      out.push(`apply: nothing at ${a.file}; checked ${target.split(sep).join('/')}`);
+    } else if (a.file === undefined && tops.length === 1 && touched.every((f) => f !== join(base, tops[0])) && !readdirSync(base).some((f) => f.endsWith('.kiln'))
       && readdirSync(join(base, tops[0])).some((f) => f.endsWith('.kiln'))) {
       target = a.root ? join(base, tops[0]) : relative(process.cwd(), join(base, tops[0])) || tops[0];
       out.push(`apply: file left out; checked ${target}, the folder the files went to (give file=${target} next time)`);
@@ -804,6 +821,15 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
   const file = a.file ?? 'scene';
   // profile, synctest and try, given no input: the scene's own NAME.input when it has one.
   if ((cmd === 'profile' || cmd === 'synctest' || cmd === 'try') && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) a = { ...a, inputFile: file.replace(/\.kiln$/, '.input') };
+  // test of one scene, given no input: its NAME.input too, as test of the folder, done and try have it, and on through the
+  // scenes that input names. The verdict says so. --input none, and input="" of the tool, is a test without one. (Four
+  // recorded tests failed for this alone, 3 of 24 games: docs/EXP-ENGINEWASTE-2026-12-23.ko.md.) run plays what it is given.
+  let using = '';
+  if (cmd === 'test' && a.scene === undefined && a.input === undefined && a.inputFile === undefined && /\.kiln$/.test(file) && existsSync(file.replace(/\.kiln$/, '.input'))) {
+    const inputFile = file.replace(/\.kiln$/, '.input');
+    using = ` input=${basename(inputFile)}`;
+    a = { ...a, inputFile, follow: a.follow || (a.before === undefined && a.set === undefined && Array.isArray(segments(readFileSync(inputFile, 'utf8')))) };
+  } else if (a.inputFile === 'none' && !existsSync('none')) a = { ...a, inputFile: undefined };
   let text = a.scene, input = a.input;
   try {
     text ??= readFileSync(file, 'utf8');
@@ -888,7 +914,10 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
           if (bone !== undefined && !model.rig.nodes.some((n) => n.name === bone)) said(`mesh '${mesh}' has no node '${bone}' for ik (it has: ${model.rig.nodes.map((n) => n.name).filter(Boolean).join(', ') || 'none'})`);
         } catch (e) { said(`mesh '${mesh}' cannot be read: ${(e as Error).message}`); }
       }
+      const shaders = a.scene === undefined ? shaderFaults(s, file, said, (name) => { try { return readFileSync(join(dirname(file), name), 'utf8'); } catch { return null; } }) : { errors: [], warnings: [] };
+      warnings.push(...shaders.warnings);
       for (const d of warnings) out.push(fmtWarn(d));
+      if (shaders.errors.length) return out.push(...shaders.errors.map(fmtDiag), `fail errors=${shaders.errors.length}`), done(2);
       // The edition is worked out from what the scene uses. Over the ceiling, each use is an error.
       // A box turned in 3D is Standard only where something meets it turned; the scripts are read for that as build reads them.
       const scripts: [string, string][] = a.scene === undefined ? s.uses.map((u) => [u, readFileSync(join(dirname(file), u), 'utf8')]) : [];
@@ -1076,7 +1105,7 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
     let sets: SetLine[] = [], ticks = a.ticks;
     const setErrs: string[] = [];
     if (a.set !== undefined) {
-      if (a.before !== undefined || a.follow) return out.push('E K002 set cannot go with before or follow'), done(2);
+      if (a.before !== undefined) return out.push('E K002 set cannot go with before'), done(2);
       const p = parseSets(a.set);
       if (p.diags.length) return out.push(...p.diags.map(fmt), `fail errors=${p.diags.length}`), done(2);
       sets = p.sets;
@@ -1086,13 +1115,14 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
         if (ticks < 0) ticks = 0;
       }
     }
-    const each = !paths.length && !sets.length ? undefined : (w: World): void => {
-      if (sets.length) setErrs.push(...applySets(w, sets));
-      if (!paths.length) return;
+    const strain = cmd === 'test' && s0.world.physics ? new Strain() : undefined;
+    // Of a run that goes on into other scenes, the set lines are the first one's.
+    const watching = !paths.length ? undefined : (w: World): void => {
       last = '';
       if (ats ? ats.has(w.tick) : w.tick % w.hz === 0 && samples.length < 10) samples.push(watched(w, paths));
       else last = watched(w, paths);
     };
+    const each = !sets.length && !strain ? watching : (w: World): void => { strain?.look(w); if (sets.length) setErrs.push(...applySets(w, sets)); watching?.(w); };
     // A part that another follows is played until it loads the next scene, not only to its last expect.
     const until = (scene: string, part: string | undefined): number | undefined => (a.ticks === undefined && a.follow && parts?.length && part !== undefined ? longest(part, splitInput(part).expects.length ? part : scene) : ticks);
     let r = run(text, { input, file, inputFile: a.inputFile, ticks: until(text, input), mods, each });
@@ -1115,6 +1145,10 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
       if (!r.expects.length && !asks) out.push(`W K300 ${file} has no expect lines`);
     };
     report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
+    if (strain) out.push(...strained(r.world, strain, (n) => {
+      const strain = new Strain(), more = run(withSubsteps(text, n), { input, file, inputFile: a.inputFile, ticks: r.world.tick - start, mods, each: (w) => { if (sets.length) applySets(w, sets); strain.look(w); } });
+      return { world: more.world, strain };
+    }));
     // --follow: when the scene loads another, go on in that one with its own NAME.input, as a
     // player would, until a scene ends without loading or one fails. A game played end to end.
     const path = [basename(file)];
@@ -1145,7 +1179,7 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
       // A scene the one input does not reach (its parts all played) is played with no input, not its own NAME.input.
       const file1 = !parts && existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, cut = file1 === undefined ? undefined : segments(file1), own = parts ? seg?.text : Array.isArray(cut) ? cut[0].text : file1;
       const opts = { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, mods: m, kept: r.kept };
-      r = run(t, { ...opts, ticks: until(t, own) ?? a.ticks, each });
+      r = run(t, { ...opts, ticks: until(t, own) ?? a.ticks, each: watching });
       report(r, next, [t, opts]);
       path.push(basename(next));
     }
@@ -1182,10 +1216,11 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
     const drive = bad && a.scene === undefined && !a.follow && !sets.length && a.before === undefined ? raceNext(text, file, r.expects.filter((e) => !e.ok)) : undefined;
     if (drive) out.push(`next: ${drive}`);
     // The hash of a run with changes is not the scene's own: the verdict says so.
-    out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}`);
+    out.push(`${bad ? 'fail' : 'ok'} tick=${r.world.tick} hash=${r.hash}${cmd === 'test' ? ` passed=${r.expects.length - failed} failed=${failed}` : ''}${r.load !== undefined ? ` load=${r.load}` : ''}${path.length > 1 ? ` path=${path.join('>')}` : ''}${sets.length ? ` set=${sets.length}` : ''}${using}`);
     return done(bad ? 1 : 0);
   } catch (e) {
     if (e instanceof KilnFail) {
+      e.message = tapped(e, text, file);
       // A name that could only have meant one other comes with its fix: the edits apply takes as
       // they are. It is offered, not made; the scene on disk stays as it is.
       const edits = a.scene === undefined ? fixes(e.diags, file, text) : [];

@@ -1,0 +1,22 @@
+world hz=60
+entity head
+  pin top 0 1.5
+  font 1
+  label Rules color=#dddddd
+entity text
+  pin center 0 -1
+  font 0.5
+  label Turn_over_two_cards_at_a_time._Two_of_one_colour_stay_up. color=#aaaaaa
+entity more
+  pin center 0 0
+  font 0.5
+  label Find_all_the_pairs. color=#aaaaaa
+entity back
+  pin center 0 2.5
+  box 4 1.2
+  font 0.6
+  sprite color=#FFE020
+  label Back color=black
+  button back load:menu.kiln
+
+expect at 5 back.button.event == back

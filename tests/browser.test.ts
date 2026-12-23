@@ -2064,7 +2064,8 @@ test('browser: a built game with rigid bodies and scripts runs on the backend he
 test('browser: each example that turns a box, built alone, replays to the same hash as headless', { skip }, async () => {
   const { build } = await import('../src/build.ts');
   const { loadBackend, physicsOf } = await import('../src/physics.ts');
-  const { copyFileSync, existsSync, readdirSync } = await import('node:fs');
+  const { copyFileSync, existsSync } = await import('node:fs');
+  const { needs } = await import('../scripts/gamesize.ts');
   const rapier = existsSync(ex('../backends/rapier/node_modules'));
   let without = 0, alone = 0;
   for (const line of readFileSync(ex('HASHES'), 'utf8').trim().split('\n')) {
@@ -2072,7 +2073,7 @@ test('browser: each example that turns a box, built alone, replays to the same h
     const text = readFileSync(ex(scene), 'utf8');
     if (!/^\s+(rot|quat)\s/m.test(text) || (physicsOf(text) && !rapier)) continue;
     const dir = mkdtempSync(join(tmpdir(), 'kiln-game-')), out = mkdtempSync(join(tmpdir(), 'kiln-site-'));
-    for (const f of readdirSync(ex('.'))) if (f === scene || (/\.(glb|gltf|svg|obj|wav|ts)$/.test(f) && text.includes(f))) copyFileSync(ex(f), join(dir, f));
+    for (const f of needs(scene)) copyFileSync(ex(f), join(dir, f));
     const parts = build(join(dir, scene), out).parts;
     if (!parts.includes('turnbox')) without++;
     else if (!parts.includes('round')) alone++;
@@ -2085,7 +2086,8 @@ test('browser: each example that turns a box, built alone, replays to the same h
     try {
       if (physicsOf(text)) await loadBackend(physicsOf(text), scene, text);
       const page = await openSite(browser, site, `?paused&offscreen`, { width: 640, height: 400 });
-      const got = await page.eval<string>(`(async () => { return kiln.runTo(${tick}); })()`);
+      // The picture waits for every file the scene draws with, so one that is missing is among the errors each time.
+      const got = await page.eval<string>(`(async () => { const h = kiln.runTo(${tick}); await kiln.shot(); return h; })()`);
       assert.equal(got, hash, `${scene} built with ${parts.join(',') || 'no parts'}`);
       assert.deepEqual(page.errors(), [], scene);
     } finally { site.close(); }
@@ -2533,19 +2535,28 @@ ${[1, 2].map((p) => `entity line${p}\n  pin bottom\n  box 8 1\n  label Say\n  fi
     assert.ok(await joined(one, 1));
     const two = await other.open(url, size, { serve: site.files });
     assert.ok(await joined(two, 2));
-    // Player 1 clicks the dice, player 2 presses its key. Then each clicks its line, types faster than a tick is long, and enter.
+    // Player 1 clicks the dice, player 2 presses its key once it sees player 1 in its line: the key is a key still, not a letter
+    // in that line (it was, whenever player 1 came first, and the dice then never fell twice). Then each clicks its line, types faster than a tick is long, and enter.
     const talk = (p: number, words: string): string => `(async () => {
-      const wait = async (ok) => { for (let i = 0; i < 1500 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); return ok(); };
+      // All the waits together end before the call does, and say which of them it was and what the game had got to.
+      const until = performance.now() + 25000;
+      const wait = async (ok) => {
+        while (!ok()) {
+          if (performance.now() > until) throw new Error('player ${p} still waits for ' + ok + ' at tick ' + window.kiln?.world.tick + ', confirmed ' + window.kiln?.net()?.confirmed + ', inputs ' + JSON.stringify(window.kiln?.net()?.inputText()) + ', page says ' + document.getElementById('state').textContent);
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        return true;
+      };
       await wait(() => window.kiln?.net() && kiln.world.tick > 5);
       const w = kiln.world, view = document.querySelector('canvas'), at = view.getBoundingClientRect(), u = Math.min(at.width, at.height) / 12;
       const click = (x, y) => { view.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: at.left + x, clientY: at.top + y })); dispatchEvent(new PointerEvent('pointerup')); };
       const key = (k) => { dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true })); dispatchEvent(new KeyboardEvent('keyup', { key: k })); };
       const line = w.ids.get('line${p}'), field = () => w.get(line, 'field').text;
-      ${p === 1 ? 'click(at.width / 2, at.height / 2);' : "key('r');"}
+      ${p === 1 ? 'click(at.width / 2, at.height / 2);' : "await wait(() => w.has(w.ids.get('line1'), 'focus')); key('r');"}
       click(at.width / 2, at.height - u / 2);
       await wait(() => w.has(line, 'focus'));
       for (const c of ${JSON.stringify(words)}) key(c);
-      const typed = await wait(() => field() === ${JSON.stringify(words)}) || field();
+      const typed = await wait(() => field() === ${JSON.stringify(words)});
       dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       await wait(() => field() === '');
       dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));

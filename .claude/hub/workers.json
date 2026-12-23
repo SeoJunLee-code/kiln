@@ -692,7 +692,7 @@
       "title": "IMPOSSIBLE retry, physics: moving rigid bodies with 0 bytes a tick, and 10,000 bodies at 60 Hz, on box2d and box3d ($0)",
       "kind": "core",
       "lane": "impossible",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRksAKi5z6Rq33MWyL"
     },
     {
@@ -778,7 +778,7 @@
       "title": "Sentence P1: second reading of the sentence to screen checks, replay, planted defects, varied play, all in 5 s; lab/sentence-proof ($0)",
       "kind": "core",
       "lane": "sentence",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnS8nXXwGgzyxSLYZuC"
     },
     {
@@ -848,7 +848,7 @@
       "title": "Built game tests on Windows fail now and then with 'kiln is not defined' (3 times: 12-18, 12-20, #353 on 12-21): first record what the page was waiting for in those 10 s, then find the cause; no skip, no retry, no longer wait ($0)",
       "kind": "core",
       "lane": "speed",
-      "state": "queued"
+      "state": "done"
     },
     {
       "title": "Packaging gives up on one 5xx answer while it fetches a pinned file (502 from GitHub in CI job 157247785929): ask again a few times with a pause for 5xx and a cut connection only, the SHA check stays, and say what to do when it still fails ($0)",
@@ -860,7 +860,7 @@
       "title": "Review #382 (3D movers: what a body gives the hero, loads on lifts) with sealed scenes, by someone who did not make it ($0)",
       "kind": "verify",
       "lane": "physics",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPko9KqVTdgXNFK9H6"
     },
     {
@@ -901,7 +901,7 @@
       "title": "Link to play: from a press on a link to playing in 3 s, change it there and send it again (field goal 7) ($0)",
       "kind": "feature",
       "lane": "build",
-      "state": "paused",
+      "state": "done",
       "id": "session_013tULnSWgQYBb3rpUtgeocq"
     },
     {
@@ -961,22 +961,216 @@
       "title": "Physics C3: rigid bodies catch on the seams between floor tiles (a box that should slide 0.99 stops at 0.16), then w.ray at z=0 in 2D hits nothing ($0)",
       "kind": "core",
       "lane": "physics",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQVTvmVrainfR5rdD7"
     },
     {
       "title": "Words and pictures that stand in a 3D scene (11 Godot demos wait on them), drawn alike by both 3D renderers and known to the screen list ($0)",
       "kind": "core",
       "lane": "demos",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQjKMvVA6C7Snety69"
     },
     {
       "title": "Three ways to one game: the same AI makes unseen requests with plain web code, with Godot and with Kiln; cost, time, defects found, blind quality; design, harness and dry run first ($0)",
       "kind": "verify",
       "lane": "proof",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSTwCw6Pd7YwooqLiJ"
+    },
+    {
+      "title": "Physics reviewer 2: #498, #526, #520, the joined character fixes, then every physics pull request, with scenes the makers do not see ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnRewxZ41SXRxbKtyo9"
+    },
+    {
+      "title": "Physics line: put the approved character fixes (#409, #450) on the new joints (#399), then the rest of the wasm queue to the end, so release v0.1 can go ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnPecpXcuCZCn9dQbKg"
+    },
+    {
+      "title": "Physics reviewer 3a: the two that change the wasm, #498 (3D threads in the browser) and #532 (character fixes on the new joints) ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnSZECwMMnAjvGATVfi"
+    },
+    {
+      "title": "Physics reviewer 3b: tiles, surfaces and springs, #529, #526, #520, then #382 and the later ones ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnRdF2mNRuabXb79reu"
+    },
+    {
+      "title": "Shaders a game writes: sprites, materials and the whole screen, one text for both renderers, wrong ones named before a run (19 of 140 Godot demos wait on it) ($0)",
+      "kind": "core",
+      "lane": "render",
+      "state": "done",
+      "id": "session_013tULnT6KjGVhKrQMxe327x"
+    },
+    {
+      "title": "Defects an agent meets while building: w.ray in 2D passes under everything at z=0, 'kiln is not defined' on Windows, then what the build records show ($0)",
+      "kind": "core",
+      "lane": "engine",
+      "state": "done",
+      "id": "session_013tULnPzLDyNPkR8SkkLEZw"
+    },
+    {
+      "title": "Physics reviewer 3c: the end of #529 and #526, then #533 to #536 (springs, 2D stacks, pass, lifts) ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnSTmnxeuHgW1k2X5vE"
+    },
+    {
+      "title": "Fix the six places where an agent loses turns to the engine (guide and look refusals, test without its input, 9k-token output), cheapest way to the same expects ($0)",
+      "kind": "core",
+      "lane": "engine",
+      "state": "done",
+      "id": "session_013tULnPVU9vCgcneQFdfvSH"
+    },
+    {
+      "title": "Three-way comparison, ready to pay: right and broken Frogger and maze in Godot and Kiln, the graders checked on all, one dry step ($0)",
+      "kind": "verify",
+      "lane": "versus",
+      "state": "done",
+      "id": "session_013tULnSRUP9U6ePcnhTRkDs"
+    },
+    {
+      "title": "Physics reviewer 4a: the last of tiles and surfaces, #529 and #526 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnTjKhjzouGWXcW7rhy"
+    },
+    {
+      "title": "Physics reviewer 4b: the last of the physics line, #533, #534, #535, #539 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnPPBt3AMvDsxYMxoTg"
+    },
+    {
+      "title": "Physics reviewer 5: the mended #543, then the physics branches together on main before release ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnPuBBGi99MtJfJ3vJD"
+    },
+    {
+      "title": "Physics line 2: bring #543, the substeps word, lifts and #498 into main, then measure the versus tables, limits and PARITY again, so v0.1 can go ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnStTbfXC7Ngj5Kgrcv"
+    },
+    {
+      "title": "Physics reviewer 6: #543 be1707fb, then #545, #529, the hero in crates, and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnPTdXWkeqagzr5WFE2"
+    },
+    {
+      "title": "Physics line 3: the hero sunk in crates from its cause, then #543, #545, #529 and lifts into main ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnSywFB2Fc9rTLV6L5L"
+    },
+    {
+      "title": "rot on a moving 3D body is dropped without a word on Box3D: make it mean what it says, or let check say so ($0)",
+      "kind": "feature",
+      "lane": "physics-wasm",
+      "state": "done"
+    },
+    {
+      "title": "Physics reviewer 7: #529 928f89b, then #526 on it, the hero in crates, #545, #536, and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnQgpJQ6o3jU5HrGFJa"
+    },
+    {
+      "title": "A crate that falls goes 0.1 into the floor for one tick in 44% of rooms, on main too: find the cause, fix it if it is one place ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done"
+    },
+    {
+      "title": "Physics line 4: carry #543, #545, #529, #526, #536 and #498 into main in order, then the crate that goes into the floor and rot on Box3D ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnRuZHp8UMi9D5VYkLc"
+    },
+    {
+      "title": "The macOS test 'browser: two pages talk' times out at 30 s now and then: find why, mend the cause ($0)",
+      "kind": "feature",
+      "lane": "ci",
+      "state": "done",
+      "id": "session_013tULnRjVKRFTfsioXMVm1p"
+    },
+    {
+      "title": "Physics line 5: lifts (#536) on the new physics, the floor-sink PR, and the six merges in order ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnUBeV8GF7PJ9VxxCE4"
+    },
+    {
+      "title": "Physics reviewer 8: #551 (round capsule, rot in 3D), the floor-sink branch, then #536 and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnQKPT2JimKErt73kbG"
+    },
+    {
+      "title": "Physics line 6: one PR with #543, #545, #529 and #526 on main, ready to land; then #554 and the lift under a ceiling (#536) ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnQ67z65PndLNGMarH4"
+    },
+    {
+      "title": "Physics reviewer 9: the bundle #555 (#543, #545, #529, #526 on main), then #554 on it and #536 ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnU4cpGdgsbcKrZDayz"
+    },
+    {
+      "title": "What games written by AI ran into: hiding a 3D box, transparent blackens the screen, 2D draw order, sin and cos ($0)",
+      "kind": "feature",
+      "lane": "defects",
+      "state": "done",
+      "id": "session_013tULnPTTra6jHixh2ukqxZ"
+    },
+    {
+      "title": "Physics line 7: a bouncing crate goes the same to the left as to the right; then #554 and #536 onto main ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSJThbpoZmMD2ceeQt"
+    },
+    {
+      "title": "What #555 costs, taken back: floors with holes, big floor maps, crates on a floor's edge, terrain meshes, a hundred heroes ($0)",
+      "kind": "core",
+      "lane": "physics-floor",
+      "state": "active",
+      "id": "session_013tULnSQ9W2KMP5ct6GiBFS"
+    },
+    {
+      "title": "3D threads in the browser (#498) on the new physics, and why Safari's slowest tick grows ($0)",
+      "kind": "core",
+      "lane": "web-threads",
+      "state": "active",
+      "id": "session_013tULnPQ3xkg2iQnU5ZqU5Y"
     }
   ]
 }

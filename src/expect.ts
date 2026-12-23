@@ -1,7 +1,7 @@
 import { fmtFx, parseFx } from './fx.ts';
 import { KilnFail, expectWords, meant } from './scene.ts';
 import type { Diag, RawExpect } from './scene.ts';
-import { meets } from './sim.ts';
+import { labelText, meets } from './sim.ts';
 /*play*/import { changes } from './store.ts';
 import type { Table } from './store.ts';/*/play*/
 import { registry } from './world.ts';
@@ -19,6 +19,10 @@ export interface Expect {
   path: string[];
   op: string;
   val: number | string;
+  /*play*/
+  /** at: values added up, when the line has more than one (`a.pos.x - b.pos.x == 8`, `a.pos.x < b.pos.x + 8`): each with its sign and what one of it is in fx. `path` is the first, `val` what the numbers of the line come to. */
+  sum?: [sign: number, path: string[], one: number][];
+  /*/play*/
   /** undefined while undecided */
   ok?: boolean;
   note: string;
@@ -36,10 +40,52 @@ const OPS: Record<string, (a: number | string, b: number | string) => boolean> =
   '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b,
   '==': (a, b) => a === b, '!=': (a, b) => a !== b,
 };
-/*play*/ const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME [of WHO] by N | count NAME [of WHO] OP VALUE at N | at N A.comp.field OP VALUE`; /*/play*/
+/*play*/ const USAGE = `forms: reach A B by N | never A B | gone A by N | event NAME [of WHO] by N | count NAME [of WHO] OP VALUE at N | at N A.comp.field [- B.comp.field] OP VALUE`; /*/play*/
 
 /** What a word says: a quoted one with a space in it without its marks, any other as it is (`"GO"` is four characters). */
 const said = (word: string): string => (/\s/.test(word) ? word.slice(1, -1) : word);
+
+/*play*/
+// (A built game leaves out the lines that compare two values: they were judged when it was built, and it is smaller.)
+/** The field a word names, when it is one that holds a number: ENTITY.component.field. */
+const numeric = (word: string): string | undefined => {
+  const p = word.split('.'), type = p.length === 3 ? registry.get(p[1])?.fields.find((f) => f.name === p[2])?.type : undefined;
+  return type === 'str' ? undefined : type;
+};
+
+/** `a.pos.x - b.pos.x + 2` as signed values and one number, added into `e`; false when it is not that. */
+function add(e: Expect, words: string[], side: number): boolean {
+  return words.length % 2 === 1 && words.every((word, i) => {
+    if (i % 2) return word === '+' || word === '-';
+    const sign = words[i - 1] === '-' ? -side : side, v = parseFx(word), type = v === null ? numeric(word) : '';
+    if (v !== null) e.val = (e.val as number) - sign * v;
+    else if (type) e.sum!.push([sign, word.split('.'), type === 'fx' ? 1 : 65536]);
+    return type !== undefined;
+  });
+}
+
+/*/play*/
+
+/** What an `at` line reads now: a number or a text; undefined when one of its entities or components is not there. */
+export function reading(w: World, e: Expect): number | string | undefined {
+  const get = ([name, comp, field]: string[]): number | string | undefined => { const id = w.match(name)[0]; return id === undefined ? undefined : w.get(id, comp)?.[field]; };
+  /*play*/
+  if (e.sum) {
+    const n = e.sum.reduce((all, [sign, path, one]) => all + sign * one * ((get(path) as number | undefined) ?? NaN), 0);
+    return n === n ? n : undefined;
+  }
+  /*/play*/
+  return get(e.path);
+}
+
+/**
+ * Whether a label shows the text a line asks for. Asked of the screen, not of the scene line: `_` is the space it is
+ * drawn as, `{who.comp.field}` and `%` are the values in them, and the quotes around a word are the line's own.
+ */
+function shows(w: World, name: string, v: string, val: string): boolean {
+  const seen = labelText(w, w.match(name)[0]), as = (s: string): boolean => s.replace(/%20|_/g, ' ') === seen;
+  return v === val || as(val) || (/^".*"$/.test(val) && as(val.slice(1, -1)));
+}
 
 /*play*/
 /** A text as an expect line asks for it. */
@@ -80,16 +126,28 @@ function spaced(t: string[]): { hint: string; fix: Diag['fix'] } | undefined {
 
 /**
  * What to write when a text was compared with what only looks like it: the quotes of a word without a space are part
- * of the word, a label keeps the `_` it is drawn without, and a scene line writes a space as %20. The verdict stays.
+ * of the word, and a scene line writes a space as %20. The verdict stays. A label is asked for as it is drawn (`shows`),
+ * so of one only the quote that does not close is worth a word.
  */
-function meantText(e: Expect, v: string): string {
-  const val = e.val as string;
-  if (v === val) return '';
+function meantText(e: Expect, v: string, label: boolean): string {
+  const val = e.val as string, open = /^"[^"]*$/.test(val) ? `; the quote does not close on the line (a # before a space starts a comment)` : '';
+  if (v === val || label) return v === val ? '' : open;
   const line = `write expect at ${e.by} ${e.path.join('.')} ${e.op} ${asked(v)}`;
   const plain = (s: string): string => bare(s).replace(/%20|_/g, ' ');
   if (v !== '' && !/[\n\r]|"/.test(v) && plain(v) === plain(val)) return `; ${line}`;
   if (val === '""') return `; "" is two quote marks here, not empty text: ask for the text itself`;
-  return /^"[^"]*$/.test(val) ? `; the quote does not close on the line (a # before a space starts a comment)` : '';
+  return open;
+}
+/*/play*/
+
+/*play*/
+/** `at N` with several values on either side of OP, read into `e`; false when the line is not that. */
+function two(e: Expect, t: string[]): boolean {
+  const o = t.findIndex((x) => OPS[x]);
+  e.sum = []; e.val = 0;
+  if (o < 3 || !add(e, t.slice(2, o), 1) || !add(e, t.slice(o + 1), -1) || !e.sum.length) { e.sum = undefined; return false; }
+  e.kind = 'at'; e.by = /^\d+$/.test(t[1]) ? +t[1] : NaN; e.op = t[o]; e.path = e.sum[0][1]; e.a = e.path[0];
+  return true;
 }
 /*/play*/
 
@@ -102,6 +160,8 @@ function meantText(e: Expect, v: string): string {
  *   event NAME of WHO by N   ... and it was WHO's: the one that gave it, or touched the trigger that did (also after count NAME)
  *   count NAME OP V at N   the number of NAME events emitted up to tick N compares true
  *   at N A.comp.field OP VALUE
+ *   at N A.comp.field - B.comp.field OP VALUE, at N A.comp.field OP B.comp.field + VALUE   numbers of two (or more) compared
+ * The text of a label is compared with what it shows on the screen.
  * A text value or event name with a space in it goes in quotes: at 60 over.label.text == "Game Over".
  */
 export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect[] {
@@ -134,8 +194,14 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
       if (Number.isNaN(e.val)) err('K104', `'${t[3]}' is not a valid count`);
       if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
     }
+    /*play*/
+    else if (t[0] === 'at' && t.length > 4 && (t.length > 5 || (numeric(t[2]) && numeric(t[4]))) && two(e, t)) {
+      for (const [, path] of e.sum!) ref(path[0]);
+    }
+    /*/play*/
     else if (t[0] === 'at' && t.length === 5) {
       e.kind = 'at'; e.by = int(t[1]); e.path = t[2].split('.'); e.op = t[3];
+      if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
       const [name, comp, field] = e.path;
       const fd = registry.get(comp)?.fields.find((x) => x.name === field);
       if (e.path.length !== 3) err('K111', `'${t[2]}' must be ENTITY.component.field`);
@@ -152,16 +218,15 @@ export function parseExpects(raw: RawExpect[], w: World, file = 'scene'): Expect
         }
         else {
           const v = fd.type === 'str' ? said(t[4]) : fd.type === 'fx' ? parseFx(t[4]) : int(t[4]);
-          if (v === null || Number.isNaN(v)) err('K104', `'${t[4]}' is not a valid value for ${comp}.${field}`);
+          if (v === null || Number.isNaN(v)) { /*play*/ err('K104', `'${t[4]}' is not a valid value for ${comp}.${field}`); /*/play*/ continue; }
           else e.val = v;
           /*blocked*/if (comp === 'blocked' && (v === 'none' || v === '""')) e.val = '';/*/blocked*/
         }
       }
-      if (!OPS[e.op]) err('K111', `unknown operator '${e.op}'`, 'valid: < <= > >= == !=');
     } else {
       // A built game's expects were checked when it was built: what helps to write one is left out of it, as in scene.ts.
-      /*play*/ const m = whose(t, w) ?? spaced(t); err('K111', `cannot parse 'expect ${r.text}'`, m?.hint ?? USAGE, m?.fix); continue; /*/play*/
-      err('K111', r.text); continue;
+      /*play*/ const m = whose(t, w) ?? spaced(t); err('K111', `cannot parse 'expect ${r.text}'`, m?.hint ?? USAGE, m?.fix); /*/play*/
+      continue;
     }
     if (Number.isNaN(e.by)) err('K104', `tick must be a non-negative integer`);
     out.push(e);
@@ -291,14 +356,27 @@ export function evalTick(w: World, es: Expect[]): void {
       e.note = `actual ${n}`;
       /*play*/ const mine = lapOf(w, e); if (mine) e.note += `, any car's: for ${mine}'s own write expect count lap of ${mine} ${e.op} ${e.val} at ${e.by}`; /*/play*/
     } else if (w.tick === e.by) {
-      const [name, comp, field] = e.path;
-      const id = w.match(name)[0];
-      const c = id === undefined ? undefined : w.get(id, comp);
-      if (!c) { e.ok = false; e.note = `${name} has no '${comp}' at tick ${w.tick}`; continue; }
-      const v = c[field];
-      e.ok = OPS[e.op](v, e.val);
+      const [name, comp, field] = e.path, v = reading(w, e);
+      if (v === undefined) {
+        const [n, c] = /*play*/e.sum?.map((x) => x[1]).find((p) => reading(w, { ...e, sum: undefined, path: p }) === undefined) ?? /*/play*/e.path;
+        e.ok = false; e.note = `${n} has no '${c}' at tick ${w.tick}`; continue;
+      }
+      /*play*/
+      if (e.sum) {
+        e.ok = OPS[e.op](v, e.val);
+        // The line with what each of its fields reads: `actual 8.08 - 0.08 == 8`.
+        const now = new Map(e.sum.map(([, p, one]) => [p.join('.'), fmtFx(one * (w.get(w.match(p[0])[0], p[1])![p[2]] as number))]));
+        e.note = `actual ${e.text.split(/\s+/).slice(2).map((x) => now.get(x) ?? x).join(' ')}`;
+        continue;
+      }
+      /*/play*/
+      const label = comp === 'label' && field === 'text' && /[!=]=/.test(e.op);
+      e.ok = label ? shows(w, name, v as string, e.val as string) === (e.op === '==') : OPS[e.op](v, e.val);
       e.note = `actual ${typeof v === 'number' && registry.get(comp)!.fields.find((x) => x.name === field)!.type === 'fx' ? fmtFx(v) : v/*blocked*/ || (comp === 'blocked' ? 'none' : v)/*/blocked*/}`;
-      /*play*/ if (typeof v === 'string' && typeof e.val === 'string') e.note += meantText(e, v); /*/play*/
+      /*play*/
+      if (typeof v === 'string' && typeof e.val === 'string') e.note += meantText(e, v, label);
+      if (label && !e.ok && /[{%]/.test(v as string)) e.note += `; the screen shows ${labelText(w, w.match(name)[0])}`;
+      /*/play*/
     }
   }
 }

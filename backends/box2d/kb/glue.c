@@ -81,6 +81,9 @@ KB_EXPORT( kb_world_create ) int kb_world_create( float gx, float gy, int thread
 {
 	b2WorldDef def = b2DefaultWorldDef();
 	def.gravity = ( b2Vec2 ){ gx, gy };
+	// A contact is a spring: a body under a load sinks in by the load over mass times (2 pi hertz)^2, so a tower of ten crates stood 31 mm
+	// low at Box2D's 30 Hz. 60 needs the contacts pushed three times a sub-step (box2d.patch, solver.c ITERATIONS).
+	def.contactHertz = 60.0f;
 	if ( threaded && g_threads > 1 )
 	{
 		def.workerCount = g_threads;
@@ -118,6 +121,9 @@ KB_EXPORT( kb_world_destroy ) void kb_world_destroy( int w )
 
 KB_EXPORT( kb_world_step ) void kb_world_step( int w, float dt, int substeps )
 {
+	// More sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count (kb_world_create: 60 Hz at 4).
+	if ( substeps != 4 )
+		b2World_SetContactTuning( kbWorld( w ), 15.0f * substeps, 10.0f, 3.0f );
 	b2World_Step( kbWorld( w ), dt, substeps );
 }
 
@@ -132,12 +138,63 @@ KB_EXPORT( kb_world_restore ) int kb_world_restore( int w, const uint8_t* image,
 	return b2World_RestoreFromSnapshot( kbWorld( w ), image, size ) ? 1 : 0;
 }
 
+/// What the next kb_body_filter gives a body, and what a cast is made as: Box2D's category (one bit: the group it is in)
+/// and mask (the groups it meets). The host puts Box2D's defaults back after each use.
+static uint64_t g_category = B2_DEFAULT_CATEGORY_BITS, g_mask = B2_DEFAULT_MASK_BITS;
+
+KB_EXPORT( kb_filter ) void kb_filter( int categoryLow, int categoryHigh, int maskLow, int maskHigh )
+{
+	g_category = (uint64_t)(uint32_t)categoryLow | (uint64_t)(uint32_t)categoryHigh << 32;
+	g_mask = (uint64_t)(uint32_t)maskLow | (uint64_t)(uint32_t)maskHigh << 32;
+}
+
 typedef struct KbCast
 {
 	double* out;
 	int count, capacity;
-	double dx, dy;
+	double dx, dy, ox, oy, hx, hy;
+	// Twice Box2D's linear slop, as a part of the way: 0 for a mover without `body`, which is told what it always was (src/physics.ts `cast`).
+	double twice;
+	int walker;
 } KbCast;
+
+/// The bounds of a dynamic body's shape (a polygon, circle or capsule) as it stands, seen from `at`.
+static b2AABB kbShapeBounds( b2ShapeId shapeId, b2BodyId body, b2Pos at )
+{
+	b2Transform t = b2ToRelativeTransform( b2Body_GetTransform( body ), at );
+	b2Polygon p = { 0 };
+	b2ShapeType type = b2Shape_GetType( shapeId );
+	if ( type == b2_polygonShape )
+	{
+		p = b2Shape_GetPolygon( shapeId );
+	}
+	else if ( type == b2_circleShape )
+	{
+		b2Circle circle = b2Shape_GetCircle( shapeId );
+		p.vertices[0] = circle.center;
+		p.radius = circle.radius;
+		p.count = 1;
+	}
+	else
+	{
+		b2Capsule capsule = b2Shape_GetCapsule( shapeId );
+		p.vertices[0] = capsule.center1;
+		p.vertices[1] = capsule.center2;
+		p.radius = capsule.radius;
+		p.count = 2;
+	}
+	b2AABB b = { b2TransformPoint( t, p.vertices[0] ), b2TransformPoint( t, p.vertices[0] ) };
+	for ( int i = 1; i < p.count; ++i )
+	{
+		b2Vec2 v = b2TransformPoint( t, p.vertices[i] );
+		b.lowerBound = b2Min( b.lowerBound, v );
+		b.upperBound = b2Max( b.upperBound, v );
+	}
+	b2Vec2 r = { p.radius, p.radius };
+	b.lowerBound = b2Sub( b.lowerBound, r );
+	b.upperBound = b2Add( b.upperBound, r );
+	return b;
+}
 
 static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fraction, void* context )
 {
@@ -150,9 +207,36 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 	{
 		return -1.0f;
 	}
-	if ( fraction == 0.0f && (double)normal.x * c->dx + (double)normal.y * c->dy >= 0.0 )
+	if ( fraction == 0.0f )
 	{
-		return -1.0f;
+		double into = -( (double)normal.x * c->dx + (double)normal.y * c->dy );
+		if ( c->walker && normal.x == 0.0f && normal.y == 0.0f )
+		{
+			// Box2D gives an overlap at the start no normal. The box is unturned: the axis on which it overlaps the body's
+			// bounds least is the one they meet across, and the box moves further in only if it goes along that axis
+			// towards the body (as backends/box3d/k3/glue.c castHit).
+			b2AABB b = kbShapeBounds( shapeId, body, ( b2Pos ){ c->ox, c->oy } );
+			double lx = ( c->hx < b.upperBound.x ? c->hx : b.upperBound.x ) - ( -c->hx > b.lowerBound.x ? -c->hx : b.lowerBound.x );
+			double ly = ( c->hy < b.upperBound.y ? c->hy : b.upperBound.y ) - ( -c->hy > b.lowerBound.y ? -c->hy : b.lowerBound.y );
+			into = lx < ly ? ( (double)b.lowerBound.x + b.upperBound.x ) * c->dx : ( (double)b.lowerBound.y + b.upperBound.y ) * c->dy;
+		}
+		if ( into <= 0.0 )
+		{
+			return -1.0f;
+		}
+	}
+	// Box2D stops a cast its linear slop short of a polygon, but that far inside anything round (b2ShapeCast's target): there it is given
+	// back twice, along the way, and the row says for every shape how far the box is from touching less one slop.
+	b2ShapeType type = b2Shape_GetType( shapeId );
+	double at = fraction;
+	if ( fraction > 0.0f && ( type == b2_circleShape || type == b2_capsuleShape ) )
+	{
+		double head = -( (double)normal.x * c->dx + (double)normal.y * c->dy );
+		at -= c->twice / ( head > 0.1 ? head : 0.1 );
+		if ( at < 0.0 )
+		{
+			at = 0.0;
+		}
 	}
 	if ( c->count < c->capacity )
 	{
@@ -160,20 +244,22 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 		row[0] = body.index1;
 		row[1] = body.generation;
 		row[2] = (double)b2Body_GetType( body );
-		row[3] = fraction;
+		row[3] = at;
 		row[4] = normal.x;
 		row[5] = normal.y;
 		c->count += 1;
 	}
-	// The sweep goes on only up to this hit: nearer ones may still come.
-	return fraction;
+	// The sweep goes on only a little past this hit: nearer ones may still come, and a round one is found later than it is met.
+	double on = at + 2.0 * c->twice;
+	return on < 1.0 ? (float)on : 1.0f;
 }
 
 /// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): the dynamic bodies' shapes it hits
 /// (each hit shortens the sweep to it), as rows of (body index1, generation, body type, fraction, normal x,
-/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. Returns the count; the caller takes the nearest.
+/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. `walker`: a
+/// mover with `body` asks (see kbCastHit). Returns the count; the caller takes the nearest.
 KB_EXPORT( kb_world_cast_box )
-int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy )
+int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy, int walker )
 {
 	b2ShapeProxy proxy = { 0 };
 	proxy.points[0] = ( b2Vec2 ){ -hx, -hy };
@@ -182,9 +268,14 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	proxy.points[3] = ( b2Vec2 ){ -hx, hy };
 	proxy.count = 4;
 	proxy.radius = 0.0f;
-	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy };
-	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
-					   &c );
+	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy, ox, oy, hx, hy, 0.0, walker };
+	double way = b2Length( ( b2Vec2 ){ tx, ty } );
+	if ( walker && way > 0.0 )
+	{
+		c.twice = 2.0 * B2_LINEAR_SLOP / way;
+	}
+	b2QueryFilter filter = { g_category, g_mask };
+	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, filter, kbCastHit, &c );
 	return c.count;
 }
 
@@ -194,7 +285,7 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 /// type: 0 static, 1 kinematic, 2 dynamic (b2BodyType). Writes the id (index1, world0, generation) to scratch.
 KB_EXPORT( kb_body_create )
 void kb_body_create( int w, int type, float x, float y, float c, float s, float vx, float vy, float spin, float damp,
-					 float spinDamp, int bullet, double userData )
+					 float spinDamp, int bullet, int walker, double userData )
 {
 	b2BodyDef bd = b2DefaultBodyDef();
 	bd.type = (b2BodyType)type;
@@ -217,6 +308,9 @@ void kb_body_create( int w, int type, float x, float y, float c, float s, float 
 			bd.isBullet = true;
 		}
 	}
+	// A walker's contacts are found afresh every step: Box2D keeps the contact of two bodies that hardly moved, and a hero that comes over the
+	// edge of a crate a few millimetres a tick went on being pushed off it sideways.
+	bd.enableContactRecycling = walker == 0;
 	bd.userData = (void*)(uintptr_t)userData;
 	b2BodyId id = b2CreateBody( kbWorld( w ), &bd );
 	kbPutId( id.index1, id.world0, id.generation );
@@ -225,6 +319,32 @@ void kb_body_create( int w, int type, float x, float y, float c, float s, float 
 KB_EXPORT( kb_body_destroy ) void kb_body_destroy( int i, int wg )
 {
 	b2DestroyBody( kbBody( i, wg ) );
+}
+
+/// Gives every shape of the body the filter of kb_filter. What touched it is woken first: a body asleep on something
+/// that no longer holds it has to fall.
+KB_EXPORT( kb_body_filter ) void kb_body_filter( int i, int wg )
+{
+	b2BodyId id = kbBody( i, wg );
+	int touching = b2Body_GetContactCapacity( id ), count = b2Body_GetShapeCount( id );
+	b2ContactData* data = malloc( sizeof( b2ContactData ) * (size_t)( touching + 1 ) );
+	touching = b2Body_GetContactData( id, data, touching );
+	for ( int k = 0; k < touching; ++k )
+	{
+		b2Body_SetAwake( b2Shape_GetBody( data[k].shapeIdA ), true );
+		b2Body_SetAwake( b2Shape_GetBody( data[k].shapeIdB ), true );
+	}
+	free( data );
+	b2ShapeId* shapes = malloc( sizeof( b2ShapeId ) * (size_t)( count + 1 ) );
+	count = b2Body_GetShapes( id, shapes, count );
+	for ( int k = 0; k < count; ++k )
+	{
+		b2Filter filter = b2Shape_GetFilter( shapes[k] );
+		filter.categoryBits = g_category;
+		filter.maskBits = g_mask;
+		b2Shape_SetFilter( shapes[k], filter );
+	}
+	free( shapes );
 }
 
 static b2ShapeDef kbShapeDef( float density, float friction, float restitution )
@@ -367,30 +487,36 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 	b2Body_ApplyLinearImpulseToCenter( kbBody( i, wg ), ( b2Vec2 ){ ix, iy }, wake != 0 );
 }
 
-/// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
-/// sum of the normal impulses) in scratch. Returns the count.
+/// The body's contacts (at most 63) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
+/// sum of the normal impulses in the last sub-step, the same over the whole step) in scratch, and after the last of them how far the deepest
+/// point of any is in (0 or more). Returns the count.
 KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 {
-	b2ContactData data[64];
-	int n = b2Body_GetContactData( kbBody( i, wg ), data, 64 );
+	b2ContactData data[63];
+	int n = b2Body_GetContactData( kbBody( i, wg ), data, 63 );
+	float deep = 0.0f;
 	for ( int k = 0; k < n; ++k )
 	{
 		b2BodyId a = b2Shape_GetBody( data[k].shapeIdA ), b = b2Shape_GetBody( data[k].shapeIdB );
 		const b2Manifold* m = &data[k].manifold;
-		double* row = g_scratch + 7 * k;
+		double* row = g_scratch + 8 * k;
 		row[0] = a.index1;
 		row[1] = b.index1;
 		row[2] = (double)b2Body_GetType( a );
 		row[3] = (double)b2Body_GetType( b );
 		row[4] = m->normal.x;
 		row[5] = m->normal.y;
-		double sum = 0;
+		double last = 0, total = 0;
 		for ( int p = 0; p < m->pointCount; ++p )
 		{
-			sum += m->points[p].normalImpulse;
+			last += m->points[p].normalImpulse;
+			total += m->points[p].totalNormalImpulse;
+			deep = -m->points[p].separation > deep ? -m->points[p].separation : deep;
 		}
-		row[6] = sum;
+		row[6] = last;
+		row[7] = total;
 	}
+	g_scratch[8 * n] = deep;
 	return n;
 }
 
@@ -406,6 +532,10 @@ static void kbFrame( b2JointDef* base, int ai, int awg, int bi, int bwg, const d
 	base->localFrameB.p = ( b2Vec2 ){ (float)f[4], (float)f[5] };
 	base->localFrameB.q = ( b2Rot ){ (float)f[6], (float)f[7] };
 	base->collideConnected = false;
+	// As stiff as a step carries, which box2d.patch says (joint.c b2PrepareJoint: 120 Hz at 60 ticks a second),
+	// at half Box2D's damping ratio of 2.
+	base->constraintHertz = 240.0f;
+	base->constraintDampingRatio = 1.0f;
 }
 
 /// kind: 0 weld, 1 prismatic, 2 revolute, 3 distance. The frames are scratch[0..7]; a distance joint reads

@@ -45,9 +45,10 @@ function restore(w: World, ref: string, cause: string): void {
       const then = o.get(oid, comp), now = w.get(id, comp);
       if (all && comp === 'tally' && now && then && now.event === cause) continue;
       if (then) w.add(id, comp, then);
-      // A rigid body gained these two while running; back at its start it is at rest and unturned.
+      // A rigid body gained these two while running; back at its start it is at rest and unturned. (One that has a `rot`
+      // is given its quat by it again, as when it was new: src/rigid.ts `startQuat`.)
       else if (now && comp === 'vel' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0 });
-      else if (now && comp === 'quat' && o.has(oid, 'rigid')) w.add(id, comp, { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+      else if (now && comp === 'quat' && o.has(oid, 'rigid') && !o.has(oid, 'rot')) w.add(id, comp, { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
       else if (now) w.drop(id, comp);
     }
     // Whatever it overlapped it may meet again. (But a trigger with `exit` goes by where things are: it says so if this

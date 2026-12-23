@@ -215,6 +215,19 @@ test('box3d: a cast gives the distance to contact, and misses a body just beyond
   freeLink(r.world);
 });
 
+// The same cast goes its slop into what is round: until 2026-12-22 a ball or a capsule was told 10 mm farther than it was, and a hero walked into it.
+test('box3d: a cast finds a ball and a capsule where it finds a box', { skip }, () => {
+  for (const kind of ['box', 'ball', 'capsule']) {
+    const r = run(`world physics=box3d\nentity c\n  pos 2 0 0\n  box 1 ${kind === 'capsule' ? 2 : 1} 1\n  rigid ${kind}\n`, { ticks: 1 }), world = (r.world.link as Link).world;
+    for (const gap of [1.5, 0.2, 0.02]) {
+      const hit = world.cast([0.5, 0.5, 0.5], [1.5 - gap, 0.5, 0.5], [1, 0, 0], 3);
+      assert.ok(hit && Math.abs(hit.dist - gap) < 5e-4, `${kind}, ${gap} off: ${hit?.dist}`);
+    }
+    assert.equal(world.cast([0.5, 0.5, 0.5], [0, 0.5, 0.5], [1, 0, 0], 1.497), null, kind);
+    freeLink(r.world);
+  }
+});
+
 test('box3d: TTVG S2\'s race (proof/ttvg/s2-min) finishes with its recorded input at the tick Rapier does', { skip }, async () => {
   const game = root('proof/ttvg/s2-min/game'), dir = mkdtempSync(join(tmpdir(), 'kiln-box3d-s2-'));
   for (const f of readdirSync(game)) writeFileSync(join(dir, f), f.endsWith('.kiln') ? readFileSync(join(game, f), 'utf8').replace(/physics=rapier/g, 'physics=box3d') : readFileSync(join(game, f)));

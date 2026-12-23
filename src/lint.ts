@@ -2,7 +2,7 @@ import type { Diag, Scene } from './scene.ts';
 import type { Clip } from './clips.ts';
 import { clipsOf } from './clips.ts';
 import { paintOf, suggest } from './scene.ts';
-import { fmtFx, parseFx } from './fx.ts';
+import { ONE, fmtFx, parseFx } from './fx.ts';
 import { INPUTS, refsOf } from './sim.ts';
 import { registry } from './world.ts';
 import { lapOf } from './expect.ts';
@@ -10,12 +10,13 @@ import './stay.ts';
 import './ui.ts';
 import { steps } from './widgets.ts';
 import { KINDS } from './art.ts';
+import { signFaults } from './signcheck.ts';
 import { samplesOf } from '../web/audio.ts';
 import { SOUNDS, TRACKS } from '../web/synth.ts';
 import { padError } from './pad.ts';
 import type { Fault } from './assetcheck.ts';
 
-const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
+const PLACES = ['pos', 'edge', 'top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
 // A component that does nothing unless these are on the same entity.
 const NEEDS: Record<string, string[]> = {
@@ -227,7 +228,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (n < 1 || (an.fps as number) < 1 || idle < 0 || idle >= n) warn('K320', `anim on '${name}' has frames=${n} fps=${an.fps} idle=${idle}: frames and fps start at 1, and idle must leave at least one frame for moving`, 'e.g. anim 4 idle=1');
       else if (!sp.image) warn('K321', `'${name}' has 'anim' but its sprite has no image, so there are no frames to show`, `add image=SHEET.png to the sprite of '${name}'`);
       else if (idle && !w.has(id, 'vel')) warn('K322',`anim on '${name}' has idle=${idle} but '${name}' has no 'vel', so it never shows the moving frames`, `add vel to '${name}', or drop idle`);
-      if (w.query('eye').length) warn('K323', `'${name}' has 'anim', but the scene is drawn in 3D, where sprites are boxes or meshes`);
+      if (w.query('eye').length && sp.mesh) warn('K323', `'${name}' has 'anim', but its sprite is a mesh in this 3D scene, and only an image has frames`, 'a model moves by clip (guide 3d)');
       const clips = an.clips ? clipsOf(an.clips as string) : new Map<string, Clip>();
       if (typeof clips !== 'string') {
         for (const [c, clip] of clips) {
@@ -317,11 +318,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     if (pn) {
       if (!PLACES.includes(pn.where as string)) warn('K329', `pin on '${name}' has where=${pn.where}, which is not a place on the screen, so it is drawn in the centre`, suggest(pn.where as string, PLACES) ?? `valid: ${PLACES.join(' ')}`);
-      if (w.has(id, 'pos')) warn('K330', `'${name}' has 'pin' and 'pos': it is drawn where pin says, while collisions and triggers still use pos`, `drop pos from '${name}', or drop pin`);
+      const own = pn.where === 'pos' || pn.where === 'edge';
+      if (own && !w.has(id, 'pos') && !w.has(id, 'parent')) warn('K310', `'${name}' has 'pin ${pn.where}' but no 'pos' or 'parent', so there is no place it is at`, `add pos, or parent NAME 0 -1 0 to follow NAME`);
+      if (w.has(id, 'pos') && !own) warn('K330', `'${name}' has 'pin' and 'pos': it is drawn where pin says, while collisions and triggers still use pos`, `drop pos from '${name}', or drop pin`);
       if (!w.has(id, 'box') && !w.has(id, 'label') && !w.has(id, 'grid')) warn('K310', `'${name}' has 'pin' but no 'box' or 'label', so there is nothing to draw`);
     }
     menus(w, id, name, warn, exists);
-    if (w.has(id, 'label') && !pn && !w.has(id, 'in') && w.query('eye').length) warn('K331', `'${name}' has 'label' but no 'pin', and the scene is drawn in 3D, where only pinned text shows`, `add pin top-left (or another place on the screen) to '${name}'`);
     const so = w.get(id, 'sound');
     if (so) {
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');
@@ -374,9 +376,24 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     // One-way platforms and a pause menu (the parts `oneway` and `pause`).
     const ow = w.get(id, 'oneway');
     if (ow && !(tl ? ow.chars : w.has(id, 'solid'))) warn('K369', tl ? `'oneway' on '${name}' names no characters, so none of its tiles is one-way` : `'oneway' on '${name}', which is not solid, does nothing`, tl ? `e.g. oneway chars=- (the tiles that block only from above)` : `add solid to '${name}'`);
-    // Box2D and Box3D cannot keep a rigid body apart from what it goes through yet: the run stops (src/rigid.ts).
-    if (w.has(id, 'rigid') && (w.physics === 'box2d' || w.physics === 'box3d') && (w.has(id, 'pass') || w.query('pass').some((o) => refsOf(w.get(o, 'pass')!.what as string).some((r) => w.match(r).includes(id))))) {
-      warn('K387', `'${name}' is rigid and ${w.has(id, 'pass') ? 'has pass' : 'a pass lists it'}, which physics=${w.physics} cannot do yet: the run stops there`, 'write physics=rapier on the world line, or drop the pass (movers, solids and tiles can have it on any backend)');
+    // Ice and trampolines (the part `surface`): what it does nothing on, and whom it does not move.
+    const sf = w.get(id, 'surface');
+    if (sf) {
+      const at = `'surface' on '${name}'`, solid = ((tl?.solid as string | undefined) ?? '') + ((w.get(id, 'oneway')?.chars as string | undefined) ?? ''), chars = sf.chars as string;
+      if (w.has(id, 'rigid')) warn('K390', `${at}, which is rigid, does nothing`, 'a rigid body has its own: rigid friction= bounce=');
+      else if (!tl && !w.has(id, 'solid')) warn('K390', `${at}, which is not solid, does nothing`, `put it on the solid or the tiles that '${name}' meets`);
+      else if (chars && !tl) warn('K390', `${at} names characters, and '${name}' has no tiles`, 'drop chars=');
+      else if (tl && [...chars].some((c) => !solid.includes(c))) warn('K390', `${at} is for '${[...chars].find((c) => !solid.includes(c))}', which its tiles do not have as solid`, `tiles solid=${tl.solid}${[...chars].filter((c) => !solid.includes(c)).join('')}`);
+      if ((sf.friction as number) < 0 || (sf.bounce as number) < 0 || (sf.bounce as number) > ONE) warn('K390', `${at}: friction is 0 or more, bounce from 0 to 1 (above 1 every landing is faster than the last)`, 'ice: friction=0.05. A trampoline: bounce=0.9');
+      if (tl && chars && w.physics === 'rapier' && w.query('rigid').length && [...solid].some((c) => !chars.includes(c) && (tl.rows as string).includes(c))) warn('K390', `${at}: on physics=rapier a rigid body is jolted where these tiles meet the others, and comes to rest nearer or farther than it should`, 'leave out physics= (Box2D and Box3D carry it over better)');
+      if ((sf.friction as number) < ONE / 2) {
+        const keys = w.query('ctrl', 'vel').filter((m) => !w.has(m, 'rigid')), stiff = keys.find((m) => !w.has(m, 'body') || !(w.gy > 0));
+        if (stiff !== undefined) warn('K390', `${at}: '${w.names[stiff]}' does not slide on it, as ${w.gy > 0 ? 'it has no body' : 'no gravity pulls it down (y)'}`, w.gy > 0 ? `add body to '${w.names[stiff]}'` : 'slippery ground is for games with gravity; without, a script sets vel');
+        else if (keys.length && (w.has(id, 'poly') || w.has(id, 'rot') || w.has(id, 'quat'))) warn('K390', `${at}, a slope: '${w.names[keys[0]]}' is slow to start and stop there, but does not slide down it by itself (a rigid body does)`, 'to throw it down: a script, or a rigid hero with drive');
+      }
+    }
+    if (w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'rigid') && !w.has(id, 'push')) for (const c of ['bounce', 'friction']) {
+      if (w.has(id, c)) warn('K390', `'${c}' on '${name}', a solid that stands still, does nothing: it is for what moves`, c === 'bounce' ? 'a trampoline: surface bounce=0.9' : 'ice: surface friction=0.05');
     }
     if (w.has(id, 'blocked')) {
       if (w.ids.has('none')) warn('K389', `blocked on '${name}': an expect reads none as nothing in the way, and an entity here is called none`, 'give that entity another name');
@@ -463,6 +480,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (mine) warn('K355', `line ${e.line}: 'expect ${e.text}' is met by any car's lap, a car the computer drives too`, `expect ${m[1]} lap of ${mine} ${e.text.slice(m[1].length + 5)}`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');
+  for (const f of signFaults(scene)) warn('K331', f.say, f.fix);
   return out;
 }
 

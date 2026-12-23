@@ -25,7 +25,7 @@ export function counted(b: Backend): Backend {
     /*play*/watch.made?.(w);/*/play*/
     return w;
   };
-  return { ...b, create: (gravity, dt) => open(() => b.create(gravity, dt)), restore: (state) => open(() => b.restore(state)) };
+  return { ...b, create: (gravity, dt, substeps) => open(() => b.create(gravity, dt, substeps)), restore: (state) => open(() => b.restore(state)) };
 }
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -51,8 +51,6 @@ function fixedOf(out: Float64Array, to: Int32Array): Int32Array {
   for (let k = 10; k < 13; k++) to[k] = fxDegAt(out, k);
   return to;
 }
-// Tile cells get keys below every entity id: map id and cell index packed into a negative number.
-const cellKey = (map: number, index: number): number => -(map * 1048576 + index) - 1;
 // Asked every tick, so each answer is kept until somebody gains or loses a component (`find`).
 // A loop here may give or take one while it reads its list (a new body's vel and quat, an
 // impulse once spent): the list in hand stays as it was until the same question is asked again.
@@ -75,6 +73,19 @@ function turnOf(w: World, id: number, to: number[] = [0, 0, 0, 1]): number[] {
   const [s, c] = sinCos24((r.angle as number) >> 1, SC);
   const sin = s / 16777216;
   return put4(to, r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216);
+}
+
+/**
+ * The `quat` of a rigid body that has none yet (new, or put back as the scene began): turned and spinning as its `rot`
+ * says, else unturned and at rest. In a 2D scene the only turn is the one about z. Every backend starts it from this.
+ */
+function startQuat(w: World, id: number): Record<string, number> {
+  const r = w.get(id, 'rot'), link = w.link as Link, q = { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 };
+  if (!r || ((link.flat || link.world.planar) && r.axis !== 'z')) return q;
+  const [x, y, z, c] = turnOf(w, id), n = r.spin as number;
+  q.x = toFx(x); q.y = toFx(y); q.z = toFx(z); q.w = toFx(c);
+  if (r.axis === 'x') q.sx = n; else if (r.axis === 'y') q.sy = n; else q.sz = n;
+  return q;
 }
 
 /** Whether the core itself meets the solid `id` as it stands turned (`poly turned`): a crate that is pushed too. */
@@ -101,18 +112,18 @@ export const shaped: {
 /**
  * Read the models a scene's rigid bodies take their shape from (for loadBackend), beside the scene
  * `file`; `read` is given each name as the scene writes it, and by default reads from disk. In the
- * player, which hands over only the scene's name, the scene is read from its game/ folder (web/player.ts,
- * src/serve.ts) and the models beside it.
+ * player they are read from its game/ folder (web/player.ts, src/serve.ts), and so is the scene when only its
+ * name is handed over.
  */
 export async function models(file: string, text?: string, read?: (path: string) => Promise<Uint8Array>): Promise<void> {
-  if (!text && typeof document === 'object') {
+  if (!read && typeof document === 'object') {
     const at = new URL(file, new URL('game/', location.href)), get = async (url: URL): Promise<Response> => {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${r.status}`);
       return r;
     };
-    try { text = await (await get(at)).text(); } catch { return; }
-    read ??= async (path) => new Uint8Array(await (await get(new URL(path, at))).arrayBuffer());
+    if (!text) try { text = await (await get(at)).text(); } catch { return; }
+    read = async (path) => new Uint8Array(await (await get(new URL(path, at))).arrayBuffer());
   }
   // The part that reads them only for a scene that has such a body: a build ships it only then.
   if (text && /^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m.test(text)) await (await import('./shapes.ts')).loadShapes(text, file, read);
@@ -155,7 +166,7 @@ function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
     vel: kind === 'dynamic' ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : [0, 0, 0],
     spin: kind === 'dynamic' ? [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG] : [0, 0, 0],
     density: r ? num(r, 'density') : 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,
-    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd,
+    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd, walker: kind === 'kinematic' && w.has(id, 'body'),
   };
 }
 
@@ -172,8 +183,16 @@ const inverse = (q: number[]): number[] => [-q[0], -q[1], -q[2], q[3]];
 /** A world-space offset in the space of a body turned by `q`. */
 const local = (q: number[], v: number[]): number[] => mul(mul(inverse(q), [v[0], v[1], v[2], 0]), q).slice(0, 3);
 
-/** Where a joint's two ends are, in each body's own space, from where the bodies are now. */
-function jointDesc(w: World, id: number, to: number | null): JointDesc {
+/**
+ * A spring written without stiff= has this much stiffness (and, without damp= too, this much damping) for each unit of mass of the
+ * heavier of the two bodies: guide joints' own example at a mass of 1. By the mass, so that a feather and a safe hang and swing alike;
+ * by the heavier, so that whichever hangs on the other sinks no further than on the world: by what the two are against each other, as it
+ * was first, a crate of 20 on a held ring of 1 sank 18. (With 0 it did nothing on Box2D and Box3D, and was a rod on Rapier.)
+ */
+const SPRING = 40, SPRING_DAMP = 2;
+
+/** Where a joint's two ends are, in each body's own space, from where the bodies are now. (`link`: for a spring, which may go by their masses.) */
+export function jointDesc(w: World, id: number, to: number | null, link?: Link): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
     const d = describe(w, e, kindOf(w, e) === 'dynamic' ? 'dynamic' : 'fixed');
@@ -188,6 +207,9 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
   const endB = tied ? (to === null ? a.at : b.at).map((x, i) => x + offset[i]) : endA;
   const axis = kind === 'fixed' ? [0, 0, 0, 1] : FRAMES[j.axis as string];
   const dx = endA[0] - endB[0], dy = endA[1] - endB[1], dz = endA[2] - endB[2];
+  // Left out, `stiff` goes by the heavier body.
+  const bare = link !== undefined && kind === 'spring' && !j.stiff, m = bare ? link.world.mass(id) || 1 : 0;
+  const other = bare && to !== null && link.kinds.get(to) === 'dynamic' ? link.world.mass(to) || 1 : 0, most = Math.max(m, other);
   return {
     kind, a: id, b: to,
     anchorA: local(a.rot, endA.map((x, i) => x - a.at[i])),
@@ -195,7 +217,7 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
     frameA: mul(inverse(a.rot), axis), frameB: mul(inverse(b.rot), axis),
     // Math.sqrt, not hypot: it rounds the same way everywhere.
     length: num(j, 'length') || Math.sqrt(dx * dx + dy * dy + dz * dz),
-    stiff: num(j, 'stiff'), damp: num(j, 'damp'),
+    stiff: bare ? SPRING * most : num(j, 'stiff'), damp: num(j, 'damp') || SPRING_DAMP * most,
   };
 }
 
@@ -222,16 +244,18 @@ function jointSync(w: World, link: Link): void {
     let tie = joints.get(id);
     if (tie && (!same(tie.made, j, MADE) || tie.to !== to)) { world.removeJoint(id); joints.delete(id); tie = undefined; link.tied = undefined; }
     if (kinds.get(id) !== 'dynamic' || to === undefined || (to !== null && (to === id || !kinds.has(to)))) continue;
+    /*surface*/if (tie?.lost) { world.addJoint(id, tie.desc!); joints.set(id, tie = { made: tie.made, drive: [0, 0, 0, 0], to, desc: tie.desc }); }/*/surface*/
     if (!tie) {
-      world.addJoint(id, jointDesc(w, id, to));
-      joints.set(id, tie = { made: MADE.map((k) => j[k]), drive: [0, 0, 0, 0], to });
+      const desc = jointDesc(w, id, to, link);
+      world.addJoint(id, desc);
+      joints.set(id, tie = { made: MADE.map((k) => j[k]), drive: [0, 0, 0, 0], to/*surface*/, desc/*/surface*/ });
       link.tied = undefined;
     }
     if (!same(tie.drive, j, DRIVE) && (j.kind === 'hinge' || j.kind === 'slider')) {
       const k = j.kind === 'hinge' ? DEG : 1;
       world.driveJoint(id, num(j, 'min') * k, num(j, 'max') * k, num(j, 'motor') * k, num(j, 'power'));
       // A new tie, not this one changed: a saved link holds the ties it had.
-      joints.set(id, { made: tie.made, drive: DRIVE.map((k) => j[k]), to });
+      joints.set(id, { made: tie.made, drive: DRIVE.map((k) => j[k]), to/*surface*/, desc: tie.desc/*/surface*/ });
     }
   }
 }
@@ -274,7 +298,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz, w.substeps), kinds: new Map(), maps: new Map(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -286,16 +310,23 @@ export function sync(w: World, backend: Backend | null): void {
   }
   const { world, kinds, maps, joints, seen, fixed, still, placed, held } = link;
 
+  /*surface*/if (w.comps.get('surface')?.size) world.mix?.();/*/surface*/
+
   // Bodies follow entities: gone or changed ones leave, new ones enter, always in id order. Only when something
   // could have changed which entity is which kind of body since the last time (`rescan`).
   const scan = scanning = rescan(w, link);
   if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
-    if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*/
+    if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind/*surface*/ || (link.skins?.get(id) ?? '') !== skin(w, id)/*/surface*/) {
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*//*surface*/ link.skins?.delete(id);/*pass*/ if (link.pass) link.pass.stamp = [];/*/pass*//*/surface*/
+      /*surface*/const again = w.names[id] != null && w.has(id, 'pos') && w.has(id, 'box') && kindOf(w, id) === kind;/*/surface*/
       link.order = undefined;
       // The backend let go of the joints that held it.
-      for (const [owner, tie] of joints) if (owner === id || tie.to === id) { joints.delete(owner); link.tied = undefined; }
+      for (const [owner, tie] of joints) if (owner === id || tie.to === id) {
+        // Made anew for its surface alone, the body is where it was: its joints are made as they were, not from where things are now.
+        /*surface*/if (again) { joints.set(owner, { ...tie, lost: true }); continue; }/*/surface*/
+        joints.delete(owner); link.tied = undefined;
+      }
     }
   }
   // A rigid body's components mirror the backend. Where one no longer says what the backend
@@ -312,18 +343,17 @@ export function sync(w: World, backend: Backend | null): void {
     if (kind === 'dynamic') {
       // A rigid body's motion is mirrored into these, so they have to exist.
       if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-      if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+      if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
     }
-    world.addBody(id, describe(w, id, kind));
+    world.addBody(id, /*surface*/worn(w, link, id, /*/surface*/describe(w, id, kind)/*surface*/)/*/surface*/);
     kinds.set(id, kind);
     link.order = undefined;
   }
-  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) {
-    const m = ids[n];
-    if (maps.has(m)) continue;
-    maps.add(m);
-    addTiles(w, world, m);
+  if (scan && maps.size) for (const [m, laid] of maps) if (w.names[m] == null || !w.has(m, 'tiles') || !w.has(m, 'pos')) {
+    for (const n of laid.ids) world.removeBody(tileKey(m, n));
+    maps.delete(m);/*pass*/ link.pass?.of.delete(m);/*/pass*/
   }
+  for (let n = 0, ids = find(w, MAPS); n < ids.length; n++) if (!laidAs(w, ids[n], maps.get(ids[n]))) lay(w, link, ids[n]);
   /*pass*/if (link.pass || w.comps.get('pass')?.size) passSync(w, link);/*/pass*/
   // A joint's ends and its values are looked over again only when the bodies were, or something wrote to a joint.
   const written = w.comps.get('joint')?.writes ?? -1;
@@ -338,9 +368,9 @@ export function sync(w: World, backend: Backend | null): void {
 /**
  * What says whether an entity is a body, and which kind (`kindOf`): who has which component, in this world
  * (its version) and in any (src/store.ts `changes`), and what scripts wrote to the components whose values
- * count (a rigid body's shape; a solid's polygon, turn and spin). The engine's own loops write none of those.
+ * count (a rigid body's shape; a solid's polygon, turn, spin and surface). The engine's own loops write none of those.
  */
-const KINDS = ['rigid', 'poly', 'quat', 'rot'];
+const KINDS = ['rigid', 'poly', 'quat', 'rot'/*surface*/, 'surface'/*/surface*/];
 function stampOf(w: World, to: number[]): number[] {
   to[0] = w.version; to[1] = changes.n;
   for (let i = 0; i < KINDS.length; i++) to[i + 2] = w.comps.get(KINDS[i])?.writes ?? -1;
@@ -373,7 +403,7 @@ function syncBodies(w: World, link: Link): void {
     if (!fx) { world.read(id, scratch); fx = fixedOf(scratch, scratchFx); }
     // Put back as the scene began (reset:), a body may have lost the mirrors it gained while running: it is at rest, unturned.
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
     const p = w.get(id, 'pos')!, b = w.get(id, 'box')!, q = w.get(id, 'quat'), v = w.get(id, 'vel');
     const hw = (b.w as number) >> 1, hh = (b.h as number) >> 1, hd = (b.d as number) >> 1;
     const at = p.x !== ((fx[0] - hw) | 0) || p.y !== ((fx[1] - hh) | 0) || p.z !== ((fx[2] - hd) | 0)
@@ -393,24 +423,265 @@ function syncBodies(w: World, link: Link): void {
   }
 }
 
-/**
- * A wall in the backend for each solid cell of tile map `m`. Apart from `sync`: a function made
- * inside it that used its names would make it keep them in an object of their own at every call.
- */
-function addTiles(w: World, world: Link['world'], m: number): void {
-  const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, size = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz';
-  (t.rows as string).split('\n').forEach((row, r) => {
-    for (let c = 0; c < row.length; c++) {
-      if (!(t.solid as string).includes(row[c])) continue;
-      const x = num(p, 'x') + (c + 0.5) * size;
-      world.addBody(cellKey(m, r * 4096 + c), {
-        kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5,
-        half: flat ? [size / 2, depth / 2, size / 2] : [size / 2, size / 2, depth / 2],
-        at: flat ? [x, num(p, 'y') + depth / 2, num(p, 'z') + (r + 0.5) * size] : [x, num(p, 'y') + (r + 0.5) * size, num(p, 'z') + depth / 2],
-      });
-    }
-  });
+/*surface*/
+/** What the `surface` of a solid or of tiles says, as text ('': it has none, or is a rigid body, which has its own friction and bounce). */
+function skin(w: World, id: number): string {
+  const s = w.get(id, 'surface');
+  return s && !w.has(id, 'rigid') && (w.has(id, 'solid') || w.has(id, 'tiles')) ? `${s.friction} ${s.bounce} ${s.chars}` : '';
 }
+/** How the body of `id` is `made`, with its surface if it has one. A change of it makes the body anew, which wakes what lies on it. */
+function worn(w: World, link: Link, id: number, made: BodyDesc): BodyDesc {
+  const s = w.get(id, 'surface'), says = skin(w, id);
+  if (!says) return made;
+  made.friction = num(s!, 'friction'); made.bounce = num(s!, 'bounce');
+  (link.skins ??= new Map()).set(id, says);
+  return made;
+}
+/*/surface*/
+
+/** Whether tile map `m` still is what its bodies were made from. */
+function laidAs(w: World, m: number, laid: Laid | undefined): boolean {
+  if (!laid) return false;
+  const t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, o = laid.of;
+  return t.rows === o[0] && t.solid === o[1] && t.size === o[2] && t.depth === o[3] && t.plane === o[4] && p.x === o[5] && p.y === o[6] && p.z === o[7]/*surface*/ && o[8] === skin(w, m)/*/surface*/;
+}
+/** The bodies of tile maps get keys below every entity id: map and number (`outline`) packed into one below zero, a small one
+ * (which a Map finds sooner) unless the map has over 65,000 cells. */
+const tileKey = (m: number, n: number): number => -(n < 1048576 ? m * 1048576 + n : 2 ** 44 + m * 2147483648 + n) - 1;
+/** How far a body of a tile map stays under the faces it does not make, in cells; and how many cells it goes into the wall at most. */
+const UNDER = 0.1, INTO = 4;
+/**
+ * How much blunter than drawn an edge is where no body can have it whole without a corner on a face, in cells: in 2D a corner of the outline
+ * on a backend that takes boxes alone, in 3D the rim of the two broad faces too. The least that keeps every seam smooth.
+ */
+const RIM = [0.015, 0.05];
+/**
+ * How wide the edge of a broad face slopes away where it meets others, and how low it is at its end; and how far one goes on into the
+ * next, which is also how far a strip reaches from the edge it lies over: its own slope, as much level as that one slopes away under it,
+ * and a tenth of a cell where both are level. (Where the two level parts only met, a crate that came over was held by the one behind it
+ * while it still lay on the slope of the one ahead, and tipped into the floor for some ticks.) In cells, found by measuring
+ * (lab/tile-seams/README.ko.md). No further than that: a crate at rest touches every piece it lies on, and each contact is solved.
+ */
+const SLOPE = 0.2, LOW = 0.006, OVER = 2 * SLOPE + RIM[1] + 0.1;
+/**
+ * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
+ *
+ * Not one for each cell. A crate that slides sinks into the floor by a hair, and there it met the side of the next cell's box, which
+ * is as high as the floor: at a walk it stopped dead at one seam in a few. So each straight stretch of the outline, from corner to
+ * corner, is the face of one body, and no body has a corner anywhere else on a face: the other sides of it are such stretches too, or
+ * lie inside the wall, or are drawn in under the face (`UNDER`, `RIM`).
+ *
+ * Each is two numbers. i * 16 + kind, for its first cell i: kinds 0 to 3 have the stretch on their top, bottom, left or right, 6 is
+ * n by h cells of the inside or (`deep`, a 3D scene) of the two broad faces, the top and the bottom of a floor plan. Then
+ * (n * 65536 + h) * 512 + marks: n cells along the stretch and h into the wall, and of the marks 1 and 2 say that the wall goes on
+ * before the stretch and after it, 4 and 8 that the side there is a stretch itself, 16 that the far side is one or is inside the wall,
+ * 32 that it is a block by itself.
+ *
+ * Where a broad face is no rectangle, several of 6 meet, and what crosses there must neither drop into a gap nor run against a side.
+ * Their marks are four times two bits, for the sides left, right, above and below. 2: all of it meets others, and it goes on into them
+ * and slopes away there, under their level part. 1 (`slopes`): some of it does, and it slopes away before its edge. 0: it ends at its
+ * edge. No slope may lie bare, or a ball at rest rolls down it: 8 to 15 are strips over them, with the same marks, along the side
+ * kind % 4: 8 to 11 over a row of cells with nothing beside them on that side, 12 to 15 over this piece and the next. So every place of the
+ * face is under the level part of some piece (tests/tileseams.test.ts). A crate still loses some speed at such a join, and is now and
+ * then caught.
+ *
+ * With a `surface` (`skins`: 1 where a cell has it; 256 of the marks: the body has it) each body is of one ground. A stretch also ends where
+ * the other ground begins (64 and 128: before it and after it), and there each of the two goes on under the other's face, falling away
+ * from the edge: a hull on every backend, as boxes that end flush there stop a crate. A broad piece does so where a side has the mark 3.
+ */
+/** The first cell along side k (left, right, above, below) of the n by h cells from i on; and from a cell to the next one on that side. */
+const side = (i: number, n: number, h: number, k: number, wide: number): number => (k === 1 ? i + n - 1 : k === 3 ? i + (h - 1) * wide : i);
+const NEXT = (k: number, wide: number): number => (k === 0 ? -1 : k === 1 ? 1 : k === 2 ? -wide : wide);
+function outline(cells: Uint8Array, wide: number, deep: boolean, slopes: boolean/*surface*/, skins?: Uint8Array/*/surface*/): { ids: Int32Array; what: Float64Array } {
+  const ids: number[] = [], what: number[] = [], end = cells.length - wide;
+  // Bit k: the stretch on side k of this cell has its body. `free`: cells no body has inside it yet.
+  const done = new Uint8Array(cells.length), free = cells.slice();
+  const all = (i: number, by: number, n: number, is: number): boolean => { for (; n > 0; n--, i += by) if (cells[i] !== is) return false; return true; };
+  /*surface*/
+  /** Whether the n cells from j on, by `by`, are of the ground cell i is of. */
+  const alike = (i: number, j: number, by = 1, n = 1): boolean => { if (skins) for (; n > 0; n--, j += by) if (skins[i] !== skins[j]) return false; return true; };
+  /*/surface*/
+  /** How many of the h cells from s on, going `inn`, are bare on the side `to`, if that is one stretch which ends there and the wall after it: else 0. */
+  const bare = (s: number, to: number, inn: number, h: number): number => {
+    let t = 0;
+    while (t < h && !cells[s + t * inn + to]) t++;
+    return (t < h ? all(s + t * inn + to, inn, h - t, 1) : !cells[s + h * inn] || cells[s + h * inn + to]) ? t : 0;
+  };
+  for (let i = wide; i < end; i++) if (cells[i] === 1) for (let k = 0; k < 4; k++) {
+    const by = k < 2 ? 1 : wide, inn = k === 0 ? wide : k === 1 ? -wide : k === 2 ? 1 : -1;
+    if (cells[i - inn] || (cells[i - by] && !cells[i - by - inn]/*surface*/ && alike(i, i - by)/*/surface*/) || done[i] & (1 << k)) continue;
+    let n = 1, h = 1, marks = 0;
+    while (cells[i + n * by] && !cells[i + n * by - inn]/*surface*/ && alike(i, i + n * by)/*/surface*/) n++;
+    const last = i + (n - 1) * by, on0 = cells[i - by], on1 = cells[last + by];
+    while (all(i + h * inn - on0 * by, by, n + on0 + on1, 1)/*surface*/ && alike(i, i + h * inn, by, n)/*/surface*/) h++;
+    // As deep as the wall is if all its sides then are stretches or inside it, else a few cells.
+    for (; ; h = INTO) {
+      const j = i + h * inn, l = last + h * inn, t0 = on0 ? 0 : bare(i, -by, inn, h), t1 = on1 ? 0 : bare(last, by, inn, h);
+      const f0 = on0 ? cells[j - by] : cells[j] || t0 === h || (t0 && cells[j - by]), f1 = on1 ? cells[l + by] : cells[l] || t1 === h || (t1 && cells[l + by]);
+      // Where the far side is drawn in, a side that is bare all the way down to it is too: its corner would be on that face.
+      const far = f0 && f1, most = far ? h : h - 1;
+      marks = on0 + on1 * 2 + (t0 && t0 <= most ? 4 : 0) + (t1 && t1 <= most ? 8 : 0) + (far ? 16 : 0) + (t0 === h && t1 === h && all(j, by, n, 0) ? 32 : 0)/*surface*/ + (on0 && !cells[i - by - inn] ? 64 : 0) + (on1 && !cells[last + by - inn] ? 128 : 0) + (skins?.[i] ? 256 : 0)/*/surface*/;
+      if (h <= INTO || ((on0 || t0) && (on1 || t1) && far)) break;
+    }
+    const before = k < 2 ? 4 : 1, across = 1 << (k ^ 1);
+    for (let b = 0, r = i; b < h; b++, r += inn) {
+      if (marks & 4) done[r] |= before;
+      if (marks & 8) done[r + (n - 1) * by] |= before * 2;
+      for (let a = 0, c = r; a < n; a++, c += by) { free[c] = 0; if (marks & 32) cells[c] = 2; if (marks & 16 && b === h - 1) done[c] |= across; }
+    }
+    ids.push(i * 16 + k); what.push((n * 65536 + h) * 512 + marks);
+    if (marks & 32) break;
+  }
+  // Of the broad faces. Bit k of `over`: the piece this cell is of goes on into others on its side k; of `tilt`: it slopes away there in itself.
+  const over = new Uint8Array(deep ? cells.length : 0), tilt = over.slice(), first = ids.length, left = deep ? cells.slice() : free;
+  /*surface*/
+  /** Whether those n cells, and at a corner past them, are of cell i's ground: a piece may go on into them, level. (Where nothing slopes only they.) */
+  const own = (i: number, j: number, by: number, n: number): boolean => alike(i, j, by, n) && (!slopes || [j - by, j + n * by].every((c) => !cells[c] || alike(i, c)));
+  /*/surface*/
+  for (let i = wide; i < end; i++) if (left[i] === 1) {
+    let n = 1, h = 1;
+    while (left[i + n] === 1/*surface*/ && alike(i, i + n)/*/surface*/) n++;
+    next: for (; ; h++) { for (let a = 0; a < n; a++) if (left[i + h * wide + a] !== 1/*surface*/ || !alike(i, i + h * wide + a)/*/surface*/) break next; }
+    for (let b = 0; b < h; b++) left.fill(0, i + b * wide, i + b * wide + n);
+    let marks = 0;
+    if (deep) for (let k = 0; k < 4; k++) {
+      const by = k < 2 ? wide : 1, m = k < 2 ? h : n, s = side(i, n, h, k, wide), to = NEXT(k, wide), met = all(s + to, by, m, 1)/*surface*/ && own(i, s + to, by, m)/*/surface*/, some = !met && slopes && !all(s + to, by, m, 0);
+      // All of it meets the other ground (or, where nothing slopes, some of it): not where it would come out at a corner.
+      /*surface*/if (!met && skins && all(s + to - by, by, m + 2, 1) && (slopes ? !alike(i, s + to) && alike(s + to, s + to, by, m) : !alike(i, s + to, by, m))) { marks += 3 * 4 ** k; continue; }/*/surface*/
+      if (met || some) for (let a = 0; a < m; a++) (met ? over : tilt)[s + a * by] |= 1 << k;
+      marks += (met ? 2 : some ? 1 : 0) * 4 ** k;
+    }
+    /*surface*/if (skins?.[i]) marks += 256;/*/surface*/
+    ids.push(i * 16 + 6); what.push((n * 65536 + h) * 512 + marks);
+  }
+  const strips: [number, number][] = [];
+  if (slopes) for (let q = first; q < ids.length; q++) {
+    const i = ids[q] >> 4, marks = what[q] % 512, size = (what[q] - marks) / 512, h = size % 65536, n = (size - h) / 65536;
+    for (let k = 0; k < 4; k++) {
+      if (((marks >> (2 * k)) & 3) !== 1) continue;
+      const by = k < 2 ? wide : 1, m = k < 2 ? h : n, to = NEXT(k, wide), ends = k < 2 ? 12 : 3;
+      // What has to lie over the slope at cell c: nothing where the next piece does (0), a strip to the rim where nothing is beside it (1),
+      // one over both where the next one slopes away towards this one (2) or, going on over it, slopes at that end (3).
+      const need = (c: number): number => (/*surface*/cells[c + to] && !alike(i, c + to) ? 4 : /*/surface*/!cells[c + to] ? 1 : tilt[c + to] & (1 << (k ^ 1)) ? 2 : tilt[c + to] & ends ? 3 : 0);
+      for (let a = 0, c = side(i, n, h, k, wide), l = 1; a < m; a += l, c += l * by) {
+        const what1 = need(c), w = /*surface*/what1 > 3 ? 1 : /*/surface*/Math.min(what1, 2);
+        for (l = 1; a + l < m && need(c + l * by) === what1; l++);
+        // (One over two pieces that slope towards each other is made once.)
+        if (!what1 || (what1 === 2 && !(k & 1))) continue;
+        // Its ends go on where the wall does.
+        const on = (e: number): number => {
+          if (!cells[e] || (!cells[e + to] && (w > 1/*surface*/ || what1 > 3/*/surface*/))) return 0;
+          /*surface*/if (!alike(i, e) || (w > 1 && !alike(i, e + to))) return 3;/*/surface*/
+          return 2;
+        }, e0 = on(c - by), e1 = on(c + l * by);
+        strips.push([(w > 1 && !(k & 1) ? c + to : c) * 16 + (w > 1 ? 12 : 8) + k, ((k < 2 ? w : l) * 65536 + (k < 2 ? l : w)) * 512 + 4 ** (k ^ 1) + (w > 1 ? 4 ** k : 0) + /*surface*/(what1 > 3 ? 3 * 4 ** k : 0) + (skins?.[i] ? 256 : 0) + /*/surface*/ (k < 2 ? e0 * 16 + e1 * 64 : e0 + e1 * 4)]);
+      }
+    }
+  }
+  strips.sort((a, b) => a[0] - b[0]);
+  for (const [id, w] of strips) { ids.push(id); what.push(w); }
+  return { ids: Int32Array.from(ids), what: Float64Array.from(what) };
+}
+/** Make the bodies of tile map `m` or, once something of it changed, bring them in line: only those that are others than before go or come. */
+function lay(w: World, link: Link, m: number): void {
+  const { world, maps } = link, t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, had = maps.get(m), of = TILE.map((f, k) => (k < 5 ? t[f] : p[f]));
+  /*surface*/const sf = w.get(m, 'surface');
+  of.push(skin(w, m));/*/surface*/
+  const s = num(t, 'size'), depth = num(t, 'depth'), flat = t.plane === 'xz', deep = !link.flat && !world.planar;
+  const rows = (t.rows as string).split('\n'), solid = t.solid as string, wide = rows.reduce((n, r) => Math.max(n, r.length), 0) + 2;
+  const cells = new Uint8Array(wide * (rows.length + 2))/*surface*/, skins = sf && new Uint8Array(cells.length)/*/surface*/;
+  for (let r = 0, ch = -1, is = 0; r < rows.length; r++) for (let c = 0, row = rows[r]; c < row.length; c++) {
+    if (row.charCodeAt(c) !== ch) { ch = row.charCodeAt(c); is = +solid.includes(row[c]); }
+    cells[(r + 1) * wide + c + 1] = is;
+    /*surface*/if (skins && is && (!sf!.chars || (sf!.chars as string).includes(row[c]))) skins[(r + 1) * wide + c + 1] = 1;/*/surface*/
+  }
+  // (Not in a map so thin that the slopes of its two faces would meet, or nearly.)
+  const slopes = deep && !world.boxes && depth > 4 * LOW * s;
+  const { ids, what } = outline(cells, wide, deep, slopes/*surface*/, skins/*/surface*/), now = { of, wide, ids, what }, rim = RIM[+deep], under = Math.min(rim * s, depth / 4);
+  // The same grid at the same place: a body with the number and the measures of one from before is that one. Both lists go up by the
+  // number, first the stretches and then the rest, so one walk along both finds what is gone and what is new.
+  const same = !!had && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]), old = had?.ids ?? ids.subarray(0, 0), place = (id: number): number => id + ((id & 15) > 7 ? 2 : (id & 15) > 5 ? 1 : 0) * 2147483648;
+  /*surface*/
+  // How far a body falls in the half cell it goes on under other ground beside it. Too little is not under what a crate sinks in, or is
+  // taken for a straight line; too much throws the crate up. Measured: 0.03 is best on Box2D (no crate of 48 was off by 5%), else 0.08.
+  // `beyond`: how far, in cells, a broad piece goes on under other ground: its slope (wider where it falls as far as `fall`), and first
+  // 0.05 level, so that by an edge both lie level for a tenth of a cell: where they only met there, a crate tipped into the floor for some ticks.
+  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s), beyond = depth > 4 * (world.boxes ? fall : LOW * s) ? (world.boxes ? 0.4 : SLOPE + RIM[1]) : 0;
+  /** Whether a broad piece slopes at a side with this mark: where a backend takes boxes alone, only under other ground. */
+  const sloped = (mark: number): boolean => slopes || (mark & 3) === 3;
+  /*/surface*/
+  let o = 0;
+  if (!same) for (; o < old.length; o++) world.removeBody(tileKey(m, old[o]));
+  /*pass*/const lets = link.pass?.of.get(m);/*/pass*/
+  // One description, written over for each: a backend reads it at once, and a big map has thousands.
+  const half = [0, 0, 0], at = [0, 0, 0], pts: number[] = [], pieces = [pts], X0 = num(p, 'x'), Y0 = num(p, 'y'), Z0 = num(p, 'z');
+  const body: BodyDesc = { kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5, half, at, hull: undefined };
+  const corner = (a: number, b: number, d: number): void => { if (flat) pts.push(a, d, b); else pts.push(a, b, d); };
+  for (let q = 0; q < ids.length; q++) {
+    for (; o < old.length && place(old[o]) < place(ids[q]); o++) world.removeBody(tileKey(m, old[o]));
+    if (old[o] === ids[q]) {
+      if (had!.what[o++] === what[q]) continue;
+      world.removeBody(tileKey(m, ids[q]));
+    }
+    const kind = ids[q] & 15, i = ids[q] >> 4, marks = what[q] % 512, size = (what[q] - marks) / 512, h = size % 65536, n = (size - h) / 65536;
+    // Along the stretch from a0 to a1, and into the wall from b0 to b1, in cells; where the wall goes on, for half a cell with it.
+    const down = kind === 2 || kind === 3, broad = deep && kind > 5, on0 = kind > 5 ? 0 : marks & 1, on1 = kind > 5 ? 0 : (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
+    let a0 = first - on0 / 2, a1 = first + n + on1 / 2;
+    let b0 = down ? i % wide : (i / wide) | 0, b1 = b0 + h;
+    const back = kind > 5 || marks & 16 ? 0 : UNDER;
+    if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
+    if (broad) {
+      // How far a side is in from the edge of its cells: `rim` in; on into others (2), or under other ground (3); a strip (1) as far as it reaches over its cell.
+      const inn = (mark: number): number => (/*surface*/mark > 2 ? -beyond : /*/surface*/mark > 1 ? -OVER : mark && kind > 7 ? 1 - OVER : rim);
+      a0 += inn(marks & 3);
+      a1 -= inn((marks >> 2) & 3);
+      b0 += inn((marks >> 4) & 3);
+      b1 -= inn((marks >> 6) & 3);
+    } else if (kind < 6 && world.boxes) {
+      if (!(marks & 5)) a0 += rim;
+      if (!(marks & 10)) a1 -= rim;
+    }
+    // Half its size, and its middle from the map's corner: along x and along the rows' way, in units; `z`, half its depth.
+    const u = ((down ? b1 - b0 : a1 - a0) / 2) * s, v = ((down ? a1 - a0 : b1 - b0) / 2) * s, x = ((down ? b0 + b1 : a0 + a1) / 2 - 1) * s, y = ((down ? a0 + a1 : b0 + b1) / 2 - 1) * s;
+    const z = depth / 2 - (deep && kind < 6 && !(marks & 32) ? under : 0);
+    pts.length = 0;
+    if (kind < 4 && (!world.boxes && !(marks & 5 && marks & 10)/*surface*/ || marks & 192/*/surface*/)) {
+      // The far side is shorter by what is drawn in at a corner of the outline.
+      const e = UNDER * s, f = kind & 1 ? -1 : 1, to = down ? v : u, o = f * (down ? u : v), l = marks & 5 ? to : to - e, g = marks & 10 ? to : to - e;
+      for (let d = -z; d <= z; d += 2 * z) {
+        /*surface*/if (marks & 192) {
+          // Where it goes on under other ground its face ends at the edge, half a cell in, and falls away from there.
+          const near = (b: number, a: number): void => { if (down) corner(b, a, d); else corner(a, b, d); };
+          for (const [way, is] of [[-1, marks & 64], [1, marks & 128]]) {
+            near(-o + (is ? f * fall : 0), way * to);
+            if (is) near(-o, way * (to - s / 2));
+          }
+          near(o, -l); near(o, g);
+        } else/*/surface*/ if (down) { corner(-o, -to, d); corner(-o, to, d); corner(o, -l, d); corner(o, g, d); } else { corner(-to, -o, d); corner(to, -o, d); corner(-l, o, d); corner(g, o, d); }
+        if (world.planar) break;
+      }
+    }
+    if (broad && marks & 255 && (slopes/*surface*/ || (beyond && [0, 2, 4, 6].some((k) => ((marks >> k) & 3) > 2))/*/surface*/)) {
+      const e = /*surface*/world.boxes ? fall : /*/surface*/LOW * s, k = /*surface*/world.boxes ? beyond * s : /*/surface*/SLOPE * s;
+      for (const d of [-1, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        const p = /*surface*/sloped(marks >> (a < 0 ? 0 : 2)) && /*/surface*/marks & (a < 0 ? 3 : 12) ? k : 0, q = /*surface*/sloped(marks >> (b < 0 ? 4 : 6)) && /*/surface*/marks & (b < 0 ? 48 : 192) ? k : 0;
+        corner(a * (u - p), b * (v - q), d * z);
+        if (p || q) corner(a * u, b * v, d * (z - e));
+      }
+    }
+    half[0] = u; half[1] = flat ? z : v; half[2] = flat ? v : z;
+    at[0] = X0 + x; at[1] = flat ? Y0 + depth / 2 : Y0 + y; at[2] = flat ? Z0 + y : Z0 + depth / 2;
+    /*surface*/if (sf) { body.bounce = marks & 256 ? num(sf, 'bounce') : 0; body.friction = marks & 256 ? num(sf, 'friction') : 0.5; }/*/surface*/
+    body.density = 1; body.hull = pts.length ? pieces : undefined;
+    const key = tileKey(m, ids[q]);
+    world.addBody(key, body);
+    /*pass*/if (lets) world.filter!(key, lets);/*/pass*/
+  }
+  for (; o < old.length; o++) world.removeBody(tileKey(m, old[o]));
+  maps.set(m, now);
+}
+/** What of a tile map its bodies are made from (`Laid.of`): the first five of `tiles`, the rest of `pos`. */
+const TILE = ['rows', 'solid', 'size', 'depth', 'plane', 'x', 'y', 'z'];
 
 /*pass*/
 /**
@@ -422,17 +693,23 @@ function passSync(w: World, link: Link): void {
   const now = [w.version, changes.n, pass?.writes, tags?.writes];
   if (now.every((v, i) => v === stamp[i])) return;
   Object.assign(stamp, now);
-  for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
   const names = tags?.cols[tags.schema.at.get('name')!], hashed = new Map<string, string>();
-  for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  const list = (): void => {
+    for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
+    for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  };
+  list();
   // A body's group is what of it some `pass` lists: NAME, #TAG or NAME#TAG.
   const groupOf = (id: number): number => {
     const n = w.names[id]!, r = names ? tags!.at(id) : -1, by = (refs.has(n) ? n : '') + (r < 0 ? '' : hashed.get(names![r]) ?? ''), g = groups.indexOf(by);
     return g < 0 ? groups.push(by) - 1 : g;
   };
   const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
-  const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
-  if (groups.length > (world.groups ?? Infinity)) fail(`pass lists more than ${world.groups! - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
+  const all = [...new Set([...kinds.keys(), ...maps.keys()])];
+  let group = all.map(groupOf);
+  // No number is left: what nothing lists or is any more gives its up, and the rest are numbered again.
+  if (groups.length > world.groups) { refs.clear(); hashed.clear(); groups.length = 1; list(); group = all.map(groupOf); }
+  if (groups.length > world.groups) fail(`pass lists more than ${world.groups - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
     const had = of.get(id), own = pass?.has(id) ? refsOf(w.get(id, 'pass')!.what as string) : [];
     let low = -1, high = -1;
@@ -443,18 +720,11 @@ function passSync(w: World, link: Link): void {
     });
     if (had ? had.group === group[i] && had.low === low && had.high === high : !group[i] && low === high && low === -1) return;
     // (Movers, solids and tiles go through each other in the step itself: only what a rigid body meets is the backend's.)
-    if (!world.filter) return kinds.get(id) === 'dynamic' ? fail(`'${w.names[id]}' is rigid and has pass or is listed by one, which physics=${w.physics} cannot do yet`, 'write physics=rapier on the world line, or drop the pass') : undefined;
     const as: Lets = { group: group[i], low, high };
     of.set(id, as);
     if (kinds.has(id)) world.filter(id, as);
-    if (maps.has(id)) eachCell(w, id, (key) => world.filter!(key, as));
+    if (maps.has(id)) for (const n of maps.get(id)!.ids) world.filter(tileKey(id, n), as);
   });
-}
-
-/** The keys of the bodies `addTiles` makes of map `m`. */
-function eachCell(w: World, m: number, f: (key: number) => void): void {
-  const t = w.get(m, 'tiles')!;
-  (t.rows as string).split('\n').forEach((row, r) => { for (let c = 0; c < row.length; c++) if ((t.solid as string).includes(row[c])) f(cellKey(m, r * 4096 + c)); });
 }
 /*/pass*/
 
@@ -473,6 +743,23 @@ const SKIN = ONE >> 7;
 const LEEWAY = 1 / 256;
 /** How near, in units, a mover's straight path may pass a rigid body before the backend has them touch. */
 const REACH = 1 / 64;
+
+/** Whether a walker (centre `was`, half sizes `half`) that went `go` along axis `a`, and `b` and `c` along the two others, passed a body within a contact's reach. */
+function grazes(world: Link['world'], go: number, a: number, b: number, c: number, was: ArrayLike<number>, half: number[], as?: Lets): boolean {
+  if (!go) return false;
+  const k = a ? 0 : 1, m = a === 2 ? 1 : 2, wide = world.near! + REACH, sign = go > 0 ? 1 : -1;
+  WIDE[a] = half[a] - REACH / 2; VEC[a] = was[a] - sign * REACH / 2;
+  WIDE[k] = half[k] + wide + Math.abs(b) / 2; VEC[k] = was[k] + b / 2;
+  WIDE[m] = half[m] + wide + Math.abs(c) / 2; VEC[m] = was[m] + c / 2;
+  DIR[0] = DIR[1] = DIR[2] = 0; DIR[a] = sign;
+  const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
+  if (!by) return false;
+  if (by.dist <= go * sign) return true;
+  // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
+  WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
+  const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
+  return !met || met.dist > dist + LEEWAY;
+}
 
 /**
  * Whether body `key` is beside the mover (centre `at`, half sizes `half`) rather than ahead of it
@@ -500,10 +787,10 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
  * weighted by their masses, the mover's being its box volume.
  */
 export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null {
-  const { world, pass } = w.link as Link, as = pass?.of.get(id);
+  const { world, pass } = w.link as Link, as = pass?.of.get(id), lift = !w.has(id, 'body');
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE, as);
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, as, lift);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
@@ -512,7 +799,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
     const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE, as);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, as, lift);
   }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
@@ -566,12 +853,19 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       }
       /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+      if (len > 0 && world.near && w.has(id, 'body')) {
+        // A walker that goes by a body closer than a contact reaches, or by one that is in its way by less than the backend's cast sees: driven
+        // on, it would strike that corner or sliver, though its sweep found nothing ahead. The next crate of a row that it walks along took
+        // it for a blow and flew up, or pushed it back as far as it had come; a crate between it and a wall was shot at it. Asked along
+        // each axis it went, by a box as wide as contacts reach and all the way the other axes took it, whose face starts a reach behind its own.
+        const as = link.pass?.of.get(id);
+        put = grazes(world, dx, 0, dy, dz, was, half, as) || grazes(world, dy, 1, dx, dz, was, half, as) || grazes(world, dz, 2, dx, dy, was, half, as);
+      } else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
-        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id));
+        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id), !w.has(id, 'body'));
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
@@ -634,7 +928,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   for (let n = 0, ids = movingOf(link); n < ids.length; n++) {
     const id = ids[n];
     if (w.has(id, 'solid') || !w.has(id, 'vel')) continue;
-    const touched = world.touching(id);
+    const touched = world.touching(id, !w.has(id, 'body'));
     if (touched.length) pressed(w, world, id, touched, nudge);
   }
 
@@ -763,7 +1057,7 @@ function syncPlane(w: World, link: Link): void {
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
   }
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
   const PX = pT.read(0) as Int32Array, PY = pT.read(1) as Int32Array, PZ = pT.read(2) as Int32Array, BW = bT.read(0) as Int32Array, BH = bT.read(1) as Int32Array, BD = bT.read(2) as Int32Array;
@@ -883,7 +1177,7 @@ function syncSpace(w: World, link: Link): void {
   if (scanning) for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
     if (!w.has(id, 'vel')) w.add(id, 'vel', { x: 0, y: 0, z: 0 });
-    if (!w.has(id, 'quat')) w.add(id, 'quat', { x: 0, y: 0, z: 0, w: ONE, sx: 0, sy: 0, sz: 0 });
+    if (!w.has(id, 'quat')) w.add(id, 'quat', startQuat(w, id));
   }
   let x = world.spaceFixed!();
   const pT = w.comps.get('pos')!, bT = w.comps.get('box')!, qT = w.comps.get('quat')!, vT = w.comps.get('vel')!;
@@ -921,7 +1215,7 @@ function syncSpace(w: World, link: Link): void {
 
 /** Each joint's body's speed just before the step (x, y, z), while some joint may break. Filled and read within one tick: not saved. */
 const before = new Map<number, Float64Array>();
-const PRESSED = [0, 0, 0];
+const PRESSED = [0, 0, 0, 0];
 
 /** Whether some joint in the backend says when it breaks. */
 function breakable(w: World, link: Link): boolean {
@@ -978,6 +1272,8 @@ function snap(w: World, link: Link): void {
   }
 }
 
+/** How fast, in units a second, a walker is moved out of what a wall holds against it: as Box3D parts what overlaps. */
+const APART = 3;
 /**
  * The mover `id` takes its share of what the bodies in `touched` gave it (see `advance`). Apart from
  * `advance`, which runs every tick: what is done only while something presses on a mover would, the
@@ -988,13 +1284,22 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
   // Known to be wrong, and kept for now: on Box3D a load on a mover without `body` (a lift, a plate that paces) moves it against
   // gravity, not along, as while that backend's blows had the wrong sign. The right rule (nothing moves such a mover along
   // gravity) comes with the rest of what lifts need (#382); alone, or with the load's push the right way, lifts lose more of what they carry.
-  const lifted = world.loadLifts && !w.has(id, 'body');
+  const lifted = world.loadLifts && !w.has(id, 'body'), walker = !!world.braced && w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
-    const t = touched[i], its = world.mass(t.key), back = VEC;
+    const t = touched[i], its = world.mass(t.key), back = VEC, held = walker ? world.braced!(t.key) : undefined;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      const j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], want = toFx(j / (mine + its) / w.hz);
+      let j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], out = 0;
+      // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
+      // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
+      // of the body, and no more. (Given back to the ball as a blow it shot up through the walker at 20 units a second.)
+      if (held && held[a] * j > 0) {
+        const wall = Math.abs(held[a]) < Math.abs(j) ? held[a] : j, most = toFx(APART / w.hz);
+        out = Math.max(-most, Math.min(most, toFx(wall / (mine + its) / w.hz)));
+        j -= wall;
+      }
+      const want = toFx(j / (mine + its) / w.hz) + out;
       if (want === 0) continue;
       const went = nudge(id, a, want);
       if (went === 0) continue;

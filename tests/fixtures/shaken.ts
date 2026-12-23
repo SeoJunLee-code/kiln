@@ -28,6 +28,12 @@ const wide = deep ? 10 : 60, layer = deep ? 100 : 60;
 for (let i = 0; i < 120; i++) text += `entity r${i}\n  pos ${((i % wide) * 1.3).toFixed(2)} ${(-1.5 - Math.floor(i / layer) * 1.2).toFixed(2)}${z((Math.floor(i / 10) % 10) * 1.3)}\n  box 1 0.9${z(1)}\n  rigid ${['box', 'ball', 'capsule', 'cylinder', 'cone'][i % 5]}\n`;
 const JOINTS = [['ball', ''], ['hinge', ' axis=z motor=90 power=5'], ['slider', ' axis=x min=-1 max=1'], ['fixed', ''], ['rope', ''], ['spring', ' stiff=40 damp=2']];
 for (let i = 0; i < 24; i++) text += `entity j${i}\n  pos ${(i % 6) * 2} ${-9 - Math.floor(i / 6) * 1.5}${z(4)}\n  box 0.8 0.5${z(0.5)}\n  rigid\n  joint ${JOINTS[i % 6]![0]} ${i < 6 ? 'world' : `j${i - 6}`} 0 -0.7${z(0)}${JOINTS[i % 6]![1]} break=400\n`;
+// A lift with two crates on it; a walker that goes through what is tagged `mist` and pushes a crate against a wall; `mist` that meets no other `mist`.
+const far = deep ? -1 : 84;
+text += `entity plate\n  pos ${far} -2${z(-1)}\n  box 3 0.4${z(1.5)}\n  vel\n  pace y -6 -2 3\nentity wall\n  pos ${far + 9} -3${z(-2)}\n  box 1 3${z(3)}\n  solid\nentity walker\n  pos ${far + 4} -1.2${z(-1)}\n  box 1 1.1${z(1)}\n  vel\n  body\n  pace x ${far + 4} ${far + 8} 3\n  pass #mist\n`;
+if (!deep) text += `entity ground\n  pos ${far - 1} 0\n  box 14 1\n  solid\n`;
+for (const [i, x, y] of [[0, 0.2, -3.2], [1, 1.6, -3.2], [2, 6.5, -1], [3, 5.6, -1]] as const) text += `entity c${i}\n  pos ${(far + x).toFixed(2)} ${y}${z(-0.9)}\n  box 0.9 0.9${z(0.9)}\n  rigid\n`;
+for (let i = 0; i < 6; i++) text += `entity m${i}\n  pos ${(far + 5 + i * 0.4).toFixed(2)} ${-3 - i}${z(-0.9)}\n  box 0.8 0.8${z(0.8)}\n  rigid ball\n  tag mist\n  pass #mist\n`;
 await loadBackend(backend, 'shaken', text);
 const w = parseScene(text).world;
 for (let t = 1; t <= 200; t++) {

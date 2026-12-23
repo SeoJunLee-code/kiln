@@ -85,7 +85,8 @@ test('blocked: a one-way ledge is said from above alone, a slope under it and a 
 test('blocked: a rigid body that stops a mover is named, the same with Box2D and Box3D; on a rigid body the run stops, for now', () => {
   for (const b of ['box2d', 'box3d']) {
     const text = `world hz=60 gravity=0,20 physics=${b}\n${thing('floor', '-9 1', '30 1')}${thing('block', '3 0', '1 1', '  rigid density=9999\n')}`;
-    assert.equal(sides(drive(text + mover('0 0', '', '  body\n'), 60, [2, 0, 0])), 'right=block down=floor', b);
+    // (It gets there in tick 59 or 60, by which hundredth of a millimetre the backend set the block down at.)
+    assert.equal(sides(drive(text + mover('0 0', '', '  body\n'), 64, [2, 0, 0])), 'right=block down=floor', b);
     assert.equal(sides(drive(text + mover('3 -3', '', '  body\n'), 60)), 'down=block', b);
     assert.throws(() => drive(`${text}${thing('me', '0 -3', '1 1', '  rigid\n  blocked\n')}`, 1), /K143 .*'me' is rigid: blocked cannot say .* yet/);
   }

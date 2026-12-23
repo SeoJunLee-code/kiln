@@ -4,8 +4,8 @@
 //   node bench/screenagree.ts [--ticks 2,90,600] [--out FILE.json] SCENE.kiln ...   (- : the scenes named on stdin)
 //
 // A scene is played with the .input of its name beside it, if there is one. Counted per scene and tick: things the list has
-// with another colour under them, and texts that are missing, extra or of another place or size. With `art` the player
-// shades all it draws, so there only the texts are held.
+// with another colour under them, and texts that are missing, extra or of another place or size. With `art`, or a shader
+// of the game's own, the picture has other colours, so there only the texts are held.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { launch } from '../src/chrome.ts';
@@ -47,11 +47,11 @@ function traits(w: World, id: number): string {
 }
 
 export function compare(scene: string, w: World, s: Screen, pic: Picture, wrote: Wrote[]): Agreed {
-  const art = w.query('art').length > 0, out: Agreed = { scene, tick: w.tick, mode: s.mode, art, points: 0, bad: 0, texts: 0, badTexts: 0, parted: [] };
+  const art = w.query('art').length > 0 || w.query('shader').length > 0, out: Agreed = { scene, tick: w.tick, mode: s.mode, art, points: 0, bad: 0, texts: 0, badTexts: 0, parted: [] };
   const by = new Map<string, Parted>(), part = (kind: string, id: number | string, what: string): void => { const k = `${kind} ${id}`, p = by.get(k); if (p) p.points++; else by.set(k, { scene, tick: w.tick, kind, what, points: 1 }); };
   const near = (x: number, y: number): boolean => s.items.some((t) => t.kind === 'text' && x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.h + 4) || wrote.some((t) => x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.size + 4);
   const NX = 96, NY = 60;
-  if (!(art && s.mode === '2d')) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+  if (!(art && s.mode === '2d') && !w.query('shader').length) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
     const x = ((i + 0.5) * pic.width) / NX, y = ((j + 0.5) * pic.height) / NY;
     if (near(x, y)) continue;
     const it = at(s, x, y);
@@ -61,7 +61,7 @@ export function compare(scene: string, w: World, s: Screen, pic: Picture, wrote:
     if (it?.depth !== undefined) {
       const h = hit(s, x, y)!, off = Math.min(...Array.from({ length: 11 }, (_, k) => dist(got, h.lit.map((v, c) => h.shadowed[c] + ((v - h.shadowed[c]) * k) / 10))));
       out.points++;
-      if (off > 40) { out.bad++; part('3d thing', it.id, `[${traits(w, it.id)}] ${w.names[it.id] ?? 'tile'} ${it.color}: ${h.lit.join()}..${h.shadowed.join()}, drawn ${got.join()}`); }
+      if (off > (it.kind === 'image' ? 90 : 40)) { out.bad++; part('3d thing', it.id, `[${traits(w, it.id)}] ${w.names[it.id] ?? 'tile'} ${it.color}: ${h.lit.join()}..${h.shadowed.join()}, drawn ${got.join()}`); }
       continue;
     }
     // Over a 3D world an empty point shows the sky, which the renderer makes.
@@ -79,6 +79,19 @@ export function compare(scene: string, w: World, s: Screen, pic: Picture, wrote:
   for (const t of held as Item[]) {
     const size = (t as { size?: number }).size, flat = (v: string): string => v.replace(/\[\/?(b|i|u|color|url)(=[^\]]*)?\]/g, '').replace(/\s+/g, '');
     out.texts++;
+    // One that stands in a 3D scene is in the renderer's picture, not among what the page wrote: its ink is looked for there.
+    if (t.depth !== undefined) {
+      if (t.alpha !== undefined) continue;
+      const f = Math.min(t.depth / s.fog!, 0.6), sky = s.sky ?? rgbOf(s.background).map((v) => v / 255), ink = rgbOf(t.color).map((v, i) => v * (1 - f) + sky[i] * 255 * f), xs: number[] = [], ys: number[] = [], m = 0.35 * size!, x0 = Math.max(0, t.x - m), y0 = Math.max(0, t.y - m), x1 = Math.min(s.width, t.x + t.w + m), y1 = Math.min(s.height, t.y + t.h + m);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (dist(px(pic, x, y), ink) < 60) { xs.push(x); ys.push(y); }
+      if (xs.length < 3) { part('text not drawn', `${t.id} ${t.order}`, `[${traits(w, t.id)}] '${t.text!.slice(0, 40)}' at ${t.x.toFixed()},${t.y.toFixed()} ${t.color}`); out.badTexts++; continue; }
+      const l = Math.min(...xs), r = Math.max(...xs), b = Math.max(...ys), a = Math.min(...ys);
+      if (t.x >= 0 && t.x + t.w <= s.width && (Math.abs((l + r) / 2 - t.x - t.w / 2) > Math.max(3, size! * 0.6) || (r - l) < t.w * 0.75 - 4 || (r - l) > t.w * 1.15 + 4 || Math.abs((a + b) / 2 - t.y - t.h / 2) > Math.max(3, size! * 0.4))) {
+        out.badTexts++;
+        part('text box', `${t.id} ${t.order}`, `[${traits(w, t.id)}] '${t.text!.slice(0, 40)}' listed ${[t.x, t.y, t.x + t.w, t.y + t.h].map((v) => v.toFixed()).join()}, ink ${[l, a, r, b].map((v) => v.toFixed()).join()}`);
+      }
+      continue;
+    }
     // The pieces that make it up, in any order they were written.
     const mine = left.filter((q) => flat(t.text!).includes(flat(q.s)) && q.x + q.w > t.x - 60 && q.x < t.x + t.w + 60 && q.y + q.size > t.y - 60 && q.y < t.y + t.h + 60), whole = mine.filter((q) => flat(q.s) === flat(t.text!)), use = whole.length ? [whole.sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0]] : mine;
     const say = (kind: string, what: string): void => { out.badTexts++; part(kind, `${t.id} ${t.order}`, `[${traits(w, t.id)}] '${t.text!.slice(0, 40)}' ${what}`); };

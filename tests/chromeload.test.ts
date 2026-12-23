@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -208,13 +208,23 @@ test('chrome: a browser that a signal ends as it starts is started once more, an
   };
   const once = await go('kill -KILL $$', 1);
   assert.deepEqual([once.out, once.starts], ['up', 2]);
-  assert.match(once.said, /^kiln: browser ended by SIGKILL \d+ ms after it was started: it printed nothing; started once more$/m);
+  assert.match(once.said, /^kiln: browser ended by SIGKILL \d+ ms after it was started(?: \(its program has 1 name\))?: it printed nothing; started once more$/m);
   const twice = await go('echo why >&2; kill -ABRT $$', 2);
-  assert.match(twice.out, /^browser ended by SIGABRT \d+ ms after it was started: why$/);
+  assert.match(twice.out, /^browser ended by SIGABRT \d+ ms after it was started(?: \(its program has 1 name\))?: why$/);
   assert.equal(twice.starts, 2);
   for (const [how, says] of [['exit 3', /^browser exited with 3 \d+ ms after/], ['kill -TERM $$', /^browser ended by SIGTERM \d+ ms after/]] as const) {
     const r = await go(how, 1);
     assert.match(r.out, says);
     assert.equal(r.starts, 1, how);
   }
+});
+
+test('chrome: on macOS a browser makes no copy of itself, whose going would end another that starts', { skip: skip || (process.platform === 'darwin' ? false : 'only macOS has the copy') }, async () => {
+  // The copy's program is a hard link to the browser's, made within a second of the start.
+  const names = (): number => statSync(findChrome()!).nlink, before = names(), browser = await launch();
+  try {
+    const page = await browser.open('about:blank');
+    await page.eval('new Promise((r) => setTimeout(r, 2000))');
+    assert.equal(names(), before);
+  } finally { await browser.close(); }
 });

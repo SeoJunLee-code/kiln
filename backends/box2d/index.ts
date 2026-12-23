@@ -13,7 +13,7 @@
 // or threads (kbox2d-compat.wasm, also what a page that is not cross-origin isolated loads). A built game ships
 // both (src/build.ts): a cross-origin isolated page (kiln desktop, kiln build --isolate, a host that sends COOP and COEP)
 // runs the threaded one on up to 4 cores, any other page the compat one; the state is the same bit for bit.
-import type { Backend, BackendWorld, BodyDesc, JointDesc } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
 const isNode = typeof (globalThis as { process?: { versions?: { node?: string } } }).process?.versions?.node === 'string';
@@ -43,8 +43,9 @@ interface Kb {
   kb_world_create(gx: number, gy: number, threaded: number): number; kb_world_threads(w: number): void;
   kb_world_destroy(w: number): void; kb_world_step(w: number, dt: number, sub: number): void;
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
-  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number): number;
-  kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, user: number): void;
+  kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number, walker: number): number;
+  kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, walker: number, user: number): void;
+  kb_filter(categoryLow: number, categoryHigh: number, maskLow: number, maskHigh: number): void; kb_body_filter(i: number, wg: number): void;
   kb_body_destroy(i: number, wg: number): void;
   kb_shape_box(i: number, wg: number, hx: number, hy: number, density: number, friction: number, bounce: number): void;
   kb_shape_circle(i: number, wg: number, r: number, density: number, friction: number, bounce: number): void;
@@ -115,6 +116,11 @@ function spawn(): number {
 const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
+/** What the next filter given or cast made is (kb/glue.c); without `as`, Box2D's own default, which meets everything. */
+const filterBy = (as?: Lets): void => {
+  if (as) X.kb_filter(as.group < 32 ? 1 << as.group : 0, as.group < 32 ? 0 : 1 << (as.group - 32), as.low, as.high);
+  else X.kb_filter(1, 0, -1, -1);
+};
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX2D_PROFILE ? new Float64Array(23) : null;
 let profiled = 0;
@@ -202,11 +208,13 @@ function shapesOf(id: Id, b: BodyDesc): void {
       for (let i = 0; i + 2 < at.length; i += 3) xy.push(at[i], at[i + 1]);
       poly(xy, b.density * 2 * hz);
     }
-  } else if (b.shape === 'ball') {
+  } else if (b.shape === 'ball' || (b.shape === 'capsule' && 2 * (hy - hx) <= SLOP)) {
+    // (A capsule no taller than wide is a ball: Box2D makes no shape at all of one that short, and a body without a shape
+    // has no weight and meets nothing. Box3D does the same itself.)
     X.kb_shape_circle(id.index1, id.wg, hx, (b.density * 4 * hx) / 3, b.friction, b.bounce);
   } else if (b.shape === 'capsule') {
     // Standing along y; its height includes its round ends. Same mass as the 3D capsule.
-    const r = hx, l = Math.max(0, hy - hx);
+    const r = hx, l = hy - hx;
     const v3 = Math.PI * r * r * 2 * l + (4 / 3) * Math.PI * r ** 3, a2 = 4 * r * l + Math.PI * r * r;
     X.kb_shape_capsule(id.index1, id.wg, 0, -l, 0, l, r, (b.density * v3) / a2, b.friction, b.bounce);
   } else if (b.shape === 'cylinder') {
@@ -218,6 +226,12 @@ function shapesOf(id: Id, b: BodyDesc): void {
   }
 }
 
+/**
+ * Box2D's B2_LINEAR_SLOP (0.005 m, one length unit a metre): its shape cast stops where the shapes are that far apart, and takes
+ * whatever is nearer than 1.25 of it at the start for touched (b2CastShape: target and tolerance).
+ */
+const SLOP = 0.005, NEAR = SLOP * 1.25;
+const BRACED = [0, 0, 0];
 const NONE: { key: number; j: number[] }[] = [{ key: 0, j: [0, 0, 0] }];
 NONE.length = 0;
 /** The key of the body that stands for the world in joints; below every entity and tile key. */
@@ -227,7 +241,7 @@ const JOINT_KIND: Record<string, number> = { fixed: 0, slider: 1, rope: 3, sprin
 
 interface Held { id: Id; a: number; b: number; kind: string }
 interface State {
-  world: number; dt: number; gravity: number[];
+  world: number; dt: number; substeps: number; gravity: number[];
   /** Solved on the threads (PAR_MIN). */
   threaded?: boolean;
   /** Body ids by key, in the order they were added; each body's kind and its z (Box2D has none). */
@@ -289,7 +303,7 @@ function wrap(s: State): BackendWorld {
     addBody(key: number, b: BodyDesc): void {
       const type = b.kind === 'dynamic' ? DYNAMIC : b.kind === 'kinematic' ? KINEMATIC : STATIC;
       cosSin(b.rot, CS);
-      X.kb_body_create(world, type, b.at[0], b.at[1], CS[0], CS[1], b.vel[0], b.vel[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0, key >>> 0);
+      X.kb_body_create(world, type, b.at[0], b.at[1], CS[0], CS[1], b.vel[0], b.vel[1], b.spin[2], b.damp || 0, b.spinDamp || 0, b.ccd ? 1 : 0, b.walker ? 1 : 0, key >>> 0);
       const made = madeId();
       shapesOf(made, b);
       bodies.set(key, made); kinds.set(key, b.kind); zs.set(key, b.at[2]); keyOf.set(made.index1, key);
@@ -308,22 +322,24 @@ function wrap(s: State): BackendWorld {
     },
     addJoint(key: number, j: JointDesc): void {
       if (j.b === null && !bodies.has(GROUND)) {
-        X.kb_body_create(world, STATIC, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, GROUND >>> 0);
+        X.kb_body_create(world, STATIC, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, GROUND >>> 0);
         const g = madeId();
         bodies.set(GROUND, g); keyOf.set(g.index1, GROUND);
       }
       // The other body is Box2D's first, so that angles, distances and motors read as this one's (as with Rapier).
-      const a = id(j.b ?? GROUND), b = id(j.a), m = j.kind === 'spring' ? X.kb_body_mass(b.index1, b.wg) || 1 : 1, h = scratch();
+      const a = id(j.b ?? GROUND), b = id(j.a), h = scratch();
       h[S] = j.anchorB[0]; h[S + 1] = j.anchorB[1]; cosSin(j.frameB, CS); h[S + 2] = CS[0]; h[S + 3] = CS[1];
       h[S + 4] = j.anchorA[0]; h[S + 5] = j.anchorA[1]; cosSin(j.frameA, CS); h[S + 6] = CS[0]; h[S + 7] = CS[1];
       if (j.kind === 'rope' || j.kind === 'spring') {
-        h[S + 8] = j.length;
+        // (Box2D makes no joint of length 0: one that holds a body where it is.)
+        h[S + 8] = j.length || 0.005;
         if (j.kind === 'rope') h[S + 9] = 1;
         else {
-          // Kiln's stiffness and damping (per unit of length and of speed) as Box2D's frequency and damping ratio, by this body's mass.
+          // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (kb/box2d.patch
+          // makes them those of what the spring moves).
           h[S + 9] = 2;
-          h[S + 10] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
-          h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
+          h[S + 10] = Math.sqrt(Math.max(0, j.stiff)) / (2 * Math.PI);
+          h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff)) : 0;
         }
       }
       X.kb_joint_create(world, JOINT_KIND[j.kind] ?? 2, a.index1, a.wg, b.index1, b.wg);
@@ -364,14 +380,31 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number): { dist: number; key: number } | null {
+    groups: 64,
+    filter(key: number, as: Lets): void {
+      const b = bodies.get(key);
+      if (!b) return;
+      filterBy(as);
+      X.kb_body_filter(b.index1, b.wg);
+      filterBy();
+    },
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift = false): { dist: number; key: number } | null {
+      if (as) filterBy(as);
+      // For a mover with `body` the box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box, as
+      // the box3d backend's `cast`, where it says why. The face ahead then stops `NEAR - SLOP` too late, which the way is made longer by and
+      // the answer less; and it goes two slops on, as it finds what is round that much later than what is flat. A lift is told what it always
+      // was, 5 mm too little of a crate and too much of a ball: it lives by it (docs/BOX2D-MOVERS-2026-12-22.ko.md), till #382.
+      const x = lift ? 0 : Math.min(NEAR, half[0] / 2), y = lift ? 0 : Math.min(NEAR, half[1] / 2), late = lift ? 0 : Math.max(0, (dir[0] ? x : y) - SLOP), way = lift ? max : max + late + 2 * SLOP;
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
-      const n = X.kb_world_cast_box(world, half[0], half[1], at[0], at[1], dir[0] * max, dir[1] * max, dir[0], dir[1]), h = scratch();
+      const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1], +!lift);
+      if (as) filterBy();
+      const h = scratch(); // (after the last call into the module)
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
-        const dist = h[r + 3] * max, key = keyOf.get(h[r])!;
+        const dist = Math.max(0, h[r + 3] * way - late), key = keyOf.get(h[r])!;
+        if (dist > max) continue;
         if (!found || dist < found.dist || (dist === found.dist && key < found.key)) found = { dist, key };
       }
       return found;
@@ -402,26 +435,39 @@ function wrap(s: State): BackendWorld {
     mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
     step(): void {
       if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { threaded = true; if (spawn() > 0) X.kb_world_threads(world); }
-      X.kb_world_step(world, s.dt, SUBSTEPS);
+      X.kb_world_step(world, s.dt, s.substeps);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }
     },
-    touching(key: number): { key: number; j: number[] }[] {
+    near: NEAR,
+    braced(key: number): number[] {
+      const b = id(key), n = X.kb_body_contacts(b.index1, b.wg), h = scratch(), sum = BRACED;
+      sum[0] = sum[1] = 0;
+      for (let i = 0; i < n; i++) {
+        const o = S + 8 * i, first = keyOf.get(h[o]) === key;
+        if (h[o + (first ? 3 : 2)] !== 0) continue;
+        const k = first ? -h[o + 7] : h[o + 7];
+        sum[0] += k * h[o + 4]; sum[1] += k * h[o + 5];
+      }
+      return sum;
+    },
+    touching(key: number, lift = false): { key: number; j: number[] }[] {
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg);
       if (!n) return NONE;
       const h = scratch();
       let count = 0;
       for (let i = 0; i < n; i++) {
-        const r = S + 7 * i, aMine = keyOf.get(h[r]) === key;
+        const r = S + 8 * i, aMine = keyOf.get(h[r]) === key;
         // The other body: skipped unless dynamic.
         if (h[aMine ? r + 3 : r + 2] !== DYNAMIC) continue;
-        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = h[r + 6];
-        // The normal points from A to B: the impulse on ours points away from the other.
-        const sign = aMine ? -1 : 1;
+        const other = keyOf.get(h[aMine ? r + 1 : r])!, k = lift ? h[r + 6] : h[r + 7];
+        // The normal points from A to B, so what B gives A goes against it, and what A gives B along it. A lift is told
+        // what it always was, the last sub-step's and the wrong way about (as with `cast`), till #382.
+        const sign = aMine === lift ? 1 : -1;
         if (!k) continue;
         const t = pool[count] ??= { key: 0, j: [0, 0, 0] };
-        t.key = other; t.j[0] = h[r + 4] * k * -sign; t.j[1] = h[r + 5] * k * -sign; t.j[2] = 0;
+        t.key = other; t.j[0] = h[r + 4] * k * sign; t.j[1] = h[r + 5] * k * sign; t.j[2] = 0;
         touched[count++] = t;
       }
       if (!count) return NONE;
@@ -433,9 +479,10 @@ function wrap(s: State): BackendWorld {
       out[0] = out[1] = out[2] = 0;
       const b = id(key), n = X.kb_body_contacts(b.index1, b.wg), h = scratch();
       for (let i = 0; i < n; i++) {
-        const r = S + 7 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 6];
+        const r = S + 8 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 7];
         out[0] += h[r + 4] * k * sign; out[1] += h[r + 5] * k * sign;
       }
+      out[3] = h[S + 8 * n];
     },
     read(key: number, out: Float64Array): void {
       const b = id(key);
@@ -460,7 +507,7 @@ function wrap(s: State): BackendWorld {
       const raw = (m: Map<number, Id>) => new Map([...m].map(([k, v]) => [k, { index1: v.index1, generation: v.generation }]));
       return {
         bytes: snapshot.length,
-        state: { snapshot, dt: s.dt, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
+        state: { snapshot, dt: s.dt, substeps: s.substeps, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
       };
     },
     planarBlock: (): Float32Array => blockOf(),
@@ -472,11 +519,11 @@ function wrap(s: State): BackendWorld {
 const backend: Backend = {
   name: 'box2d',
   most: 128,   // B2_MAX_WORLDS
-  create(gravity: number[], dt: number): BackendWorld {
-    return wrap({ world: makeWorld(gravity), dt, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
+  create(gravity: number[], dt: number, substeps = SUBSTEPS): BackendWorld {
+    return wrap({ world: makeWorld(gravity), dt, substeps, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
-    const st = state as { snapshot: Uint8Array; dt: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
+    const st = state as { snapshot: Uint8Array; dt: number; substeps: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
     let dynamic = 0;
     for (const k of st.kinds.values()) if (k === 'dynamic') dynamic++;
     const threaded = THREADS > 1 && dynamic >= PAR_MIN, world = makeWorld(st.gravity, threaded);
@@ -490,7 +537,7 @@ const backend: Backend = {
     }
     const joints = new Map<number, Held>();
     for (const [k, j] of st.joints) joints.set(k, { ...j, id: idOf(j.id.index1, w0, j.id.generation) });
-    return wrap({ world, dt: st.dt, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
+    return wrap({ world, dt: st.dt, substeps: st.substeps, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
   },
 };
 export default backend;
