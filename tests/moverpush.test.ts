@@ -89,6 +89,20 @@ for (const phys of ['box2d', 'box3d', 'rapier']) {
   });
 }
 
+// A `push` crate has no `body`, so what lies on it is its load, and is asked how far up it can go. Where things fall along x, a hero
+// pushes such a crate up: what tells how far was not handed on there, and the tick threw.
+for (const phys of ['rapier', 'box2d', 'box3d']) {
+  test(`${phys}: where things fall sideways, a hero pushes a crate up with a rigid one on it`, { skip: skip(phys) }, async () => {
+    await loadBackend(phys);
+    const z = phys === 'box2d' ? '' : ' 0', d = phys === 'box2d' ? '' : ' 1';
+    const w = parseScene(`world gravity=20,0 physics=${phys}\n${d && 'entity view\n  pos 0 -5 20\n  eye 0 0 0\n'}entity k\n  pos 6 0${z}\n  box 1 1${d}\n  solid\n  push\n  vel\nentity c\n  pos 4.98 0${z}\n  box 1 1${d}\n  rigid\nentity hero\n  pos 7.05 0${z}\n  box 0.8 1${d}\n  vel -3 0${z}\n`).world;
+    const x = (n: string): number => (w.get(w.ids.get(n)!, 'pos')!.x as number) / 65536;
+    for (let n = 0; n < 60; n++) step(w);
+    freeLink(w);
+    assert.ok(x('k') < 4 && Math.abs(x('k') - x('c') - 1) < 0.05, `the crate is at ${x('k').toFixed(2)}, what lay on it at ${x('c').toFixed(2)}`);
+  });
+}
+
 // On Box2D the hero sank into the crate it walked on, or through it: more than 0.1 deep in 200 of 360 runs, and in 72 of 300 rooms.
 test('box2d: a hero walks over a row of crates and through rooms of them without getting into one', () => {
   const gate = (only: string, runs: string): string[] => spawnSync(process.execPath, [here('../bench/physbench/movergate.ts'), '--only', only, '--runs', runs, '--seed', '4'], { encoding: 'utf8', timeout: 120_000 }).stdout.trim().split('\n');

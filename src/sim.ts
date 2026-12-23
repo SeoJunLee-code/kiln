@@ -945,7 +945,7 @@ function shove(w: World, crate: Block, a: number, want: number): number {
   for (let i = 0; i < 3; i++) { SHOVE_AT[i] = crate[i]; SHOVE_SIZE[i] = crate[i + 3]; }
   let to = reach(crate[6], SHOVE_AT, SHOVE_SIZE, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want, crate[6]);
+    const hit = physicsSweep(w, SHOVE_AT, SHOVE_SIZE, a, to - from, want, crate[6], headroom);
     if (hit) to = from + hit.go;
   }
   // The same array sits in the index, so later queries this tick see the crate where it now is.
@@ -1210,7 +1210,7 @@ function climb(w: World, id: number, cur: number[], size: number[], a: number, w
   cur[1] = up;
   let to = reach(id, cur, size, a, (from + want) | 0, want);
   if (w.physics && to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, want, id);
+    const hit = physicsSweep(w, cur, size, a, to - from, want, id, headroom);
     if (hit) to = from + hit.go;
   }
   if (want > 0 ? to <= got : to >= got) { cur[1] = y0; return false; }
@@ -1265,7 +1265,7 @@ function nudge(id: number, a: number, want: number): number {
   let to = reach(id, cur, size, a, (from + want) | 0, want, true);
   to = want > 0 ? Math.max(from, to) : Math.min(from, to);
   if (to !== from) {
-    const hit = physicsSweep(w, cur, size, a, to - from, 0, id);
+    const hit = physicsSweep(w, cur, size, a, to - from, 0, id, headroom);
     if (hit) to = from + hit.go;
   }
   p[P[a]] = to;
