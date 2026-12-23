@@ -54,6 +54,9 @@ defineComponent('push', 'on a solid: movers shove it instead of stopping (one at
 // Only a game with the part `pass` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
 /*pass*/defineComponent('pass', 'what: names or #tags, joined by commas. It and they go through each other: neither blocks, pushes or carries the other (one side says it), and nav takes it for open ground. For solids, tiles, movers, crates; rigid: physics=rapier only. The rest blocks as before; triggers see both',
   [f('what', 'str')], 'platform');/*/pass*/
+// Only a game with the part `surface` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
+/*surface*/defineComponent('surface', 'on a solid or tiles: friction 0.5 is any other ground, 0.05 ice, 1 rubber; bounce: the share of its speed what hits it comes back with (0.9: a trampoline). On tiles, chars: the characters it is for (none: all)',
+  [f('friction', 'fx', 32768), f('bounce', 'fx', 0), f('chars', 'str', '')], 'ground');/*/surface*/
 defineComponent('round', 'its outline is the circle inside its box (not square: a capsule), for blocking, triggers and reach; x and y only', [], 'shapes');
 defineComponent('poly', 'outline: polygon, corners x,y from pos (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
@@ -82,10 +85,11 @@ defineComponent('trigger', 'emits event when target (name or #tag) starts overla
   [f('target', 'str'), f('event', 'str'), f('action', 'str', 'none')/*exit*/, f('exit', 'str', '')/*/exit*/]);
 defineComponent('tiles', 'grid of cells at pos. solid: characters that block. spawn: CHAR:PREFAB (o:coin,@:hero), spawned on load. paint: CHAR:COLOR or, in 2D, CHAR:IMAGE (#:teal,.:grass.svg). plane=xz: a 3D floor plan (rows run along z), depth is the wall height',
   [f('size', 'fx', 65536), f('solid', 'str', '#'), f('spawn', 'str', ''), f('depth', 'fx', 65536), f('plane', 'str', 'xy'), f('paint', 'str', '')]);
+// layer (2D, the part `layer`) is which is drawn over which (src/view2.ts `inOrder`).
 // alpha and parallax (2D) are the parts `alpha` and `parallax`: a game that names neither carries neither field. They are
 // explained in `guide ui` (a tween fades a sprite), not in the core's line for sprite. `flat` (3D, the part `sign`) is in `guide sign`.
-defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color. image: svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box',
-  [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*//*sign*/, f('flat', 'int', 0)/*/sign*/]);
+defineComponent('sprite', 'glyph: char in the ASCII view. color: CSS color, transparent: not drawn. image: svg/png beside the scene. mesh (3D): .obj/.gltf/.glb, fitted to the box. layer (2D): 1 over the rest, -1 under; at 0 solids, others, then what has vel',
+  [f('glyph', 'str', ''), f('color', 'str', 'white'), f('image', 'str', ''), f('mesh', 'str', '')/*alpha*/, f('alpha', 'int', 100)/*/alpha*//*parallax*/, f('parallax', 'int', 100)/*/parallax*//*sign*/, f('flat', 'int', 0)/*/sign*//*layer*/, f('layer', 'int', 0)/*/layer*/]);
 /*play*/for (const x of registry.get('sprite')!.fields) if (['alpha', 'parallax', 'flat'].includes(x.name)) x.hide = true;/*/play*/
 defineComponent('rot', 'turned angle degrees about axis (x, y, z) through the box centre, clockwise in 2D. spin: degrees/second. Collision turns with it, movers excepted (guide shapes)',
   [f('angle', 'fx', 0), f('spin', 'fx', 0), f('axis', 'str', 'z')], 'view');
@@ -185,9 +189,13 @@ function misnamed(name: string | null | undefined): string {
 }
 /*/play*/
 
+/** What `world substeps=` goes up to. */
+export const MOST_SUBSTEPS = 16;
 export class World {
   tick = 0;
   hz = 60;
+  /** How many steps a physics backend makes of a tick: more, and stacks sink less and joints open less, for its time. */
+  substeps = 4;
   /** How many play at once; above 1 the game can be played over a network (src/net.ts). */
   players = 1;
   gx = 0;

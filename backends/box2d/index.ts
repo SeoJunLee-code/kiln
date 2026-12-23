@@ -45,6 +45,7 @@ interface Kb {
   kb_world_snapshot(w: number, ptr: number, cap: number): number; kb_world_restore(w: number, ptr: number, size: number): number;
   kb_world_cast_box(w: number, hx: number, hy: number, ox: number, oy: number, tx: number, ty: number, dx: number, dy: number, walker: number): number;
   kb_body_create(w: number, type: number, x: number, y: number, c: number, s: number, vx: number, vy: number, spin: number, damp: number, spinDamp: number, bullet: number, walker: number, user: number): void;
+  kb_filter(categoryLow: number, categoryHigh: number, maskLow: number, maskHigh: number): void; kb_body_filter(i: number, wg: number): void;
   kb_body_destroy(i: number, wg: number): void;
   kb_shape_box(i: number, wg: number, hx: number, hy: number, density: number, friction: number, bounce: number): void;
   kb_shape_circle(i: number, wg: number, r: number, density: number, friction: number, bounce: number): void;
@@ -115,6 +116,11 @@ function spawn(): number {
 const nodeWorker = THREADS > 1 && isNode ? (await import('node:worker_threads')).Worker : null;
 
 const DYNAMIC = 2, KINEMATIC = 1, STATIC = 0;
+/** What the next filter given or cast made is (kb/glue.c); without `as`, Box2D's own default, which meets everything. */
+const filterBy = (as?: Lets): void => {
+  if (as) X.kb_filter(as.group < 32 ? 1 << as.group : 0, as.group < 32 ? 0 : 1 << (as.group - 32), as.low, as.high);
+  else X.kb_filter(1, 0, -1, -1);
+};
 // KILN_BOX2D_PROFILE=1: Box2D's own timings of every step, summed over all worlds, printed (ms per step) at exit.
 const PROFILE = env?.KILN_BOX2D_PROFILE ? new Float64Array(23) : null;
 let profiled = 0;
@@ -235,7 +241,7 @@ const JOINT_KIND: Record<string, number> = { fixed: 0, slider: 1, rope: 3, sprin
 
 interface Held { id: Id; a: number; b: number; kind: string }
 interface State {
-  world: number; dt: number; gravity: number[];
+  world: number; dt: number; substeps: number; gravity: number[];
   /** Solved on the threads (PAR_MIN). */
   threaded?: boolean;
   /** Body ids by key, in the order they were added; each body's kind and its z (Box2D has none). */
@@ -329,12 +335,11 @@ function wrap(s: State): BackendWorld {
         h[S + 8] = j.length || 0.005;
         if (j.kind === 'rope') h[S + 9] = 1;
         else {
-          // Kiln's stiffness and damping (per unit of length and of speed) as Box2D's frequency and damping ratio, by this body's mass
-          // (without stiff=, by the mass it moves).
-          const m = j.moves || X.kb_body_mass(b.index1, b.wg) || 1;
+          // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (kb/box2d.patch
+          // makes them those of what the spring moves).
           h[S + 9] = 2;
-          h[S + 10] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
-          h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
+          h[S + 10] = Math.sqrt(Math.max(0, j.stiff)) / (2 * Math.PI);
+          h[S + 11] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff)) : 0;
         }
       }
       X.kb_joint_create(world, JOINT_KIND[j.kind] ?? 2, a.index1, a.wg, b.index1, b.wg);
@@ -375,7 +380,16 @@ function wrap(s: State): BackendWorld {
       X.kb_body_set_target(b.index1, b.wg, at[0], at[1], CS[0], CS[1], s.dt, 1);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number, _as?: Lets, lift = false): { dist: number; key: number } | null {
+    groups: 64,
+    filter(key: number, as: Lets): void {
+      const b = bodies.get(key);
+      if (!b) return;
+      filterBy(as);
+      X.kb_body_filter(b.index1, b.wg);
+      filterBy();
+    },
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift = false): { dist: number; key: number } | null {
+      if (as) filterBy(as);
       // For a mover with `body` the box is cast `NEAR` smaller all round, so that what Box2D takes for touched is what touches the box, as
       // the box3d backend's `cast`, where it says why. The face ahead then stops `NEAR - SLOP` too late, which the way is made longer by and
       // the answer less; and it goes two slops on, as it finds what is round that much later than what is flat. A lift is told what it always
@@ -384,6 +398,7 @@ function wrap(s: State): BackendWorld {
       // The dynamic bodies' hits, each shortening the sweep (a body it overlaps only if it moves further in:
       // kb/glue.c kbCastHit); the nearest counts, the lowest key among equals.
       const n = X.kb_world_cast_box(world, half[0] - x, half[1] - y, at[0], at[1], dir[0] * way, dir[1] * way, dir[0], dir[1], +!lift), h = scratch();
+      if (as) filterBy();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const r = S + 6 * i;
@@ -419,7 +434,7 @@ function wrap(s: State): BackendWorld {
     mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
     step(): void {
       if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { threaded = true; if (spawn() > 0) X.kb_world_threads(world); }
-      X.kb_world_step(world, s.dt, SUBSTEPS);
+      X.kb_world_step(world, s.dt, s.substeps);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }
@@ -466,6 +481,7 @@ function wrap(s: State): BackendWorld {
         const r = S + 8 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 7];
         out[0] += h[r + 4] * k * sign; out[1] += h[r + 5] * k * sign;
       }
+      out[3] = h[S + 8 * n];
     },
     read(key: number, out: Float64Array): void {
       const b = id(key);
@@ -490,7 +506,7 @@ function wrap(s: State): BackendWorld {
       const raw = (m: Map<number, Id>) => new Map([...m].map(([k, v]) => [k, { index1: v.index1, generation: v.generation }]));
       return {
         bytes: snapshot.length,
-        state: { snapshot, dt: s.dt, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
+        state: { snapshot, dt: s.dt, substeps: s.substeps, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
       };
     },
     planarBlock: (): Float32Array => blockOf(),
@@ -502,11 +518,11 @@ function wrap(s: State): BackendWorld {
 const backend: Backend = {
   name: 'box2d',
   most: 128,   // B2_MAX_WORLDS
-  create(gravity: number[], dt: number): BackendWorld {
-    return wrap({ world: makeWorld(gravity), dt, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
+  create(gravity: number[], dt: number, substeps = SUBSTEPS): BackendWorld {
+    return wrap({ world: makeWorld(gravity), dt, substeps, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
-    const st = state as { snapshot: Uint8Array; dt: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
+    const st = state as { snapshot: Uint8Array; dt: number; substeps: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
     let dynamic = 0;
     for (const k of st.kinds.values()) if (k === 'dynamic') dynamic++;
     const threaded = THREADS > 1 && dynamic >= PAR_MIN, world = makeWorld(st.gravity, threaded);
@@ -520,7 +536,7 @@ const backend: Backend = {
     }
     const joints = new Map<number, Held>();
     for (const [k, j] of st.joints) joints.set(k, { ...j, id: idOf(j.id.index1, w0, j.id.generation) });
-    return wrap({ world, dt: st.dt, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
+    return wrap({ world, dt: st.dt, substeps: st.substeps, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
   },
 };
 export default backend;

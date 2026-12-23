@@ -131,10 +131,10 @@ export function sinCos24(deg: number, into: [number, number] = [0, 0]): [number,
 }
 /*/quat*/
 
-/*car*/
+/*sines*/
 /** [sin, cos] of an angle in fixed-point degrees, as fixed-point. */
 export function sinCos(deg: number): [number, number] {
   const [s, c] = sinCos24(deg);
   return [Math.round(s / 256) | 0, Math.round(c / 256) | 0];
 }
-/*/car*/
+/*/sines*/

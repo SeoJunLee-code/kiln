@@ -1,5 +1,5 @@
 import { fmtFx, parseFx } from './fx.ts';
-import { JOINTS, NAME, SHAPES, World, registry } from './world.ts';
+import { JOINTS, MOST_SUBSTEPS, NAME, SHAPES, World, registry } from './world.ts';
 import type { Comp, CompDef, Field, Vals } from './world.ts';
 
 export interface Diag {
@@ -147,6 +147,12 @@ export const ACTION = /^(none|despawn-self|despawn-other|despawn:#?[A-Za-z_][\w-
 /** Filled in by src/clips.ts: what is wrong with clips, which only it reads; and by src/widgets.ts, what a second tween line does. */
 export const checks: { clips?: (text: string) => string | undefined; again?: (w: World, id: number, was: Comp) => void } = {};
 
+/*play*//** What other engines and CSS call what a sprite says in its own way. */
+const SPRITE_SAYS: [RegExp, { hint: string }][] = [
+  [/^(z|z[-_]?index|z[-_]?order|order|depth|sort\w*)$/i, { hint: 'layer=N (2D): 1 is drawn over the rest, -1 under; in 3D what is nearer the eye covers' }],
+  [/^(visible|visibility|hidden|display|show|hide)$/i, { hint: 'color=transparent is not drawn' }],
+  [/^(opacity|transparency|a)$/i, { hint: 'alpha=N, percent (2D); in 3D only alpha=0, not drawn' }],
+];/*/play*/
 /** Closest candidate within edit distance 2, as a "did you mean" hint. */
 export function suggest(word: string, candidates: Iterable<string>): string | undefined {
   let best: string | undefined, bd = 3;
@@ -310,10 +316,13 @@ export function parseScene(text: string, file = 'scene'): Scene {
             const p = (v ?? '').split(',').map(parseFx);
             if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`, 'e.g. gravity=0,20');
             else { world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
+          } else if (k === 'substeps') {
+            if (!/^\d+$/.test(v ?? '') || +v < 4 || +v > MOST_SUBSTEPS) err('K104', line, `world substeps must be 4 to ${MOST_SUBSTEPS}`, 'how many steps the physics makes of a tick: 4 unless said, 8 for high stacks and long chains');
+            else { world.substeps = +v; at.set('substeps', line); }
           } else if (k === 'physics') {
             if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`, 'valid: physics=box3d (3D, the default), physics=box2d (2D, the default), physics=rapier (2D or 3D)');
             else { world.physics = v; at.set('physics', line); }
-          } else err('K103', line, `unknown world setting '${k}'`, 'valid: hz, gravity, seed, tick, physics, players');
+          } else err('K103', line, `unknown world setting '${k}'`, 'valid: hz, gravity, seed, tick, physics, substeps, players');
         }
       } else if (tok[0] === 'state') {
         // Written by serialize: run-time state that is not a component.
@@ -355,6 +364,7 @@ export function parseScene(text: string, file = 'scene'): Scene {
     const def = registry.get(tok[0]);
     // Godot's and Unity's words for what blocks what.
     /*play*/if (!def && /^(collision_?)?(layers?|masks?)$|^(ignore|collide|collider|no_?clip|exclude)s?$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `a tag is the layer: 'pass #TAG' goes through what has 'tag TAG', everything else blocks (guide platform)`);/*/play*/
+    /*play*/if (!def && /^(physics_?)?material(_?override)?$|^(ice|icy|slip|slippery|grip|traction|bouncy|trampoline|restitution)$/i.test(tok[0])) return err('K102', line, `unknown component '${tok[0]}'`, `on a solid or tiles: 'surface friction=0.05' is ice, 'surface bounce=0.9' a trampoline (guide ground); a rigid body has rigid friction= bounce=`);/*/play*/
     if (!def) { const m = meant(tok[0], registry.keys()); return err('K102', line, `unknown component '${tok[0]}'`, m.hint, m.fix); }
     // A second tween line goes after the first (src/widgets.ts, the part `chain`): read alone, then kept on the first.
     /*chain*/const was = def.name === 'tween' && checks.again && world.read(id, def.name);
@@ -368,8 +378,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
       let field = eq > 0 ? def.fields.find((f) => f.name === t.slice(0, eq)) : undefined;
       let val = t;
       if (eq > 0 && field) val = t.slice(eq + 1);
-      else if (eq > 0 && def.fields[n]?.type !== 'str') {
-        const m = meant(t.slice(0, eq), def.fields.map((f) => f.name));
+      // A sprite's first value is its glyph, one character: NAME=VALUE there is a field it does not have, and was drawn as words.
+      else if (eq > 0 && (def.fields[n]?.type !== 'str'/*play*/ || (def.name === 'sprite' && /^[a-z][\w-]*=./i.test(t))/*/play*/)) {
+        const m: ReturnType<typeof meant> = /*play*/def.name === 'sprite' && SPRITE_SAYS.find(([re]) => re.test(t.slice(0, eq)))?.[1] || /*/play*/meant(t.slice(0, eq), def.fields.map((f) => f.name));
         err('K103', line, `unknown field '${t.slice(0, eq)}' on '${def.name}'`, m.hint ?? `usage: ${sig(def)}`, m.fix);
         bad = true;
         continue;
@@ -610,7 +621,7 @@ export function take(w: World, text: string): void {
 /** Canonical scene text for the current state. Parsing it back gives the same world. */
 export function serialize(w: World, expects: RawExpect[] = [], uses: string[] = [], whole = false): string {
   const out = [...uses.map((u) => `use ${u}`),
-    `world hz=${w.hz} gravity=${fmtFx(w.gx)},${fmtFx(w.gy)}${w.gz ? `,${fmtFx(w.gz)}` : ''}${w.seed ? ` seed=${w.seed}` : ''}${w.players > 1 ? ` players=${w.players}` : ''}${w.physics ? ` physics=${w.physics}` : ''}${w.tick ? ` tick=${w.tick}` : ''}`];
+    `world hz=${w.hz} gravity=${fmtFx(w.gx)},${fmtFx(w.gy)}${w.gz ? `,${fmtFx(w.gz)}` : ''}${w.seed ? ` seed=${w.seed}` : ''}${w.players > 1 ? ` players=${w.players}` : ''}${w.physics ? ` physics=${w.physics}` : ''}${w.substeps !== 4 ? ` substeps=${w.substeps}` : ''}${w.tick ? ` tick=${w.tick}` : ''}`];
   /*make*/if (whole && w.pre.length + w.post.length) for (const [name, lines] of w.prefabs ?? []) out.push(`prefab ${name}`, ...lines.map((l) => `  ${l.tok.join(' ')}`));/*/make*/
   w.names.forEach((name, id) => {
     if (name == null) return;

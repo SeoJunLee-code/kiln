@@ -78,9 +78,11 @@ export const placed = (w: World, id: number, { hud/*ui*/, cells/*/ui*//*sign*/, 
 
 /**
  * The boxes in the order they are drawn, each with its layer. Below 0, a far layer (a sprite with parallax below 100), it
- * goes under the level's tiles, which are under all else; from 3 on it is the screen's own.
+ * goes under the level's tiles, which are under all else; from 3 on it is the screen's own. Within a layer they go by the
+ * order they were made. `sprite layer=N` comes before that: above 0 over the rest of the world, below 0 under it and its tiles;
+ * among what is pinned, or in a grid, by N too.
  */
-export const inOrder = (w: World, view: View2): number[][] => w.query('box').filter((id) => placed(w, id, view)).map((id) => [/*ui*/view.cells?.has(id) ? 3 + view.cells.get(id)![4] : /*/ui*/w.has(id, 'pin') ? 3 : /*parallax*/((w.get(id, 'sprite')?.parallax as number) ?? 100) < 100 ? -1 : /*/parallax*/w.has(id, 'solid') ? 0 : w.has(id, 'vel') ? 2 : 1, id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+export const inOrder = (w: World, view: View2): number[][] => w.query('box').filter((id) => placed(w, id, view)).map((id) => { /*layer*/const n = (w.get(id, 'sprite')?.layer as number) ?? 0;/*/layer*/ return [/*ui*/view.cells?.has(id) ? 3 + view.cells.get(id)![4] : /*/ui*/w.has(id, 'pin') ? 3 : /*layer*/n ? (n > 0 ? 2.5 : -1) : /*/layer*//*parallax*/((w.get(id, 'sprite')?.parallax as number) ?? 100) < 100 ? -1 : /*/parallax*/w.has(id, 'solid') ? 0 : w.has(id, 'vel') ? 2 : 1, id/*layer*/, n/*/layer*/]; }).sort((a, b) => a[0] - b[0] || /*layer*/a[2] - b[2] || /*/layer*/a[1] - b[1]);
 
 const X = ['left', 'center', 'right'] as const, Y = ['top', 'middle', 'bottom'] as const;
 /** Which of the three a pin's place says, 0 to 2: the middle one when it names neither end. */
