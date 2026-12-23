@@ -14,6 +14,7 @@
 #include "physics_world.h"
 #include "recording.h"
 #include "replay.h"
+#include "shape.h"
 #include "world_snapshot.h"
 
 #include <math.h>
@@ -869,8 +870,9 @@ static uint16_t opposite( uint16_t code )
 
 /**
  * The mesh of a sheet with its other side: Box3D's triangles stop what comes at their front alone, so each is there twice, the second time
- * the other way about, next to the first in the same leaf of the tree. The two sides know nothing of each other: the second has corners of
- * its own, and each edge that bends out on the one bends in on the other.
+ * the other way about. The tree holds the first ones only; what is behind one of them meets the second, as many on in the list (box3d.patch,
+ * b3MeshBackOffset). The two sides know nothing of each other: the second has corners of its own, and each edge that bends out on the
+ * one bends in on the other.
  */
 static b3MeshData* twoSided( const b3MeshData* m )
 {
@@ -888,6 +890,7 @@ static b3MeshData* twoSided( const b3MeshData* m )
 	b3MeshData* out = (b3MeshData*)to;
 	out->byteCount = byteCount;
 	out->vertexCount = 2 * nv, out->triangleCount = 2 * nt;
+	out->degenerateCount = B3_TWO_SIDED;
 	out->triangleOffset = triangleOffset, out->materialOffset = materialOffset, out->flagsOffset = flagsOffset;
 	out->edgeAngleOffset = angleOffset, out->vertexFlagOffset = vertexFlagOffset, out->vertexRingOffset = ringOffset;
 	memcpy( to + m->vertexOffset, from + m->vertexOffset, sizeof( b3Vec3 ) * (size_t)nv );
@@ -896,31 +899,22 @@ static b3MeshData* twoSided( const b3MeshData* m )
 	const int8_t* angles = b3GetMeshEdgeAngles( m );
 	b3MeshTriangle* outTriangles = (b3MeshTriangle*)( to + triangleOffset );
 	int8_t* outAngles = (int8_t*)( to + angleOffset );
-	b3MeshNode* nodes = (b3MeshNode*)( to + m->nodeOffset );
-	for ( int k = 0; k < m->nodeCount; ++k )
+	for ( int one = 0; one < nt; ++one )
 	{
-		if ( nodes[k].data.asLeaf.type != 3 )
-			continue;
-		int count = (int)nodes[k].data.asLeaf.triangleCount, first = (int)nodes[k].triangleOffset;
-		nodes[k].data.asLeaf.triangleCount = (uint32_t)( 2 * count );
-		nodes[k].triangleOffset = (uint32_t)( 2 * first );
-		for ( int i = 0; i < count; ++i )
+		b3MeshTriangle t = triangles[one];
+		const int8_t* a = angles + 3 * one;
+		int two = nt + one;
+		outTriangles[one] = t;
+		outTriangles[two] = (b3MeshTriangle){ nv + t.index1, nv + t.index3, nv + t.index2 };
+		for ( int e = 0; e < 3; ++e )
 		{
-			b3MeshTriangle t = triangles[first + i];
-			const int8_t* a = angles + 3 * ( first + i );
-			int one = 2 * first + i, two = one + count;
-			outTriangles[one] = t;
-			outTriangles[two] = (b3MeshTriangle){ nv + t.index1, nv + t.index3, nv + t.index2 };
-			for ( int e = 0; e < 3; ++e )
+			outAngles[3 * one + e] = a[e];
+			outAngles[3 * two + e] = a[2 - e] == B3_BOUNDARY_EDGE_ANGLE ? B3_BOUNDARY_EDGE_ANGLE : (int8_t)-a[2 - e];
+			// (A corner some edge of which bends in: Box3D's `b3_concaveVertex`.)
+			if ( outAngles[3 * two + e] < 0 && outAngles[3 * two + e] != B3_BOUNDARY_EDGE_ANGLE )
 			{
-				outAngles[3 * one + e] = a[e];
-				outAngles[3 * two + e] = a[2 - e] == B3_BOUNDARY_EDGE_ANGLE ? B3_BOUNDARY_EDGE_ANGLE : (int8_t)-a[2 - e];
-				// (A corner some edge of which bends in: Box3D's `b3_concaveVertex`.)
-				if ( outAngles[3 * two + e] < 0 && outAngles[3 * two + e] != B3_BOUNDARY_EDGE_ANGLE )
-				{
-					to[vertexFlagOffset + ( &outTriangles[two].index1 )[e]] |= b3_concaveVertex;
-					to[vertexFlagOffset + ( &outTriangles[two].index1 )[e < 2 ? e + 1 : 0]] |= b3_concaveVertex;
-				}
+				to[vertexFlagOffset + ( &outTriangles[two].index1 )[e]] |= b3_concaveVertex;
+				to[vertexFlagOffset + ( &outTriangles[two].index1 )[e < 2 ? e + 1 : 0]] |= b3_concaveVertex;
 			}
 		}
 	}
@@ -976,6 +970,17 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 	def.identifyEdges = true;
 	def.weldVertices = true;
 	def.weldTolerance = 1.0e-4f;
+	// Where the triangles are much of a size, as those of a terrain, the tree is as good made the quick way.
+	float longest = 0.0f, sum = 0.0f;
+	for ( int i = 0; i < triangleCount; ++i )
+	{
+		b3Vec3 a = def.vertices[indices[3 * i]], b = def.vertices[indices[3 * i + 1]], c = def.vertices[indices[3 * i + 2]];
+		b3Vec3 size = b3Sub( b3Max( a, b3Max( b, c ) ), b3Min( a, b3Min( b, c ) ) );
+		float side = b3MaxFloat( size.x, b3MaxFloat( size.y, size.z ) );
+		longest = b3MaxFloat( longest, side );
+		sum += side;
+	}
+	def.useMedianSplit = longest * (float)triangleCount < 4.0f * sum;
 	b3MeshData* mesh = b3CreateMesh( &def, NULL, 0 );
 	if ( mesh == NULL )
 		return 0;

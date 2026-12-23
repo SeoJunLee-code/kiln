@@ -585,6 +585,50 @@ index 20f293b..fe9fff7 100644
  static inline b3Vec3 b3SolvePointConstraint( float mA, float mB, b3Matrix3 iA, b3Matrix3 iB, b3Vec3 rA, b3Vec3 rB,
  											 b3Vec3 rhs )
  {
+diff --git a/src/mesh_contact.c b/src/mesh_contact.c
+index c1f0fcd..697bb62 100644
+--- a/src/mesh_contact.c
++++ b/src/mesh_contact.c
+@@ -1174,6 +1174,7 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 	float restOffset = B3_MESH_REST_OFFSET;
+ 
+ 	const b3HullData* hullB = shapeB->type == b3_hullShape ? shapeB->hull : NULL;
++	const int backOffset = shapeA->type == b3_meshShape ? b3MeshBackOffset( shapeA->mesh.data ) : 0;
+ 	float hullSpeculativeDistance = enableSpeculative ? B3_SPECULATIVE_DISTANCE : restOffset;
+ 	b3Vec3 hullMargin = { hullSpeculativeDistance, hullSpeculativeDistance, hullSpeculativeDistance };
+ 
+@@ -1345,9 +1346,30 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 	{
+ 		int index = survivorIndices[survivorIndex];
+ 		int triangleIndex = triangleCaches[index].triangleIndex;
+-		const b3Vec3* vertices = survivorVertices + 3 * survivorIndex;
++		b3Vec3* vertices = survivorVertices + 3 * survivorIndex;
+ 
+ 		b3ContactCache* cache = &triangleCaches[index].cache;
++
++		// Kiln (k3/box3d.patch): of a sheet (glue.c twoSided) the tree holds the front of each triangle alone; what is behind it meets the back.
++		if ( backOffset > 0 )
++		{
++			b3Vec3 center = hullB != NULL						 ? hullB->center
++							: shapeB->type == b3_sphereShape ? shapeB->sphere.center
++															 : b3Lerp( shapeB->capsule.center1, shapeB->capsule.center2, 0.5f );
++			b3Vec3 normal = b3Cross( b3Sub( vertices[1], vertices[0] ), b3Sub( vertices[2], vertices[0] ) );
++			bool behind = b3Dot( normal, b3Sub( center, vertices[0] ) ) < 0.0f;
++			if ( behind )
++			{
++				B3_SWAP( vertices[1], vertices[2] );
++				triangleIndex += backOffset;
++			}
++
++			// What was kept of the other side is of no use.
++			if ( cache->satCache.type == b3_backsideAxis )
++			{
++				*cache = (b3ContactCache){ 0 };
++			}
++		}
+ 		int pointCapacity = pointBufferCapacity - totalPointCount;
+ 		b3LocalManifold* manifold = manifoldBuffer + manifoldCount;
+ 		manifold->points = pointBuffer + totalPointCount;
 diff --git a/src/physics_world.c b/src/physics_world.c
 index 9e696a3..7a19cf2 100644
 --- a/src/physics_world.c
@@ -746,6 +790,60 @@ index 314580f..f6963f2 100644
  		b3WaitSemaphore( scheduler->taskSemaphore );
  
  		if ( b3AtomicLoadInt( &scheduler->shutdown ) != 0 )
+diff --git a/src/shape.c b/src/shape.c
+index 36be48a..c460f2b 100644
+--- a/src/shape.c
++++ b/src/shape.c
+@@ -2711,6 +2711,7 @@ typedef struct b3MeshImpactContext
+ 	b3Vec3 meshLocalCentroidB1, meshLocalCentroidB2;
+ 	float fallbackRadius;
+ 	bool isSensor;
++	bool twoSided; // Kiln (k3/box3d.patch): b3MeshBackOffset
+ } b3MeshImpactContext;
+ 
+ static bool b3MeshTimeOfImpactFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleIndex, void* context )
+@@ -2727,6 +2728,14 @@ static bool b3MeshTimeOfImpactFcn( b3Vec3 a, b3Vec3 b, b3Vec3 c, int triangleInd
+ 	float offset1 = b3Dot( n, b3Sub( c1, a ) );
+ 	float offset2 = b3Dot( n, b3Sub( c2, a ) );
+ 
++	if ( offset1 < 0.0f && toiContext->twoSided )
++	{
++		// It comes at the back.
++		B3_SWAP( b, c );
++		offset1 = -offset1;
++		offset2 = -offset2;
++	}
++
+ 	if ( offset1 < 0.0f )
+ 	{
+ 		// Started behind or finished in front
+@@ -2960,6 +2969,7 @@ b3TOIOutput b3ShapeTimeOfImpact( b3Shape* shapeA, b3Shape* shapeB, b3Sweep* swee
+ 
+ 		if ( typeA == b3_meshShape )
+ 		{
++			context.twoSided = b3MeshBackOffset( shapeA->mesh.data ) > 0;
+ 			b3QueryMesh( &shapeA->mesh, localBounds, b3MeshTimeOfImpactFcn, &context );
+ 		}
+ 		else if ( typeA == b3_heightShape )
+diff --git a/src/shape.h b/src/shape.h
+index 96abb1f..5531564 100644
+--- a/src/shape.h
++++ b/src/shape.h
+@@ -203,6 +203,14 @@ static inline bool b3GetNeighborNormal( const b3Shape* shape, int triangleIndex,
+ }
+ 
+ int b3GetMeshVertexFlag( const b3Mesh* mesh, int triangleIndex, int vertexIndex );
++
++// Kiln (k3/box3d.patch): a mesh with this for its count of degenerate triangles (which nothing reads) is a sheet with both its sides (glue.c
++// twoSided): the second half of its triangles are the backs of the first, in the same order, and not in the tree.
++#define B3_TWO_SIDED ( -1 )
++static inline int b3MeshBackOffset( const b3MeshData* mesh )
++{
++	return mesh->degenerateCount == B3_TWO_SIDED ? mesh->triangleCount / 2 : 0;
++}
+ bool b3IsInMeshVertexRing( const b3Mesh* mesh, int triangleIndex, int vertexIndex, b3Vec3 normal, float tolerance );
+ int8_t b3QuantizeEdgeAngle( float radians );
+ 
 diff --git a/src/solver.c b/src/solver.c
 index 7f5306c..b38fb0f 100644
 --- a/src/solver.c

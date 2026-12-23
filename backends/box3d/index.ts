@@ -120,8 +120,8 @@ function roundPts(r: number, hy: number, top: number, sides = 16): number[] {
 function meshShape(h: number, b: BodyDesc): void {
   const { pts, tris } = b.mesh!, nv = Math.floor(pts.length / 3), nt = Math.floor(tris.length / 3);
   const pv = M._malloc(nv * 12), pi = M._malloc(nt * 12);
-  M.HEAPF32.set(pts.slice(0, nv * 3), pv >> 2);
-  M.HEAP32.set(Int32Array.from(tris.subarray(0, nt * 3)), pi >> 2);
+  M.HEAPF32.set(pts.length === nv * 3 ? pts : pts.slice(0, nv * 3), pv >> 2);
+  M.HEAP32.set(tris.subarray(0, nt * 3), pi >> 2);
   const ok = M._k3_shape_mesh(h, pv, nv, pi, nt, b.friction, b.bounce);
   M._free(pi);
   if (!ok) fail('this triangle mesh');
