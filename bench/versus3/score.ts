@@ -7,12 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { encodePng, type Picture } from '../../src/png.ts';
 import { install, type Installed, NoTool, WAYS, type Tools, type Way } from './player.ts';
 import { tools as ours } from './kit.ts';
+import { GAMES } from './pool.ts';
 import { Stage, Unreached, type Check } from './stage.ts';
 
 export interface Kept { n: number; says: string; v: 'pass' | 'fail' | 'unreached'; why?: string; seconds: number }
 export interface Score { starts: boolean; kept: number; of: number; checks: Kept[]; errors: string[] }
 
-export const checksOf = async (game: string): Promise<Check[]> => (await import(`./checks/${game}.ts`)).checks;
+export const checksOf = async (game: string): Promise<Check[]> => (await import(new URL(`checks/${game}.ts`, GAMES).href)).checks;
 
 /** `shot` is handed every picture a check looks at. `jobs` checks go at once, each in a game and a home of its own; the clock is stepped, so how many does not matter to the answer. */
 export async function score(game: string, way: Way, dir: string, o: { tools?: Tools; /** Pictures a second of the player's screen: 60. */ rate?: number; only?: number[]; jobs?: number; /** Begin no more checks once one is not kept. */ untilFail?: boolean; shot?: (check: number, p: Picture) => void } = {}): Promise<Score> {
@@ -36,7 +37,7 @@ export async function score(game: string, way: Way, dir: string, o: { tools?: To
 
 /** Whether the game goes as fast on a screen of 120 pictures a second as on one of 60: its pace on both, in steps. Told apart from the checks: the request says how fast, not on which screen. */
 export async function sameSpeed(game: string, way: Way, dir: string, tools?: Tools): Promise<{ at60: number; at120: number; same: boolean } | { why: string }> {
-  const { pace } = await import(`./checks/${game}.ts`) as { pace: (s: Stage) => Promise<number> }, out: number[] = [];
+  const { pace } = await import(new URL(`checks/${game}.ts`, GAMES).href) as { pace: (s: Stage) => Promise<number> }, out: number[] = [];
   for (const rate of [60, 120]) {
     let it: Installed | undefined;
     try { it = await install(way, dir, tools, rate); const stage = new Stage(it, 'pace'); try { out.push(Math.round(await pace(stage) * 10) / 10); } finally { try { await stage.close(); } catch { /* the number stands */ } } } catch (e) { if (e instanceof NoTool || e instanceof ReferenceError) throw e; return { why: (e as Error).message.split('\n')[0] }; } finally { await it?.close(); }

@@ -7,9 +7,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { refDir } from './broken.ts';
 import type { Way } from './player.ts';
+import { GAMES, listOf } from './pool.ts';
 
 export interface Alike { game: string; way: Way; says: string; with?: string; change?: [file: string, from: string, to: string][] }
-export const ALIKE: Alike[] = [
+const HERE: Alike[] = [
   { game: 'snake', way: 'web', says: 'setInterval and Date.now()', change: [['game.js', 'let last = performance.now()', 'let last = Date.now()'], ['game.js', 'function frame(now) {', 'function frame() {\n  const now = Date.now();'], ['game.js', '1000 / 60 - 0.01', '1000 / 60'], ['game.js', 'draw(); requestAnimationFrame(frame);\n}\nrequestAnimationFrame(frame);', 'draw();\n}\nsetInterval(frame, 1000 / 60);']] },
   { game: 'snake', way: 'web', says: 'files fetched and a module imported when Enter is pressed', with: 'later-web' },
   { game: 'frogger', way: 'web', says: 'the time since the last picture times the speed', change: [['board.js', 'export function step(g) {\n  if (g.over) return;\n  g.t++;', 'export function step(g, n) {\n  if (g.over) return;\n  g.t += n;'], ['board.js', 'g.frog.x += l.v;', 'g.frog.x += l.v * n;'], ['game.js', "for (; acc >= 1000 / 60 - 0.01; acc -= 1000 / 60) if (mode === 'play') { step(g); if (g.over) mode = 'end'; }", "if (mode === 'play') { step(g, acc * 0.06); if (g.over) mode = 'end'; } acc = 0;"]] },
@@ -27,11 +28,12 @@ export const ALIKE: Alike[] = [
   { game: 'frogger', way: 'kiln', says: 'title, play and end as three scenes', with: 'scenes-frogger-kiln' },
   { game: 'memory-cards', way: 'kiln', says: 'the menu of button components, a scene of its own', with: 'buttons-kiln' },
 ];
+export const ALIKE: Alike[] = listOf('alike.json', HERE);
 /** A copy of the right game written that way; `drop` takes it away. */
 export function writeIt(a: Alike): { dir: string; drop: () => void } {
   const dir = mkdtempSync(join(tmpdir(), 'versus3-alike-'));
   cpSync(refDir(a.game, a.way), dir, { recursive: true });
-  if (a.with) cpSync(fileURLToPath(new URL(`alike/${a.with}`, import.meta.url)), dir, { recursive: true });
+  if (a.with) cpSync(fileURLToPath(new URL(`alike/${a.with}`, GAMES)), dir, { recursive: true });
   for (const [file, from, to] of a.change ?? []) {
     const text = readFileSync(join(dir, file), 'utf8');
     if (text.split(from).length !== 2) throw new Error(`${a.game} ${a.way}: '${from}' is ${text.split(from).length - 1} times in ${file}`);
