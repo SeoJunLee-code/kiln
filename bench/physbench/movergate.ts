@@ -31,7 +31,8 @@ await loadBackend(physics);
 
 const ONE = 65536;
 const val = (w: World, name: string, comp: string, field: string): number => ((w.get(w.ids.get(name)!, comp)?.[field] as number | undefined) ?? 0) / ONE;
-const angle = (w: World, name: string): number => 2 * Math.atan2(val(w, name, 'quat', 'z'), val(w, name, 'quat', 'w') || 1);
+// (A crate turned exactly half round has w = 0: `w || 1` took it for one stood on its end, and one in four of the "deep" rooms was none.)
+const angle = (w: World, name: string): number => { const q = w.get(w.ids.get(name)!, 'quat'); return q ? 2 * Math.atan2(q.z as number, q.w as number) : 0; };
 const random = (at: number) => (): number => (at = (Math.imul(at, 1103515245) + 12345) >>> 0) / 4294967296;
 const room = (g: number): string => `world gravity=0,${g} physics=${physics}\nentity map\n  pos 0 0\n  tiles\n    ${'#'.repeat(20)}\n${`    #${'.'.repeat(18)}#\n`.repeat(8)}    ${'#'.repeat(20)}\n`;
 /** Puts (a mover set down without a speed) that left it more than 0.0078 inside a rigid box, over all runs of a part: no rule should do it. */

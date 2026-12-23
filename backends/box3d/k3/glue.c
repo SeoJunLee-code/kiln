@@ -351,6 +351,9 @@ K3 void k3_world_step( int w, float dt, int substeps )
 	// move, and its slot still holds it.
 	b3KilnMoved = kilnMoved;
 	stepping = world;
+	// More sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count (k3_world_create: 45 Hz at 4).
+	if ( substeps != 4 )
+		b3World_SetContactTuning( world->id, 11.25f * substeps, 10.0f, 3.0f );
 	b3World_Step( world->id, dt, substeps );
 	// One that fell asleep in this step is read again: asleep, it has no speed.
 	b3BodyEvents ev = b3World_GetBodyEvents( world->id );
@@ -499,6 +502,42 @@ K3 void k3_body_destroy( int h )
 	pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, h & LOCAL_MASK );
 }
 
+/** What the next k3_body_filter gives a body, and what a cast is made as: Box3D's category (one bit: the group it is
+ * in) and mask (the groups it meets). The host puts Box3D's defaults back after each use. */
+static uint64_t filterCategory = B3_DEFAULT_CATEGORY_BITS, filterMask = B3_DEFAULT_MASK_BITS;
+
+K3 void k3_filter( int categoryLow, int categoryHigh, int maskLow, int maskHigh )
+{
+	filterCategory = (uint64_t)(uint32_t)categoryLow | (uint64_t)(uint32_t)categoryHigh << 32;
+	filterMask = (uint64_t)(uint32_t)maskLow | (uint64_t)(uint32_t)maskHigh << 32;
+}
+
+/** Gives every shape of the body the filter of k3_filter. What touched it is woken first: a body asleep on something
+ * that no longer holds it has to fall. */
+K3 void k3_body_filter( int h )
+{
+	b3BodyId id = idOf( h );
+	int touching = b3Body_GetContactCapacity( id ), count = b3Body_GetShapeCount( id );
+	b3ContactData* data = malloc( sizeof( b3ContactData ) * (size_t)( touching + 1 ) );
+	touching = b3Body_GetContactData( id, data, touching );
+	for ( int k = 0; k < touching; ++k )
+	{
+		b3Body_SetAwake( b3Shape_GetBody( data[k].shapeIdA ), true );
+		b3Body_SetAwake( b3Shape_GetBody( data[k].shapeIdB ), true );
+	}
+	free( data );
+	b3ShapeId* shapes = malloc( sizeof( b3ShapeId ) * (size_t)( count + 1 ) );
+	count = b3Body_GetShapes( id, shapes, count );
+	for ( int k = 0; k < count; ++k )
+	{
+		b3Filter filter = b3Shape_GetFilter( shapes[k] );
+		filter.categoryBits = filterCategory;
+		filter.maskBits = filterMask;
+		b3Shape_SetFilter( shapes[k], filter, true );
+	}
+	free( shapes );
+}
+
 static b3ShapeDef shapeDef( float density, float friction, float bounce )
 {
 	b3ShapeDef sd = b3DefaultShapeDef();
@@ -605,12 +644,14 @@ K3 void k3_body_impulse( int h, float ix, float iy, float iz, float px, float py
 /**
  * The body's touching contacts into the scratch buffer, 8 values each: the handle of A, of B, the body type of A, of
  * B (0 static, 1 kinematic, 2 dynamic), the normal (A to B) and the sum of the normal impulses of all its points.
+ * After the last of them, how far the deepest point of any is in (0 or more).
  */
 K3 int k3_body_contacts( int h )
 {
 	int w = h >> HANDLE_BITS;
 	b3ContactData data[56];
 	int n = b3Body_GetContactData( idOf( h ), data, 56 ), k = 0;
+	float deep = 0.0f;
 	for ( int i = 0; i < n && k < 63; ++i )
 	{
 		b3BodyId a = b3Shape_GetBody( data[i].shapeIdA ), b = b3Shape_GetBody( data[i].shapeIdB );
@@ -619,7 +660,10 @@ K3 int k3_body_contacts( int h )
 			const b3Manifold* man = data[i].manifolds + m;
 			float sum = 0.0f;
 			for ( int p = 0; p < man->pointCount; ++p )
+			{
 				sum += man->points[p].totalNormalImpulse;
+				deep = -man->points[p].separation > deep ? -man->points[p].separation : deep;
+			}
 			double* o = scratch + 8 * k++;
 			o[0] = (double)handleOf( w, a );
 			o[1] = (double)handleOf( w, b );
@@ -629,6 +673,7 @@ K3 int k3_body_contacts( int h )
 			o[7] = sum;
 		}
 	}
+	scratch[8 * k] = deep;
 	return k;
 }
 
@@ -715,13 +760,66 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 	b3ShapeProxy proxy = { pts, 8, 0.0f };
 	double way = sqrt( (double)tx * tx + (double)ty * ty + (double)tz * tz );
 	Cast c = { w, 0, 256, dx, dy, dz, ox, oy, oz, hx, hy, hz, round && way > 0.0 ? 2.0 * B3_LINEAR_SLOP / way : 0.0 };
-	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, b3DefaultQueryFilter(), castHit, &c );
+	b3QueryFilter filter = b3DefaultQueryFilter();
+	filter.categoryBits = filterCategory;
+	filter.maskBits = filterMask;
+	b3World_CastShape( worlds[w].id, (b3Pos){ ox, oy, oz }, &proxy, (b3Vec3){ tx, ty, tz }, filter, castHit, &c );
 	return c.count;
 }
 
 
 // ---- Meshes (a fixed body's triangles) ---------------------------------------------------------------------------
 // Box3D keeps a pointer to the mesh it is given, so meshes live as long as the module: a scene has few.
+
+static int byEdge( const void* a, const void* b )
+{
+	uint64_t x = *(const uint64_t*)a, y = *(const uint64_t*)b;
+	return ( x > y ) - ( x < y );
+}
+
+/** Whether some edge of the mesh belongs to one triangle alone: a sheet, not the skin of a solid. */
+static bool isSheet( const b3MeshData* mesh )
+{
+	const b3MeshTriangle* triangles = b3GetMeshTriangles( mesh );
+	int count = 3 * mesh->triangleCount;
+	uint64_t* edges = malloc( sizeof( uint64_t ) * (size_t)count );
+	for ( int i = 0; i < mesh->triangleCount; ++i )
+	{
+		int v[3] = { triangles[i].index1, triangles[i].index2, triangles[i].index3 };
+		for ( int k = 0; k < 3; ++k )
+		{
+			uint32_t a = (uint32_t)v[k], b = (uint32_t)v[( k + 1 ) % 3];
+			edges[3 * i + k] = a < b ? (uint64_t)a << 32 | b : (uint64_t)b << 32 | a;
+		}
+	}
+	qsort( edges, (size_t)count, sizeof( uint64_t ), byEdge );
+	bool sheet = false;
+	for ( int i = 0; i < count && !sheet; )
+	{
+		int n = 1;
+		while ( i + n < count && edges[i + n] == edges[i] )
+			n += 1;
+		sheet = n == 1;
+		i += n;
+	}
+	free( edges );
+	return sheet;
+}
+
+/** Whether the triangles of a closed mesh face inwards: the volume they enclose, signed, is under 0. */
+static bool insideOut( const b3MeshData* mesh )
+{
+	const b3MeshTriangle* triangles = b3GetMeshTriangles( mesh );
+	const b3Vec3* points = b3GetMeshVertices( mesh );
+	double sum = 0.0;
+	for ( int i = 0; i < mesh->triangleCount; ++i )
+	{
+		// From a corner of the mesh, so that one far from the origin loses nothing by it.
+		b3Vec3 a = b3Sub( points[triangles[i].index1], points[0] ), b = b3Sub( points[triangles[i].index2], points[0] ), c = b3Sub( points[triangles[i].index3], points[0] );
+		sum += b3Dot( a, b3Cross( b, c ) );
+	}
+	return sum < 0.0;
+}
 
 /** A triangle mesh of `vertexCount` points (x, y, z float32 at `vertices`) and `triangleCount` triangles (three int32
  * corner indices each at `indices`) as the shape of body h. 0 when the mesh could not be made. */
@@ -733,11 +831,35 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 	def.indices = (int32_t*)indices;
 	def.vertexCount = vertexCount;
 	def.triangleCount = triangleCount;
+	// What touches the edge between two faces that lie flat, or bend inwards, is not to be stopped by it: a ball over a floor of triangles was
+	// thrown off at every one. A model's file has a corner once for each face that is shaded apart: those are one corner here.
+	def.identifyEdges = true;
+	def.weldVertices = true;
+	def.weldTolerance = 1.0e-4f;
 	b3MeshData* mesh = b3CreateMesh( &def, NULL, 0 );
 	if ( mesh == NULL )
 		return 0;
 	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
+	bool sheet = isSheet( mesh );
+	// The skin of a solid saved inside out is drawn as any other, and let everything in.
+	if ( sheet == false && insideOut( mesh ) )
+	{
+		b3DestroyMesh( mesh );
+		def.clockWiseWinding = true;
+		mesh = b3CreateMesh( &def, NULL, 0 );
+		if ( mesh == NULL )
+			return 0;
+	}
 	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	// Box3D's triangles stop what comes at their front alone. A sheet (a bowl, a piece of ground) has no inside to say which that is, and what
+	// came at the other side fell through: it is put in once more the other way about.
+	if ( sheet )
+	{
+		def.clockWiseWinding = true;
+		b3MeshData* back = b3CreateMesh( &def, NULL, 0 );
+		if ( back != NULL )
+			b3CreateMeshShape( idOf( h ), &sd, back, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	}
 	return 1;
 }
 

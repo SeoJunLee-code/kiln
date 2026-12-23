@@ -2,7 +2,7 @@ import type { Diag, Scene } from './scene.ts';
 import type { Clip } from './clips.ts';
 import { clipsOf } from './clips.ts';
 import { paintOf, suggest } from './scene.ts';
-import { fmtFx, parseFx } from './fx.ts';
+import { ONE, fmtFx, parseFx } from './fx.ts';
 import { INPUTS, refsOf } from './sim.ts';
 import { registry } from './world.ts';
 import { lapOf } from './expect.ts';
@@ -376,9 +376,24 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     // One-way platforms and a pause menu (the parts `oneway` and `pause`).
     const ow = w.get(id, 'oneway');
     if (ow && !(tl ? ow.chars : w.has(id, 'solid'))) warn('K369', tl ? `'oneway' on '${name}' names no characters, so none of its tiles is one-way` : `'oneway' on '${name}', which is not solid, does nothing`, tl ? `e.g. oneway chars=- (the tiles that block only from above)` : `add solid to '${name}'`);
-    // Box2D and Box3D cannot keep a rigid body apart from what it goes through yet: the run stops (src/rigid.ts).
-    if (w.has(id, 'rigid') && (w.physics === 'box2d' || w.physics === 'box3d') && (w.has(id, 'pass') || w.query('pass').some((o) => refsOf(w.get(o, 'pass')!.what as string).some((r) => w.match(r).includes(id))))) {
-      warn('K387', `'${name}' is rigid and ${w.has(id, 'pass') ? 'has pass' : 'a pass lists it'}, which physics=${w.physics} cannot do yet: the run stops there`, 'write physics=rapier on the world line, or drop the pass (movers, solids and tiles can have it on any backend)');
+    // Ice and trampolines (the part `surface`): what it does nothing on, and whom it does not move.
+    const sf = w.get(id, 'surface');
+    if (sf) {
+      const at = `'surface' on '${name}'`, solid = ((tl?.solid as string | undefined) ?? '') + ((w.get(id, 'oneway')?.chars as string | undefined) ?? ''), chars = sf.chars as string;
+      if (w.has(id, 'rigid')) warn('K390', `${at}, which is rigid, does nothing`, 'a rigid body has its own: rigid friction= bounce=');
+      else if (!tl && !w.has(id, 'solid')) warn('K390', `${at}, which is not solid, does nothing`, `put it on the solid or the tiles that '${name}' meets`);
+      else if (chars && !tl) warn('K390', `${at} names characters, and '${name}' has no tiles`, 'drop chars=');
+      else if (tl && [...chars].some((c) => !solid.includes(c))) warn('K390', `${at} is for '${[...chars].find((c) => !solid.includes(c))}', which its tiles do not have as solid`, `tiles solid=${tl.solid}${[...chars].filter((c) => !solid.includes(c)).join('')}`);
+      if ((sf.friction as number) < 0 || (sf.bounce as number) < 0 || (sf.bounce as number) > ONE) warn('K390', `${at}: friction is 0 or more, bounce from 0 to 1 (above 1 every landing is faster than the last)`, 'ice: friction=0.05. A trampoline: bounce=0.9');
+      if (tl && chars && w.physics === 'rapier' && w.query('rigid').length && [...solid].some((c) => !chars.includes(c) && (tl.rows as string).includes(c))) warn('K390', `${at}: on physics=rapier a rigid body is jolted where these tiles meet the others, and comes to rest nearer or farther than it should`, 'leave out physics= (Box2D and Box3D carry it over better)');
+      if ((sf.friction as number) < ONE / 2) {
+        const keys = w.query('ctrl', 'vel').filter((m) => !w.has(m, 'rigid')), stiff = keys.find((m) => !w.has(m, 'body') || !(w.gy > 0));
+        if (stiff !== undefined) warn('K390', `${at}: '${w.names[stiff]}' does not slide on it, as ${w.gy > 0 ? 'it has no body' : 'no gravity pulls it down (y)'}`, w.gy > 0 ? `add body to '${w.names[stiff]}'` : 'slippery ground is for games with gravity; without, a script sets vel');
+        else if (keys.length && (w.has(id, 'poly') || w.has(id, 'rot') || w.has(id, 'quat'))) warn('K390', `${at}, a slope: '${w.names[keys[0]]}' is slow to start and stop there, but does not slide down it by itself (a rigid body does)`, 'to throw it down: a script, or a rigid hero with drive');
+      }
+    }
+    if (w.has(id, 'solid') && !w.has(id, 'vel') && !w.has(id, 'rigid') && !w.has(id, 'push')) for (const c of ['bounce', 'friction']) {
+      if (w.has(id, c)) warn('K390', `'${c}' on '${name}', a solid that stands still, does nothing: it is for what moves`, c === 'bounce' ? 'a trampoline: surface bounce=0.9' : 'ice: surface friction=0.05');
     }
     if (w.has(id, 'blocked')) {
       if (w.ids.has('none')) warn('K389', `blocked on '${name}': an expect reads none as nothing in the way, and an entity here is called none`, 'give that entity another name');

@@ -35,7 +35,11 @@ function thick(key: number, d: BodyDesc): void {
   if (d.hull || d.shape === 'box') {
     d.density *= d.half[2] / DEEP;
     d.half[2] = DEEP;
-    for (const at of d.hull ?? []) for (let i = 2; i < at.length; i += 3) at[i] = at[i] < 0 ? -DEEP : DEEP;
+    for (const at of d.hull ?? []) for (let i = 2; i < at.length; i += 3) {
+      at[i] = at[i] < 0 ? -DEEP : DEEP;
+      // The edge of a tile map's ice (src/rigid.ts `lay`; a tile's key is below 0): on a long thin hull Rapier's contacts come out wrong.
+      /*surface*/if (key < 0) at[i] /= 64;/*/surface*/
+    }
   }
   if (d.kind !== 'dynamic') return;
   d.flat = true;
