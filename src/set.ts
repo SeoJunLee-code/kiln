@@ -39,7 +39,9 @@ function values(def: CompDef, toks: string[], line: number, file: string, diags:
   const data: Comp = {};
   let n = 0, bad = false;
   const usage = `${def.name} ${def.fields.map((f) => (f.def === undefined ? f.name : `[${f.name}]`)).join(' ')}`;
-  for (const t of toks) {
+  // `pos x=4.4,z=5.4` is `pos x=4.4 z=5.4`, where the comma cannot be the value's own: x is a number.
+  const apart = (t: string): string[] => (/^(fx|int)$/.test(def.fields.find((f) => t.startsWith(`${f.name}=`))?.type ?? '') ? t.split(/,(?=[a-z]\w*=)/i) : [t]);
+  for (const t of toks.flatMap(apart)) {
     const eq = t.indexOf('=');
     let field = eq > 0 ? def.fields.find((f) => f.name === t.slice(0, eq)) : undefined;
     let val = t;
@@ -63,7 +65,8 @@ function values(def: CompDef, toks: string[], line: number, file: string, diags:
 /** Read set lines. Every line is checked, and every fault is reported, before anything runs. */
 export function parseSets(text: string, file = 'set'): { sets: SetLine[]; diags: SetDiag[] } {
   const sets: SetLine[] = [], diags: SetDiag[] = [];
-  text.split(/\r?\n|;/).forEach((raw, i) => {
+  // A `;` parts two lines where a TICK and a name come after it: one inside a value (`path=6,20;6,6`) is the value's.
+  text.split(/\r?\n|;(?=\s*(?:\d+[ \t]+[A-Za-z_]|#|;|\r?\n|$))/).forEach((raw, i) => {
     // A comment as in a scene file: '#' that is not a #tag and not a value (glyph=#).
     const line = i + 1, tok = raw.replace(/(?<!=)#(?![\w-]).*$/, '').trim().split(/\s+/).filter(Boolean);
     if (!tok.length) return;

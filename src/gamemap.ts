@@ -4,9 +4,9 @@
 // that define it and the lines that use it, in every scene, script and input of the folder.
 // It reads text only; it runs nothing.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
-const ASSET = /[\w./-]+\.(png|svg|jpe?g|webp|wav|mp3|ogg|obj|glb|gltf)\b/g;
+const ASSET = /[\w./-]+\.(png|svg|jpe?g|webp|wav|mp3|ogg|obj|glb|gltf|gdshader)\b/g;
 const FIRST = ['main', 'menu', 'title', 'start', 'level1', 'game'];
 
 export interface SceneInfo {
@@ -87,6 +87,37 @@ export function sceneOf(target: string): string {
   if (s.error) throw new Error(s.error);
   if (!s.scene) throw new Error(`no .kiln scene in ${target}`);
   return join(target, s.scene);
+}
+
+const hasScenes = (dir: string): boolean => { try { return readdirSync(dir).some((f) => f.endsWith('.kiln')); } catch { return false; } };
+
+/** The folders right inside `dir` that have scenes, as named from here. */
+export function gamesBelow(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules' && hasScenes(join(dir, d.name)))
+      .map((d) => relative(process.cwd(), join(dir, d.name)).split(sep).join('/') || d.name).sort();
+  } catch { return []; }
+}
+
+/**
+ * The game meant where `file` was left out, or names nothing here: this folder when it has scenes, else the one folder in it
+ * that does (./game, where `new` was told to put it). `writes`: the paths an apply writes; it is that folder's apply only when
+ * each is plainly of that game. Undefined: `file` stands as it is.
+ */
+export function gameHere(file?: string, writes?: string[]): string | undefined {
+  const none = file === undefined || file === '.' || file === './';
+  if (!none && existsSync(file)) return undefined;
+  if (hasScenes('.')) {
+    if (none) return file === undefined && !writes ? '.' : undefined;
+    // game/main.kiln, asked for from inside game.
+    const inner = file.replace(/^\.\//, '').split('/');
+    return inner.length > 1 && inner[0] === basename(process.cwd()) && existsSync(inner.slice(1).join('/')) ? inner.slice(1).join('/') : undefined;
+  }
+  const below = gamesBelow('.');
+  if (below.length !== 1) return undefined;
+  const [game] = below;
+  if (!none) return existsSync(join(game, file)) || writes?.includes(`${game}/${file}`) ? `${game}/${file.replace(/^\.\//, '')}` : undefined;
+  return !writes || writes.every((p) => p.startsWith(`${game}/`) || existsSync(join(game, p)) || (!p.includes('/') && !existsSync(p))) ? game : undefined;
 }
 
 /** Files of the folder (and its subfolders, two levels) that are game text. */

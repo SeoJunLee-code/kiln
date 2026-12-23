@@ -394,6 +394,7 @@ if (cmd === 'mcp') {
   process.stdout.write(r.text);
   process.exitCode = r.code;
 } else if (cmd === 'look' && rest[0] && !rest[0].startsWith('--')) {
+  if (rest.includes('--ticks')) rest[rest.indexOf('--ticks')] = '--tick';
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
   const size = /^(\d+)x(\d+)$/.exec(flag('--size') ?? '960x600');
   const tick = flag('--tick') ?? '0';
@@ -420,11 +421,29 @@ if (cmd === 'mcp') {
     console.log((e as Error).message.startsWith('E ') ? (e as Error).message : `E K004 ${(e as Error).message}`);
     process.exitCode = 2;
   }
-} else if (!COMMANDS.includes(cmd) || (cmd !== 'schema' && cmd !== 'guide' && (!rest[0] || rest[0].startsWith('--')))) {
-  process.stdout.write(HELP);
-  process.exitCode = cmd ? 2 : 0;
+} else if (!COMMANDS.includes(cmd) || cmd === 'new' || rest.includes('--help')) {
+  // A name that is none of them is told so in a line, not with the 17,000 characters of the whole list.
+  const { only } = await import('./scene.ts'), names = [...new Set([...HELP.matchAll(/^  ([a-z]+) /gm)].map((m) => m[1]))];
+  const wrong = cmd && !names.includes(cmd) && !/^(-|help$)/.test(cmd), near = wrong ? only(cmd, names) : undefined;
+  process.stdout.write(wrong ? `E K003 unknown command '${cmd}' (hint: ${near ? `did you mean '${near}'?` : `there are: ${names.join(' ')};`} kiln help says what each does)\n` : HELP);
+  process.exitCode = cmd && cmd !== 'help' && cmd !== '--help' && cmd !== '-h' && !rest.includes('--help') ? 2 : 0;
 } else {
-  const a: CmdArgs = {};
+  const a: CmdArgs = {}, { noted, optionMeant } = await import('./mcpargs.ts'), notes: string[] = [];
+  const OPTIONS = ['--input', '--trace', '--out', '--before', '--edition', '--ticks', '--watch', '--at', '--code', '--against', '--focus', '--solve', '--preview', '--undo', '--keep', '--set', '--json', '--save', '--spec', '--step', '--min', '--max', '--write', '--seen', '--rounds', '--max-states', '--budget', '--runs', '--case', '--threads', '--cuts', '--rewind', '--seed', '--view', '--top', '--observe', '--events', '--follow', ...(cmd === 'schema' ? ['--fields'] : [])];
+  // `--ticks=5` is `--ticks 5`, and an option called by another name is that option.
+  for (let i = 0; i < rest.length; i++) {
+    const cut = /^(--[\w-]+)=(.*)$/s.exec(rest[i]);
+    if (cut) rest.splice(i, 1, cut[1], cut[2]);
+    if (!rest[i].startsWith('--') || OPTIONS.includes(rest[i])) continue;
+    const to = optionMeant(rest[i], OPTIONS);
+    if (to) { notes.push(`${rest[i]} read as ${to}`); rest[i] = to; }
+  }
+  // No scene and no folder: the game that is here, or in the one folder here that has scenes.
+  if (cmd !== 'schema' && cmd !== 'guide' && (!rest[0] || rest[0].startsWith('--') || !existsSync(rest[0]))) {
+    const { gameHere } = await import('./gamemap.ts'), none = !rest[0] || rest[0].startsWith('--'), at = gameHere(none ? undefined : rest[0], cmd === 'apply' ? [] : undefined);
+    if (at !== undefined && !(cmd === 'apply' && none)) { if (at !== '.') notes.push(`${none ? 'no scene given' : rest[0]}: read as ${at}`); rest.splice(0, none ? 0 : 1, at); }
+    else if (none && cmd !== 'apply') { console.log(`E K002 ${cmd} needs a scene or a game folder (hint: kiln ${cmd} game/main.kiln)`); process.exit(2); }
+  }
   let fields: string | undefined, json = false;
   for (let i = 0; i < rest.length; i++) {
     const k = rest[i];
@@ -433,7 +452,7 @@ if (cmd === 'mcp') {
     if (!k.startsWith('--')) {
       // profile GAME.kiln INPUT: the input may follow the scene without --input.
       if (a.file === undefined) a.file = k;
-      else if (cmd === 'profile' || cmd === 'synctest') a.inputFile ??= k;
+      else if (cmd === 'profile' || cmd === 'synctest' || /\.input$/.test(k)) a.inputFile ??= k;
       else if (cmd === 'tune') a.what ??= k;
       else if (cmd === 'schema') a.focus ??= k;
     }
@@ -482,13 +501,18 @@ if (cmd === 'mcp') {
       a.seed = +rest[i];
     }
     else if (k === '--view' || k === '--top' || k === '--observe' || k === '--events' || k === '--follow') a[k.slice(2) as 'view' | 'top' | 'observe' | 'events' | 'follow'] = true;
-    else { console.log(`E K002 unknown option '${k}'`); process.exit(2); }
+    else {
+      const near = (await import('./scene.ts')).only(k.slice(2), OPTIONS.map((o) => o.slice(2))), to = near && `--${near}`;
+      console.log(`E K002 unknown option '${k}'${to ? ` (hint: did you mean '${to}'? kiln ${[cmd, ...rest].map((x) => (x === k ? to : /^[\w./:=,-]+$/.test(x) ? x : JSON.stringify(x))).join(' ')})` : ` (hint: ${cmd} takes, among others, ${OPTIONS.slice(0, 1).concat('--ticks', '--watch', '--at', '--set').join(' ')}; kiln help lists all)`}`);
+      process.exit(2);
+    }
   }
   if (cmd === 'guide') { a.topic = a.file; a.file = undefined; }
   if (fields !== undefined) a.focus = `${a.focus ?? ''}.${fields}`;
   if (json) a.nears = [];
   if (cmd === 'test' || cmd === 'done' || cmd === 'apply') a.why = true;
   const r = await command(cmd, a);
+  if (notes.length) r.text = noted(cmd, r.text, `note: ${notes.join(', ')}`);
   process.stdout.write(json ? `${JSON.stringify({ cmd, ok: r.code === 0, code: r.code, near: [...new Map(a.nears!.map((n) => [JSON.stringify(n), n])).values()], text: r.text })}\n` : r.text);
   process.exitCode = r.code;
 }

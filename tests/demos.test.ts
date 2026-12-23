@@ -1,6 +1,6 @@
 // The three Lite demos (docs/DEMOS.md), rebuilt with new assets in proof/demos/: each passes its
 // expects with its recorded input, needs nothing above Lite, ends where it ended when it was made
-// (the hashes below, checked on every OS CI runs), and is won by `solve` from nothing.
+// (the hashes below, checked on every OS CI runs), and is won by `solve` from nothing. The rest are rebuilt demos of Godot's.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
@@ -61,6 +61,10 @@ const DEMOS: { name: string; play: string[]; solve: { stepTicks?: number; maxSta
       'test_jump.single.input ok tick=120 hash=ff6d9f01 passed=2 failed=0',
     ],
   },
+  // Shaders of the game's own (tests/shader.test.ts holds how they are drawn): nothing to win, a recorded run each.
+  { name: 'spriteshaders', play: [], solve: {}, found: {}, lines: ['sprites.kiln ok tick=200 hash=287137d0 passed=4 failed=0'] },
+  { name: 'screenshaders', play: [], solve: {}, found: {}, lines: ['screen.kiln ok tick=120 hash=6454c998 passed=3 failed=0'] },
+  { name: 'skyshaders', play: [], solve: {}, found: {}, lines: ['sky.kiln ok tick=200 hash=4501a491 passed=4 failed=0'] },
 ];
 
 for (const d of DEMOS) {
