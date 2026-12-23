@@ -669,12 +669,12 @@ entity map
 One spawned prefab keeps its name (hero); more are numbered (coin1, coin2): use a #tag.
 
 EXPECT  A, B: entity names or #tags; N: a tick
-expect reach A B by N    A overlaps B by tick N
+expect reach A B by N    A overlaps B by N
 expect never A B         A never overlaps B
 expect gone A by N       A (every #tag) was despawned
 expect event NAME by N   NAME emitted; NAME of WHO: by WHO
-expect count NAME OP VALUE at N   how many by tick N
-expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"
+expect count NAME OP VALUE at N   how many by N
+expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"; A.pos.x - B.pos.x == 8
 # check 5  above expects: check 5 of SPEC.md or CHECKS.md (guide checks)
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
@@ -682,7 +682,7 @@ INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter;
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
-test   judge expects (--input FILE). A folder: each scene with NAME.input, then
+test   judge expects, with NAME.input. A folder: each scene, then
        each NAME.CASE.input (its own expects). --follow: on into the scene a load:
        opens (one input: guide levels). --before REV|OLD.kiln (also run): first tick it differs
 run    no judging; --ticks N
@@ -725,6 +725,45 @@ WORKFLOW  (guide recipes: tested games to copy)
 SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
 `;
 }
+
+/** One section of the core guide, by the capitals it starts with. */
+export function section(name: string): string {
+  const lines = guideText().split('\n'), from = lines.findIndex((l) => new RegExp(`^${name}\\b`).test(l)), to = lines.findIndex((l, i) => i > from && !lines[i - 1] && /^[A-Z]{4}/.test(l));
+  return lines.slice(from, to < 0 ? undefined : to).join('\n').trimEnd();
+}
+
+/**
+ * What an agent calls a part of the manual that has another name, and what answers it: a section of the core guide (in
+ * capitals) or a topic. The first line was asked for in recorded runs, all of them refused then (expect 5 times, test 3,
+ * input 2, and scene, start, entry, solve, camera, car, race once: docs/EXP-ENGINEWASTE-2026-12-23.ko.md); who asked for expect or
+ * test asked for `checks` next, so they get it at once. A component's name (camera, race) needs no line here, nor does a command's (solve).
+ */
+const CHECKS = ['EXPECT', 'INPUT', 'checks'];
+const ALSO: Record<string, string[]> = {
+  expect: CHECKS, test: CHECKS, input: ['INPUT'], scene: ['SCENE'], start: ['SCENE'], entry: ['SCENE'],
+  testing: CHECKS, assert: CHECKS, check: ['checks'], key: ['INPUT'], keyboard: ['INPUT'], mouse: ['INPUT'], pointer: ['INPUT'], tap: ['INPUT'],
+  world: ['SCENE'], entity: ['SCENE'], prefab: ['SCENE'], syntax: ['SCENE'], format: ['SCENE'], tile: ['TILES'], tilemap: ['TILES'],
+  component: ['COMPONENTS'], command: ['COMMANDS'], cli: ['COMMANDS'], output: ['OUTPUT'], error: ['OUTPUT'], workflow: ['WORKFLOW'],
+  music: ['audio'], hud: ['ui'], text: ['ui'], gamepad: ['pad'], controller: ['pad'], collision: ['shapes'], slope: ['shapes'], jump: ['platform'], platformer: ['platform'],
+  multiplayer: ['net'], network: ['net'], online: ['net'], pathfinding: ['nav'], ai: ['nav'], raycast: ['rays'], model: ['3d'], mesh: ['3d'], lighting: ['3d'],
+  api: ['script'], code: ['script'], ts: ['script'], typescript: ['script'], image: ['art'], svg: ['art'], recipe: ['recipes'], example: ['recipes'], proof: ['prove'],
+};
+
+/** The parts of the manual `topic` means when no topic has that name, by the names `guide` answers to; undefined when it means none. */
+export function meantTopic(topic: string): string[] | undefined {
+  const name = topic.trim().toLowerCase().replace(/^(guide|kiln)[ /]/, ''), names = [name, name.replace(/s$/, ''), `${name}s`];
+  for (const n of names) {
+    if (Object.hasOwn(TOPICS, n) || n === 'recipes') return [n];
+    if (Object.hasOwn(ALSO, n)) return ALSO[n];
+    const def = registry.get(n);
+    if (def) return [def.topic ?? 'COMPONENTS'];
+  }
+  return new RegExp(`^${name.replace(/\W/g, '.')} `, 'm').test(section('COMMANDS')) ? ['COMMANDS'] : undefined;
+}
+
+/** Those parts as one text; the first line says what was read as what. */
+export const partsText = (topic: string, parts: string[]): string =>
+  `(no topic '${topic}': this is ${parts.map((p) => (/[A-Z]{4}/.test(p) ? `${p} of the guide` : `guide ${p}`)).join(', ')})\n${parts.map((p) => (p === 'recipes' ? recipesText() : /[A-Z]{4}/.test(p) ? `${section(p)}\n` : topicText(p))).join('\n')}`;
 
 /** The engine's examples folder: every scene in it passes its checks in CI (examples/HASHES, images). */
 const EXAMPLES = new URL('../examples/', import.meta.url);

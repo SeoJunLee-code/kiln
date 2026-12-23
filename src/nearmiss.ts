@@ -14,7 +14,7 @@
 //   opening  one between two solids, on the way to the goal, up to a quarter of a unit too small.
 // Not compared: != by amount, text fields, and an event no trigger's box is behind (its tick is).
 
-import { evalTick, gap, heard } from './expect.ts';
+import { evalTick, gap, heard, reading } from './expect.ts';
 import type { Expect } from './expect.ts';
 import { ONE, fmtFx } from './fx.ts';
 import { freeLink } from './physics.ts';
@@ -74,10 +74,10 @@ const HOLDS: Record<string, (d: number) => boolean> = { '<': (d) => d < 0, '<=':
 /** What an at or count line reads now; undefined: nothing, or text. */
 function value(w: World, e: Expect): number | undefined {
   if (e.kind === 'count') return w.events.filter((x) => heard(e, x)).length;
-  const id = w.match(e.path[0])[0], v = id === undefined ? undefined : w.get(id, e.path[1])?.[e.path[2]];
+  const v = reading(w, e);
   return typeof v === 'number' ? v : undefined;
 }
-const isFx = (e: Expect): boolean => e.kind === 'at' && registry.get(e.path[1])?.fields.find((f) => f.name === e.path[2])?.type === 'fx';
+const isFx = (e: Expect): boolean => e.kind === 'at' && (e.sum !== undefined || registry.get(e.path[1])?.fields.find((f) => f.name === e.path[2])?.type === 'fx');
 
 /**
  * An opening between two solids that `who` stands at, on the way to `what`, and is a little too

@@ -328,7 +328,9 @@ export function parseScene(text: string, file = 'scene'): Scene {
         expects.push({ line, text: expectWords(body).slice(1).join(' ') });
       } else {
         err('K108', line, `unknown directive '${tok[0]}'`,
-          registry.has(tok[0]) ? 'components must be indented under an entity' : tok[0] === 'kiln' ? `'kiln N' must be the first line that is not blank or a comment` : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state', 'kiln']));
+          registry.has(tok[0]) ? 'components must be indented under an entity' : tok[0] === 'kiln' ? `'kiln N' must be the first line that is not blank or a comment` : suggest(tok[0], ['entity', 'prefab', 'world', 'expect', 'use', 'state', 'kiln'])
+          // Before any entity (`sky` under the world line, three recorded games) it is one of its own that is missing.
+          /*play*/, cur < 0 && !curPrefab && registry.has(tok[0]) ? { from: tok[0], to: `entity ${tok[0]}1\n  ${tok[0]}` } : undefined/*/play*/);
       }
       return;
     }
