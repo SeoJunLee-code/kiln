@@ -18,7 +18,9 @@ export class Stage {
   all: Patch[] = [];
   frames = 0;
   private readonly home: string;
-  constructor(game: Installed, home: string, saw?: (p: Picture) => void) { this.game = game; this.home = home; this.saw = saw; }
+  /** Frames more on the title before Enter: a second try at the very same moment would find a game that takes its chances from the clock as unlucky as the first. */
+  private readonly late: number;
+  constructor(game: Installed, home: string, saw?: (p: Picture) => void, late = 0) { this.game = game; this.home = home; this.saw = saw; this.late = late; }
 
   /** Open the game (again: as after closing it) and look. */
   async open(): Promise<void> { await this.close(); this.play = await this.game.open(this.home); this.frames = 0; await this.look(); }
@@ -42,6 +44,7 @@ export class Stage {
   async start(): Promise<void> {
     if (!this.play) await this.open();
     if (!await this.until(() => this.bar('cyan'), 180)) throw new Unreached('no title screen with a cyan bar');
+    if (this.late) await this.wait(this.late);
     await this.press('Enter');
     if (!await this.until(() => !this.bar('cyan'), 90)) throw new Unreached('Enter does not leave the title screen');
     await this.step(4);

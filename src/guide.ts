@@ -599,7 +599,7 @@ TRY  kiln try S --at 60 --code JS runs code in tick 60: its value, what it chang
   rays: {
     about: 'what is between',
     text: `w.ray(from, to, { pass, also }) in a script: the nearest thing that blocks between two places,
-or null. from, to: an entity's id (its middle) or [x, y, z] in fixed-point.
+or null. from, to: an entity's id (its middle) or [x, y, z] in fixed-point; in 2D [x, y].
 Solids, solid tiles and rigid bodies block, by their outline as it stands turned. Movers do not:
   also: '#foe'       meets these besides (names, #tags, joined by commas)
   pass: '#glass,me'  goes through these, as the component pass (guide platform)

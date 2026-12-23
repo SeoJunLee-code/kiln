@@ -47,6 +47,10 @@ export const checks: Check[] = [
     // Two cells to the wall: after three cells' time the player has stood against it for a while.
     await hold(s, 'Up', 3 * CELL); const c = s.picture; await hold(s, 'Up', 30); if (change(c, s.picture) > 0.03) return 'the player walks on through the wall';
     await hold(s, 'Down', 2 * CELL + 90); const d = s.picture; await hold(s, 'Down', 30); if (change(d, s.picture) > 0.03) return 'walking back goes through the wall behind';
+    // How fast: a wall in one colour looks the same from near and far, the red door does not. Seen from 3 metres, then after a third of a second more: its width goes with one over the distance.
+    await s.open(); const w = await begin(s); await w.go(TO_DOOR.slice(0, -1)); await w.turn(0); await s.look(); const wide = (): number => s.of('red')[0]?.w ?? 0, far = wide();
+    await hold(s, 'Up', 20); const near = wide(); if (!far || !near) return 'the way to the door, counted in cells of 40 steps, does not lead to it: the player does not walk 3 metres a second';
+    const pace = 9 * (1 - far / near); if (pace < 2.4 || pace > 3.6) return `the door comes nearer at about ${pace.toFixed(1)} metres a second`;
   } },
   { says: 'walking against a wall at a slant slides along it', async run(s) {
     await begin(s); await hold(s, 'Right', QUARTER / 2); await hold(s, 'Up', 30); const a = s.picture; await hold(s, 'Up', 30);
@@ -59,6 +63,8 @@ export const checks: Check[] = [
     await w.go(TO_KEY.slice(-2)); await s.step(10);
     if (!badge(s)) return 'no yellow square of 30 x 30 at (900, 20) in the cell of the key';
     if (loose(s) > 60) return 'the key is still there';
+    // In its cell the player's eyes are inside it: seen again from two cells away.
+    await w.go([[7, 1], [5, 1]]); await w.turn(0); await s.look(); if (loose(s) > 60) return 'the key is still there, seen from two cells away';
   } },
   { says: 'the red door is a wall without the key', async run(s) {
     const w = await begin(s); await w.go(TO_DOOR.slice(0, -1)); await w.turn(0); await s.look();
@@ -77,3 +83,9 @@ export const checks: Check[] = [
     await new Walker(s).go(TO_DOOR.slice(0, 3)); if (s.bar('magenta') || s.bar('cyan')) return 'the new game does not go on';
   } },
 ];
+/** Steps of 1/60 s for one thing the game does: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
+export async function pace(s: Stage): Promise<number> {
+  await begin(s); const a = s.picture; await s.hold('Right'); let gone = false, best = 1, at = 0;
+  for (const began = s.frames; s.frames - began < 300;) { await s.step(4); const c = change(a, s.picture); if (c > 0.3) gone = true; if (gone && c < best) { best = c; at = s.frames - began; } if (gone && best < 0.05 && c > best + 0.1) break; }
+  await s.letGo('Right'); if (!at) throw new Unreached('the view does not come round'); return at;
+}
