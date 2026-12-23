@@ -75,14 +75,15 @@ test('an expect that cannot fail is none', async () => {
 
 test('a request that is written nowhere, one beside the game, and the rows a starter came with', async () => {
   await folder({ 'game.kiln': `${GAME}\nexpect event got by 60\n`, 'game.input': INPUT }, async (dir) => {
-    assert.match((await asked(dir))!.first, /^the request is written nowhere, .* write it into CHECKS\.md/);
+    // No rows to go by: it is not told to copy the request first.
+    assert.equal(await asked(dir), undefined);
     writeFileSync(join(dir, '..', 'SPEC.md'), '1. A coin to walk into.\n2. A score.\n');
     assert.match((await asked(dir))!.first, /^2 of 2 lines of the request \(SPEC\.md\) have no expect .*: 1 "A coin to walk into\.", 2 "A score\."$/);
   });
   const top = mkdtempSync(join(tmpdir(), 'kiln-asked-')), dir = join(top, 'game');
   try {
     newGame(dir, 'runner');
-    assert.match((await asked(dir))!.first, /^CHECKS\.md has only the rows the starter 'runner' came with/);
+    assert.equal(await asked(dir), undefined);
     // The starter's comments number the starter's rows, not the request's.
     writeFileSync(join(top, 'SPEC.md'), '1. A runner in the rain.\n2. Umbrellas to pick up.\n');
     assert.match((await asked(dir))!.first, /^2 of 2 lines of the request \(SPEC\.md\) .* CHECKS\.md and its "# check" comments are the starter 'runner''s/);
@@ -106,4 +107,11 @@ test('a SPEC.md where the command runs is the request of a game in there, and of
     assert.equal(specOf(join('a', 'game')), 'SPEC.md');
     assert.equal(specOf(join(top, 'away', 'a', 'game')), undefined);
   } finally { process.chdir(was); rmSync(top, { recursive: true, force: true }); }
+});
+
+test('done and look say of a 3D scene lit by lamps that a browser without WebGPU shows it near black', async () => {
+  const { lampLit } = await import('../src/look.ts'), scene = (sky: string, lamp = '  light white range=9\n'): string => `entity cam\n  pos 0 0 0\n  eye 0 0 1\n${sky}${lamp}expect at 1 cam.pos.x == 0\n`;
+  assert.match(lampLit(scene('  sky #0b1230 light=0.3\n'))!, /^a browser without WebGPU draws no 'light', .* sky light=0\.3 alone/);
+  for (const well of [scene(''), scene('  sky #0b1230 light=0.9\n'), scene('  sky #0b1230 light=0.3\n', '')]) assert.equal(lampLit(well), undefined);
+  await folder({ 'game.kiln': scene('  sky #0b1230 light=0.3\n') }, async (dir) => assert.match((await command('done', { file: dir })).text, /^dark for some: game\.kiln: a browser without WebGPU/m));
 });

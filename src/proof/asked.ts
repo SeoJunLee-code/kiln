@@ -18,7 +18,6 @@ import type { World } from '../world.ts';
 import { firstInput, open } from './plays.ts';
 import type { Case, Game } from './plays.ts';
 
-const HOW = 'one row for each thing asked for, | # | Do | See |, and "# check N" above the expects that show row N (guide checks)';
 /** Characters of the first line's rows, and how many rows get a hint. */
 const ROOM = 200, HINTS = 3;
 const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 3)}...` : s);
@@ -93,8 +92,9 @@ export async function asked(dir: string): Promise<Asked | undefined> {
   const mine = join(dir, 'CHECKS.md'), own = existsSync(mine) ? readFileSync(mine, 'utf8') : '', from = own ? starterOf(own) : undefined, came = (n: number): boolean => !!from && rowsOf(own).some((r) => +r.slice(1).split('|')[0] === n && from.rows.has(r));
   // The rows a starter came with, word for word, are not the request's.
   const left = checksIn(own).filter((c) => !came(c.n)), file = left.length ? mine : specOf(dir) ?? (own ? mine : undefined), checks: SpecCheck[] = file === undefined ? [] : file === mine ? left : checksIn(readFileSync(file, 'utf8'));
-  if (from && file === mine && !left.length) return { first: `CHECKS.md has only the rows the starter '${from.name}' came with, so nothing says what of the request is not tested: write the request into it, ${HOW}`, more: [] };
-  if (file === undefined || !checks.length) return { first: `the request is written nowhere, so nothing says what is not tested: write it into CHECKS.md, ${HOW}`, more: [] };
+  // Told only where there are rows of the request to go by. To have it copied into CHECKS.md first cost twice as much and found
+  // no more where a starter's expects were there (docs/EXP-ASKED-2026-12-22.ko.md, S1: 50 of 60 against 48).
+  if (file === undefined || !checks.length || (from && file === mine && !left.length)) return undefined;
   const g = open(dir), tags = ofList(tagsOf(dir, [...g.files.keys()]), checks, file === mine ? checks : checksIn(own))[0], played = new Set(g.cases.map((c) => c.from));
   const missing: SpecCheck[] = [], judged: number[] = [];
   for (const c of checks) {

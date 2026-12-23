@@ -356,8 +356,9 @@ still, too small.`,
 sprite mesh=NAME.obj (.gltf, .glb): the box as that model; color=transparent: not drawn.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
-Dusk: sky #0b1230 light=0.3, light orange range=6 on what glows (32 nearest;
-sky lamps=300: 300). WebGPU only: lamps, grading, fogheight, dof=FOCUS.
+Light it by the sky (light=1: day): without WebGPU no light, grading, fogheight or dof is
+drawn. On top: light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
+Dusk (black there): light=0.3.
 First person: hide the player so; entity head: parent player 0 -0.6 0, eye 0 0 0.1.
 A script turns eye.turn (+: left); ahead is x -sin, z -cos (k.sinCos: guide script).
 A character (glTF clips idle run jump):
@@ -373,8 +374,7 @@ entity hero
   sprite mesh=hero.glb
   clip idle fade=0.2
 face turns rot to vel (8 ways; 0: +z, 90: +x), sets the clip (idle=stand
-renames), fading over 0.2 s.
-clip run mix=walk w=0.3: 30% of walk over run.`,
+renames), fading over 0.2 s.`,
   },
   shader: { about: 'your effects: water, outline, sky', text: SHADER_GUIDE },
   effects: { about: 'shaders to copy: outline, dissolve, flash, water, shake, sky', text: EFFECTS_GUIDE },
@@ -716,6 +716,7 @@ function topicIndex(): string {
 export function guideText(): string {
   return `KILN GUIDE
 A scene is a text file, NAME.kiln, run headless: same scene + same input, same result.
+This page is enough for most 2D games. Write the whole game with the first apply, then mend.
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
@@ -732,8 +733,25 @@ Units: 1 = one cell. y grows DOWN (up = smaller y). z: depth, 3D only.
 COMPONENTS
 ${schemaText('').trimEnd()}
 
-MORE COMPONENTS  read \`guide TOPIC\` (MCP: topic=a,b,c at once) before use
-${topicIndex()}
+SCREEN
+2D shows the whole level, or what a camera says: on an entity at 480 270, camera 960 540
+makes a unit a pixel of a 960 x 540 view (x 0 to 960, y 0 to 540). Drawn in this order:
+solids, the rest, what has vel, each as made, words last; sprite layer=1 over all that.
+A label shows {who.comp.field}; Coins:_% the n of a tally on it. pin needs no pos.
+Title, game and end, a scene each; Enter goes on:
+entity start               in title.kiln, and in over.kiln
+  pin center 0 1
+  box 5 1.2
+  sprite color=teal
+  label Enter
+  button start load:game.kiln key=enter
+entity lives               in game.kiln; dead may come from a trigger or w.emit too
+  pin top-left 1 1
+  label Lives_%
+  tally hurt 3 -1 then=dead
+entity over
+  when dead load:over.kiln
+Or one scene, and a script with a mode (SCRIPTS). reset:all as an action begins the scene anew.
 
 TILES  rows under the tiles line, 4 spaces in, a character a cell, '.' empty
 entity map
@@ -743,6 +761,9 @@ entity map
     #@.o#
     #####
 One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
+
+SCRIPTS  for rules components cannot say: use ./file.ts
+${TOPICS.script.text}
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N   A overlaps B by N
@@ -755,31 +776,31 @@ expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"; A.
 
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
+NAME.input is played by test; NAME.CASE.input is another play, with expects of its own in it.
 
 COMMANDS  (CLI: node src/cli.ts CMD SCENE [options]; MCP: tool kiln, cmd=CMD)
+apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact, once), then check + test of folder file=
 check  validate (a folder: every scene); --edition lite: only what runs anywhere
-test   judge expects, with NAME.input. A folder: each scene,
-       each NAME.CASE.input (its own expects). --follow: into the scene a load:
-       opens (guide levels). --before REV|OLD.kiln (also run): first tick it differs
+test   judge expects. --follow: into the scene a load: opens (guide levels). --before REV|OLD.kiln (also run): first tick it differs
 run    no judging; --ticks N
+look   picture: --tick N --input FILE. MCP detail=low (default: changes only) | full | x,y,w,h | text (no browser)
 solve  find an input meeting reach/gone/event, keeping never; --out FILE; --budget S (45); --input FILE: go on from it
+done   check, expects, test, loads, play-through
+play   (CLI) in a browser
+test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
+--events, --watch ball.pos,lives.tally.n [--at 0,60].
+--set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
+Rarer:
+schema components (COMP, COMP.a,b: just those)
 tune   S ball.vel.y --min 0 --max 9: value passing every expect; --write
 vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
-schema components (COMP, COMP.a,b: just those)
-look   picture: --tick N --input FILE. MCP detail=low (default: changes only) | full | x,y,w,h | text (no browser)
-play   (CLI) in a browser
-apply  ONE call per change (MCP): files=[{path,content}], edits=[{path,old,new}] (exact, once), then check + test of folder file=
 diff   --against B.input|B.kiln|REV: first tick two runs part
-done   check, expects, test, loads, play-through
 prove  DIR checks.ts: the spec's screen checks (guide prove)
 map    what uses what; --focus NAME
 fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
 synctest go back, run again: state a rollback loses
 try    S --at 60 --code JS: code in that tick
-test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
---events, --watch ball.pos,lives.tally.n [--at 0,60].
---set "120 ball vel y=-3" (test/run): values at a tick; --save keeps them
 
 OUTPUT
 ok ... / fail ... the last line
@@ -795,7 +816,9 @@ WORKFLOW  (guide recipes: tested games to copy)
    the furthest try: fix the level there.
 3. done.
 
-SCRIPTS  for rules components cannot say: use ./file.ts; read \`guide script\` first.\nbuild runs scripts too (physics backend): build only games you trust.
+MORE  only for what is not above: \`guide TOPIC\` (MCP: topic=a,b,c at once)
+${topicIndex()}
+build runs scripts too (physics backend): build only games you trust.
 `;
 }
 
@@ -817,7 +840,8 @@ const ALSO: Record<string, string[]> = {
   testing: CHECKS, assert: CHECKS, check: ['checks'], key: ['INPUT'], keyboard: ['INPUT'], mouse: ['INPUT'], pointer: ['INPUT'], tap: ['INPUT'],
   world: ['SCENE'], entity: ['SCENE'], prefab: ['SCENE'], syntax: ['SCENE'], format: ['SCENE'], tile: ['TILES'], tilemap: ['TILES'],
   component: ['COMPONENTS'], command: ['COMMANDS'], cli: ['COMMANDS'], output: ['OUTPUT'], error: ['OUTPUT'], workflow: ['WORKFLOW'],
-  music: ['audio'], hud: ['ui'], text: ['ui'], gamepad: ['pad'], controller: ['pad'], collision: ['shapes'], slope: ['shapes'], jump: ['platform'], platformer: ['platform'],
+  camera: ['SCREEN'], pin: ['SCREEN'], label: ['SCREEN'], title: ['SCREEN'], menu: ['SCREEN'], pixel: ['SCREEN'], button: ['SCREEN', 'ui'], timer: ['rules'], when: ['rules'],
+  music: ['audio'], hud: ['SCREEN'], text: ['SCREEN'], gamepad: ['pad'], controller: ['pad'], collision: ['shapes'], slope: ['shapes'], jump: ['platform'], platformer: ['platform'],
   multiplayer: ['net'], network: ['net'], online: ['net'], pathfinding: ['nav'], ai: ['nav'], raycast: ['rays'], model: ['3d'], mesh: ['3d'], firstperson: ['3d'], layer: ['view'], order: ['view'], sin: ['script'], cos: ['script'], sincos: ['script'], lighting: ['3d'],
   api: ['script'], code: ['script'], ts: ['script'], typescript: ['script'], image: ['art'], svg: ['art'], recipe: ['recipes'], example: ['recipes'], proof: ['prove'],
 };

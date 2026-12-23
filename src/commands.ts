@@ -471,6 +471,9 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
   // What the game's own `# judge` notes leave to a person: no line above looked at it (this stops nothing).
   const unseen = tagsOf(dir, files).filter((t) => t.kind === 'judge');
   if (unseen.length) lines.push(`not seen by any test, ${unseen.length}: ${[...unseen.slice(0, 6).map((t) => `check ${t.n} (${t.file}:${t.line}) ${shortNote(t.why)}`.trimEnd()), ...(unseen.length > 6 ? [`and ${unseen.length - 6} more # judge notes`] : [])].join('; ')}`);
+  // What a player may see and the picture here does not (src/look.ts).
+  const { lampLit } = await import('./look.ts');
+  for (const f of names) { const dark = lampLit(readFileSync(join(dir, f), 'utf8')); if (dark) lines.push(`dark for some: ${f}: ${dark}`); }
   // Before the rest is told, which takes the time that is left.
   // The variable is for the trial that asks whether this line is of any use (docs/EXP-ASKED-2026-12-22.ko.md).
   const ask = why && checked.code !== 2 && !process.env.KILN_TRIAL_UNASKED ? await (await import('./proof/asked.ts')).asked(dir) : undefined;
