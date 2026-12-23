@@ -65,6 +65,10 @@ export interface JointDesc {
  */
 export interface Lets { group: number; low: number; high: number }
 
+/** The cells of a tile map (0: empty, else which ground), `wide` to a row, with a border of empty ones, how big one is, and where the map is. */
+export interface TileGrid { cells: Uint8Array; wide: number; size: number; depth: number; flat: boolean; at: number[] }
+export interface TilePiece { key: number; a: number; b: number; n: number; h: number; ground: number; friction: number; bounce: number }
+
 /** One simulated world inside a backend. Bodies are named by integer keys the caller chooses. */
 export interface BackendWorld {
   addBody(key: number, body: BodyDesc): void;
@@ -144,6 +148,13 @@ export interface BackendWorld {
    * wrong, so that a crate at rest sank through a wall): a tile map is given it as boxes alone (src/rigid.ts `lay`).
    */
   boxes?: true;
+  /**
+   * It makes the bodies of a tile map in a 3D scene from the cells themselves, so that nothing catches where one ends and the next begins
+   * (src/rigid.ts `lay`): a fixed body for each of `pieces`, `n` by `h` cells from the cell (`a`, `b`) on, of those of one `ground`.
+   */
+  tiles?(grid: TileGrid, pieces: TilePiece[]): void;
+  /** Of such a body, for tests: 12 numbers for each triangle, its three corners from the map's place and at each of its sides 0 where the next lies flat, over 0 where it bends away, under 0 where it bends in. */
+  triangles?(key: number): Float32Array;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */
@@ -213,7 +224,7 @@ export async function loadBackend(name: string, file = 'scene', text?: string, r
  * A tile map as the backend has it: what it was made from (rows, solid, size, depth, plane, x, y, z, its surface), how many cells a row
  * takes, and its bodies, each two numbers (src/rigid.ts `outline`). A new one is made when the map changes, none is written to: a saved link holds the same.
  */
-export interface Laid { of: unknown[]; wide: number; ids: Int32Array; what: Float64Array }
+export interface Laid { of: unknown[]; wide: number; ids: Int32Array; what: Float64Array; cells?: Uint8Array }
 /** What ties a world to its backend world: which entity is which kind of body, and which tile maps are in. */
 export interface Link {
   world: BackendWorld; kinds: Map<number, string>; maps: Map<number, Laid>;

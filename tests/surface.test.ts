@@ -247,11 +247,13 @@ test('surface: on tiles the ice is where its characters are', () => {
   assert.ok(at(run(w(25), 10, '5 right down'), 'hero', 'vel', 'x') < 0.4);
 });
 
-// The bodies themselves, taken from a backend that only writes them down: random floor plans of ice (~) and other ground (#).
-test('surface: on a floor plan each place is under the level part of a body of its own ground, and of the other only within 0.05 of an edge', () => {
+// The bodies themselves, taken from a backend that only writes them down and takes boxes alone, as Rapier: random floor plans of ice (~) and
+// other ground (#). Box3D makes its own of the cells: tests/tileseams.test.ts reads those back.
+test('surface (Rapier): on a floor plan each place is under the level part of a body of its own ground, and of the other only within 0.05 of an edge', () => {
   let seed = 5;
   const rnd = (n: number): number => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % 65521) % n;
-  for (const boxes of [false, true]) for (let run = 0; run < 150; run++) {
+  const boxes = true;
+  for (let run = 0; run < 150; run++) {
     const R = 2 + rnd(7), C = 2 + rnd(7), fill = 40 + rnd(60), ice = 20 + rnd(60);
     const g = Array.from({ length: R }, () => Array.from({ length: C }, () => (rnd(100) >= fill ? '.' : rnd(100) < ice ? '~' : '#')));
     const bodies = new Map<number, BodyDesc>();
@@ -261,7 +263,7 @@ test('surface: on a floor plan each place is under the level part of a body of i
     for (let change = 0; change < 2; change++) {
       if (change) { g[rnd(R)][rnd(C)] = '.#~'[rnd(3)]; w.get(w.ids.get('map')!, 'tiles')!.rows = text(); }
       sync(w, backend);
-      const says = `${boxes ? 'boxes, ' : ''}run ${run}, change ${change}:\n${text()}\n`, at = (x: number, z: number): string => g[Math.floor(z)]?.[Math.floor(x)] ?? '.';
+      const says = `run ${run}, change ${change}:\n${text()}\n`, at = (x: number, z: number): string => g[Math.floor(z)]?.[Math.floor(x)] ?? '.';
       const level: { ch: string; x0: number; x1: number; z0: number; z1: number }[] = [];
       for (const b of bodies.values()) {
         const h = b.hull ? b.hull[0] : [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [x * b.half[0], -b.half[1], z * b.half[2]]));
@@ -275,10 +277,6 @@ test('surface: on a floor plan each place is under the level part of a body of i
         if (ch === '.') continue;
         const by = (d: number): string => [-d, 0, d].flatMap((a) => [-d, 0, d].map((b) => at(x + a, z + b))).join('');
         for (const l of on) assert.ok(l.ch === ch || by(0.0501).includes(l.ch), `${says}${l.ch} is level on ${ch} at ${x}, ${z}`);
-        // By an edge between two whole cells both are: where they only met there, a slow crate tipped into the floor as it went over (12 of 12,000).
-        if (!boxes && !by(0.3).includes('.')) for (const other of ['~', '#']) if ([[0.04, 0], [-0.04, 0], [0, 0.04], [0, -0.04]].some(([a, b]) => at(x + a, z + b) === other)) assert.ok(on.some((l) => l.ch === other), `${says}${other} ends before ${x}, ${z}`);
-        // (The rim is 0.05 of a cell in.)
-        if (!boxes && [-0.06, 0, 0.06].every((a) => [-0.06, 0, 0.06].every((b) => at(x + a, z + b) !== '.'))) assert.ok(on.length, `${says}nothing level at ${x}, ${z}`);
       }
     }
   }

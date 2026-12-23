@@ -10,6 +10,7 @@
 #include "box3d/math_functions.h"
 
 // Box3D's own snapshot of a world (src/world_snapshot.c), for saving and restoring one.
+#include "core.h"
 #include "physics_world.h"
 #include "recording.h"
 #include "replay.h"
@@ -57,7 +58,17 @@ typedef struct World
 	int count, cap;
 	int* freeSlots;
 	int freeCount, freeCap;
+	// The meshes made for each body here, which go with it (Box3D keeps a pointer to them only). Not in an image: what a world is put back
+	// with is the registry's (`k3_world_save`).
+	struct Kept** kept;
+	int keptCap;
 } World;
+
+typedef struct Kept
+{
+	b3MeshData* mesh;
+	struct Kept* next;
+} Kept;
 
 static World* worlds;
 static int worldCount, worldCap;
@@ -238,8 +249,40 @@ K3 int k3_world_create( float gx, float gy, float gz, int workers )
 	return w;
 }
 
+/** Mesh `mesh` goes when body h does. */
+static void keep( int h, b3MeshData* mesh )
+{
+	World* world = worldOf( h );
+	int local = h & LOCAL_MASK;
+	if ( local >= world->keptCap )
+	{
+		int cap = b3MaxInt( 2 * world->keptCap, local + 64 );
+		world->kept = (Kept**)realloc( world->kept, sizeof( Kept* ) * (size_t)cap );
+		memset( world->kept + world->keptCap, 0, sizeof( Kept* ) * (size_t)( cap - world->keptCap ) );
+		world->keptCap = cap;
+	}
+	Kept* k = (Kept*)malloc( sizeof( Kept ) );
+	*k = (Kept){ mesh, world->kept[local] };
+	world->kept[local] = k;
+}
+static void letGo( World* world, int local )
+{
+	if ( local >= world->keptCap )
+		return;
+	for ( Kept *k = world->kept[local], *next; k != NULL; k = next )
+	{
+		next = k->next;
+		b3DestroyMesh( k->mesh );
+		free( k );
+	}
+	world->kept[local] = NULL;
+}
+
 static void freeWorld( World* world )
 {
+	for ( int i = 0; i < world->keptCap; ++i )
+		letGo( world, i );
+	free( world->kept );
 	free( world->bodies );
 	free( world->freeBodies );
 	free( world->joints );
@@ -497,6 +540,7 @@ K3 void k3_body_destroy( int h )
 		pushInt( &world->freeSlots, &world->freeCount, &world->freeCap, b->slot );
 	}
 	b3DestroyBody( b->id );
+	letGo( world, h & LOCAL_MASK );
 	b->alive = 0;
 	b->slot = -1;
 	pushInt( &world->freeBodies, &world->freeBodyCount, &world->freeBodyCap, h & LOCAL_MASK );
@@ -769,7 +813,7 @@ K3 int k3_world_cast_box( int w, float hx, float hy, float hz, float ox, float o
 
 
 // ---- Meshes (a fixed body's triangles) ---------------------------------------------------------------------------
-// Box3D keeps a pointer to the mesh it is given, so meshes live as long as the module: a scene has few.
+// Box3D keeps a pointer to the mesh it is given: `keep` holds it as long as the body.
 
 static int byEdge( const void* a, const void* b )
 {
@@ -851,6 +895,7 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 			return 0;
 	}
 	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+	keep( h, mesh );
 	// Box3D's triangles stop what comes at their front alone. A sheet (a bowl, a piece of ground) has no inside to say which that is, and what
 	// came at the other side fell through: it is put in once more the other way about.
 	if ( sheet )
@@ -858,9 +903,66 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 		def.clockWiseWinding = true;
 		b3MeshData* back = b3CreateMesh( &def, NULL, 0 );
 		if ( back != NULL )
+		{
 			b3CreateMeshShape( idOf( h ), &sd, back, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+			keep( h, back );
+		}
 	}
 	return 1;
+}
+
+#include "tiles.h"
+
+/** Body h gets the shape of n by h cells of a tile map from the cell (a0, b0) on, those of ground `ground` (tiles.h): 0 if there are none. */
+K3 int k3_shape_tiles( int h, const uint8_t* cells, int wide, int a0, int b0, int n, int deep, int ground, float size, float depth, int flat, float friction, float bounce )
+{
+	TilePiece piece = { cells, wide, a0, b0, n, deep, ground, size, depth, flat };
+	TileRect* rects;
+	int count;
+	b3MeshData* mesh = tileSkin( &piece, &rects, &count );
+	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
+	sd.updateBodyMass = false;
+	if ( mesh != NULL )
+	{
+		b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
+		keep( h, mesh );
+	}
+	for ( int i = 0; i < count; ++i )
+	{
+		b3BoxHull core = tileCore( &piece, rects[i] );
+		b3CreateHullShape( idOf( h ), &sd, &core.base );
+	}
+	free( rects );
+	return count;
+}
+
+/** The triangles of body h, for tests: 12 floats each into memory of the caller's to free, three corners from the body and Box3D's code of
+ * the angle at each side; how many in the scratch buffer. */
+K3 float* k3_body_triangles( int h )
+{
+	scratch[0] = 0.0;
+	b3ShapeId all[300]; // (A piece of a map has a block for each two cells at most.)
+	int count = b3Body_GetShapes( idOf( h ), all, 300 );
+	for ( int k = 0; k < count; ++k )
+	{
+		if ( b3Shape_GetType( all[k] ) != b3_meshShape )
+			continue;
+		const b3MeshData* mesh = b3Shape_GetMesh( all[k] ).data;
+		const b3Vec3* v = b3GetMeshVertices( mesh );
+		const b3MeshTriangle* t = b3GetMeshTriangles( mesh );
+		const int8_t* angles = b3GetMeshEdgeAngles( mesh );
+		float *out = (float*)malloc( sizeof( float ) * 12 * (size_t)mesh->triangleCount ), *o = out;
+		for ( int i = 0; i < mesh->triangleCount; ++i, o += 12 )
+		{
+			b3Vec3 p[3] = { v[t[i].index1], v[t[i].index2], v[t[i].index3] };
+			memcpy( o, p, sizeof( p ) );
+			for ( int e = 0; e < 3; ++e )
+				o[9 + e] = angles == NULL ? 0.0f : angles[3 * i + e];
+		}
+		scratch[0] = mesh->triangleCount;
+		return out;
+	}
+	return NULL;
 }
 
 // ---- Joints ------------------------------------------------------------------------------------------------------
