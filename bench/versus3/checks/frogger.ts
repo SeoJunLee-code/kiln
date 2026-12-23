@@ -8,7 +8,8 @@ const homes = (s: Stage, c: 'magenta' | 'yellow'): Patch[] => inside(s.all, c, X
 const inRow = (s: Stage, c: 'red' | 'orange', r: number): Patch[] => inside(s.all, c, X0 - 130, rowY(r) - 14, X1 + 130, rowY(r) + 14);
 const at = (f?: Patch): string => (f ? `row ${rowOf(f.cy)}, x ${Math.round(f.cx)}` : 'nowhere');
 
-async function begin(s: Stage): Promise<Patch> { await s.start(); await s.step(10); const f = frog(s); if (!f) throw new Unreached('no green frog'); return f; }
+/** A later try begins later in the game too: one whose cars start with Enter is the very same game however long the title was up. */
+async function begin(s: Stage): Promise<Patch> { await s.start(); if (s.late) await s.wait(s.late); await s.step(10); const f = frog(s); if (!f) throw new Unreached('no green frog'); return f; }
 async function hop(s: Stage, key: string): Promise<Patch | undefined> { await s.hold(key); await s.wait(3); await s.letGo(key); await s.step(7); return frog(s); }
 
 /** What each row does, seen over 30 frames: pixels a frame to the right. */
@@ -42,14 +43,15 @@ function plan(s: Stage, v: Map<number, number>, f: Patch, to: number): string | 
     const w = v.get(r)!, row = w > 0 ? l : [...l].reverse(), apart = row[1].cx - row[0].cx;
     rows.set(r, [...l, ...[1, 2, 3].map((n) => ({ ...row[0], w: Math.min(row[0].w, row[1].w), cx: row[0].cx - apart * n }))]);
   }
-  const safe = (r: number, x: number, k: number): boolean => {
+  const safe = (r: number, x: number, k: number, moved: boolean): boolean => {
     if (x < X0 + 16 || x > X1 - 16) return false;
     const w = v.get(r), here = rows.get(r);
     if (w === undefined || !here) return true;
     const t = k * TICK;
-    // On the river a log under the frog's middle; on the road no car near, nor one that may have come in by then.
+    // On the river a log under the frog's middle; on the road no car near, nor one that may have come in by then. A frog that moves is there from
+    // the first of its ten frames on: a car that has just gone by must be clear of it then, not only at the end of them.
     if (r < 6) return here.some((l) => Math.abs(l.cx + w * t - x) < l.w / 2 - 16);
-    return here.every((c) => [0, 5, 10].every((u) => Math.abs(c.cx + w * (t + u) - x) > (c.w + f.w) / 2 + 6)) && (w > 0 ? x > X0 + w * t + 24 : x < X1 + w * t - 24);
+    return here.every((c) => (moved ? [-10, -5, 0, 5, 10] : [0, 5, 10]).every((u) => Math.abs(c.cx + w * (t + u) - x) > (c.w + f.w) / 2 + 6)) && (w > 0 ? x > X0 + w * t + 24 : x < X1 + w * t - 24);
   };
   const start = { r: rowOf(f.cy), x: f.cx, k: 0, first: '' }, queue = [start], seen = new Set<string>();
   for (let i = 0; i < queue.length && i < 60000; i++) {
@@ -59,7 +61,7 @@ function plan(s: Stage, v: Map<number, number>, f: Patch, to: number): string | 
     for (const [key, dx, dr] of [['Up', 0, -1], ['', 0, 0], ['Left', -40, 0], ['Right', 40, 0], ['Down', 0, 1]] as const) {
       const r = q.r + dr, x = q.x + dx + drift(q.r) * 2 + drift(r) * (TICK - 2), k = q.k + 1, id = `${r} ${Math.round(x / 5)} ${k}`;
       if (r > 11 || r < 1 || seen.has(id)) continue;
-      if (r === 1 ? !(key === 'Up' && empty.some((h) => Math.abs(h.cx - q.x - drift(q.r) * 2) < h.w / 2 - 5)) : !safe(r, x, k)) continue;
+      if (r === 1 ? !(key === 'Up' && empty.some((h) => Math.abs(h.cx - q.x - drift(q.r) * 2) < h.w / 2 - 5)) : !safe(r, x, k, !!key)) continue;
       seen.add(id); queue.push({ r, x, k, first: q.first || key || 'wait' });
     }
   }
