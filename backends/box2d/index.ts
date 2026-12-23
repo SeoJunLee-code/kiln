@@ -329,7 +329,8 @@ function wrap(s: State): BackendWorld {
       h[S] = j.anchorB[0]; h[S + 1] = j.anchorB[1]; cosSin(j.frameB, CS); h[S + 2] = CS[0]; h[S + 3] = CS[1];
       h[S + 4] = j.anchorA[0]; h[S + 5] = j.anchorA[1]; cosSin(j.frameA, CS); h[S + 6] = CS[0]; h[S + 7] = CS[1];
       if (j.kind === 'rope' || j.kind === 'spring') {
-        h[S + 8] = j.length;
+        // (Box2D makes no joint of length 0: one that holds a body where it is.)
+        h[S + 8] = j.length || 0.005;
         if (j.kind === 'rope') h[S + 9] = 1;
         else {
           // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (kb/box2d.patch

@@ -188,7 +188,7 @@ function wrap(st: State): BackendWorld {
       s[S + 3] = j.frameB[0]; s[S + 4] = j.frameB[1]; s[S + 5] = j.frameB[2]; s[S + 6] = j.frameB[3];
       s[S + 7] = j.anchorA[0]; s[S + 8] = j.anchorA[1]; s[S + 9] = j.anchorA[2];
       s[S + 10] = j.frameA[0]; s[S + 11] = j.frameA[1]; s[S + 12] = j.frameA[2]; s[S + 13] = j.frameA[3];
-      s[S + 14] = j.length;
+      s[S + 14] = j.length || 0.005; // (Box3D makes no joint of length 0: one that holds a body where it is.)
       if (j.kind === 'spring') {
         // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (k3/box3d.patch
         // makes them those of what the spring moves).
