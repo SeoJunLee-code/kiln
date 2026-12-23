@@ -36,6 +36,8 @@ export class Player {
   private turns = 0; private readonly keep = store(); private seen = -1; private readonly game: Game; private seed: number;
   /** Until when (by performance.now) all of this may go on. */
   until = Infinity; quick = false;
+  /** Turns of loops one step may take, and the most one took. */
+  limit = TURNS; most = 0;
   /** The colour the last look found nothing of. */
   none = '';
   /** The first end this player came to, as it was seen. */
@@ -46,7 +48,7 @@ export class Player {
   reopen(): void {
     this.turns = 0; this.down.clear(); this.seen = -1;
     if (this.kit) { this.kit.open_(this.seed++); return; }
-    const go = (): boolean => { if (++this.turns > TURNS) throw new Error('a loop here goes on and on (3,000,000 turns in one step)'); return true; };
+    const go = (): boolean => { if (!(++this.turns & 4095) && performance.now() > this.until) throw new Late(); if (this.turns > this.limit) throw new Error(`a loop here goes on and on (${this.limit.toLocaleString('en')} turns in one step)`); if (this.turns > this.most) this.most = this.turns; return true; };
     this.kit = new Kit(this.game.ready, { ctx: this.pen as unknown as CanvasRenderingContext2D, seed: this.seed++, store: this.keep, backend: this.game.backend, go, at: this.at }, this.game.three, this.game.make);
   }
   private step(): void {
@@ -113,11 +115,11 @@ function hand(p: Player): object {
 const begin = (p: Player, name: string): void => { if (p.page === 'title' && !/\btitle\b/i.test(name)) p.press('enter'); };
 
 /** Run check `i`. `quick`: only whether it holds. */
-export function check(g: Game, i: number, o: { at?: Uint8Array; until?: number; quick?: boolean } = {}): { v: Verdict; p?: Player } {
+export function check(g: Game, i: number, o: { at?: Uint8Array; until?: number; quick?: boolean; limit?: number } = {}): { v: Verdict; p?: Player } {
   let p: Player | undefined, name = `check ${i + 1}`;
   const line = g.ready.words[g.ready.shape.checks[i]?.[0] ?? 0]?.line ?? 0, v = (ok: boolean, why?: string, at?: number): { v: Verdict; p?: Player } => ({ v: { name, line, ok, why, at, steps: p?.steps ?? 0 }, p });
   try {
-    p = new Player(g, 11 + i, o.at); p.until = o.until ?? Infinity; p.quick = !!o.quick; const c = p.kit.checks[i]; if (!c) return v(true); name = String(c.name);
+    p = new Player(g, 11 + i, o.at); p.until = o.until ?? Infinity; p.quick = !!o.quick; p.limit = o.limit ?? TURNS; const c = p.kit.checks[i]; if (!c) return v(true); name = String(c.name);
     begin(p, name); const held: unknown = p.kit.checks[i].run(hand(p)); if (held === false) throw new No('is false');
     return v(true);
   } catch (e) { if (e instanceof Late) throw e; const at = lineOf(e, g.ready); const none = p?.none && !(e instanceof No && !/undefined|NaN/.test(e.message)) ? ` (nothing of ${p.none} is on the screen, step ${p.steps}, page ${p.page})` : ''; const call = e instanceof No && at ? callOf(e, g.ready) : ''; return v(false, `${call ? `${call}: ` : ''}${e instanceof No || (e as Error).name === 'Error' ? '' : `${(e as Error).name}: `}${(e as Error).message}${none}`, at); }
@@ -156,7 +158,7 @@ function words(p: Player, put: (name: string, why: string) => void): void {
 /** What holds of any game is said once: not again for a line that a check already broke on. */
 const news = (own: Verdict[], checks: Verdict[]): Verdict[] => own.filter((o) => !o.line || !checks.some((c) => c.at === o.line));
 export function judge(src: string, backend: Backend | undefined, ms: number): Judged {
-  const began = performance.now(), out: Judged = { checks: [], own: [], shots: [], ms: 0, blind: [], state: '', through: [] };
+  const began = performance.now(), out: Judged = { checks: [], own: [], shots: [], ms: 0, blind: [], state: '', through: [], turns: 0 };
   let g: Game;
   try { g = gameOf(src, backend); new Player(g, 1).free(); } catch (e) { out.broken = { line: lineOf(e, ready(src, true)), why: `${(e as Error).name}: ${(e as Error).message}` }; return out; }
   const until = began + ms, views: { shot: Shot; at: string[] }[] = [];
@@ -165,7 +167,7 @@ export function judge(src: string, backend: Backend | undefined, ms: number): Ju
     let r: ReturnType<typeof check>;
     try { r = check(g, i, { at, until: Math.max(until, performance.now() + 500) }); } catch { r = { v: { name: `check ${i + 1}`, line: g.ready.words[g.ready.shape.checks[i][0]].line, ok: false, why: 'took too long', steps: 0 } }; }
     out.checks.push(r.v); out.through.push(at);
-    if (r.p) { for (const v of r.p.views) views.push({ ...v, shot: { ...v.shot, of: r.v.name } }); if (!r.v.ok && out.shots.length < 1 && r.v.why && !r.v.at) try { out.shots.push(r.p.shot(`where line ${r.v.line} fails`)); } catch { /* it breaks when drawn, which is said elsewhere */ } if (r.p.end && !out.shots.some((s) => s.of === 'over')) out.shots.push(r.p.end); r.p.free(); }
+    if (r.p) { out.turns = Math.max(out.turns, r.p.most); for (const v of r.p.views) views.push({ ...v, shot: { ...v.shot, of: r.v.name } }); if (!r.v.ok && out.shots.length < 1 && r.v.why && !r.v.at) try { out.shots.push(r.p.shot(`where line ${r.v.line} fails`)); } catch { /* it breaks when drawn, which is said elsewhere */ } if (r.p.end && !out.shots.some((s) => s.of === 'over')) out.shots.push(r.p.end); r.p.free(); }
   }
   const seen: { shot: Shot; at: string[] }[] = [];
   const shots: Shot[] = []; out.own = news(own(g, until + 1000, shots), out.checks);
@@ -186,6 +188,8 @@ export function missed(src: string, backend: Backend | undefined, j: Judged, par
   const until = performance.now() + ms, g = gameOf(src, backend), out = { tried: 0, caught: 0, same: 0, missed: [] as Missed[] }, r = g.ready;
   // In an order of their own, so that when time runs out what was tried is spread over the file.
   const all = slips(src, r), next = rows(5), order = all.map((s) => [next(), s] as const).sort((a, b) => a[0] - b[0]).map(([, s]) => s).filter((_, i) => i % parts === part);
+  // A slip that makes a loop run away is stopped sooner than the game itself would be: it is noticed either way.
+  const limit = Math.min(TURNS, 20000 + 20 * j.turns);
   const holds = j.checks.map((c, i) => ({ i, c })).filter(({ c }) => c.ok).sort((a, b) => a.c.steps - b.c.steps);
   const blockOf = (s: Slip): number => { let best = -1; for (let i = 0; i < r.blocks.length; i++) if (r.blocks[i] < s.word && r.words[r.blocks[i]].pair > s.word) best = i; return best; };
   for (const s of order) {
@@ -193,16 +197,16 @@ export function missed(src: string, backend: Backend | undefined, j: Judged, par
     const block = blockOf(s), text = src.slice(0, s.at) + s.to + src.slice(s.end); let slipped: Game;
     try { slipped = gameOf(text, backend, false); } catch { continue; }
     let caught = false;
-    try { for (const { i } of holds) { if (block >= 0 && !j.through[i][block]) continue; const { v, p } = check(slipped, i, { quick: true, until }); p?.free(); if (!v.ok) { caught = true; break; } } if (!caught) { const o = differs(g, slipped, until); if (!o) { out.same++; out.tried++; continue; } if (o < 0) caught = true; else out.missed.push({ line: s.line, how: s.how, near: around(src, s), other: o % 1 || 1, rank: Math.floor(o - 1e-9) }); } } catch (e) { if (e instanceof Late) break; throw e; }
+    try { for (const { i } of holds) { if (block >= 0 && !j.through[i][block]) continue; const { v, p } = check(slipped, i, { quick: true, until, limit }); p?.free(); if (!v.ok) { caught = true; break; } } if (!caught) { const o = differs(g, slipped, until, limit); if (!o) { out.same++; out.tried++; continue; } if (o < 0) caught = true; else out.missed.push({ line: s.line, how: s.how, near: around(src, s), other: o % 1 || 1, rank: Math.floor(o - 1e-9) }); } } catch (e) { if (e instanceof Late) break; throw e; }
     out.tried++; if (caught) out.caught++;
   }
   return out;
 }
 /** How a game played for a while differs with the slip: 0 not to be seen; else its `rank` and the share of looks that differ; below 0 it breaks (which `own` would say). */
-function differs(g: Game, slipped: Game, until: number): number {
+function differs(g: Game, slipped: Game, until: number, limit: number): number {
   const keys = [...new Set(g.ready.words.flatMap((w, i) => (w.k === 's' && /^(on|hit)$/.test(g.ready.words[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k)), mouse = g.ready.words.some((w) => w.t === 'mouse' || w.t === 'button');
   const play = (x: Game): [number, string, number][] => {
-    const next = rows(9), seen: [number, string, number][] = [], p = new Player(x, 40), look = (): void => { seen.push([p.mark(), stateOf(p.kit), p.mark(true)]); }; p.until = until;
+    const next = rows(9), seen: [number, string, number][] = [], p = new Player(x, 40), look = (): void => { seen.push([p.mark(), stateOf(p.kit), p.mark(true)]); }; p.until = until; p.limit = limit;
     try {
       p.wait(1); look(); p.press('enter');
       for (let n = 0; n < 40; n++) {
