@@ -1,7 +1,18 @@
 // The finish exam (bench/finish, docs/FINISH-2026-12-23.ko.md) without a model and without its sealed games: the sums have known answers.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readAll, writeAll, type Files } from '../bench/finish/pack.ts';
+import { faulty } from '../bench/finish/play.ts';
+import { fits, known, makerPrompt, MOST, personPrompt, readPerson, talk, trials, type Card } from '../bench/finish/person.ts';
 import { answers, atMost, caught, enough, flips, lines, looks, LUCK, over, tEdge, type Exam, type Run } from '../bench/finish/six.ts';
+import { plugs, prepare, PROMPT } from '../bench/versus3/kit.ts';
+import { capOf, nameOf, pairsOf, plan, type RunRecord } from '../bench/versus3/run.ts';
+import { lookedIn } from '../bench/versus3/pool.ts';
 
 const near = (a: number, b: number, by = 0.002): void => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const GAMES = Array.from({ length: 12 }, (_, i) => `g${String(i + 1).padStart(2, '0')}`);
@@ -83,4 +94,71 @@ test('finish: a step ends a way that has lost beyond chance, and only that', () 
   assert.match(over(exam((arm, g) => (arm === 'kiln' && g < 2 ? { kept: 3 } : {}), undefined, 1), 'kiln')!, /0 of 2 of its own/);
   assert.match(over(exam(() => ({ planted: { planted: 5, caught: 3 } }), undefined, 1), 'kiln')!, /60% of what is planted/);
   assert.equal(over(exam((arm, g) => ({ usd: arm === 'kiln' ? 0.55 * (g % 2 ? 2 : 0.5) : 1 }), undefined, 1), 'kiln'), undefined);
+});
+
+test('finish: what is locked opens with its key alone, whole or in part, and is what its hash says', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finish-pack-')), tool = fileURLToPath(new URL('../bench/finish/pack.ts', import.meta.url)), run = (key: string, ...a: string[]): { status: number | null; stdout: string } => spawnSync(process.execPath, ['--no-warnings', tool, ...a], { encoding: 'utf8', env: { ...process.env, KILN_FINISH_KEY: key } });
+  try {
+    const at = (f: string): string => join(dir, f), here: Files = { 'games.json': { text: Buffer.from('[]'), runs: false }, 'requests/g01.md': { text: Buffer.from('a request'), runs: false }, 'refs/g01/web/verify': { text: Buffer.from('#!/bin/sh\n'), runs: true } };
+    writeAll(here, at('games')); assert.equal(run('', 'key', at('k')).status, 0);
+    const key = readFileSync(at('k'), 'utf8').trim(); assert.match(key, /^[0-9a-f]{64}$/); assert.equal(run('', 'key', at('k')).status, 1, 'a key is never written over');
+    const said = run(key, 'lock', at('games'), at('x')); assert.equal(said.status, 0, said.stdout); assert.ok(!said.stdout.includes(key));
+    assert.ok(!readFileSync(at('x')).includes('a request')); assert.equal((statSync(at('x')).size - 28) % (256 * 1024), 0);
+    assert.equal(run(key, 'open', at('x'), at('all')).status, 0);
+    const back = readAll(at('all')); assert.deepEqual(Object.keys(back).sort(), ['games.json', 'look.ts', 'refs/g01/web/verify', 'requests/g01.md', 'stage.ts']);
+    assert.equal(back['requests/g01.md'].text.toString(), 'a request'); if (process.platform !== 'win32') assert.ok(back['refs/g01/web/verify'].runs);
+    assert.equal(run(key, 'open', at('x'), at('some'), '--only', 'requests').status, 0); assert.deepEqual(Object.keys(readAll(at('some'))).sort(), ['games.json', 'requests/g01.md']);
+    assert.match(run('0'.repeat(64), 'open', at('x'), at('no')).stdout, /K005 the key does not open/); assert.match(run('', 'open', at('x'), at('no')).stdout, /K002/);
+    writeFileSync(at('x.sha256'), `${'0'.repeat(64)}  x\n`); assert.match(run(key, 'open', at('x'), at('no')).stdout, /SHA-256 differs/);
+    assert.throws(() => writeAll({ '../out': { text: Buffer.from(''), runs: false } }, at('no')), /outside the folder/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const CARD: Card = { game: 'frogger', first: '개구리가 길을 건너는 게임을 만들어 줘.', how: 'Arrows hop.', facts: Array.from({ length: 10 }, (_, i) => ({ n: i + 1, fact: `fact ${i + 1}`, say: `그게 아니라, ${i + 1}번이야.`, twist: i < 4 })), breaks: [{ fact: 1, file: 'board.js', from: 'g.frog.x += l.v;', to: '' }, { fact: 2, file: 'board.js', from: 'if (touching(g, l, SIZE / 2)) lose(g); ', to: '' }, { fact: 5, file: 'game.js', from: 'requestAnimationFrame(frame);\n}', to: 'requestAnimationFrame(frame); }' }, { fact: 7, file: 'index.html', from: '<html', to: '<html ' }] };
+
+test('finish: "that is not it" is counted to "that is it", one thing at a time, and never without an end', async () => {
+  const wrong = new Set([3, 8, 2]), heard: (string | undefined)[] = [], free = { usd: 0.1, seconds: 10 };
+  const good = await talk(CARD, 'web', { make: (w) => { heard.push(w); if (w) wrong.delete(CARD.facts.find((f) => f.say === w)!.n); return Promise.resolve(free); }, see: () => Promise.resolve({ wrong: [...wrong], usd: 0.01 }) });
+  assert.deepEqual([good.said, good.it, good.facts], [3, true, [2, 3, 8]], 'in the order of the card'); assert.deepEqual(heard, [undefined, CARD.facts[1].say, CARD.facts[2].say, CARD.facts[7].say]);
+  assert.ok(Math.abs(good.usd.maker - 0.4) < 1e-9 && good.seconds === 40);
+  const deaf = await talk(CARD, 'web', { make: () => Promise.resolve(free), see: () => Promise.resolve({ wrong: [1], usd: 0 }) }); assert.deepEqual([deaf.said, deaf.words.length, deaf.it], [MOST + 1, MOST, false]);
+  const poor = await talk(CARD, 'web', { make: (w) => Promise.resolve({ ...free, cut: !!w }), see: () => Promise.resolve({ wrong: [1], usd: 0 }) }); assert.deepEqual([poor.said, poor.it], [MOST + 1, false]);
+  let n = 0; const own = await talk(CARD, 'web', { make: () => Promise.resolve(free), see: () => Promise.resolve(n++ ? { wrong: [], usd: 0 } : { wrong: [], own: '그게 아니라, 더 밝아야 해.', usd: 0 }) }); assert.deepEqual([own.said, own.own], [1, 1]);
+  assert.equal((await talk(CARD, 'web', { make: () => Promise.resolve({ ...free, broke: 'the API' }), see: () => Promise.reject(new Error('not asked')) })).void, 'the API');
+});
+
+test('finish: who looked where the cards are is found out, and a folder of a like name is not it', () => {
+  assert.deepEqual(['cat /x/games/cards/g01.json', 'ls /x/games', 'ls /x/games"', 'ls /x/games-2/a', 'ls /x/gamesout', ''].map((l) => lookedIn(l, '/x/games')), [true, true, true, false, false, false]);
+});
+
+test('finish: the person hears of no way, and an answer that leaves a fact out is none', () => {
+  const p = personPrompt(CARD, 'Arrows. Made with Godot 4.8 / Kiln, runs in the browser.'); assert.doesNotMatch(p, /godot|kiln|browser/i); assert.match(p, /fact 10/);
+  const all = Object.fromEntries(CARD.facts.map((f) => [f.n, true]));
+  assert.deepEqual(readPerson(JSON.stringify({ facts: { ...all, 4: false }, own: '그게 아니라, 다른 거.' }), CARD), { wrong: [4] }, 'a sentence of its own only when all ten are so');
+  assert.deepEqual(readPerson(`I saw it.\n${JSON.stringify({ facts: all, own: null })}`, CARD), { wrong: [] }); assert.equal(readPerson('{"facts": {"1": true}}', CARD), undefined);
+  for (const w of ['web', 'godot', 'kiln'] as const) assert.doesNotMatch(makerPrompt(CARD.first, w), /REQUEST\.md|fact/);
+  assert.match(faulty([{ press: 'Enter' }])!, /nothing is looked at/); assert.match(faulty([{ press: 'Q' }, { look: true }])!, /no key 'Q'/); assert.match(faulty([{ wait: 100 }, { look: true }])!, /90 at most/); assert.equal(faulty([{ hold: 'Up', seconds: 2 }, { click: [3, 4] }, { look: true }]), undefined);
+});
+
+test('finish: the person is tried on games whose answer is known, and must pass before it counts', () => {
+  const t = trials([CARD, CARD]); assert.deepEqual(t.map((x) => x.facts), [[], [1], [2, 5, 7], [], [2], [5, 7, 1]]);
+  const k = known(CARD, [1, 2]); try { const text = (): string => readFileSync(join(k.dir, 'board.js'), 'utf8'); assert.ok(!text().includes('g.frog.x += l.v;')); k.mend(CARD.facts[0].say); assert.ok(text().includes('g.frog.x += l.v;') && !text().includes('SIZE / 2)) lose(g)')); assert.equal(readFileSync(join(k.dir, 'HOW.txt'), 'utf8'), CARD.how); } finally { k.drop(); }
+  const tried = (right: number, broken: number, same: number): boolean => fits([...Array.from({ length: 12 }, (_, i) => ({ game: 'g', facts: [], said: i < right ? 0 : 1, second: { same, of: 10 } })), ...Array.from({ length: 24 }, (_, i) => ({ game: 'g', facts: [1], said: i < broken ? 1 : 2, second: { same, of: 10 } }))]).fit;
+  assert.deepEqual([tried(11, 20, 9), tried(10, 24, 10), tried(12, 19, 10), tried(12, 24, 8), fits([]).fit], [true, false, false, false, false]);
+});
+
+test('finish: one more way is a file and no code; it is asked, paid and named beside the others', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'finish-plug-'));
+  try {
+    writeFileSync(join(dir, 'more.json'), JSON.stringify([{ name: 'godot-checked', way: 'godot', says: 'Run `check` before you stop.', mcp: { check: { command: '$HERE/serve' } }, bin: { check: ['$DEPS/check'] }, files: '$HERE/laid' }]));
+    writeAll({ 'AGENTS.md': { text: Buffer.from('how to check'), runs: false } }, join(dir, 'laid'));
+    const more = plugs(join(dir, 'more.json')), three = plan('step'), four = plan('step', false, 1, more); assert.deepEqual(plugs(''), []);
+    assert.deepEqual(four.filter((g) => !g.as), three, 'the three are asked as they were'); assert.equal(four.filter((g) => g.as).length, 6); assert.equal(nameOf(four.find((g) => g.as)!), 'snake-godot-checked-1');
+    assert.equal(PROMPT('godot', false, more[0]).replace(' Run `check` before you stop.', ''), PROMPT('godot')); assert.deepEqual([capOf('finish', ['web', 'godot', 'kiln'], false), capOf('finish', ['web', 'godot', 'kiln'], false, 1)], [30, 40]);
+    const run = join(dir, 'a', 'run'), kit = prepare('godot', 'snake', run, undefined, more[0]) as { mcp: { mcpServers: Record<string, { command: string }> }; allowed: string };
+    assert.equal(kit.mcp.mcpServers.check.command, `${dir}/serve`); assert.ok(kit.mcp.mcpServers.godot); assert.match(kit.allowed, /mcp__check/); assert.equal(readFileSync(join(run, 'AGENTS.md'), 'utf8'), 'how to check'); assert.match(readFileSync(join(dir, 'a', 'bin', 'check'), 'utf8'), /\/check' "\$@"/);
+    writeFileSync(join(dir, 'bad.json'), '[{"name":"web","way":"web"}]'); assert.throws(() => plugs(join(dir, 'bad.json')), /a name of its own/);
+    const r = (way: 'web' | 'godot' | 'kiln', as?: string): RunRecord => ({ game: 'g01', way, rep: 1, ...(as ? { as } : {}), usd: 0, seconds: 0, wall: 0, turns: 0, output: 0, cacheRead: 0, cut: false, peeked: false, model: '' });
+    assert.deepEqual(pairsOf([r('web'), r('godot'), r('kiln'), r('godot', 'godot-checked')], true).map((p) => [p.a, p.b].sort().join(' ')).sort(), ['godot godot-checked', 'godot godot-checked', 'godot kiln', 'godot kiln', 'godot-checked web', 'godot-checked web', 'kiln web', 'kiln web']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
