@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { kinds } from '../scripts/requestkinds.ts';
-import { gone, replay } from '../scripts/wastereplay.ts';
+import { Engine, gone, replay } from '../scripts/wastereplay.ts';
 import type { Call } from '../scripts/wastereplay.ts';
 
 const kiln = 'mcp__kiln__kiln', SCENE = 'world hz=60\nentity a\n  pos 0 0\nexpect at 5 a.pos.x == 0\n';
@@ -41,6 +41,13 @@ test('wastereplay: two engines are asked each recorded call in the folder as it 
     [['Edit', { file_path: '/was/run/game/a.kiln', old_string: 'pos 0 0', new_string: 'pos 1 0' }, 'x'], [kiln, { cmd: 'test', file: 'game/a.kiln' }, 'fail tick=5']]));
   const calls = await replay(join(at, 'log.jsonl'), root, root, join(dir, 'none'));
   assert.deepEqual(calls.filter((c) => c.kiln).map((c) => [c.req, c.was.bad, c.alike, c.was.text === c.now.text]), [[1, false, true, true], [2, true, true, true]]);
+});
+
+test('wastereplay: an engine that is ended is gone, so that its folder can be taken away (Windows keeps the folder a process runs in)', async () => {
+  const engine = new Engine(fileURLToPath(new URL('..', import.meta.url)), mkdtempSync(join(tmpdir(), 'kiln-replaytest-')), {});
+  assert.match((await engine.ask({ cmd: 'guide', topic: 'input' })).text, /INPUT/);
+  await engine.end();
+  assert.throws(() => process.kill(engine.pid, 0), { code: 'ESRCH' });
 });
 
 test('wastereplay: a request is spared only when every call of it asks for what was told, or mends what no longer fails', () => {

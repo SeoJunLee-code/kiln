@@ -16,7 +16,7 @@ type Block = { type: string; name?: string; id?: string; input?: Record<string, 
 const said = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((b) => b.text ?? '').join('\n') : '');
 
 /** An engine's own server, asked one call at a time. */
-class Engine {
+export class Engine {
   #p; #buf = ''; #wait: ((s: string) => void) | undefined;
   constructor(root: string, cwd: string, env: Record<string, string>) {
     this.#p = spawn(process.execPath, [join(root, 'src/cli.ts'), 'mcp'], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -27,7 +27,9 @@ class Engine {
     const r = JSON.parse(line).result, text = said(r?.content);
     return { text, bad: !!r?.isError || kilnFailed(text) };
   }
-  end(): void { this.#p.kill(); }
+  get pid(): number { return this.#p.pid!; }
+  /** Stops it, and is done when it has: Windows does not take away the folder of a process that still runs. */
+  end(): Promise<void> { return new Promise((ok) => { if (this.#p.exitCode !== null || this.#p.signalCode !== null) return ok(); this.#p.once('exit', () => ok()); this.#p.kill(); }); }
 }
 
 export interface Call { req: number; cmd: string; args: Record<string, any>; kiln: boolean; was: { text: string; bad: boolean }; now: { text: string; bad: boolean }; /** the record says the same of it as the first engine does here */ alike: boolean }
@@ -69,7 +71,7 @@ export async function replay(file: string, before: string, after: string, start:
         out.push({ req: u.req, cmd: String(i.cmd), args: i, kiln: true, was, now: { ...now, text: plain(now.text) }, alike: was.bad === (!!x.is_error || kilnFailed(text)) });
       }
     }
-  } finally { one.end(); two.end(); rmSync(top, { recursive: true, force: true }); }
+  } finally { await Promise.all([one.end(), two.end()]); rmSync(top, { recursive: true, force: true }); }
   return out;
 }
 
