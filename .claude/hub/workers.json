@@ -1281,7 +1281,7 @@
       "title": "The AI's interface, designed again: a game and its checks written once and proved in one call, at half the web's money ($0)",
       "kind": "core",
       "lane": "interface",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQd5pNBJPdfkZxHDj7"
     },
     {
@@ -1290,6 +1290,13 @@
       "lane": "look",
       "state": "active",
       "id": "session_013tULnSGCmbDaJ3gzFgPViD"
+    },
+    {
+      "title": "One-file games, second hand: words of the six out of the guide, wrong games that pass their checks, ready for the practice round ($0)",
+      "kind": "core",
+      "lane": "interface",
+      "state": "active",
+      "id": "session_013tULnTs1K496YQfuuRo9nn"
     }
   ]
 }
