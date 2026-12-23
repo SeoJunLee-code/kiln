@@ -135,8 +135,8 @@ const HELP = `kiln <command> [scene] [options]
                          reaches nothing new stops early and says so ("tries" given: never). OUT/lines.txt
                          keeps the printed lines, OUT/plan.json replays it in real time,
                          OUT/evidence.json with prove --replay (--no-pictures)
-  look SCENE             draw the scene in a headless browser and save a picture of the game view
-                         (--tick N, --input FILE, --out FILE.png, --size WxH,
+  look SCENE             draw the scene in a headless browser and save what a player sees in a window of WxH
+                         (--tick N, --input FILE, --out FILE.png, --size WxH, default 960x540,
                          --renderer webgpu|webgl2 for 3D; needs Chrome or Edge);
                          a .glb or .gltf file: the model alone, playing its first animation
   relay                  pass the inputs of a network game between its players (--port N, default 8787;
@@ -396,13 +396,13 @@ if (cmd === 'mcp') {
 } else if (cmd === 'look' && rest[0] && !rest[0].startsWith('--')) {
   if (rest.includes('--ticks')) rest[rest.indexOf('--ticks')] = '--tick';
   const flag = (name: string): string | undefined => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
-  const size = /^(\d+)x(\d+)$/.exec(flag('--size') ?? '960x600');
+  const size = /^(\d+)x(\d+)$/.exec(flag('--size') ?? '960x540');
   const tick = flag('--tick') ?? '0';
   if (!size || !/^\d+$/.test(tick)) { console.log('E K002 look takes --tick N and --size WxH'); process.exit(2); }
   const { lookCommand } = await import('./look.ts');
   const renderer = flag('--renderer');
   if (renderer !== undefined && renderer !== 'webgpu' && renderer !== 'webgl2') { console.log('E K002 --renderer is webgpu or webgl2'); process.exit(2); }
-  const r = await lookCommand(rest[0], flag('--out'), { tick: +tick, inputFile: flag('--input'), width: +size[1], height: +size[2], query: renderer && `renderer=${renderer}` });
+  const r = await lookCommand(rest[0], flag('--out'), { tick: +tick, inputFile: flag('--input'), width: +size[1], height: +size[2], whole: true, query: renderer && `renderer=${renderer}` });
   process.stdout.write(r.text);
   // The headless browser can keep the event loop alive for a moment after it closes.
   process.exit(r.code);
