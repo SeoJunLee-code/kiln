@@ -30,6 +30,8 @@ export interface BodyDesc {
   spinDamp?: number;
   /** Full continuous collision detection for a fast dynamic body. */
   ccd?: boolean;
+  /** A walker (a kinematic body with `body`): its contacts are found afresh every step, not kept while it hardly moves. */
+  walker?: boolean;
   /** A body of a 2D scene: it turns about z only (src/flat.ts). */
   flat?: boolean;
   /**
@@ -81,8 +83,10 @@ export interface BackendWorld {
    * to `max`, before it touches a dynamic body, and which body; null when nothing is in the way.
    * A box that already overlaps a body is stopped only if it is moving further in.
    * `as`: the box is of a body with this filter, and goes through what that body does.
+   * `lift`: asked for a mover without `body`, which Box2D and Box3D still tell what they did everyone, 10 mm too much of what is round: a lift that
+   * hears it right loses a capsule more often, till #382.
    */
-  cast(half: number[], at: number[], dir: number[], max: number, as?: Lets): { dist: number; key: number } | null;
+  cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift?: boolean): { dist: number; key: number } | null;
   /** How many groups of bodies `filter` can tell apart; without the two, a rigid body cannot have `pass` or be listed by one yet (src/rigid.ts says so and stops). */
   groups?: number;
   /** From now on this body (one that is there, else nothing happens) meets only what its filter and the other's both let meet. What touched it is woken. */
@@ -101,10 +105,15 @@ export interface BackendWorld {
    * What pressed on a kinematic body in the last step: for each dynamic body that touched it,
    * the impulse that body gave it (the body itself lost as much), lowest key first. The list
    * and its entries may be the backend's own, written over by the next call: read them before then.
+   * `lift`: asked for a mover without `body`, which Box2D still answers as it always did (as `cast`).
    */
-  touching(key: number): { key: number; j: number[] }[];
+  touching(key: number, lift?: boolean): { key: number; j: number[] }[];
   /** A load moves a mover without `body` (a lift, a plate) against gravity: wrong, kept for Box3D until #382 (src/rigid.ts `pressed`, docs/MOVER-PUSH-2026-12-22.ko.md). */
   loadLifts?: true;
+  /** How much thinner than asked, in units, `cast` casts its box all round, if it does. */
+  near?: number;
+  /** What the solid bodies that `key` touches gave it in the last step, summed: read before the next call. */
+  braced?(key: number): number[];
   /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
   contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
