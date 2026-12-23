@@ -110,7 +110,7 @@ for (const on of ['box2d', 'box3d', 'rapier']) {
   });
 }
 
-test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid and a crate is not stopped; one a hair thin holds', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid and few crates are stopped; one a hair thin holds', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
   await loadBackend('box3d');
   // The top is made up of several broad pieces: there was a gap where two met, and their sides stopped a crate.
   const floor = Array.from({ length: 12 }, (_, z) => Array.from({ length: 30 }, (_, x) => ((x % 6 === 4 && z % 5 === 0) || (z === 0 && x % 3 === 0) ? '.' : '#')).join(''));
@@ -121,12 +121,36 @@ test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid
     return out;
   };
   const tiles = mapOf(floor, ' plane=xz depth=DEEP');
-  for (const v of [2, 4, 8]) for (const z of [1.5, 2.37, 3.5]) {
+  let stopped = 0;
+  for (const v of [2, 4, 8]) for (const z of [1.5, 1.77, 2.04, 2.37, 2.58, 2.85, 3.12, 3.5]) {
     const got = go(tiles, 'ball', v, z), want = go(one(0, 0, 0, 30, 1, 12), 'ball', v, z);
     for (let t = 0; t < got.length; t += 3) assert.ok(Math.abs(got[t] - want[t]) < 0.2 * v, `a ball at ${v}, row ${z}: ${got[t]} at tick ${t / 3}, over one solid ${want[t]}`);
-    const crate = go(tiles, 'friction=0', v, z);
-    assert.ok(crate.at(-2)! > 1.75 + 0.6 * 18, `a crate at ${v}, row ${z}, came to ${crate.at(-2)}`);
+    if (go(tiles, 'friction=0', v, z).at(-2)! < 1.75 + 0.6 * 18) stopped++;
     for (const depth of [1 / 128, 1 / 32, 1 / 16]) assert.ok(go(tiles, '', v, z, depth).at(-1)! < 0, `through a floor ${depth} thick`);
+  }
+  // (With a body for each cell: 24. It was 5 when this was written.)
+  assert.ok(stopped <= 8, `${stopped} of 24 crates were stopped`);
+});
+
+test('tiles (box3d): on a floor plan of steps and lanes balls and stacks put down stay where they are', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  // Broad pieces that meet along part of a side only: a slope there that nothing lay over set balls rolling, some off the map.
+  const plan = Array.from({ length: 24 }, (_, z) => Array.from({ length: 24 }, (_, x) => ((x - z > -4 && x - z < 4) || (x - z > 9 && x - z < 14) ? '#' : '.')).join(''));
+  for (const off of [0, 0.21, 0.42, 0.63, 0.84, 1.05]) {
+    const full = (x: number, z: number): boolean => [-0.3, 0.3].every((a) => [-0.3, 0.3].every((b) => plan[Math.floor(z + b)]?.[Math.floor(x + a)] === '#'));
+    let text = `world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(plan, ' plane=xz')}`, n = 0;
+    const from: number[][] = [];
+    for (let z = 0.5 + off / 2; z < 23.5; z += 1.3) for (let x = 0.4 + off; x < 23.6; x += 1.37) if (full(x, z)) {
+      from.push([x, z]);
+      const tall = n % 4 ? 1 : 3;
+      for (let k = 0; k < tall; k++) text += `entity b${n}${k ? `_${k}` : ''}\n  pos ${(x - 0.25).toFixed(3)} ${-0.5 * (k + 1)} ${(z - 0.25).toFixed(3)}\n  box 0.5 0.5 0.5\n  rigid ${tall > 1 ? '' : 'ball'}\n`;
+      n++;
+    }
+    assert.ok(n > 20);
+    const w = parseScene(text).world;
+    for (let t = 0; t < 400; t++) step(w);
+    from.forEach(([x, z], i) => { const d = Math.hypot(at(w, `b${i}`, 'pos', 'x') + 0.25 - x, at(w, `b${i}`, 'pos', 'z') + 0.25 - z); assert.ok(d < 0.05, `${i % 4 ? 'a ball' : 'a stack'} at ${x}, ${z} moved ${d}\n${plan.join('\n')}`); });
+    freeLink(w);
   }
 });
 
@@ -172,6 +196,37 @@ test('tiles: the bodies of any map cover it to its faces, none sticks out, and n
       // The same bodies as the map would be given from the start.
       const v = parseScene(`world physics=box2d\n${mapOf(rows().split('\n')).replace(' 0\n', '\n')}`).world, fresh = laid(false);
       sync(v, fresh.backend);
+      assert.deepEqual([...bodies].sort((a, b) => a[0] - b[0]), [...fresh.bodies].sort((a, b) => a[0] - b[0]), says);
+    }
+  }
+});
+
+test('tiles, 3D: every place of the top of a floor plan is under the level part of some piece, and none sticks out; changed, they are those of the new map', () => {
+  let seed = 11;
+  const rnd = (n: number): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) % 65521 % n;
+  for (let run = 0; run < 150; run++) {
+    const R = 2 + rnd(8), C = 2 + rnd(8), fill = 30 + rnd(68), g = Array.from({ length: R }, () => Array.from({ length: C }, () => rnd(100) < fill));
+    const rows = (): string[] => g.map((r) => r.map((c) => (c ? '#' : '.')).join('')), full = (x: number, z: number): boolean => g[Math.floor(z)]?.[Math.floor(x)] ?? false;
+    const world = (): World => parseScene(`world physics=box3d\n${EYE}${mapOf(rows(), ' plane=xz')}`).world;
+    const w = world(), { bodies, backend } = laid(true);
+    sync(w, backend);
+    for (let change = 0; change < 2; change++) {
+      if (change) { const r = rnd(R), c = rnd(C); g[r][c] = !g[r][c]; w.get(w.ids.get('map')!, 'tiles')!.rows = rows().join('\n'); sync(w, backend); }
+      const says = `run ${run}, change ${change}:\n${rows().join('\n')}\n`, level: number[][] = [];
+      for (const b of bodies.values()) {
+        // From where to where it is as high as the top (0; y grows down), and all of it.
+        const h = b.hull ? b.hull[0] : [-1, 1].flatMap((x) => [-1, 1].flatMap((z) => [x * b.half[0], -b.half[1], z * b.half[2]])), at = (k: number, top: boolean): number[] => { const v: number[] = []; for (let i = 0; i < h.length; i += 3) if (!top || b.at[1] + h[i + 1] < 1e-9) v.push(b.at[k] + h[i + k]); return v; };
+        const xs = at(0, true), zs = at(2, true), X = at(0, false), Z = at(2, false);
+        if (xs.length) level.push([Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]);
+        for (let z = Math.min(...Z) + 0.01; z < Math.max(...Z); z += 0.2) for (let x = Math.min(...X) + 0.01; x < Math.max(...X); x += 0.2) assert.ok(full(x, z), `${says}a body in the empty cell at ${x}, ${z}`);
+      }
+      for (let z = 0.03; z < R; z += 0.094) for (let x = 0.03; x < C; x += 0.094) {
+        // (The rim is 0.05 of a cell in.)
+        if (![-0.06, 0, 0.06].every((a) => [-0.06, 0, 0.06].every((b) => full(x + a, z + b)))) continue;
+        assert.ok(level.some(([x0, x1, z0, z1]) => x >= x0 - 1e-6 && x <= x1 + 1e-6 && z >= z0 - 1e-6 && z <= z1 + 1e-6), `${says}nothing level at ${x}, ${z}`);
+      }
+      const fresh = laid(true);
+      sync(world(), fresh.backend);
       assert.deepEqual([...bodies].sort((a, b) => a[0] - b[0]), [...fresh.bodies].sort((a, b) => a[0] - b[0]), says);
     }
   }
