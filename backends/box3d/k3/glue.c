@@ -806,6 +806,21 @@ static bool isSheet( const b3MeshData* mesh )
 	return sheet;
 }
 
+/** Whether the triangles of a closed mesh face inwards: the volume they enclose, signed, is under 0. */
+static bool insideOut( const b3MeshData* mesh )
+{
+	const b3MeshTriangle* triangles = b3GetMeshTriangles( mesh );
+	const b3Vec3* points = b3GetMeshVertices( mesh );
+	double sum = 0.0;
+	for ( int i = 0; i < mesh->triangleCount; ++i )
+	{
+		// From a corner of the mesh, so that one far from the origin loses nothing by it.
+		b3Vec3 a = b3Sub( points[triangles[i].index1], points[0] ), b = b3Sub( points[triangles[i].index2], points[0] ), c = b3Sub( points[triangles[i].index3], points[0] );
+		sum += b3Dot( a, b3Cross( b, c ) );
+	}
+	return sum < 0.0;
+}
+
 /** A triangle mesh of `vertexCount` points (x, y, z float32 at `vertices`) and `triangleCount` triangles (three int32
  * corner indices each at `indices`) as the shape of body h. 0 when the mesh could not be made. */
 K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32_t* indices, int triangleCount, float friction, float bounce )
@@ -825,10 +840,20 @@ K3 int k3_shape_mesh( int h, const float* vertices, int vertexCount, const int32
 	if ( mesh == NULL )
 		return 0;
 	b3ShapeDef sd = shapeDef( 1.0f, friction, bounce );
+	bool sheet = isSheet( mesh );
+	// The skin of a solid saved inside out is drawn as any other, and let everything in.
+	if ( sheet == false && insideOut( mesh ) )
+	{
+		b3DestroyMesh( mesh );
+		def.clockWiseWinding = true;
+		mesh = b3CreateMesh( &def, NULL, 0 );
+		if ( mesh == NULL )
+			return 0;
+	}
 	b3CreateMeshShape( idOf( h ), &sd, mesh, (b3Vec3){ 1.0f, 1.0f, 1.0f } );
 	// Box3D's triangles stop what comes at their front alone. A sheet (a bowl, a piece of ground) has no inside to say which that is, and what
 	// came at the other side fell through: it is put in once more the other way about.
-	if ( isSheet( mesh ) )
+	if ( sheet )
 	{
 		def.clockWiseWinding = true;
 		b3MeshData* back = b3CreateMesh( &def, NULL, 0 );
