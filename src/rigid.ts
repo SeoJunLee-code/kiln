@@ -298,7 +298,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz, w.substeps), kinds: new Map(), maps: new Map(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz, w.substeps), kinds: new Map(), maps: new Map(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), fresh: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -318,7 +318,7 @@ export function sync(w: World, backend: Backend | null): void {
   if (scan) for (let n = 0, ids = orderOf(link); n < ids.length; n++) {
     const id = ids[n], kind = kinds.get(id);
     if (w.names[id] == null || !w.has(id, 'pos') || !w.has(id, 'box') || kindOf(w, id) !== kind/*surface*/ || (link.skins?.get(id) ?? '') !== skin(w, id)/*/surface*/) {
-      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*//*surface*/ link.skins?.delete(id);/*pass*/ if (link.pass) link.pass.stamp = [];/*/pass*//*/surface*/
+      world.removeBody(id); kinds.delete(id); seen.delete(id); fixed.delete(id); still.delete(id); link.fresh.delete(id); placed.delete(id); held.delete(id);/*pass*/ link.pass?.of.delete(id);/*/pass*//*surface*/ link.skins?.delete(id);/*pass*/ if (link.pass) link.pass.stamp = [];/*/pass*//*/surface*/
       /*surface*/const again = w.names[id] != null && w.has(id, 'pos') && w.has(id, 'box') && kindOf(w, id) === kind;/*/surface*/
       link.order = undefined;
       // The backend let go of the joints that held it.
@@ -347,6 +347,7 @@ export function sync(w: World, backend: Backend | null): void {
     }
     world.addBody(id, /*surface*/worn(w, link, id, /*/surface*/describe(w, id, kind)/*surface*/)/*/surface*/);
     kinds.set(id, kind);
+    if (kind === 'dynamic') link.fresh.add(id);
     link.order = undefined;
   }
   if (scan && maps.size) for (const [m, laid] of maps) if (w.names[m] == null || !w.has(m, 'tiles') || !w.has(m, 'pos')) {
@@ -754,8 +755,8 @@ function grazes(world: Link['world'], go: number, a: number, b: number, c: numbe
   DIR[0] = DIR[1] = DIR[2] = 0; DIR[a] = sign;
   const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
   if (!by) return false;
-  if (by.dist <= go * sign) return true;
-  // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
+  // What its own face meets it pushes, and only what the face goes by is not to be struck. (Its own steps stop short of a body; the lift it
+  // rides takes it on into one: a crate on its head was not pushed up but gone into, 0.7 deep.)
   WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
   const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
   return !met || met.dist > dist + LEEWAY;
@@ -779,29 +780,181 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
   return side;
 }
 
+/** How near, in units, a body lies to a mover's top, or how far in, to be its load. */
+const RESTS = 0.02;
+/** The axis gravity goes along most (y, x, z among equals), and which way is up along it: 0 where nothing falls. */
+let fall = 1, up = 0;
+function upOf(w: World): number {
+  const x = Math.abs(w.gx), y = Math.abs(w.gy), z = Math.abs(w.gz);
+  fall = y >= x && y >= z ? 1 : x >= z ? 0 : 2;
+  const g = fall === 1 ? w.gy : fall === 0 ? w.gx : w.gz;
+  return up = g > 0 ? -1 : g < 0 ? 1 : 0;
+}
+/** How far body `key`, read into `out`, reaches from its centre along axis `a` to the side of `side` (1 or -1), as it stands turned. */
+function extent(w: World, key: number, a: number, side: number): number {
+  const b = w.get(key, 'box')!, x = out[3], y = out[4], z = out[5], q = out[6], h0 = num(b, 'w') / 2, h1 = num(b, 'h') / 2, h2 = num(b, 'd') / 2;
+  // A round one by its own axis (its y) seen along `a` (`m`), any other by its box's three half sides seen along it.
+  const m = a === 0 ? 2 * (x * y - z * q) : a === 1 ? 1 - 2 * (x * x + z * z) : 2 * (y * z + x * q), flat = Math.sqrt(Math.max(0, 1 - m * m)) * h0;
+  switch (w.get(key, 'rigid')?.shape) {
+    case 'ball': return h0;
+    case 'capsule': return Math.abs(m) * Math.max(0, h1 - h0) + h0;
+    case 'cylinder': return Math.abs(m) * h1 + flat;
+    case 'cone': return Math.max(side * m * h1, -side * m * h1 + flat);
+  }
+  return a === 0 ? Math.abs(1 - 2 * (y * y + z * z)) * h0 + Math.abs(m) * h1 + Math.abs(2 * (x * z + y * q)) * h2
+    : a === 1 ? Math.abs(2 * (x * y + z * q)) * h0 + Math.abs(m) * h1 + Math.abs(2 * (y * z - x * q)) * h2
+    : Math.abs(2 * (x * z - y * q)) * h0 + Math.abs(m) * h1 + Math.abs(1 - 2 * (x * x + y * y)) * h2;
+}
+/** How far body `key` reaches down into a mover (centre `at`, half sizes `half`) from its top; less than 0, above it. Leaves the body's read in `out`. */
+function into(w: World, key: number, at: ArrayLike<number>, half: ArrayLike<number>): number {
+  if (!w.has(key, 'box')) return -Infinity;
+  (w.link as Link).world.read(key, out);
+  return (at[fall] - out[fall]) * up + half[fall] + extent(w, key, fall, -up);
+}
+/** How far a box (corner, size, in fixed-point) can go along an axis before something solid: src/sim.ts `headroom`. */
+export type Clear = (id: number, cur: number[], size: number[], a: number, want: number) => number;
+/**
+ * How far up, to `want`, a load can be taken: to what is solid over it, or to a body over it and as far as that one can go, and so on.
+ * Asked as the box that holds it, a little narrower: what it leans on at its side is not over it. `pace`: it and those over it that no
+ * step has moved yet are given this speed up: a backend may find no contact in a body's first step (Rapier).
+ */
+function room(w: World, key: number, want: number, clear: Clear, more = 8, pace = 0): number {
+  const { world, fresh, joints, kinds } = w.link as Link, cur = [0, 0, 0], size = [0, 0, 0], at = [0, 0, 0], half = [0, 0, 0], tie = joints.get(key);
+  // One that a joint holds at its height goes nowhere, unless the joint is one that breaks: a lift went up to 0.3 into it before it stopped.
+  if (tie && (tie.made[0] === 'fixed' || (tie.made[0] === 'slider' && tie.made[5] !== 'xyz'[fall])) && (tie.to === null || kinds.get(tie.to) === 'fixed') && !w.get(key, 'joint')!.break) return 0;
+  world.read(key, out);
+  const top = extent(w, key, fall, up), slow = pace - out[7 + fall] * up;
+  if (pace > 0 && slow > 0 && fresh.has(key)) world.push(key, AXES[fall].map((x) => x * up * slow * world.mass(key)));
+  for (let k = 0; k < 3; k++) {
+    if (k === fall) { half[k] = RESTS / 2; at[k] = out[k] + up * (top + RESTS / 2 + 1 / 1024); cur[k] = toFx(up > 0 ? out[k] : out[k] - top); size[k] = toFx(top); continue; }
+    const lo = extent(w, key, k, -1), hi = extent(w, key, k, 1), thin = Math.min(RESTS, (lo + hi) / 4);
+    half[k] = (lo + hi) / 2 - thin; at[k] = out[k] + (hi - lo) / 2; cur[k] = toFx(at[k] - half[k]); size[k] = toFx(2 * half[k]);
+  }
+  let far = Math.abs(clear(key, cur, size, fall, up * toFx(want))) / ONE;
+  if (far > 0 && more > 0) {
+    const hit = world.cast(half, at, AXES[fall].map((x) => x * up), far, (w.link as Link).pass?.of.get(key));
+    if (hit && hit.key !== key) far = Math.min(far, hit.dist + room(w, hit.key, far - hit.dist, clear, more - 1, pace));
+  }
+  return far;
+}
+/**
+ * Whether body `key` lies on a mover that hangs: its nearest point is within `RESTS` of the mover's top. Such a load is not
+ * in the mover's way, up or along: the backend takes it with the mover's speed. One that cannot give way (a crate under a
+ * roof) is soon further in than that, and stops the mover as any body.
+ */
+function rests(w: World, key: number, at: ArrayLike<number>, half: ArrayLike<number>): boolean {
+  const d = into(w, key, at, half);
+  return d < RESTS && d > -RESTS;
+}
+/**
+ * Whether body `key`, over a mover that goes `pace` up a tick (fixed-point), goes nearly as fast itself, so that it comes down on the mover in
+ * the backend's own time: its load too. (Struck as a body in the way it was given the mover's speed anew every tick, and went on a hair
+ * over it, held by no friction, until it was past its edge.)
+ */
+function settles(w: World, key: number, at: ArrayLike<number>, half: ArrayLike<number>, pace: number): boolean {
+  return into(w, key, at, half) < RESTS && pace / ONE - (out[7 + fall] * up) / w.hz <= RESTS;
+}
+/** A box grown by `by`, less the strip at its top where loads lie: `at` and `half` are changed. */
+function topless(at: { [k: number]: number }, half: { [k: number]: number }, by: number): void {
+  const strip = Math.min(RESTS + by, half[fall] / 2);
+  half[fall] -= strip; at[fall] -= up * strip;
+}
+/** Whether what a body gave a mover goes along gravity more than sideways: it touches its top (or its underside), not a side. */
+function onTop(t: { j: number[] }): boolean {
+  const along = Math.abs(t.j[fall]);
+  return along >= Math.abs(t.j[(fall + 1) % 3]) && along >= Math.abs(t.j[(fall + 2) % 3]);
+}
+/**
+ * How far up, to `want`, mover `id` can take what lies on it, and which load stops it: `key`, which it met, and those that pressed on its
+ * top in the last step, which a cast that met one does not tell. One further in than a load lies stops it at once.
+ */
+function lifted(w: World, id: number, key: number, at: number[], half: number[], want: number, clear: Clear): { go: number; id: number } | null {
+  const touched = (w.link as Link).world.touching(id);
+  let go = want, by = -1;
+  for (let i = -1; i < touched.length && go > 0; i++) {
+    const load = i < 0 ? key : touched[i].key;
+    if (i >= 0 && (load === key || !onTop(touched[i]))) continue;
+    const d = into(w, load, at, half);
+    if ((out[fall] - at[fall]) * up <= 0) continue;
+    const can = d >= RESTS ? 0 : Math.max(0, -d) + room(w, load, go, clear);
+    // (Less by more than what the distances are rounded to.)
+    if (can < go - 1 / 4096) { go = can; by = load; }
+  }
+  return by < 0 ? null : { go: up * Math.floor(go * ONE), id: by };
+}
+/**
+ * How far up, to `want` (fixed-point), a lift can take the mover `id` (corner `cur`, `size`) that stands on it: as far as the bodies on its
+ * head can go. Under a roof the two would be pressed together, and the mover shot out at a side.
+ */
+export function rise(w: World, cur: number[], size: number[], a: number, want: number, id: number, clear: Clear): number {
+  if (upOf(w) * want <= 0 || a !== fall) return want;
+  const { world, pass } = w.link as Link, half = [0, 0, 0], at = [0, 0, 0], far = Math.abs(want) / ONE, touched = world.touching(id);
+  for (let k = 0; k < 3; k++) { half[k] = size[k] / ONE / 2; at[k] = cur[k] / ONE + half[k]; }
+  let go = far;
+  // `gap`: from the mover to the body. Less than 0 where it was taken on towards the body already this tick (no step has moved the body yet).
+  const over = (key: number, gap: number): void => { go = Math.min(go, Math.max(0, gap + room(w, key, go - gap, clear))); };
+  const hit = world.cast(half, at, AXES[fall].map((x) => x * up), far, pass?.of.get(id));
+  if (hit) over(hit.key, hit.dist > 0 ? hit.dist : Math.min(0, -into(w, hit.key, at, half)));
+  for (const t of touched) {
+    if (t.key === hit?.key || !onTop(t)) continue;
+    const d = into(w, t.key, at, half);
+    if ((out[fall] - at[fall]) * up > 0) over(t.key, -d);
+  }
+  return go < far - 1 / 4096 ? up * Math.floor(go * ONE) : want;
+}
+/**
+ * Whether body `key`, met on the line `advance` cast (`VEC`, `DIR`, `WIDE`, `len`) for a mover that hangs, is only its load going
+ * with it, and nothing else is on that line. `sweep` let the mover on with its load: it did not go round it. Asked again
+ * without the strip where loads lie, for a body the load hid.
+ */
+function carries(w: World, key: number, half: number[], len: number, as?: Lets): boolean {
+  if (!upOf(w) || !rests(w, key, VEC, half)) return false;
+  // (The strip as high as it rises besides, or it would meet the load where it was.)
+  topless(VEC, WIDE, REACH + Math.max(0, DIR[fall] * up * len) / 2);
+  return !(w.link as Link).world.cast(WIDE, VEC, DIR, len, as);
+}
+
+/** What `sweep` works with: made once, as it runs for every mover on every axis and none of it outlives the call (nothing it calls sweeps). */
+const SWEEP = { half: [0, 0, 0], from: [0, 0, 0], dir: [0, 0, 0], thin: [0, 0, 0], at: [0, 0, 0] };
+
 /**
  * The box (corner `cur`, `size`) of the mover `id` wants to go `want` along axis `a`, all in fixed-point;
  * `pace` is what it would cover this tick with nothing in its way. If a rigid body is in the
  * way, returns how far it can go instead and which entity stopped it, and gives that body a
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
- * weighted by their masses, the mover's being its box volume.
+ * weighted by their masses, the mover's being its box volume. For one that hangs (it has no `body`), what
+ * lies on it goes with it and is not in its way.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null {
-  const { world, pass } = w.link as Link, as = pass?.of.get(id), lift = !w.has(id, 'body');
-  const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
-  const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE, as, lift);
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: Clear): { go: number; id: number } | null {
+  const { world, pass } = w.link as Link, as = pass?.of.get(id), hangs = !w.has(id, 'body');
+  const sign = want > 0 ? 1 : -1, half = SWEEP.half, from = SWEEP.from, dir = SWEEP.dir, thin = SWEEP.thin;
+  for (let k = 0; k < 3; k++) { half[k] = thin[k] = size[k] / ONE / 2; from[k] = cur[k] / ONE + half[k]; dir[k] = k === a ? sign : 0; }
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, as);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
   // it some way along. Asked again a hair thinner across its way, a body beside it is not met, and
   // the mover slides along it.
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
-    const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE, as, lift);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, as);
   }
   if (!hit) return null;
+  if (hangs && upOf(w) && (rests(w, hit.key, from, half) || (a === fall && sign === up && settles(w, hit.key, from, half, pace * sign)))) {
+    if (a === fall) {
+      if (sign === up) {
+        const less = lifted(w, id, hit.key, from, half, (want * sign) / ONE, clear);
+        if (!less && (w.link as Link).fresh.has(hit.key)) room(w, hit.key, (want * sign) / ONE, clear, 8, (pace * sign * w.hz) / ONE);
+        return less;
+      }
+    } else {
+      const at = SWEEP.at;
+      at[0] = from[0]; at[1] = from[1]; at[2] = from[2];
+      topless(at, thin, 0);
+      hit = world.cast(thin, at, dir, (want * sign) / ONE, as);
+      if (!hit) return null;
+    }
+  }
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
   // (into a wall, say) and spring back; a mover that followed it all the way would end up inside it.
   const go = Math.max(0, Math.floor(hit.dist * ONE) - SKIN);
@@ -865,7 +1018,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
-        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id), !w.has(id, 'body'));
+        const as = link.pass?.of.get(id), hit = world.cast(WIDE, VEC, DIR, len, as);
+        put = !!hit && !(!w.has(id, 'body') && carries(w, hit.key, half, len, as));
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
@@ -916,6 +1070,8 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   // For `profile`: what was handed to the backend, then its own step; reading it back is timed by step.
   /*play*/probe.at?.('feed');/*/play*/
   world.step();
+  // (Clearing an empty set makes it anew inside.)
+  if (link.fresh.size) link.fresh.clear();
   /*play*/probe.at?.('solver');/*/play*/
   if (weighing) snap(w, link);
 
@@ -1279,16 +1435,21 @@ const APART = 3;
  */
 function pressed(w: World, world: Link['world'], id: number, touched: { key: number; j: number[] }[], nudge: (id: number, a: number, want: number) => number): void {
   const b = w.get(id, 'box')!, mine = num(b, 'w') * num(b, 'h') * num(b, 'd');
-  // Known to be wrong, and kept for now: on Box3D a load on a mover without `body` (a lift, a plate that paces) moves it against
-  // gravity, not along, as while that backend's blows had the wrong sign. The right rule (nothing moves such a mover along
-  // gravity) comes with the rest of what lifts need (#382); alone, or with the load's push the right way, lifts lose more of what they carry.
-  const lifted = world.loadLifts && !w.has(id, 'body'), walker = !!world.braced && w.has(id, 'body');
+  // A mover without `body` (a lift, a plate that paces) does not fall: what holds it against gravity holds what lies on it
+  // too, so nothing moves it along gravity. Sideways it gives way as any other.
+  const hangs = !w.has(id, 'body'), walker = !!world.braced && !hangs;
+  // One that paces keeps to its axis. (Pushed aside by a crate over the lip of a gap, a lift caught on the floor and never came through again.)
+  const rail = hangs ? w.get(id, 'pace')?.axis : undefined;
+  if (hangs) upOf(w);
   for (let i = 0; i < touched.length; i++) {
     const t = touched[i], its = world.mass(t.key), back = VEC, held = walker ? world.braced!(t.key) : undefined;
     back[0] = back[1] = back[2] = 0;
+    // Nor does what lies on it drag it along by its friction.
+    if (hangs && up && onTop(t)) continue;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      let j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], out = 0;
+      if ((rail && rail !== 'xyz'[a]) || (hangs && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz))) continue;
+      let j = t.j[a], out = 0;
       // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
       // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
       // of the body, and no more. (Given back to the ball as a blow it shot up through the walker at 20 units a second.)
