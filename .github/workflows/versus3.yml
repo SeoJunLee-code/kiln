@@ -37,11 +37,14 @@ env:
   # '' counts as false in these: what may be empty stands last, never between && and ||.
   FAKE: ${{ inputs.fake != 'no' && '--rehearse' || '' }}
   FIRST: ${{ inputs.first == 'yes' && '--first' || '' }}
-  SET: ${{ inputs.set || 'step' }}
+  # This branch is the first practice round of the finish exam and nothing else (docs/FINISH-2026-12-23.ko.md, 5-1): $22.50 at most.
+  SET: practice
+  VERSUS3_GAMES: ${{ github.workspace }}/bench/practice/1
+  VERSUS3_PLUGS: ${{ github.workspace }}/bench/godotcheck/plug.json
   # Planting takes the longest, up to 100 minutes a game: a rehearsal plants one.
   PLANT: ${{ inputs.fake == 'no' && '5' || '1' }}
   REP: ${{ inputs.rep || '1' }}
-  VERSUS3_KILN: ${{ inputs.kiln || 'scenes' }}
+  VERSUS3_KILN: page
   # Outside the checkout: an agent that looks at where its tools are, or around its folder, does not meet the checkers.
   VERSUS3_DEPS: /opt/versus3
   CLAUDE_CODE: '@anthropic-ai/claude-code@2.1.354'
@@ -51,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+        arm: [web, godot, kiln, godot-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -90,7 +93,7 @@ jobs:
           git rev-parse HEAD
           mkdir -p /tmp/versus3
           if [ -f kept/runs.tgz ]; then tar xzf kept/runs.tgz -C /tmp/versus3; elif [ "$GITHUB_RUN_ATTEMPT" -gt 1 ] && [ -z "$FAKE" ]; then echo "an earlier try left no word of what it spent: nothing is begun"; exit 1; fi
-          node bench/versus3/run.ts run --out /tmp/versus3 --set "$SET" --rep "$REP" --way "${ARM%-first}" --arm "$ARM" $FIRST $FAKE
+          node bench/versus3/run.ts run --out /tmp/versus3 --set "$SET" --rep "$REP" --arm "$ARM" $FAKE
       - name: Pack
         if: always()
         env:
@@ -118,8 +121,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
-        game: [snake, memory-cards, bowling, pinball, frogger, first-person-maze]
+        arm: [web, godot, kiln, godot-check]
+        game: [p01, p02, p03]
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -188,7 +191,9 @@ jobs:
           node bench/versus3/run.ts pairs out/versus3 --set "$SET" $FAKE
       - name: Tables
         if: always()
-        run: node bench/versus3/run.ts report out/versus3 --set "$SET" --rep "$REP" $FIRST ${{ inputs.set == 'step' && format('--look {0}', inputs.rep) || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          node bench/versus3/run.ts report out/versus3 --set "$SET" --rep "$REP" | tee -a "$GITHUB_STEP_SUMMARY"
+          node bench/finish/report.ts out/versus3 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
