@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { newBall, newFlips, step } from './table.js';
+let hits = 0, lost = 0;
+for (let n = 0; n < 40; n++) {
+  const b = newBall(), f = newFlips(); b.wait = false; b.vy = -900 - n * 1.5;
+  for (let i = 0; i < 2700 && b.y <= 560; i++) { hits += step(b, f, [false, false]); assert.ok(b.x > 310 && b.x < 660 && b.y > 50); }
+  if (b.y > 560) lost++;
+}
+assert.equal(lost, 40); assert.ok(hits > 40);

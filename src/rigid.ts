@@ -153,7 +153,7 @@ function describe(w: World, id: number, kind: BodyDesc['kind']): BodyDesc {
     vel: kind === 'dynamic' ? [num(v, 'x'), num(v, 'y'), num(v, 'z')] : [0, 0, 0],
     spin: kind === 'dynamic' ? [num(q, 'sx') * DEG, num(q, 'sy') * DEG, num(q, 'sz') * DEG] : [0, 0, 0],
     density: r ? num(r, 'density') : 1, bounce: r ? num(r, 'bounce') : 0, friction: r ? num(r, 'friction') : 0.5,
-    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd,
+    damp: num(r, 'damp'), spinDamp: num(r, 'spin'), ccd: !!r?.ccd, walker: kind === 'kinematic' && w.has(id, 'body'),
   };
 }
 
@@ -170,8 +170,16 @@ const inverse = (q: number[]): number[] => [-q[0], -q[1], -q[2], q[3]];
 /** A world-space offset in the space of a body turned by `q`. */
 const local = (q: number[], v: number[]): number[] => mul(mul(inverse(q), [v[0], v[1], v[2], 0]), q).slice(0, 3);
 
+/**
+ * A spring written without stiff= has this much stiffness (and, without damp= too, this much damping) for each unit of mass of the
+ * heavier of the two bodies: guide joints' own example at a mass of 1. By the mass, so that a feather and a safe hang and swing alike;
+ * by the heavier, so that whichever hangs on the other sinks no further than on the world: by what the two are against each other, as it
+ * was first, a crate of 20 on a held ring of 1 sank 18. (With 0 it did nothing on Box2D and Box3D, and was a rod on Rapier.)
+ */
+const SPRING = 40, SPRING_DAMP = 2;
+
 /** Where a joint's two ends are, in each body's own space, from where the bodies are now. */
-function jointDesc(w: World, id: number, to: number | null): JointDesc {
+function jointDesc(w: World, link: Link, id: number, to: number | null): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
     const d = describe(w, e, kindOf(w, e) === 'dynamic' ? 'dynamic' : 'fixed');
@@ -186,6 +194,9 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
   const endB = tied ? (to === null ? a.at : b.at).map((x, i) => x + offset[i]) : endA;
   const axis = kind === 'fixed' ? [0, 0, 0, 1] : FRAMES[j.axis as string];
   const dx = endA[0] - endB[0], dy = endA[1] - endB[1], dz = endA[2] - endB[2];
+  // Left out, `stiff` goes by the heavier body, and a backend that asks how fast that swings is told what the two are against each other.
+  const bare = kind === 'spring' && !j.stiff, m = bare ? link.world.mass(id) || 1 : 0;
+  const other = bare && to !== null && link.kinds.get(to) === 'dynamic' ? link.world.mass(to) || 1 : 0, most = Math.max(m, other);
   return {
     kind, a: id, b: to,
     anchorA: local(a.rot, endA.map((x, i) => x - a.at[i])),
@@ -193,7 +204,8 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
     frameA: mul(inverse(a.rot), axis), frameB: mul(inverse(b.rot), axis),
     // Math.sqrt, not hypot: it rounds the same way everywhere.
     length: num(j, 'length') || Math.sqrt(dx * dx + dy * dy + dz * dz),
-    stiff: num(j, 'stiff'), damp: num(j, 'damp'),
+    stiff: bare ? SPRING * most : num(j, 'stiff'), damp: num(j, 'damp') || SPRING_DAMP * most,
+    moves: bare ? (other ? (m * other) / (m + other) : m) : undefined,
   };
 }
 
@@ -222,7 +234,7 @@ function jointSync(w: World, link: Link): void {
     if (kinds.get(id) !== 'dynamic' || to === undefined || (to !== null && (to === id || !kinds.has(to)))) continue;
     /*surface*/if (tie?.lost) { world.addJoint(id, tie.desc!); joints.set(id, tie = { made: tie.made, drive: [0, 0, 0, 0], to, desc: tie.desc }); }/*/surface*/
     if (!tie) {
-      const desc = jointDesc(w, id, to);
+      const desc = jointDesc(w, link, id, to);
       world.addJoint(id, desc);
       joints.set(id, tie = { made: MADE.map((k) => j[k]), drive: [0, 0, 0, 0], to/*surface*/, desc/*/surface*/ });
       link.tied = undefined;
@@ -432,11 +444,12 @@ const UNDER = 0.1, INTO = 4;
  */
 const RIM = [0.015, 0.05];
 /**
- * How far a broad face goes on into the next one, how wide its edge slopes away there (or in under one that goes on into it), and how low
- * that is at its end; in cells. OVER - SLOPE, what it goes on level, is no less than SLOPE + RIM, what that one slopes away under it. Found by
- * measuring (lab/tile-seams/README.ko.md).
+ * How wide the edge of a broad face slopes away where it meets others, and how low it is at its end; and how far one goes on into the
+ * next, which is also how far a strip reaches from the edge it lies over: its own slope, and as much level as that one slopes away under
+ * it. In cells, found by measuring (lab/tile-seams/README.ko.md). No further than that: a crate at rest touches every piece it lies on, and
+ * each contact is solved.
  */
-const OVER = 0.85, SLOPE = 0.4, LOW = 0.01;
+const SLOPE = 0.2, LOW = 0.007, OVER = 2 * SLOPE + RIM[1];
 /**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
@@ -455,7 +468,7 @@ const OVER = 0.85, SLOPE = 0.4, LOW = 0.01;
  * Their marks are four times two bits, for the sides left, right, above and below. 2: all of it meets others, and it goes on into them
  * and slopes away there, under their level part. 1 (`slopes`): some of it does, and it slopes away before its edge. 0: it ends at its
  * edge. No slope may lie bare, or a ball at rest rolls down it: 8 to 15 are strips over them, with the same marks, along the side
- * kind % 4: 8 to 11 one cell wide where nothing is beside that side, 12 to 15 over this piece and the next. So every place of the
+ * kind % 4: 8 to 11 over a row of cells with nothing beside them on that side, 12 to 15 over this piece and the next. So every place of the
  * face is under the level part of some piece (tests/tileseams.test.ts). A crate still loses some speed at such a join, and is now and
  * then caught.
  *
@@ -534,7 +547,7 @@ function outline(cells: Uint8Array, wide: number, deep: boolean, slopes: boolean
     for (let k = 0; k < 4; k++) {
       if (((marks >> (2 * k)) & 3) !== 1) continue;
       const by = k < 2 ? wide : 1, m = k < 2 ? h : n, to = NEXT(k, wide), ends = k < 2 ? 12 : 3;
-      // What has to lie over the slope at cell c: nothing where the next piece does (0), a strip a cell wide where nothing is beside it (1),
+      // What has to lie over the slope at cell c: nothing where the next piece does (0), a strip to the rim where nothing is beside it (1),
       // one over both where the next one slopes away towards this one (2) or, going on over it, slopes at that end (3).
       const need = (c: number): number => (/*surface*/cells[c + to] && !alike(i, c + to) ? 4 : /*/surface*/!cells[c + to] ? 1 : tilt[c + to] & (1 << (k ^ 1)) ? 2 : tilt[c + to] & ends ? 3 : 0);
       for (let a = 0, c = side(i, n, h, k, wide), l = 1; a < m; a += l, c += l * by) {
@@ -578,7 +591,8 @@ function lay(w: World, link: Link, m: number): void {
   /*surface*/
   // How far a body falls in the half cell it goes on under other ground beside it. Too little is not under what a crate sinks in, or is
   // taken for a straight line; too much throws the crate up. Measured: 0.03 is best on Box2D (no crate of 48 was off by 5%), else 0.08.
-  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s), beyond = depth > 4 * (world.boxes ? fall : LOW * s) ? SLOPE : 0;
+  // `beyond`: how far, in cells, a broad piece slopes away under other ground; wider where it falls as far as that.
+  const fall = Math.min(world.planar ? 0.03 : 0.08, 0.1 * s), beyond = depth > 4 * (world.boxes ? fall : LOW * s) ? (world.boxes ? 0.4 : SLOPE) : 0;
   /** Whether a broad piece slopes at a side with this mark: where a backend takes boxes alone, only under other ground. */
   const sloped = (mark: number): boolean => slopes || (mark & 3) === 3;
   /*/surface*/
@@ -603,10 +617,12 @@ function lay(w: World, link: Link, m: number): void {
     const back = kind > 5 || marks & 16 ? 0 : UNDER;
     if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
     if (broad) {
-      a0 += (marks & 3) < 2 ? rim : /*surface*/(marks & 3) > 2 ? -beyond : /*/surface*/-OVER;
-      a1 -= (marks & 12) < 8 ? rim : /*surface*/(marks & 12) > 8 ? -beyond : /*/surface*/-OVER;
-      b0 += (marks & 48) < 32 ? rim : /*surface*/(marks & 48) > 32 ? -beyond : /*/surface*/-OVER;
-      b1 -= (marks & 192) < 128 ? rim : /*surface*/(marks & 192) > 128 ? -beyond : /*/surface*/-OVER;
+      // How far a side is in from the edge of its cells: `rim` in; on into others (2), or under other ground (3); a strip (1) as far as it reaches over its cell.
+      const inn = (mark: number): number => (/*surface*/mark > 2 ? -beyond : /*/surface*/mark > 1 ? -OVER : mark && kind > 7 ? 1 - OVER : rim);
+      a0 += inn(marks & 3);
+      a1 -= inn((marks >> 2) & 3);
+      b0 += inn((marks >> 4) & 3);
+      b1 -= inn((marks >> 6) & 3);
     } else if (kind < 6 && world.boxes) {
       if (!(marks & 5)) a0 += rim;
       if (!(marks & 10)) a1 -= rim;
@@ -632,7 +648,7 @@ function lay(w: World, link: Link, m: number): void {
       }
     }
     if (broad && marks & 255 && (slopes/*surface*/ || (beyond && [0, 2, 4, 6].some((k) => ((marks >> k) & 3) > 2))/*/surface*/)) {
-      const e = /*surface*/world.boxes ? fall : /*/surface*/LOW * s, k = SLOPE * s;
+      const e = /*surface*/world.boxes ? fall : /*/surface*/LOW * s, k = /*surface*/world.boxes ? beyond * s : /*/surface*/SLOPE * s;
       for (const d of [-1, 1]) for (const a of [-1, 1]) for (const b of [-1, 1]) {
         const p = /*surface*/sloped(marks >> (a < 0 ? 0 : 2)) && /*/surface*/marks & (a < 0 ? 3 : 12) ? k : 0, q = /*surface*/sloped(marks >> (b < 0 ? 4 : 6)) && /*/surface*/marks & (b < 0 ? 48 : 192) ? k : 0;
         corner(a * (u - p), b * (v - q), d * z);
@@ -709,6 +725,23 @@ const LEEWAY = 1 / 256;
 /** How near, in units, a mover's straight path may pass a rigid body before the backend has them touch. */
 const REACH = 1 / 64;
 
+/** Whether a walker (centre `was`, half sizes `half`) that went `go` along axis `a`, and `b` and `c` along the two others, passed a body within a contact's reach. */
+function grazes(world: Link['world'], go: number, a: number, b: number, c: number, was: ArrayLike<number>, half: number[], as?: Lets): boolean {
+  if (!go) return false;
+  const k = a ? 0 : 1, m = a === 2 ? 1 : 2, wide = world.near! + REACH, sign = go > 0 ? 1 : -1;
+  WIDE[a] = half[a] - REACH / 2; VEC[a] = was[a] - sign * REACH / 2;
+  WIDE[k] = half[k] + wide + Math.abs(b) / 2; VEC[k] = was[k] + b / 2;
+  WIDE[m] = half[m] + wide + Math.abs(c) / 2; VEC[m] = was[m] + c / 2;
+  DIR[0] = DIR[1] = DIR[2] = 0; DIR[a] = sign;
+  const by = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
+  if (!by) return false;
+  if (by.dist <= go * sign) return true;
+  // Just ahead of where it got to: what its own face meets it pushes, and only what the face goes by is not to be struck.
+  WIDE[k] = Math.max(half[k] / 2, half[k] - LEEWAY); WIDE[m] = Math.max(half[m] / 2, half[m] - LEEWAY); VEC[k] = was[k] + b; VEC[m] = was[m] + c;
+  const dist = by.dist, met = world.cast(WIDE, VEC, DIR, go * sign + 2 * REACH, as);
+  return !met || met.dist > dist + LEEWAY;
+}
+
 /**
  * Whether body `key` is beside the mover (centre `at`, half sizes `half`) rather than ahead of it
  * along axis `a`: level with it along `a` (sharing more than `LEEWAY`) and against one of its sides
@@ -735,10 +768,10 @@ function beside(w: World, key: number, a: number, at: number[], half: number[]):
  * weighted by their masses, the mover's being its box volume.
  */
 export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number): { go: number; id: number } | null {
-  const { world, pass } = w.link as Link, as = pass?.of.get(id);
+  const { world, pass } = w.link as Link, as = pass?.of.get(id), lift = !w.has(id, 'body');
   const sign = want > 0 ? 1 : -1, half = [size[0] / ONE / 2, size[1] / ONE / 2, size[2] / ONE / 2];
   const from = [cur[0] / ONE + half[0], cur[1] / ONE + half[1], cur[2] / ONE + half[2]], dir = AXES[a].map((x) => x * sign);
-  let hit = world.cast(half, from, dir, (want * sign) / ONE, as);
+  let hit = world.cast(half, from, dir, (want * sign) / ONE, as, lift);
   // Touching at once, within the gap, or level with the box along its way and against its side: the body may be
   // beside the box rather than ahead (the mover stood pressed to it, then went along it; or it rises
   // past the side of a crate it walked up to). A cast that starts flush with a body's side can meet
@@ -747,7 +780,7 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   if (hit && (hit.dist < SKIN / 2 / ONE || beside(w, hit.key, a, from, half))) {
     const thin = [half[0], half[1], half[2]];
     for (let k = 0; k < 3; k++) if (k !== a) thin[k] = Math.max(thin[k] / 2, thin[k] - LEEWAY);
-    hit = world.cast(thin, from, dir, (want * sign) / ONE, as);
+    hit = world.cast(thin, from, dir, (want * sign) / ONE, as, lift);
   }
   if (!hit) return null;
   // The mover stops a hair short of the body. A solver lets a pressed body give a little
@@ -801,12 +834,19 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
       }
       /*play*/if (probe.check) checkPlaced(w, link, id, was);/*/play*/
       const dx = at[0] - was[0], dy = at[1] - was[1], dz = at[2] - was[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
+      if (len > 0 && world.near && w.has(id, 'body')) {
+        // A walker that goes by a body closer than a contact reaches, or by one that is in its way by less than the backend's cast sees: driven
+        // on, it would strike that corner or sliver, though its sweep found nothing ahead. The next crate of a row that it walks along took
+        // it for a blow and flew up, or pushed it back as far as it had come; a crate between it and a wall was shot at it. Asked along
+        // each axis it went, by a box as wide as contacts reach and all the way the other axes took it, whose face starts a reach behind its own.
+        const as = link.pass?.of.get(id);
+        put = grazes(world, dx, 0, dy, dz, was, half, as) || grazes(world, dy, 1, dx, dz, was, half, as) || grazes(world, dz, 2, dx, dy, was, half, as);
+      } else if (+(dx !== 0) + +(dy !== 0) + +(dz !== 0) > 1) {
         VEC[0] = was[0]; VEC[1] = was[1]; VEC[2] = was[2]; DIR[0] = dx / len; DIR[1] = dy / len; DIR[2] = dz / len;
         // Cast a contact's reach wider: a line that passes a body closer than that still strikes it in the
         // backend (its contacts reach across a small gap), and a crate held to a wall is squeezed out.
         WIDE[0] = half[0] + REACH; WIDE[1] = half[1] + REACH; WIDE[2] = half[2] + REACH;
-        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id));
+        put = !!world.cast(WIDE, VEC, DIR, len, link.pass?.of.get(id), !w.has(id, 'body'));
       }
     }
     world.moveKinematic(id, at, put, turned ? turnOf(w, id, TURN) : undefined);
@@ -869,7 +909,7 @@ export function advance(w: World, nudge: (id: number, a: number, want: number) =
   for (let n = 0, ids = movingOf(link); n < ids.length; n++) {
     const id = ids[n];
     if (w.has(id, 'solid') || !w.has(id, 'vel')) continue;
-    const touched = world.touching(id);
+    const touched = world.touching(id, !w.has(id, 'body'));
     if (touched.length) pressed(w, world, id, touched, nudge);
   }
 
@@ -1211,6 +1251,8 @@ function snap(w: World, link: Link): void {
   }
 }
 
+/** How fast, in units a second, a walker is moved out of what a wall holds against it: as Box3D parts what overlaps. */
+const APART = 3;
 /**
  * The mover `id` takes its share of what the bodies in `touched` gave it (see `advance`). Apart from
  * `advance`, which runs every tick: what is done only while something presses on a mover would, the
@@ -1221,13 +1263,22 @@ function pressed(w: World, world: Link['world'], id: number, touched: { key: num
   // Known to be wrong, and kept for now: on Box3D a load on a mover without `body` (a lift, a plate that paces) moves it against
   // gravity, not along, as while that backend's blows had the wrong sign. The right rule (nothing moves such a mover along
   // gravity) comes with the rest of what lifts need (#382); alone, or with the load's push the right way, lifts lose more of what they carry.
-  const lifted = world.loadLifts && !w.has(id, 'body');
+  const lifted = world.loadLifts && !w.has(id, 'body'), walker = !!world.braced && w.has(id, 'body');
   for (let i = 0; i < touched.length; i++) {
-    const t = touched[i], its = world.mass(t.key), back = VEC;
+    const t = touched[i], its = world.mass(t.key), back = VEC, held = walker ? world.braced!(t.key) : undefined;
     back[0] = back[1] = back[2] = 0;
     let moved = false;
     for (let a = 0; a < 3; a++) {
-      const j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], want = toFx(j / (mine + its) / w.hz);
+      let j = lifted && (a === 0 ? w.gx : a === 1 ? w.gy : w.gz) ? -t.j[a] : t.j[a], out = 0;
+      // What a wall, or the floor under a ball that a walker goes over, presses into the body that it holds against the walker is no blow
+      // of the body's: the backend drives a mover as if nothing could stop it, and the wall answers for all of that. It moves the walker out
+      // of the body, and no more. (Given back to the ball as a blow it shot up through the walker at 20 units a second.)
+      if (held && held[a] * j > 0) {
+        const wall = Math.abs(held[a]) < Math.abs(j) ? held[a] : j, most = toFx(APART / w.hz);
+        out = Math.max(-most, Math.min(most, toFx(wall / (mine + its) / w.hz)));
+        j -= wall;
+      }
+      const want = toFx(j / (mine + its) / w.hz) + out;
       if (want === 0) continue;
       const went = nudge(id, a, want);
       if (went === 0) continue;
