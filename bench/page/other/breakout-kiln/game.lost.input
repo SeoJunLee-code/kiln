@@ -1,0 +1,8 @@
+5 left down
+60 left up
+62 space down
+64 space up
+66 right down
+260 right up
+expect event lost by 400
+expect at 400 game.game.balls <= 2

@@ -134,6 +134,8 @@ test('versus3: planted defects are one line each, in the game and not in its tes
   assert.deepEqual(js.map((d) => `${d.line} ${d.to}`), ["2 const x = 6, c = '#304050';", '3 if (a > b) stop();', '4   score += 2;', '4   ;']);
   const kiln = defects('a.kiln', 'entity ball\n  pos 1 2\n  solid\nexpect at 5 x.y == 0\n');
   assert.deepEqual(kiln.map((d) => `${d.line} ${d.to}`), ['2   pos 2 2', '2   pos 1 4', '2 ', '3 ']);
+  // The checks of a Kiln game of one file are its tests; the web's game.js may call something check() and that is the game.
+  const page = 'let n = 3\ncheck(4)\n'; assert.deepEqual([defects('game.js', page, 'kiln'), defects('game.js', page, 'web')].map((d) => [...new Set(d.map((x) => x.line))]), [[1], [1, 2]]);
   assert.deepEqual(defects('a.gd', 'func f() -> void:\n\tn += 1\n').map((d) => d.to), ['\tn += 2', '\tpass']);
 });
 

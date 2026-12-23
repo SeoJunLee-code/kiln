@@ -311,6 +311,21 @@ const unplay = (rel: string, js: string, parts: Set<string> = new Set()): string
   return out;
 };
 const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'");
+/** The engine's modules from `first` on and a physics backend's files, as a page loads them, by their place in it: for a game of one file (src/page/build.ts). */
+export function engineOf(first: string, backend: string, marks: string[]): Map<string, string | Buffer> {
+  const out = new Map<string, string | Buffer>(), todo = backend ? [first, `backends/${backend}/index.ts`] : [first], has = new Set(marks);
+  while (todo.length) {
+    const rel = todo.pop()!, at = `engine/${rel.replace(/\.ts$/, '.js')}`;
+    if (out.has(at)) continue;
+    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), has);
+    for (const m of js.matchAll(IMPORT)) todo.push(posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`)));
+    out.set(at, squeezed(js.replace(IMPORT, "$1$2.js'").replace(LAZY, "$1$2.js'")));
+  }
+  if (!backend) return out;
+  for (const rel of BACKEND_SCRIPTS[backend] ?? []) out.set(`engine/backends/${backend}/${rel.replace(/\.ts$/, '.js')}`, squeezed(toJs(readFileSync(join(ROOT, 'backends', backend, rel), 'utf8'))));
+  for (const rel of BACKEND_FILES[backend]!) out.set(`engine/backends/${backend}/${rel}`, readFileSync(join(ROOT, 'backends', backend, rel)));
+  return out;
+}
 
 /**
  * Engine modules a game may do without, and the part each belongs to. A game ships a

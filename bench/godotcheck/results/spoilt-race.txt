@@ -1,0 +1,63 @@
+FALSE ALARM bowling: 7-21 8-12-13
+FALSE ALARM frogger: 8
+caught bowling main.gd:117 (judge's check 2, its own verify caught it) 6.4 s  world.add_child(pins_root) -> pass
+         line 14,12,13,25,26: frame 1 after the first throw: no pin is seen only when all ten are counted: true, wanted false
+caught bowling main.gd:315 (judge's check 3, its own verify caught it) 6.6 s  ball_x = clampf(ball_x + dir * MOVE_SPEED * delta, -LANE_HALF, LANE_HALF) -> pass
+         line 9: not so: Left moves the ball to that side, it moved 0.0
+caught bowling main.gd:99 (judge's check 2, its own verify missed it) 2.5 s  world.add_child(cam) -> pass
+         line 9: patches of the ball: 0, wanted 1
+caught bowling main.gd:301 (judge's check 4, its own verify caught it) 8.9 s  ball.linear_velocity = Vector3(0, 0, -THROW_SPEED) -> pass
+         line 11,12: not so: Space throws the ball away from the player (at most 8 s after the last throw)
+caught bowling main.gd:186 (judge's check 4, its own verify caught it) 4.1 s  ball.add_child(cs) -> pass
+         line 14,12,13,25,26: not so: Space throws the ball away from the player (at most 8 s after the last throw)
+caught first-person-maze main.gd:82 (judge's check 4, its own verify missed it) 4.0 s  mi.material_override = m -> pass
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught first-person-maze main.gd:32 (judge's check 3, its own verify missed it) 4.2 s  var selftest := false -> var selftest := true
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught first-person-maze main.gd:247 (judge's check 8, its own verify caught it) 5.0 s  _set_state(END) -> pass
+         line 27,28,39,40: patches of the magenta bar in the cell E: 0, wanted 1
+caught first-person-maze main.gd:95 (judge's check 2, its own verify missed it) 4.3 s  var wallm := _mat(Color(0.62, 0.6, 0.57)) -> var wallm := _mat(Color(0.62, 1.2, 0.57))
+         line 22,23,25,33: patches of green from S looking east: 1, wanted 0
+caught first-person-maze main.gd:170 (judge's check 2, its own verify caught it) 3.2 s  _build_world() -> pass
+         line 25,7: patches of the key, seen after walking against walls all the way: 0, wanted 1
+caught frogger main.gd:160 (judge's check 2, its own verify missed it) 6.4 s  for i in 5: -> for i in 10:
+         line 7,11,12,17,24: main.gd:161 Out of bounds get index '5' (on base: 'Array')
+caught frogger main.gd:144 (judge's check 1, its own verify missed it) 5.3 s, line named  draw_rect(Rect2(330, 260, 300, 50), CYAN) -> draw_rect(Rect2(330, 520, 300, 50), CYAN)
+         line 22: not so: cyan bar of 200 x 40 on the title screen
+caught frogger main.gd:46 (judge's check 5, its own verify missed it) 6.8 s  out.append(OX - l[0] + fposmod(l[2] + i * sp + speed_of(r) * tt, total)) -> out.append(OX + l[0] + fposmod(l[2] + i * sp + speed_of(r) * tt, total))
+         line 12: not so: found a way over the road and the river
+caught frogger main.gd:15 (judge's check 2, its own verify caught it) 5.0 s  const HOME_X := [160.0, 320.0, 480.0, 640.0, 800.0] -> const HOME_X := [160.0, 320.0, 480.0, 1280, 800.0]
+         line 11: empty homes after a hop against the bank: 4, wanted 5
+caught frogger main.gd:105 (judge's check 4, its own verify caught it) 18.4 s  if state != PLAY: -> if state == PLAY:
+         line 7,10: still not so after 150 frames: { const f = await g.seen('green'); return f.length === 1 && f[0].cy > 465; }
+caught memory-cards main.gd:125 (judge's check 3, its own verify caught it) 7.4 s  b.pressed.connect(show_menu) -> pass
+         line 9: still not so after 60 frames: buttons(g)
+caught memory-cards main.gd:185 (judge's check 5, its own verify caught it) 3.9 s  if lock_timer > 0: -> if lock_timer > 1:
+         line 10,13: still not so after 20 frames: isUp(g, card)
+caught memory-cards main.gd:180 (judge's check 5, its own verify caught it) 4.4 s  lock_timer = 60 -> lock_timer = 120
+         line 10,13,14,25,26: still not so after 20 frames: isUp(g, card)
+caught memory-cards main.gd:153 (judge's check 5, its own verify caught it) 3.6 s  b.pressed.connect(func(): flip(idx)) -> pass
+         line 10,13: still not so after 20 frames: isUp(g, card)
+caught memory-cards main.gd:192 (judge's check 7, its own verify caught it) 7.6 s  win_timer -= 1 -> pass
+         line 10,13,14,25,26: still not so after 14 frames: bar(g, 'magenta')
+caught pinball main.gd:114 (judge's check 6, its own verify caught it) 7.1 s  var d := pos - c -> var d := pos + c
+         line 11: not so: the ball gets to the part of the table where the bumpers are within 5 s
+caught pinball main.gd:81 (judge's check 7, its own verify caught it) 4.3 s  if lives <= 0: state = "end" -> if lives > 0: state = "end"
+         line 14,11,13,25,26: green squares with 2 balls left: 0, wanted 2
+caught pinball main.gd:3 (judge's check 2, its own verify missed it) 5.7 s  const R := 10.0 -> const R := 20
+         line 14,11,13,25,26: not so: the ball falls out at the bottom within a minute without a key, 3 squares are still there
+caught pinball main.gd:30 (judge's check 7, its own verify caught it) 11.2 s  [Vector2(300, 110), Vector2(300, 430)], [Vector2(300, 110), Vector2(360, 40)], -> [Vector2(300, 110), Vector2(600, 430)], [Vector2(300, 110), Vector2(360, 40)],
+         line 14,11,13,25,26: not so: the ball falls out at the bottom within a minute without a key, 3 squares are still there
+caught pinball main.gd:111 (judge's check 3, its own verify caught it) 5.8 s  var ab := b - a -> var ab := b + a
+         line 11: not so: the ball gets to the part of the table where the bumpers are within 5 s
+caught snake main.gd:21 (judge's check 2, its own verify caught it) 3.7 s  var c := Vector2i(COLS / 2, ROWS / 2) -> var c := Vector2i(COLS / 4, ROWS / 2)
+         line 10: not so: the snake starts in the middle, its head is in column 6, row 7
+caught snake main.gd:79 (judge's check 4, its own verify caught it) 5.1 s  var grow := h == food -> var grow := h != food
+         line 10: yellow heads: 0, wanted 1
+caught snake main.gd:95 (judge's check 2, its own verify missed it) 6.8 s  return Rect2(ORIGIN + Vector2(p) * CELL + Vector2(off, off), Vector2(size, size)) -> return Rect2(ORIGIN - Vector2(p) * CELL + Vector2(off, off), Vector2(size, size))
+         line 7,19,26: still not so after 60 frames: (await g.seen('yellow')).length
+caught snake main.gd:52 (judge's check 8, its own verify caught it) 5.3 s  state = "paused" -> pass
+         line 14: the picture while paused: "[[{\"x\":523,\"y\":453,\"w\":34,\"h\":34,\"cx\":540,\"cy\":470,\"area\":1156}],[{\"x\":523,\"y\":373,\"w\":34,\"h\":34,\"cx\":540,\"cy\":390,\"area\":1156},{\"x\":523,\"y\":413,\"w\":34,\"h\":34,\"cx\":540,\"cy\":430,\"area\":1156}],[{\"x\":406,\"y\":96,\"w\":28,\"h\":28,\"cx\":420,\"cy\":110,\"area\":784}]]", wanted "[[{\"x\":523,\"y\":333,\"w\":34,\"h\":34,\"cx\":540,\"cy\":350,\"area\":1156}],[{\"x\":483,\"y\":293,\"w\":34,\"h\":34,\"cx\":500,\"cy\":310,\"area\":1156},{\"x\":523,\"y\":293,\"w\":34,\"h\":34,\"cx\":540,\"cy\":310,\"area\":1156}],[{\"x\":406,\"y\":96,\"w\":28,\"h\":28,\"cx\":420,\"cy\":110,\"area\":784}]]"
+caught snake main.gd:49 (judge's check 1, its own verify caught it) 5.9 s  new_game() -> pass
+         line 10: still not so after 60 frames: (await g.seen('yellow')).length
+caught 30 of 30; its own verify 21; line named without a past 1/30, with one 30/30; slowest 18.4 s
