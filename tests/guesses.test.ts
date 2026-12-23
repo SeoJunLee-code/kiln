@@ -48,7 +48,7 @@ test('guide: what agents asked for by another name is answered; expect and test 
     assert.ok(r.text.includes(checks), topic);
   }
   // The others the records have: a section of the core guide, a component's own topic, a command.
-  const want: Record<string, string> = { input: 'INPUT', scene: 'SCENE', start: 'SCENE', entry: 'SCENE', camera: 'view', car: 'cars', race: 'cars', solve: 'COMMANDS' };
+  const want: Record<string, string> = { input: 'INPUT', scene: 'SCENE', start: 'SCENE', entry: 'SCENE', camera: 'SCREEN', car: 'cars', race: 'cars', solve: 'COMMANDS' };
   for (const [topic, part] of Object.entries(want)) assert.deepEqual(meantTopic(topic), [part], topic);
   for (const topic of Object.keys(TOPICS)) assert.deepEqual(meantTopic(topic), [topic]);
   for (const cmd of COMMANDS.filter((c) => c !== 'new' && c !== 'guide')) assert.ok(meantTopic(cmd), cmd);

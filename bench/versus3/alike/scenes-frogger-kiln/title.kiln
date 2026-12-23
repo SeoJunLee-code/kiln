@@ -1,0 +1,18 @@
+# The title. The button, or Enter, opens the game.
+world hz=60
+entity bar
+  pin center 0 -2.5
+  box 9 1.2
+  sprite color=#20D0FF
+entity said
+  pin center 0 -0.5
+  font 1.2
+  label Frogger color=#dddddd
+entity start
+  pin center 0 1.6
+  box 5 1
+  sprite color=#3a3f48
+  label Start_(Enter)
+  button start load:frogger.kiln key=enter
+
+expect at 5 start.button.event == start

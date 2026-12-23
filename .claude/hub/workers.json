@@ -1162,29 +1162,85 @@
       "title": "What #555 costs, taken back: floors with holes, big floor maps, crates on a floor's edge, terrain meshes, a hundred heroes ($0)",
       "kind": "core",
       "lane": "physics-floor",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSQ9W2KMP5ct6GiBFS"
     },
     {
       "title": "3D threads in the browser (#498) on the new physics, and why Safari's slowest tick grows ($0)",
       "kind": "core",
       "lane": "web-threads",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPQ3xkg2iQnU5ZqU5Y"
     },
     {
       "title": "Physics line 8: lifts and the floor fix as one PR on main, then the mirror fix (#561) with the crate that speeds up under a hero ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPpLi8uyNdu6EBZc21"
     },
     {
       "title": "Physics reviewer 10: lifts with the floor fix (f550408), then the mirror fix #561 and what takes back the costs of #555 ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnT3T5eB2YuLbGr1Yix"
+    },
+    {
+      "title": "Physics line 9: a lift keeps to its way in a tight shaft (#564), and the mirror fix (#561) inside its time bar ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnRwhHa8AXenUJpPjgU"
+    },
+    {
+      "title": "Physics reviewer 11: the new heads of #564 and #561, then the PR that takes back the costs of #555, #498, and main with all ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnTCvrRmnv1WuhsT6q3"
+    },
+    {
+      "title": "Physics line 10: #564, #561, #565 and #498 as one tree on main, built again and measured together ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "done",
+      "id": "session_013tULnRyWgHMHFoxyvsoYq1"
+    },
+    {
+      "title": "Why a game in Kiln cost an agent 2.5 times what it cost on the web: read the 18 runs, cut the waste at its cause ($0)",
+      "kind": "feature",
+      "lane": "agent-cost",
+      "state": "done",
+      "id": "session_013tULnU8YwVk9jYwdCKzYBi"
+    },
+    {
+      "title": "Physics reviewer 12: #566 (lifts, mirror and the costs of #555 as one), then #498 on it ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "done",
+      "id": "session_013tULnSjT7HYrLabdXDg25u"
+    },
+    {
+      "title": "Look of a Kiln game: six of six lost to the web in the covered look, win it back by the engine's defaults ($0)",
+      "kind": "core",
+      "lane": "look",
+      "state": "done",
+      "id": "session_013tULnSM8C3EEP7xcM3akzG"
+    },
+    {
+      "title": "Threads PR: bring aa62522d to a green CI on three systems, Safari and Firefox, in place of #498 ($0)",
+      "kind": "mechanical",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSh9TZpoCprmEW6pYE"
+    },
+    {
+      "title": "Look of a Kiln game, second hand: finish #568 inside its byte and frame budgets, lamps on WebGL2, and a look that can win ($0)",
+      "kind": "core",
+      "lane": "look",
+      "state": "active",
+      "id": "session_013tULnSrAvaYwdJYsbKpZb9"
     }
   ]
 }
