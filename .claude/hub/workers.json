@@ -989,7 +989,7 @@
       "title": "Physics line: put the approved character fixes (#409, #450) on the new joints (#399), then the rest of the wasm queue to the end, so release v0.1 can go ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPecpXcuCZCn9dQbKg"
     },
     {
@@ -1045,7 +1045,7 @@
       "title": "Physics reviewer 4a: the last of tiles and surfaces, #529 and #526 ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnTjKhjzouGWXcW7rhy"
     },
     {
@@ -1061,6 +1061,13 @@
       "lane": "review",
       "state": "active",
       "id": "session_013tULnPuBBGi99MtJfJ3vJD"
+    },
+    {
+      "title": "Physics line 2: bring #543, the substeps word, lifts and #498 into main, then measure the versus tables, limits and PARITY again, so v0.1 can go ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnStTbfXC7Ngj5Kgrcv"
     }
   ]
 }
