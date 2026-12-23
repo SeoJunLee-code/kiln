@@ -44,7 +44,7 @@ void main() {
 //   `vec3 paved() {`: The slabs of a box that has them (`Box3.paved`): one a unit, each a little warmer or cooler than the next (by a sequence that spreads evenly) and as light
 //     (vec3(1.0, -0.2, -0.97) adds no luminance to a grey), so that words and things stand out from them as from one colour; darker joints.
 //   `vec3 lamps(vec3 n) {`: What the point lights add (`light`), as web/gpu.ts `reach` has it: three vectors a lamp, its place and range, its color, its aim.
-//     A colour far from grey (`hue`: grass, sand, a painted floor) has no slabs. `v_q.z`: the sides of a thing are lighter above than below.
+//     A colour far from grey (`v_color.gbr`: grass, sand, a painted floor) has no slabs. `v_q.z`: the sides of a thing are lighter above than below.
 //   `vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;`: Shadow lookup with a slope-scaled bias and a 2x2 soft edge.
 const FS = /*shader*/ `#version 300 es
 precision mediump float;
@@ -64,8 +64,7 @@ vec3 paved() {
   highp vec2 i = floor(v_q.xy);
   vec2 w = fwidth(v_q.xy) + 0.0001, l = (abs(v_q.xy - i - 0.5) - 0.48) / w + 0.5;
   highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
-  float hue = max(max(v_color.r, v_color.g), v_color.b) - min(min(v_color.r, v_color.g), v_color.b);
-  return v_q.z + min(v_seed, 1.0) * clamp(1.6 - 8.0 * hue, 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return v_q.z + min(v_seed, 1.0) * clamp(1.6 - 6.0 * distance(v_color, v_color.gbr), 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 /*light*/uniform highp vec4 u_lamps[${3 * MAX_LAMPS}];
 uniform int u_count;

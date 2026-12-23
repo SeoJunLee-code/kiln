@@ -141,8 +141,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
 fn paved(f: Varying) -> vec3f {
   let i = floor(f.q.xy); let w = fwidth(f.q.xy) + 0.0001; let l = (abs(f.q.xy - i - 0.5) - 0.48) / w + 0.5;
   let t = fract(dot(vec3f(i, f.seed), vec3f(0.7549, 0.5698, 0.618)));
-  let hue = max(max(f.color.r, f.color.g), f.color.b) - min(min(f.color.r, f.color.g), f.color.b);
-  return f.q.z + min(f.seed, 1.0) * clamp(1.6 - 8.0 * hue, 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
+  return f.q.z + min(f.seed, 1.0) * clamp(1.6 - 6.0 * distance(f.color, f.color.gbr), 0.0, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
 @vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);

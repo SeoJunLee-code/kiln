@@ -308,24 +308,18 @@ export function parseScene(text: string, file = 'scene'): Scene {
         for (const kv of tok.slice(1)) {
           const [k, v] = kv.split('=');
           if (k === 'hz' || k === 'tick') {
-            if (!/^\d+$/.test(v ?? '') || (k === 'hz' && +v < 1)) err('K104', line, `world ${k} must be a positive integer`);
-            else world[k] = +v;
+            /*checks*/if (!/^\d+$/.test(v ?? '') || (k === 'hz' && +v < 1)) err('K104', line, `world ${k} must be a positive integer`); else /*/checks*/world[k] = +v;
           } else if (k === 'players') {
-            if (!/^\d+$/.test(v ?? '') || +v < 1 || +v > 64) err('K104', line, `world players must be 1 to 64`);
-            else { world.players = +v; at.set('players', line); }
+            /*checks*/if (!/^\d+$/.test(v ?? '') || +v < 1 || +v > 64) err('K104', line, `world players must be 1 to 64`); else /*/checks*/{ world.players = +v; at.set('players', line); }
           } else if (k === 'seed') {
-            if (!/^-?\d+$/.test(v ?? '')) err('K104', line, `world seed must be an integer`);
-            else world.seed = +v | 0;
+            /*checks*/if (!/^-?\d+$/.test(v ?? '')) err('K104', line, `world seed must be an integer`); else /*/checks*/world.seed = +v | 0;
           } else if (k === 'gravity') {
             const p = (v ?? '').split(',').map(parseFx);
-            if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`/*play*/, 'e.g. gravity=0,20'/*/play*/);
-            else { world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
+            /*checks*/if (p.length < 2 || p.length > 3 || p.includes(null)) err('K104', line, `world gravity must be X,Y or X,Y,Z`/*play*/, 'e.g. gravity=0,20'/*/play*/); else /*/checks*/{ world.gx = p[0]!; world.gy = p[1]!; world.gz = p[2] ?? 0; }
           } else if (k === 'substeps') {
-            if (!/^\d+$/.test(v ?? '') || +v < 4 || +v > MOST_SUBSTEPS) err('K104', line, `world substeps must be 4 to ${MOST_SUBSTEPS}`/*play*/, 'how many steps the physics makes of a tick: 4 unless said, 8 for high stacks and long chains'/*/play*/);
-            else { world.substeps = +v; at.set('substeps', line); }
+            /*checks*/if (!/^\d+$/.test(v ?? '') || +v < 4 || +v > MOST_SUBSTEPS) err('K104', line, `world substeps must be 4 to ${MOST_SUBSTEPS}`/*play*/, 'how many steps the physics makes of a tick: 4 unless said, 8 for high stacks and long chains'/*/play*/); else /*/checks*/{ world.substeps = +v; at.set('substeps', line); }
           } else if (k === 'physics') {
-            if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`/*play*/, 'valid: physics=box3d (3D, the default), physics=box2d (2D, the default), physics=rapier (2D or 3D)'/*/play*/);
-            else { world.physics = v; at.set('physics', line); }
+            /*checks*/if (v !== 'rapier' && v !== 'box2d' && v !== 'box3d') err('K104', line, `unknown physics backend '${v ?? ''}'`/*play*/, 'valid: physics=box3d (3D, the default), physics=box2d (2D, the default), physics=rapier (2D or 3D)'/*/play*/); else /*/checks*/{ world.physics = v; at.set('physics', line); }
           } else err('K103', line, `unknown world setting '${k}'`/*play*/, 'valid: hz, gravity, seed, tick, physics, substeps, players'/*/play*/);
         }
       } else if (tok[0] === 'state') {
