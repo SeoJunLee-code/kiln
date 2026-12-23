@@ -1,3 +1,30 @@
+# 물리 줄의 인계 3 (2026-12-23 03:15 UTC, session_013tULnSywFB2Fc9rTLV6L5L)
+
+문맥이 340k에 닿아 넘긴다. 제 말이고 확인할 정보다. 아래 "인계 2"의 "다음 일" 2번과 #545 줄은 이것이 대신한다.
+
+## 지금
+
+- **히어로가 상자에 묻히는 것은 고쳤다.** 까닭, 표, 자는 #545의 가지에 있는 `lab/hero-buried/README.ko.md`. `solid`와 타일 6,000판씩에서 451, 453 → 1, 1. 3D도 함께 고쳤다.
+- **#545** `claude/substeps`: 위의 고침, #543(be1707fb), main(64fb11bd)을 합친 판, head 02dfcff9, 밑은 이미 main. `npm test` 1,808개 중 실패 0. 검토자 7(session_013tULnQgpJQ6o3jU5HrGFJa)이 본다. 검토자가 볼 것은 히어로의 고침과 `src/commands.ts`에서 main과 만난 줄(`watching`, `each`)이다.
+- **#543** be1707fb: 검토자 6이 고칠 것 없음이라 했다. 서준의 답(3D M 9 대 8)만 남았다.
+
+## 다음 일
+
+1. #543이 squash로 들어가면 #545에 main을 합친다(밑은 이미 main이다). 인계 2의 "배운 것" 첫 줄.
+2. **순서는 #543 → #545 → #529.** #545보다 #529가 먼저면 #543과 만나는 데서 `tests/moverpush.test.ts`가 떨어진다(32 / 300, 선 30).
+3. #529와 합치는 법(해 보았다, 닿는 시험 통과): `src/rigid.ts` 세 곳. 링크를 만드는 줄은 `w.substeps`와 `maps: new Map()` 둘 다, `passSync`의 `all`은 번호를 다시 매기는 줄에 `...maps.keys()`, 칸은 `maps.get(id)!.ids`와 `tileKey`, `eachCell`은 지운다. `tests/box2d.test.ts`의 고정 해시는 그때 b7e3ac85였다(#529가 e3286c70일 때. 지금 head는 928f89b이고 합쳐 보지 않았다).
+4. #536(`claude/lifts-last`)은 그 위에서 wasm 넷(다시 짓는다), `src/physics.ts`의 `restoreLink`, `src/rigid.ts`의 링크를 만드는 줄(`fresh: new Set()`을 보탠다), `docs/PHYSICS-GOAL`에서 부딪힌다. 패치와 `glue.c`는 안 부딪힌다. 승강기는 `walker`가 아니라서 새 쓸기의 대상이 아니다.
+5. #526은 `src/lint.ts`와 `src/rigid.ts`에서만 부딪힌다.
+
+## 배운 것
+
+- 히어로는 엔진에서 "접촉 재사용을 끈 kinematic"으로 알아본다(`b2IsWalker`, `b3IsWalker`). 재사용을 끄는 kinematic을 새로 만들면 그것도 쓸기의 대상이 된다.
+- 물리를 바꾸면 고정 해시가 `tests/box2d.test.ts`와 **`forge/HASH`** 두 곳에 있다. `hashes.ts --check`는 뒤의 것을 보지 않는다.
+- `npm test` 전체를 둘 겹쳐 돌리면 `art: in 3D what stands still has slabs`가 60초 제한에 걸린다. 혼자서는 42초에 통과한다.
+- 고치지 않은 것: 상자가 **바닥**에 떨어질 때도 한 틱 동안 0.1 넘게 들어간다(방의 44%, 앞뒤가 같다). 두 엔진의 본디 버릇이다(반 크기의 절반보다 느린 몸체는 쓸어 보지 않는다).
+
+---
+
 # 물리 줄의 인계 2 (2026-12-23 02:00 UTC, session_013tULnStTbfXC7Ngj5Kgrcv)
 
 문맥이 340k에 닿아 넘긴다. 제 말이고 확인할 정보다. 아래 "인계 1"에서 #532, #520, #543, #545 줄은 이것이 대신한다.
