@@ -37,7 +37,8 @@ export const SETS = {
   large: { games: 6, reps: 3, each: 1.5, cap: 60, pair: 0.12, pairCap: 11 },
   /** The finish exam (docs/FINISH-2026-12-23.ko.md), one step of three; `pairCap` for each way that is not a rival. Its games are in VERSUS3_GAMES. */
   finish: { games: 12, reps: 1, each: 1.5, cap: 30, pair: 0.12, pairCap: 4 },
-  practice: { games: 3, reps: 1, each: 1.5, cap: 9, pair: 0.12, pairCap: 0 },
+  /** Three new games once. A way has $5: three runs that each go to their cap, and what is kept back, so none is left out for money. */
+  practice: { games: 3, reps: 1, each: 1.5, cap: 15, pair: 0.12, pairCap: 1.25 },
 } as const;
 export type SetName = keyof typeof SETS;
 /** The level of the sign test when the tables are read after one, two and three steps: 6:0, 11:1, 15:3. Together 3.8% by chance; reading at 5% after every pair would be more than 19%. */
@@ -73,8 +74,10 @@ function watchFolder(dir: string, snaps: string): () => void {
 }
 
 /** Dollars for these ways: a third of the set's each, and as much again for the fourth arm. */
+/** Sets of the finish exam: only the pairs it asks are looked at, and paid for by each way that is no rival. */
+const exam = (set: SetName): boolean => set === 'finish' || set === 'practice';
 export const capOf = (set: SetName, ways: Way[], first: boolean, more = 0): number => SETS[set].cap * (ways.length + (first && ways.includes('kiln') ? 1 : 0) + more) / WAYS.length;
-const looksCap = (set: SetName, first: boolean, more = 0): number => (set === 'finish' ? SETS[set].pairCap * (1 + more) : SETS[set].pairCap * (first ? 4 : 3) / 3);
+const looksCap = (set: SetName, first: boolean, more = 0): number => (exam(set) ? SETS[set].pairCap * (1 + more) : SETS[set].pairCap * (first ? 4 : 3) / 3);
 
 interface Options { out: string; set: SetName; fake: boolean; rehearse: boolean; dry: boolean; only?: string[]; ways: Way[]; /** One arm alone. */ arm?: Arm; first: boolean; rep: number; model: string; effort: string }
 const FAKE = fileURLToPath(new URL('fake.ts', import.meta.url));
@@ -210,7 +213,7 @@ async function pairs(out: string, o: Options): Promise<number> {
   // Only games that start have something to show; the others have lost already, by the checks.
   const runs = runsOf(out).filter(({ dir }) => existsSync(join(dir, 'sheet.png')) && read<GameScore>(join(dir, 'score.json')).starts);
   const more = new Set(runs.map((r) => r.run.as).filter(Boolean)).size;
-  for (const [i, p] of pairsOf(runs.map((r) => r.run), o.set === 'finish').entries()) {
+  for (const [i, p] of pairsOf(runs.map((r) => r.run), exam(o.set)).entries()) {
     if (had.some((h) => !h.broke && h.game === p.game && h.rep === p.rep && h.a === p.a && h.b === p.b)) continue;
     if (spent + s.pair > looksCap(o.set, runs.some((r) => r.run.first), more) + 1e-9) { console.log(`VERSUS stopped before pair ${i + 1}: $${spent.toFixed(2)} spent`); return 1; }
     const dir = join(out, 'looks', String(i + 1)), sheet = (w: Arm): string => join(out, `${p.game}-${w}-${p.rep}`, 'sheet.png');
@@ -311,7 +314,7 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === 'setup') { await setupDeps(); return 0; }
   if (cmd === 'selftest') { const m = of('--match'); return selftest(part?.[0] ?? 1, part?.[1] ?? 1, m ? new RegExp(m) : undefined, Number(of('--times') ?? 1)); }
   if (cmd === 'plan') {
-    const s = SETS[o.set], more = plugs(), runs = plan(o.set, o.first, o.rep, more), looks = o.set === 'practice' ? 0 : o.set === 'finish' ? s.games * s.reps * 4 * (1 + more.length) : runs.length * 2, cap = capOf(o.set, [...WAYS], o.first, more.length), pair = looksCap(o.set, o.first, more.length), games = [...new Set(runs.map((r) => r.game))];
+    const s = SETS[o.set], more = plugs(), runs = plan(o.set, o.first, o.rep, more), looks = exam(o.set) ? s.games * s.reps * 4 * (1 + more.length) : runs.length * 2, cap = capOf(o.set, [...WAYS], o.first, more.length), pair = looksCap(o.set, o.first, more.length), games = [...new Set(runs.map((r) => r.game))];
     for (const g of games) console.log(`${g.padEnd(18)} ${sha(readFileSync(requestFile(g), 'utf8'))}`);
     for (const r of runs) console.log(nameOf(r));
     console.log(`${runs.length} runs, at most $${s.each} each and $${cap.toFixed(2)} together; ${looks} covered looks, at most $${pair.toFixed(2)} together: $${(cap + pair).toFixed(2)} at most`);
