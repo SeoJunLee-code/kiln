@@ -513,23 +513,13 @@ export async function look(sceneFile: string, options: LookOptions = {}): Promis
   }
 }
 
-/** A 3D scene that is lit by lamps more than by its day: the WebGL2 view, which a browser without WebGPU gets, draws no `light`
- * at all, so what a picture drawn with WebGPU shows is near black there. A figure is told apart at 0.8 (a #FFE020 face is 91 of 255). */
-export function lampLit(scene: string): string | undefined {
-  if (!/^ {2}eye\s/m.test(scene) || !/^ {2}light(\s|$)/m.test(scene)) return undefined;
-  const day = +(/^ {2}sky\b.*\slight=([\d.]+)/m.exec(scene)?.[1] ?? 1);
-  return day < 0.8 ? `a browser without WebGPU draws no 'light', so its player sees this by sky light=${day} alone, near black: sky light=0.8 or more is safe, with lamps on top` : undefined;
-}
-
 /** A few lines saying what a picture shows, for a reader who has not opened it. */
 export function describe(sceneFile: string, seen: Look): string {
   const s = summarize(seen.picture);
   const lines = [`ok look ${basename(sceneFile)} tick=${seen.tick} hash=${seen.hash} renderer=${seen.renderer} size=${seen.picture.width}x${seen.picture.height}`];
   lines.push(s.box
     ? `drawn ${(s.drawn * 100).toFixed(1)}% of the frame, ${s.colors} colors, inside x=${s.box.x0}..${s.box.x1} y=${s.box.y0}..${s.box.y1}`
-    : 'W K401 the frame is one flat color: nothing was drawn (hint: check the camera or eye, and that entities have pos and box)');
-  const lit = seen.renderer === 'webgpu' && sceneFile.endsWith('.kiln') && existsSync(sceneFile) ? lampLit(readFileSync(sceneFile, 'utf8')) : undefined;
-  if (lit) lines.push(`note: ${lit}`);
+    : 'W K401 the frame is one flat color: nothing was drawn (hint: check the camera or eye, that entities have pos and box, and in 2D a sprite: a box without one that takes no part, as solid or vel do, is not drawn)');
   for (const note of seen.notes ?? []) lines.push(`W K315 ${basename(sceneFile)}: ${note}`);
   if (seen.ended) lines.push(`W K403 ${seen.ended}`);
   for (const error of seen.errors.slice(0, 5)) lines.push(`W K402 page error: ${error.split('\n')[0]}`);

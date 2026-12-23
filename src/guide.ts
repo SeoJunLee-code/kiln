@@ -356,9 +356,9 @@ still, too small.`,
 sprite mesh=NAME.obj (.gltf, .glb): the box as that model; color=transparent: not drawn.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
-Light it by the sky (light=1: day): without WebGPU no light, grading, fogheight or dof is
-drawn. On top: light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
-Dusk (black there): light=0.3.
+With no sky it is day. Night: sky #0b1230 light=0.3, and light orange range=6 on what glows
+(32 nearest). Only with WebGPU: a lamp's shadow, sky lamps=300 (300 of them), grading,
+fogheight, dof.
 First person: hide the player so; entity head: parent player 0 -0.6 0, eye 0 0 0.1.
 A script turns eye.turn (+: left); ahead is x -sin, z -cos (k.sinCos: guide script).
 A character (glTF clips idle run jump):
@@ -738,6 +738,9 @@ SCREEN
 makes a unit a pixel of a 960 x 540 view (x 0 to 960, y 0 to 540). Drawn in this order:
 solids, the rest, what has vel, each as made, words last; sprite layer=1 over all that.
 A label shows {who.comp.field}; Coins:_% the n of a tally on it. pin needs no pos.
+A label with no box is written above its pos: leave room there. crop on the board: what has
+vel is drawn only inside its box (cars, logs). Show score, turn and keys during play.
+In 2D a box with no sprite and no part (solid, vel, trigger, button ...) is not drawn.
 Title, game and end, a scene each; Enter goes on:
 entity start               in title.kiln, and in over.kiln
   pin center 0 1
