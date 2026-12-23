@@ -1,0 +1,43 @@
+# The game itself. 1 unit = 40 pixels: the camera shows 24 x 13.5 units.
+world hz=60
+use ./memory.ts
+
+entity eye
+  pos 12 6.75
+  camera 24 13.5
+entity game
+  memory
+entity size
+  tally big
+  save tally on=big
+  keep tally
+entity wait
+  tally never
+  keep tally
+entity bar
+  pos -50 3.75
+  box 10 1.25
+  sprite color=#FF30D0
+entity head
+  pos -50 7.4
+  font 1.2
+  label All_found color=#dddddd
+entity hint
+  pos -50 9
+  font 0.55
+  label Enter_for_a_new_game color=#aaaaaa
+entity menu
+  pin bottom-left 0.3 -0.2
+  box 3 0.7
+  font 0.4
+  sprite color=#2c3038
+  label Menu_(Esc)
+  button menu load:menu.kiln key=escape
+
+prefab card
+  pos -50 0
+  box 2.5 3
+  sprite color=#20D0FF
+  tag card
+
+expect at 5 game.memory.screen == 3
