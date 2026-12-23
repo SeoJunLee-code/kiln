@@ -1169,7 +1169,7 @@
       "title": "3D threads in the browser (#498) on the new physics, and why Safari's slowest tick grows ($0)",
       "kind": "core",
       "lane": "web-threads",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPQ3xkg2iQnU5ZqU5Y"
     },
     {
@@ -1218,7 +1218,7 @@
       "title": "Physics reviewer 12: #566 (lifts, mirror and the costs of #555 as one), then #498 on it ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSjT7HYrLabdXDg25u"
     },
     {
@@ -1227,6 +1227,13 @@
       "lane": "look",
       "state": "active",
       "id": "session_013tULnSM8C3EEP7xcM3akzG"
+    },
+    {
+      "title": "Threads PR: bring aa62522d to a green CI on three systems, Safari and Firefox, in place of #498 ($0)",
+      "kind": "mechanical",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnSh9TZpoCprmEW6pYE"
     }
   ]
 }
