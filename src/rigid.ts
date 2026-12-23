@@ -424,7 +424,7 @@ const RIM = [0.015, 0.05];
  * it. In cells, found by measuring (lab/tile-seams/README.ko.md). No further than that: a crate at rest touches every piece it lies on, and
  * each contact is solved.
  */
-const SLOPE = 0.2, LOW = 0.007, OVER = 2 * SLOPE + RIM[1];
+const SLOPE = 0.2, LOW = 0.006, OVER = 2 * SLOPE + RIM[1];
 /**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
