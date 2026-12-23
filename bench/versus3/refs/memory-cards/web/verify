@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { click, deal } from './deck.js';
+for (const large of [false, true]) {
+  const cards = deal(large, Math.random), n = {};
+  for (const c of cards) n[c.colour] = (n[c.colour] ?? 0) + 1;
+  assert.equal(cards.length, large ? 12 : 6); assert.ok(Object.values(n).every((v) => v === 2));
+}
+const cards = ['a', 'b', 'a', 'b'].map((colour) => ({ colour, up: false })), open = [];
+assert.equal(click(cards, open, 0), 'one'); assert.equal(click(cards, open, 0), undefined);
+assert.equal(click(cards, open, 1), 'miss'); assert.equal(click(cards, open, 2), undefined);
+cards[0].up = cards[1].up = false; open.length = 0;
+click(cards, open, 0); assert.equal(click(cards, open, 2), 'pair');
+click(cards, open, 1); assert.equal(click(cards, open, 3), 'done');
