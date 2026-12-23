@@ -136,8 +136,49 @@ typedef struct KbCast
 {
 	double* out;
 	int count, capacity;
-	double dx, dy;
+	double dx, dy, ox, oy, hx, hy;
+	// Twice Box2D's linear slop, as a part of the way: 0 for a mover without `body`, which is told what it always was (src/physics.ts `cast`).
+	double twice;
+	int walker;
 } KbCast;
+
+/// The bounds of a dynamic body's shape (a polygon, circle or capsule) as it stands, seen from `at`.
+static b2AABB kbShapeBounds( b2ShapeId shapeId, b2BodyId body, b2Pos at )
+{
+	b2Transform t = b2ToRelativeTransform( b2Body_GetTransform( body ), at );
+	b2Polygon p = { 0 };
+	b2ShapeType type = b2Shape_GetType( shapeId );
+	if ( type == b2_polygonShape )
+	{
+		p = b2Shape_GetPolygon( shapeId );
+	}
+	else if ( type == b2_circleShape )
+	{
+		b2Circle circle = b2Shape_GetCircle( shapeId );
+		p.vertices[0] = circle.center;
+		p.radius = circle.radius;
+		p.count = 1;
+	}
+	else
+	{
+		b2Capsule capsule = b2Shape_GetCapsule( shapeId );
+		p.vertices[0] = capsule.center1;
+		p.vertices[1] = capsule.center2;
+		p.radius = capsule.radius;
+		p.count = 2;
+	}
+	b2AABB b = { b2TransformPoint( t, p.vertices[0] ), b2TransformPoint( t, p.vertices[0] ) };
+	for ( int i = 1; i < p.count; ++i )
+	{
+		b2Vec2 v = b2TransformPoint( t, p.vertices[i] );
+		b.lowerBound = b2Min( b.lowerBound, v );
+		b.upperBound = b2Max( b.upperBound, v );
+	}
+	b2Vec2 r = { p.radius, p.radius };
+	b.lowerBound = b2Sub( b.lowerBound, r );
+	b.upperBound = b2Add( b.upperBound, r );
+	return b;
+}
 
 static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fraction, void* context )
 {
@@ -150,9 +191,36 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 	{
 		return -1.0f;
 	}
-	if ( fraction == 0.0f && (double)normal.x * c->dx + (double)normal.y * c->dy >= 0.0 )
+	if ( fraction == 0.0f )
 	{
-		return -1.0f;
+		double into = -( (double)normal.x * c->dx + (double)normal.y * c->dy );
+		if ( c->walker && normal.x == 0.0f && normal.y == 0.0f )
+		{
+			// Box2D gives an overlap at the start no normal. The box is unturned: the axis on which it overlaps the body's
+			// bounds least is the one they meet across, and the box moves further in only if it goes along that axis
+			// towards the body (as backends/box3d/k3/glue.c castHit).
+			b2AABB b = kbShapeBounds( shapeId, body, ( b2Pos ){ c->ox, c->oy } );
+			double lx = ( c->hx < b.upperBound.x ? c->hx : b.upperBound.x ) - ( -c->hx > b.lowerBound.x ? -c->hx : b.lowerBound.x );
+			double ly = ( c->hy < b.upperBound.y ? c->hy : b.upperBound.y ) - ( -c->hy > b.lowerBound.y ? -c->hy : b.lowerBound.y );
+			into = lx < ly ? ( (double)b.lowerBound.x + b.upperBound.x ) * c->dx : ( (double)b.lowerBound.y + b.upperBound.y ) * c->dy;
+		}
+		if ( into <= 0.0 )
+		{
+			return -1.0f;
+		}
+	}
+	// Box2D stops a cast its linear slop short of a polygon, but that far inside anything round (b2ShapeCast's target): there it is given
+	// back twice, along the way, and the row says for every shape how far the box is from touching less one slop.
+	b2ShapeType type = b2Shape_GetType( shapeId );
+	double at = fraction;
+	if ( fraction > 0.0f && ( type == b2_circleShape || type == b2_capsuleShape ) )
+	{
+		double head = -( (double)normal.x * c->dx + (double)normal.y * c->dy );
+		at -= c->twice / ( head > 0.1 ? head : 0.1 );
+		if ( at < 0.0 )
+		{
+			at = 0.0;
+		}
 	}
 	if ( c->count < c->capacity )
 	{
@@ -160,20 +228,22 @@ static float kbCastHit( b2ShapeId shapeId, b2Pos point, b2Vec2 normal, float fra
 		row[0] = body.index1;
 		row[1] = body.generation;
 		row[2] = (double)b2Body_GetType( body );
-		row[3] = fraction;
+		row[3] = at;
 		row[4] = normal.x;
 		row[5] = normal.y;
 		c->count += 1;
 	}
-	// The sweep goes on only up to this hit: nearer ones may still come.
-	return fraction;
+	// The sweep goes on only a little past this hit: nearer ones may still come, and a round one is found later than it is met.
+	double on = at + 2.0 * c->twice;
+	return on < 1.0 ? (float)on : 1.0f;
 }
 
 /// A box (half extents hx, hy, no turn) swept from (ox, oy) by (tx, ty): the dynamic bodies' shapes it hits
 /// (each hit shortens the sweep to it), as rows of (body index1, generation, body type, fraction, normal x,
-/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. Returns the count; the caller takes the nearest.
+/// normal y) in the scratch block. (dx, dy): the unit direction of the sweep. `walker`: a
+/// mover with `body` asks (see kbCastHit). Returns the count; the caller takes the nearest.
 KB_EXPORT( kb_world_cast_box )
-int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy )
+int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, float ty, double dx, double dy, int walker )
 {
 	b2ShapeProxy proxy = { 0 };
 	proxy.points[0] = ( b2Vec2 ){ -hx, -hy };
@@ -182,7 +252,12 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	proxy.points[3] = ( b2Vec2 ){ -hx, hy };
 	proxy.count = 4;
 	proxy.radius = 0.0f;
-	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy };
+	KbCast c = { g_scratch, 0, (int)( sizeof( g_scratch ) / sizeof( double ) / 6 ), dx, dy, ox, oy, hx, hy, 0.0, walker };
+	double way = b2Length( ( b2Vec2 ){ tx, ty } );
+	if ( walker && way > 0.0 )
+	{
+		c.twice = 2.0 * B2_LINEAR_SLOP / way;
+	}
 	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
 					   &c );
 	return c.count;
@@ -194,7 +269,7 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 /// type: 0 static, 1 kinematic, 2 dynamic (b2BodyType). Writes the id (index1, world0, generation) to scratch.
 KB_EXPORT( kb_body_create )
 void kb_body_create( int w, int type, float x, float y, float c, float s, float vx, float vy, float spin, float damp,
-					 float spinDamp, int bullet, double userData )
+					 float spinDamp, int bullet, int walker, double userData )
 {
 	b2BodyDef bd = b2DefaultBodyDef();
 	bd.type = (b2BodyType)type;
@@ -217,6 +292,9 @@ void kb_body_create( int w, int type, float x, float y, float c, float s, float 
 			bd.isBullet = true;
 		}
 	}
+	// A walker's contacts are found afresh every step: Box2D keeps the contact of two bodies that hardly moved, and a hero that comes over the
+	// edge of a crate a few millimetres a tick went on being pushed off it sideways.
+	bd.enableContactRecycling = walker == 0;
 	bd.userData = (void*)(uintptr_t)userData;
 	b2BodyId id = b2CreateBody( kbWorld( w ), &bd );
 	kbPutId( id.index1, id.world0, id.generation );
@@ -368,7 +446,7 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 }
 
 /// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
-/// sum of the normal impulses) in scratch. Returns the count.
+/// sum of the normal impulses in the last sub-step, the same over the whole step) in scratch. Returns the count.
 KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 {
 	b2ContactData data[64];
@@ -377,19 +455,21 @@ KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 	{
 		b2BodyId a = b2Shape_GetBody( data[k].shapeIdA ), b = b2Shape_GetBody( data[k].shapeIdB );
 		const b2Manifold* m = &data[k].manifold;
-		double* row = g_scratch + 7 * k;
+		double* row = g_scratch + 8 * k;
 		row[0] = a.index1;
 		row[1] = b.index1;
 		row[2] = (double)b2Body_GetType( a );
 		row[3] = (double)b2Body_GetType( b );
 		row[4] = m->normal.x;
 		row[5] = m->normal.y;
-		double sum = 0;
+		double last = 0, total = 0;
 		for ( int p = 0; p < m->pointCount; ++p )
 		{
-			sum += m->points[p].normalImpulse;
+			last += m->points[p].normalImpulse;
+			total += m->points[p].totalNormalImpulse;
 		}
-		row[6] = sum;
+		row[6] = last;
+		row[7] = total;
 	}
 	return n;
 }
