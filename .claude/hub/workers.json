@@ -1106,7 +1106,7 @@
       "title": "Physics line 4: carry #543, #545, #529, #526, #536 and #498 into main in order, then the crate that goes into the floor and rot on Box3D ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRuZHp8UMi9D5VYkLc"
     },
     {
@@ -1115,6 +1115,20 @@
       "lane": "ci",
       "state": "active",
       "id": "session_013tULnRjVKRFTfsioXMVm1p"
+    },
+    {
+      "title": "Physics line 5: lifts (#536) on the new physics, the floor-sink PR, and the six merges in order ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "active",
+      "id": "session_013tULnUBeV8GF7PJ9VxxCE4"
+    },
+    {
+      "title": "Physics reviewer 8: #551 (round capsule, rot in 3D), the floor-sink branch, then #536 and main with all of them ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnQKPT2JimKErt73kbG"
     }
   ]
 }
