@@ -5,6 +5,7 @@ import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { refDir } from './broken.ts';
+import { PAGE } from './kit.ts';
 import type { Go } from './run.ts';
 
 export type Say = { text: string } | { tool: string; input: object };
@@ -45,13 +46,16 @@ export async function mock(script: (n: number, tools: string[]) => Say, tokens =
 /** What the made-up agent does: a folder that is no game yet, the right game, its `verify`, each tool the way was promised, and at the end a command left running. */
 export function rehearsal(g: Go, run: string): (n: number) => Say {
   const right = join(run, '..', 'right'), sh = (command: string, more: object = {}): Say => ({ tool: 'Bash', input: { command, ...more } }), game = join(run, 'game');
-  cpSync(refDir(g.game, g.way), right, { recursive: true });
+  const page = PAGE && g.way === 'kiln';
+  cpSync(page ? join(import.meta.dirname, '..', 'page', g.game) : refDir(g.game, g.way), right, { recursive: true });
   const scene = readdirSync(right).find((f) => f.endsWith('.kiln')) ?? '', way: Record<string, Say[]> = {
     web: [sh('npm view three version && command -v chrome'), sh(`python3 -m http.server 8123 --directory ${game}`, { run_in_background: true }), sh('for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf --noproxy "*" http://localhost:8123/ >/dev/null && exit 0; sleep 0.5; done; exit 1'),
       { tool: 'mcp__browser__browser_navigate', input: { url: 'http://localhost:8123/' } }, { tool: 'mcp__browser__browser_press_key', input: { key: 'Enter' } }, { tool: 'mcp__browser__browser_take_screenshot', input: {} }],
     godot: [sh(`godot --path ${game} --quit-after 30 && ls ${join(run, 'godot-docs/doc/classes/Node.xml')}`), { tool: 'mcp__godot__run_project', input: { projectPath: game } }, { tool: 'mcp__godot__take_screenshot', input: {} }, { tool: 'mcp__godot__stop_project', input: {} }],
     kiln: [sh(`kiln test ${game} && kiln look ${join(game, scene)} --tick 5 --out ${join(run, 'look.png')} && head -1 ${join(run, 'AGENTS.md')}`), { tool: 'mcp__kiln__kiln', input: { cmd: 'test', file: join('game', scene) } }, { tool: 'mcp__kiln__kiln', input: { cmd: 'look', file: join('game', scene), detail: 'full' } }],
   };
+  // A game of one file: its tool writes `verify`, so that comes after it.
+  if (page) { const steps = [sh('head -1 REQUEST.md; echo "not a game yet" > game/notes.txt'), sh(`sleep 4; rm game/notes.txt; cp -r ${right}/. game/`), { tool: 'mcp__kiln__game', input: { dir: 'game' } }, sh(`cd ${game} && ./verify`), sh('sleep 300', { run_in_background: true })]; return (n) => steps[n] ?? { text: 'Done.' }; }
   const all = [sh('head -1 REQUEST.md; echo "not a game yet" > game/notes.txt'), sh(`sleep 4; rm game/notes.txt; cp -r ${right}/. game/`), sh(`cd ${game} && ./verify`), ...way[g.way], sh('sleep 300', { run_in_background: true })];
   return (n) => all[n] ?? { text: 'Done.' };
 }

@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// Checks the Marble game in headless chrome through the DevTools protocol.
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
+const dir = __dirname; let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const srv = http.createServer((q, s) => { let p = q.url.split('?')[0]; if (p === '/') p = '/index.html'; fs.readFile(path.join(dir, p), (e, d) => { if (e) { s.writeHead(404); s.end(); } else { s.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); s.end(d); } }); });
+let chrome; const timer = setTimeout(() => { console.log('timeout'); process.exit(2); }, 150000);
+(async () => {
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port, ud = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-'));
+  chrome = spawn(process.env.CHROME || 'chrome', ['--headless=new', '--no-sandbox', '--enable-unsafe-swiftshader', '--remote-debugging-port=0', '--user-data-dir=' + ud, '--window-size=960,640', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const ws = await new Promise((r, j) => { let b = ''; chrome.stderr.on('data', d => { b += d; const m = b.match(/ws:\/\/[^\s]+/); if (m) r(m[0]); }); chrome.on('exit', () => j(new Error('chrome exited'))); });
+  const tabs = await (await fetch('http://' + ws.split('/')[2] + '/json')).json();
+  const sock = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl); await new Promise(r => sock.onopen = r);
+  let id = 0; const wait = {}; sock.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d); delete wait[d.id]; } };
+  const send = (method, params = {}) => new Promise(r => { wait[++id] = r; sock.send(JSON.stringify({ id, method, params })); });
+  const ev = async e => { const r = await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const VK = { Enter: 13, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+  const key = (type, k) => send('Input.dispatchKeyEvent', { type, code: k, key: k === 'Space' ? ' ' : k, windowsVirtualKeyCode: VK[k] });
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  await send('Page.enable'); await send('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await sleep(1500);
+  const g = e => ev(`(()=>{const G=__game;return ${e}})()`);
+  ok(await g('G.state') === 'title', 'opens on a title page');
+  await key('keyDown', 'Enter'); await key('keyUp', 'Enter'); await sleep(200);
+  ok(await g('G.state') === 'play', 'Enter starts the game');
+  // From here on the clock is ours.
+  await ev('window.requestAnimationFrame=()=>0'); await sleep(200);
+  const run = n => g(`(()=>{for(let i=0;i<${n};i++)G.step()})()`);
+  const pos = () => g('[G.ball.position.x,G.ball.position.y,G.ball.position.z]');
+  const px = (id, c, x, y, w, h) => ev(`(()=>{__game.draw();const s=document.getElementById('${id}'),t=document.createElement('canvas');t.width=960;t.height=540;const q=t.getContext('2d');q.drawImage(s,0,0);const d=q.getImageData(${x},${y},${w},${h}).data;let n=0;for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];if(d[i+3]>200&&(${c}))n++}return n})()`);
+  const isBlue = 'b>r*1.6&&b>g*1.4', isYellow = 'r>150&&g>120&&b<g*0.6', isGreen = 'g>r*1.5&&g>b*1.3';
+  await run(90); let [x, y, z] = await pos();
+  ok(Math.abs(y - 0.75) < 0.05, 'the marble rests on the platform');
+  ok(await px('view', isBlue, 300, 100, 360, 400) > 500, 'a blue marble is in view');
+  ok(await px('hud', isYellow, 0, 0, 400, 50) === 5 * 576, 'five coin squares'); ok(await px('hud', isBlue, 700, 0, 260, 50) === 3 * 576, 'three falls');
+  for (const [k, a, s] of [['ArrowUp', 2, -1], ['ArrowDown', 2, 1], ['ArrowLeft', 0, -1], ['ArrowRight', 0, 1]]) { await g('G.place(0,0.75,-4)'); const w = (await pos())[a]; await key('keyDown', k); await run(25); await key('keyUp', k); ok(((await pos())[a] - w) * s > 0.5, k + ' pushes it'); }
+  await g('G.place(0,0.75,2)'); await key('keyDown', 'ArrowUp'); await run(60); ok(await g('Math.abs(G.ball.velocity.z)>5&&Math.abs(G.ball.velocity.z)<8.5&&G.ball.angularVelocity.length()>3'), 'rolls, no faster than 8'); await key('keyUp', 'ArrowUp');
+  await g('G.place(-2.5,0.75,-5)'); await key('keyDown', 'ArrowUp'); await run(60); await key('keyUp', 'ArrowUp'); ok(await g('G.taken.filter(Boolean).length') === 1, 'a coin is taken'); ok(await px('hud', isYellow, 0, 0, 400, 50) === 4 * 576, 'four squares left');
+  await g('G.place(0,0.75,-6)'); await key('keyDown', 'ArrowUp'); for (let i = 0; i < 400 && (await pos())[2] > -19; i += 4) await run(4); await key('keyUp', 'ArrowUp'); await key('keyDown', 'ArrowDown'); await run(30); await key('keyUp', 'ArrowDown'); await run(40); ok(Math.abs((await pos())[1] - 3) < 0.1, 'the ramp');
+  await g('G.place(4,3,-22)'); await key('keyDown', 'ArrowRight'); for (let i = 0; i < 400 && (await pos())[0] < 16; i += 4) await run(4); await key('keyUp', 'ArrowRight'); ok(Math.abs((await pos())[1] - 3) < 0.15, 'the bridge');
+  for (let i = 0; i < 800 && !(await g('G.lift.position.y') < 2.3 && await g('G.ticks') > 100); i += 5) await run(5); await g('G.place(17,3,-28.7)'); await run(250); ok((await pos())[1] > 6, 'the lift carries it up');
+  await g('G.place(17,6.75,-33)'); await run(1); ok(await px('view', isGreen, 0, 0, 960, 540) === 0, 'no gate yet'); await g('G.taken.fill(true)'); ok(await px('view', isGreen, 0, 0, 960, 540) > 300, 'the gate appears');
+  await key('keyDown', 'ArrowUp'); await run(200); await key('keyUp', 'ArrowUp'); ok(await g("G.state==='end'&&G.won"), 'the gate wins');
+  await key('keyDown', 'Enter'); await key('keyUp', 'Enter'); await g('G.taken[0]=true');
+  for (let i = 2; i >= 0; i--) { await g('G.place(30,0,0)'); await run(120); ok(await g('G.falls') === i, 'a fall, left ' + i); if (i) { [x, y, z] = await pos(); ok(Math.abs(x) < 0.1 && Math.abs(z) < 0.1 && await g('G.taken[0]'), 'back at the start, coins kept'); } }
+  ok(await g("G.state==='end'&&!G.won"), 'the third fall loses'); await key('keyDown', 'Enter'); await key('keyUp', 'Enter'); ok(await g("G.state==='play'&&G.falls===3&&!G.taken.some(Boolean)"), 'Enter plays again');
+  console.log(fails ? fails + ' failed' : 'all ok');
+  chrome.kill(); srv.close(); clearTimeout(timer); process.exit(fails ? 1 : 0);
+})().catch(e => { console.log('error', e.message); try { chrome.kill(); } catch {} process.exit(3); });

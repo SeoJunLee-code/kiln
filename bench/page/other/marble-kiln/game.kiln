@@ -1,0 +1,131 @@
+world hz=60 gravity=0,9.8,0
+use ./marble.ts
+entity day
+  sky color=#aebfd2
+entity first
+  pos -4 -0.25 -11
+  box 8 0.5 14
+  sprite color=#8f949f
+  solid
+entity ramp
+  pos -2 -1.38 -17.9
+  box 4 0.5 7.2
+  sprite color=#7a7f8c
+  solid
+  rot 18.3 axis=x
+entity second
+  pos -5 -2.5 -26.5
+  box 10 0.5 9
+  sprite color=#8f949f
+  solid
+entity bridge
+  pos 4.8 -2.5 -22.8
+  box 8.4 0.5 1.6
+  sprite color=#7a7f8c
+  solid
+entity third
+  pos 13 -2.5 -26.5
+  box 8 0.5 9
+  sprite color=#8f949f
+  solid
+entity last
+  pos 12.5 -6.25 -39.2
+  box 9 0.5 8.4
+  sprite color=#8f949f
+  solid
+entity lift
+  pos 15 -2.5 -30.7
+  box 4 0.5 4
+  sprite color=#b08a5a
+  solid
+  vel
+  pace y -6.25 -2.5 1.4
+entity marble
+  pos -0.5 -1.5 -0.5
+  box 1 1 1
+  rigid ball friction=0.9 damp=0.5
+  drive 12 top=8
+  sprite color=#2f6bff
+  eye 0 -5 8.5 fov=55
+entity coin1
+  pos -2.95 -1.35 -8.45
+  box 0.9 0.9 0.9
+  round
+  rot 0 axis=y spin=90
+  sprite color=#ffd21f
+  tag coin
+  trigger marble coin despawn-self
+entity mark1
+  pin top-left 1 1
+  box 0.9 0.9
+  sprite color=#ffd21f
+entity coin2
+  pos 3.05 -3.55 -24.45
+  box 0.9 0.9 0.9
+  round
+  rot 0 axis=y spin=90
+  sprite color=#ffd21f
+  tag coin
+  trigger marble coin despawn-self
+entity mark2
+  pin top-left 2.2 1
+  box 0.9 0.9
+  sprite color=#ffd21f
+entity coin3
+  pos 8.55 -3.55 -22.45
+  box 0.9 0.9 0.9
+  round
+  rot 0 axis=y spin=90
+  sprite color=#ffd21f
+  tag coin
+  trigger marble coin despawn-self
+entity mark3
+  pin top-left 3.4 1
+  box 0.9 0.9
+  sprite color=#ffd21f
+entity coin4
+  pos 18.55 -3.55 -20.45
+  box 0.9 0.9 0.9
+  round
+  rot 0 axis=y spin=90
+  sprite color=#ffd21f
+  tag coin
+  trigger marble coin despawn-self
+entity mark4
+  pin top-left 4.6 1
+  box 0.9 0.9
+  sprite color=#ffd21f
+entity coin5
+  pos 14.55 -7.3 -34.45
+  box 0.9 0.9 0.9
+  round
+  rot 0 axis=y spin=90
+  sprite color=#ffd21f
+  tag coin
+  trigger marble coin despawn-self
+entity mark5
+  pin top-left 5.8 1
+  box 0.9 0.9
+  sprite color=#ffd21f
+entity fall1
+  pin top-right -1 1
+  box 0.9 0.9
+  sprite color=#2f6bff
+entity fall2
+  pin top-right -2.2 1
+  box 0.9 0.9
+  sprite color=#2f6bff
+entity fall3
+  pin top-right -3.4 1
+  box 0.9 0.9
+  sprite color=#2f6bff
+prefab gate
+  pos 16 -8.9 -37.2
+  box 2 2.4 0.4
+  sprite color=#21c45a
+  trigger marble won load:won.kiln
+entity run
+  run
+  when dead load:lost.kiln
+expect at 60 marble.pos.y < -1.1
+expect never marble coin5

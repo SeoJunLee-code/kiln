@@ -9,7 +9,7 @@ import type { Way } from './player.ts';
 import { score } from './score.ts';
 
 export interface Planted { file: string; line: number; from: string; to: string }
-const SOURCE: Record<Way, RegExp> = { web: /\.(m?js|html)$/, godot: /\.gd$/, kiln: /\.(kiln|ts)$/ };
+const SOURCE: Record<Way, RegExp> = { web: /\.(m?js|html)$/, godot: /\.gd$/, kiln: /\.(kiln|ts)$|(^|[/\\])game\.js$/ };
 
 /** The game's own source: not its tests, not a library (a file of more than 120,000 letters, or with lines of more than 1,000). */
 export function sources(dir: string, way: Way): string[] {
@@ -24,7 +24,9 @@ export function defects(file: string, text: string): Planted[] {
   let wait = false;
   lines.forEach((l, i) => {
     const bare = l.trim();
+    // A scene's `expect` and a game.js's `check(` are its tests, with the lines that stand in from them or close them.
     if (kiln && /^\S/.test(l)) wait = /^expect\b/.test(l);
+    if (file.endsWith('game.js') && /^[^\s})\]]/.test(l)) wait = /^check\(/.test(l);
     if (!bare || wait || /^(\/\/|#(?![0-9a-f]{3,8}\b)|\/?\*|<|import\b|export \{|extends\b|use \.\/)/.test(bare)) return;
     const add = (to: string): void => { if (to !== l) out.push({ file, line: i + 1, from: l, to }); };
     // Numbers that stand alone: not part of a name or of a colour.

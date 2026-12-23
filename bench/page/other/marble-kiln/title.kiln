@@ -1,0 +1,11 @@
+entity name
+  pin center 0 -2
+  font 2
+  label MARBLE
+entity start
+  pin center 0 1
+  box 6 1.2
+  sprite color=#2f6bff
+  label Enter_to_start
+  button start load:game.kiln key=enter
+expect at 1 name.label.text == "MARBLE"

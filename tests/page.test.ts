@@ -1,0 +1,93 @@
+// Games of one file (src/page): the file read as words, the same game on every machine, what the judge finds, the page, the one tool.
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { findChrome } from '../src/chrome.ts';
+import { buildPage, backendOf } from '../src/page/build.ts';
+import { mathOf } from '../src/page/exact.ts';
+import { GUIDE } from '../src/page/guide.ts';
+import { gameOf, judge, missed, Player } from '../src/page/judge.ts';
+import { stateOf } from '../src/page/kit.ts';
+import { Pen, spots, same, SOLID } from '../src/page/pen.ts';
+import { ready, slips, words } from '../src/page/words.ts';
+
+const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url)), GAMES = root('bench/page'), games = readdirSync(GAMES).filter((g) => existsSync(join(GAMES, g, 'game.js')));
+const source = (g: string): string => readFileSync(join(GAMES, g, 'game.js'), 'utf8');
+const physics = async (src: string) => { const n = backendOf(src); return n ? (await import(`../backends/${n}/index.ts`)).default : undefined; };
+const run = (src: string): { kit: Record<string, unknown>; out: { new(): void; fn: Record<string, () => unknown>; get(): Record<string, unknown> } } => { const kit = { __go: () => true, __at: [], check: () => {} }; return { kit, out: new Function(...Object.keys(kit), ready(src, true).body)(...Object.values(kit)) }; };
+
+test('page: a file runs again from its top for each new game, its functions the same ones', () => {
+  const src = 'let a = 1, b\nconst [x, y] = [3, 4], { z } = { z: 5 }\nlet f = v => v * 2\nfor (let i = 0; i < 3; i++) a += i\nconst g = () => { a++; return a }\nif (a > 100)\n  b = 1\nelse b = 2\nfunction h() { while (a < 10) a++; return `${a}` }\nvar last = /[/]x/.test("/x") ? 1 : 2';
+  const { out } = run(src); out.new(); const s = out.get();
+  assert.deepEqual([s.a, s.b, s.x, s.y, s.z, s.last], [4, 2, 3, 4, 5, 1]);
+  assert.equal(out.fn.h(), '10'); (s.g as () => number)(); assert.equal(out.get().a, 11); out.new(); assert.equal(out.get().a, 4);
+});
+
+test('page: a loop that never ends is stopped and its line said; words, strings and expressions are told apart', () => {
+  const j = judge('let n = 0\nfunction step() {\n  while (n >= 0) n = 0\n}\nfunction draw() {}\ncheck("it goes", p => { p.wait(1) })', undefined, 1000);
+  assert.match(j.checks[0].why!, /goes on and on/); assert.equal(j.checks[0].at, 3);
+  assert.deepEqual(words('a / b / c; x = /a\\/b/g; `t${ {a:1}.a }` "q\\"r" 0x1F .5 1e3').map((w) => w.k).join(''), 'npnpnpnprpssddd');
+});
+
+test('page: the mathematics is the machine\'s to the last few bits, and the same bits everywhere', () => {
+  const m = mathOf(() => 0) as unknown as Record<string, (...a: number[]) => number>, near = (a: number, b: number): boolean => Object.is(a, b) || Math.abs(a - b) <= 4e-15 * Math.max(1, Math.abs(b));
+  for (let x = -20; x <= 20; x += 0.37) { for (const f of ['sin', 'cos', 'atan', 'tanh']) assert.ok(near(m[f](x), (Math as never)[f](x)), `${f}(${x}) ${m[f](x)}`); assert.ok(Math.abs(m.exp(x) / Math.exp(x) - 1) < 1e-14); if (x > 0) { assert.ok(near(m.log(x), Math.log(x))); assert.ok(Math.abs(m.pow(x, 1.7) / x ** 1.7 - 1) < 1e-13); } for (const y of [-3, 0, 2.5]) assert.ok(near(m.atan2(y, x), Math.atan2(y, x)), `atan2(${y}, ${x})`); }
+  let h = 0; for (let i = 0; i < 2000; i++) h = (h * 31 + Math.floor((m.sin(i) + m.exp(m.cos(i)) + m.atan2(i, 7)) * 2 ** 40)) % 9007199254740881;
+  assert.equal(h, 5821386081856008);
+});
+
+test('page: what is seen is what lies on top, by its colour', () => {
+  const pen = new Pen(), c = pen as unknown as CanvasRenderingContext2D, see = (color: string) => spots(pen.look([], undefined, new Map()), (i) => i > 0 && i < SOLID && same(pen.colors[i - 1], color, false));
+  pen.reset(); c.fillStyle = '#ff0000'; c.fillRect(10, 20, 100, 40); c.fillStyle = '#222'; c.fillRect(50, 0, 10, 100); c.save(); c.translate(300, 300); c.rotate(Math.PI / 2); c.fillStyle = 'rgb(255, 0, 0)'; c.fillRect(0, 0, 50, 20); c.restore(); c.globalAlpha = 0.2; c.fillStyle = '#00f'; c.fillRect(0, 0, 900, 500);
+  assert.deepEqual(see('#f00').map((s) => [s.x, s.y, s.w, s.h]), [[10, 20, 40, 40], [60, 20, 50, 40], [280, 300, 20, 50]]); assert.equal(see('#00f').length, 0);
+  c.globalAlpha = 1; c.fillStyle = '#0f0'; c.beginPath(); c.arc(600, 200, 50, 0, 7); c.fill(); pen.stale(); const [o] = see('#0f0'); assert.deepEqual([o.w, o.h], [100, 100]); assert.ok(Math.abs(o.n - Math.PI * 2500) < 60);
+});
+
+for (const g of games) test(`page: ${g} holds its checks, and slips in it are noticed`, async () => {
+  const src = source(g), b = await physics(src), j = judge(src, b, 20000);
+  assert.equal(j.broken, undefined); assert.deepEqual([...j.checks, ...j.own].filter((c) => !c.ok), []);
+  if (process.platform === 'linux') { const m = missed(src, b, j, 0, 1, 60000, 8); assert.equal(m.tried, 8); assert.ok(m.caught > 0); }
+});
+
+test('page: the same keys give the same game, bit for bit, on every system', async () => {
+  const said: Record<string, string> = {};
+  for (const g of ['breakout', 'pinball', 'marble']) { const src = source(g), p = new Player(gameOf(src, await physics(src), false), 5); p.press('enter'); for (const [k, n] of [['space', 1], ['right', 40], ['up', 60], ['left', 90], ['down', 30]] as const) { p.hold(k, n); p.wait(20); } let h = 0x811c9dc5; for (const c of stateOf(p.kit)) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0; said[g] = h.toString(16); p.free(); }
+  assert.deepEqual(said, { breakout: '65ee7661', pinball: '201ee71c', marble: 'a691ea46' });
+});
+
+test('page: what is wrong is said with its line, and nothing is called right', () => {
+  const bad = judge('let n = 0\nfunction step() { n++; if (n > 30) nope() }\nfunction draw() { rect(0, 0, 10, 10, "#f00") }\ncheck("two red squares", p => { p.eq(p.see("#f00").length, 2) })', undefined, 1000);
+  assert.match(bad.checks[0].why!, /is 1, should be 2/); assert.equal(bad.own[0].line, 2); assert.match(bad.own[0].why, /nope is not defined/);
+  assert.match(judge('function draw() { rect(1, 2 }', undefined, 100).broken!.why, /SyntaxError/);
+  const wide = judge('function title() { text("a title that is much too long to be read by anyone at all", 480, 100, 80) }\nfunction draw() {}', undefined, 1000); assert.match(wide.own[0].why!, /over the edge/); assert.equal(wide.own[0].note, 'look');
+  // No time to finish a check is not the game's fault.
+  const slow = judge('let n = 0\nfunction step() { for (let i = 0; i < 1e6; i++) n++ }\nfunction draw() {}\ncheck("c", p => { p.wait(100000) })', undefined, 1); assert.equal(slow.checks[0].note, 'late');
+});
+
+test('page: slips are single, and none is put into a check', () => {
+  const src = 'let a = 1\nfunction step() { if (a < 3 && !on("x")) a += 2 }\nfunction draw() {}\ncheck("c", p => { p.eq(a, 9) })', r = ready(src, true);
+  for (const s of slips(src, r)) { assert.ok(s.line < 4); assert.doesNotThrow(() => ready(src.slice(0, s.at) + s.to + src.slice(s.end), true)); } assert.ok(slips(src, r).length >= 7);
+});
+
+test('page: the manual is what the tool carries into every request, and stays short', () => { assert.ok(GUIDE.length < 4600, `${GUIDE.length} letters`); });
+
+test('page: build writes a page, and the tool answers with words and a picture', { skip: findChrome() ? false : 'no Chrome', timeout: 120000 }, async () => {
+  const t = mkdtempSync(join(tmpdir(), 'kiln-page-'));
+  try {
+    cpSync(join(GAMES, 'breakout'), join(t, 'g'), { recursive: true }); const files = buildPage(join(t, 'g'), join(t, 'out')); assert.ok(files.includes('index.html') && files.includes('engine/web/page.js')); assert.ok(!files.some((f) => /backends/.test(f)));
+    // With 3D physics too: the page itself runs, and is where the checks are after the same keys (go says so if not).
+    const three = spawnSync(process.execPath, [root('src/cli.ts'), 'go', join(GAMES, 'marble'), '--verify'], { encoding: 'utf8', timeout: 60000 }); assert.equal(three.status, 0, three.stdout + three.stderr); assert.doesNotMatch(three.stdout, /NOT CHECKED: whether the page runs/);
+    const cli = root('src/cli.ts'), r = spawnSync(process.execPath, [cli, 'go', join(t, 'g'), '--picture', join(t, 'p.png')], { encoding: 'utf8', timeout: 60000 }); assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /Nothing wrong found: 9 checks/); assert.match(r.stdout, /slips/); assert.ok(readFileSync(join(t, 'p.png')).length > 5000);
+    // A slip in the game: verify says so.
+    writeFileSync(join(t, 'g', 'game.js'), source('breakout').replace('score += 10', 'score += 20')); const v = spawnSync(process.execPath, [cli, 'go', join(t, 'g'), '--verify'], { encoding: 'utf8' }); assert.equal(v.status, 1); assert.match(v.stdout, /WRONG {2}a brick that is hit/);
+    const s = spawn(process.execPath, [cli, 'mcp', '--page'], { stdio: ['pipe', 'pipe', 'ignore'] }); let said = ''; s.stdout.on('data', (d: Buffer) => { said += d; });
+    const ask = (o: object): void => { s.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...o })}\n`); }, code = source('snake');
+    ask({ id: 1, method: 'tools/list' }); ask({ id: 2, method: 'tools/call', params: { name: 'game', arguments: { dir: join(t, 'n'), code } } }); ask({ id: 3, method: 'tools/call', params: { name: 'game', arguments: { dir: join(t, 'n'), edits: [{ old: 'nowhere', new: '' }] } } });
+    const gone = new Promise((ok) => { s.once('exit', ok); }); s.stdin.end(); await gone;
+    const [a, b, c] = said.trim().split('\n').map((l) => JSON.parse(l)); assert.equal(a.result.tools.length, 1); assert.equal(b.result.content[1].type, 'image'); assert.match(b.result.content[0].text, /8 checks hold/); assert.ok(existsSync(join(t, 'n', 'verify'))); assert.ok(c.result.isError);
+  } finally { rmSync(t, { recursive: true, force: true, maxRetries: 3 }); }
+});
