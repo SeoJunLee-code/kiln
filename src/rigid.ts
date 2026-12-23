@@ -172,8 +172,16 @@ const inverse = (q: number[]): number[] => [-q[0], -q[1], -q[2], q[3]];
 /** A world-space offset in the space of a body turned by `q`. */
 const local = (q: number[], v: number[]): number[] => mul(mul(inverse(q), [v[0], v[1], v[2], 0]), q).slice(0, 3);
 
+/**
+ * A spring written without stiff= has this much stiffness (and, without damp= too, this much damping) for each unit of mass of the
+ * heavier of the two bodies: guide joints' own example at a mass of 1. By the mass, so that a feather and a safe hang and swing alike;
+ * by the heavier, so that whichever hangs on the other sinks no further than on the world: by what the two are against each other, as it
+ * was first, a crate of 20 on a held ring of 1 sank 18. (With 0 it did nothing on Box2D and Box3D, and was a rod on Rapier.)
+ */
+const SPRING = 40, SPRING_DAMP = 2;
+
 /** Where a joint's two ends are, in each body's own space, from where the bodies are now. */
-function jointDesc(w: World, id: number, to: number | null): JointDesc {
+function jointDesc(w: World, link: Link, id: number, to: number | null): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
     const d = describe(w, e, kindOf(w, e) === 'dynamic' ? 'dynamic' : 'fixed');
@@ -188,6 +196,9 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
   const endB = tied ? (to === null ? a.at : b.at).map((x, i) => x + offset[i]) : endA;
   const axis = kind === 'fixed' ? [0, 0, 0, 1] : FRAMES[j.axis as string];
   const dx = endA[0] - endB[0], dy = endA[1] - endB[1], dz = endA[2] - endB[2];
+  // Left out, `stiff` goes by the heavier body, and a backend that asks how fast that swings is told what the two are against each other.
+  const bare = kind === 'spring' && !j.stiff, m = bare ? link.world.mass(id) || 1 : 0;
+  const other = bare && to !== null && link.kinds.get(to) === 'dynamic' ? link.world.mass(to) || 1 : 0, most = Math.max(m, other);
   return {
     kind, a: id, b: to,
     anchorA: local(a.rot, endA.map((x, i) => x - a.at[i])),
@@ -195,7 +206,8 @@ function jointDesc(w: World, id: number, to: number | null): JointDesc {
     frameA: mul(inverse(a.rot), axis), frameB: mul(inverse(b.rot), axis),
     // Math.sqrt, not hypot: it rounds the same way everywhere.
     length: num(j, 'length') || Math.sqrt(dx * dx + dy * dy + dz * dz),
-    stiff: num(j, 'stiff'), damp: num(j, 'damp'),
+    stiff: bare ? SPRING * most : num(j, 'stiff'), damp: num(j, 'damp') || SPRING_DAMP * most,
+    moves: bare ? (other ? (m * other) / (m + other) : m) : undefined,
   };
 }
 
@@ -223,7 +235,7 @@ function jointSync(w: World, link: Link): void {
     if (tie && (!same(tie.made, j, MADE) || tie.to !== to)) { world.removeJoint(id); joints.delete(id); tie = undefined; link.tied = undefined; }
     if (kinds.get(id) !== 'dynamic' || to === undefined || (to !== null && (to === id || !kinds.has(to)))) continue;
     if (!tie) {
-      world.addJoint(id, jointDesc(w, id, to));
+      world.addJoint(id, jointDesc(w, link, id, to));
       joints.set(id, tie = { made: MADE.map((k) => j[k]), drive: [0, 0, 0, 0], to });
       link.tied = undefined;
     }
