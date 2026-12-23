@@ -187,7 +187,7 @@ test('pass: two whole scenes keep their promises, and the end states are pinned 
     assert.equal(r.hash, want, name);
   }
   if (!noRapier) assert.equal(judged(HEAP('rapier'), { ticks: 240 }).hash, '28b13e66');
-  for (const [b, want] of [['box2d', 'da8c1ea0'], ['box3d', '440f06df']]) assert.equal(judged(HEAP(b), { ticks: 240 }).hash, want, b);
+  for (const [b, want] of [['box2d', 'c893433e'], ['box3d', 'ead725e2']]) assert.equal(judged(HEAP(b), { ticks: 240 }).hash, want, b);
 });
 
 test('pass: a built game carries it only when a scene or script names it', () => {

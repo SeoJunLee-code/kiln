@@ -70,8 +70,10 @@ function turnOf(w: World, id: number, to: number[] = [0, 0, 0, 1]): number[] {
   }
   if (!r || !r.angle) return put4(to, 0, 0, 0, 1);
   // Half the angle from the integer table, so every machine builds the same collider.
-  const [s, c] = sinCos24((r.angle as number) >> 1, SC);
-  const sin = s / 16777216;
+  // A turn back is the turn there with its sine turned round: the table's own answers for the two differ by a hair, and a scene and
+  // its mirror image then came apart.
+  const back = (r.angle as number) < 0, [s, c] = sinCos24(Math.abs(r.angle as number) >> 1, SC);
+  const sin = (back ? -s : s) / 16777216;
   return put4(to, r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216);
 }
 
