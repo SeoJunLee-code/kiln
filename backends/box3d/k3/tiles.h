@@ -9,7 +9,8 @@
 
 /** How far inside the cells the triangles lie: as far as Box3D keeps what touches a triangle off it, so that a crate lies as on a solid. */
 #define SKIN_IN B3_MESH_REST_OFFSET
-/** How far inside the cells the blocks lie that fill the skin. A triangle holds nothing whose middle is behind it: they do. */
+/** How far inside the cells the blocks lie that fill the skin. A triangle holds nothing whose middle is behind it:
+ * they do, and up to them the face over it pushes it out (box3d.patch, b3MeshHollow). */
 #define CORE_IN 0.15f
 /** Box3D's code for an edge bent outwards by a right angle; inwards is minus this, and 0 is flat. */
 #define SQUARE 64
@@ -259,6 +260,11 @@ static int tileNode( TileMesh* m, int* order, int from, int count, int depth )
 	return at;
 }
 
+static inline float coreIn( const TilePiece* p )
+{
+	return b3MinFloat( CORE_IN, b3MinFloat( p->size / 5.0f, p->depth / 4.0f ) );
+}
+
 /** The mesh of the vertices and triangles gathered, as `b3CreateMesh` lays one out. */
 static b3MeshData* tileBake( TileMesh* m )
 {
@@ -288,6 +294,7 @@ static b3MeshData* tileBake( TileMesh* m )
 	mesh->byteCount = byteCount;
 	mesh->bounds = (b3AABB){ m->nodes[0].lowerBound, m->nodes[0].upperBound };
 	mesh->treeHeight = m->height;
+	mesh->degenerateCount = B3_SKIN_HOLLOW( coreIn( m->p ) );
 	mesh->nodeOffset = nodeOffset, mesh->nodeCount = m->nodeCount;
 	mesh->vertexOffset = vertexOffset, mesh->vertexCount = vertexCount;
 	mesh->triangleOffset = triangleOffset, mesh->triangleCount = triangleCount;
@@ -386,7 +393,7 @@ static b3MeshData* tileSkin( const TilePiece* p, TileRect** rects, int* rectCoun
 /** The block inside a rectangle of cells: as big as it, but drawn in where nothing is beside it or past its corners. */
 static b3BoxHull tileCore( const TilePiece* p, TileRect r )
 {
-	float in = b3MinFloat( CORE_IN, b3MinFloat( p->size / 5.0f, p->depth / 4.0f ) ), side[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float in = coreIn( p ), side[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	for ( int i = -1; i <= r.n; ++i )
 	{
 		if ( cellAt( p, r.a + i, r.b - 1 ) == 0 )

@@ -9,6 +9,7 @@ import { freeLink, loadBackend, physicsHash } from '../src/physics.ts';
 import type { Backend, BodyDesc, TilePiece } from '../src/physics.ts';
 import { sync, tileKey } from '../src/rigid.ts';
 import { parseScene } from '../src/scene.ts';
+import { MODELS } from '../src/shapes.ts';
 import { step } from '../src/sim.ts';
 import { restore, save } from '../src/net.ts';
 import type { World } from '../src/world.ts';
@@ -148,6 +149,39 @@ test('tiles (box3d): a crate stays by the very edge of a floor plan, lies level 
   assert.ok(rest(3.5, -0.2, 3.5, 1) > 2, 'a crate as wide as the hole stuck in it');
   // Its middle under the floor's face: the triangles there hold it no more, what fills them does.
   for (const into of [0.3, 0.42, 0.5]) assert.ok(Math.abs(rest(1.5, into, 2.5, 0.8)) < 0.03, `put down ${into} into the floor`);
+});
+
+test('tiles (box3d): a small thing that a crate falls on is not left in the floor, and a crate that comes from a solid or a model as high as the tiles goes on', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  let seed = 3;
+  const rnd = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296, f = (v: number): string => v.toFixed(4);
+  // What fills the floor lies 0.15 under its face: once its middle was under the face, a thing of 0.1 was held by nothing down to there, and stayed (3 of these 180).
+  for (const body of ['', 'ball', 'capsule']) for (let k = 0; k < 60; k++) {
+    const size = 0.05 + 0.15 * rnd(), tall = body === 'capsule' ? 2 * size : size, x = 3 + 2 * rnd(), z = 3 + 2 * rnd();
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(Array(8).fill('########'), ' plane=xz depth=1')}entity c\n  pos ${f(x)} ${f(-tall)} ${f(z)}\n  box ${f(size)} ${f(tall)} ${f(size)}\n  rigid ${body}\nentity on\n  pos ${f(x - 0.4 + 0.2 * rnd())} ${f(-1.4 - tall)} ${f(z - 0.4 + 0.2 * rnd())}\n  box 1 1 1\n  rigid density=${k % 2 ? 1 : 20}\n  vel 0 ${f(2 + 20 * rnd())} 0\n`).world;
+    for (let t = 0; t < 40; t++) step(w);
+    w.despawn(w.ids.get('on')!);
+    for (let t = 0; t < 90; t++) step(w);
+    const low = at(w, 'c', 'pos', 'y') + tall / 2;
+    assert.ok(low < 0, `${body || 'crate'} ${k} of ${f(size)}: its middle is ${low} under the top`);
+    freeLink(w);
+  }
+  // A corner of the tiles that is only near pushed at what went over it: of 40 crates 9 from a solid were held up, and 5 from a model.
+  const flat = { pts: Float32Array.from([0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1]), tris: Uint32Array.from([0, 2, 1, 0, 3, 2]) };
+  MODELS.set('flat', flat as never);
+  const floors = ['  solid\n', '  sprite mesh=flat\n  rigid mesh\n'];
+  for (const from of floors) for (let k = 0; k < 40; k++) {
+    const size = [0.5, 1, 2][k % 3], v = 3 + 6 * rnd(), a = (rnd() - 0.5) * 0.6, turn = 90 * (rnd() - 0.5);
+    const go = (ground: string): number => {
+      const w = parseScene(`world hz=${[30, 60, 120][k % 4 % 3]} gravity=0,20 physics=box3d\n${EYE}${ground}entity c\n  pos ${f(9 - size)} ${-size} ${f(5 - size / 2)}\n  box ${size} ${size} ${size}\n  rigid friction=0.1\n  rot ${f(turn)} 0 y\n  vel ${f(v * Math.cos(a))} 0 ${f(v * Math.sin(a))}\n`).world;
+      for (let t = 0; t < 2 * w.hz; t++) step(w);
+      const x = at(w, 'c', 'pos', 'x') - 9 + size;
+      freeLink(w);
+      return x;
+    };
+    const way = go(`entity a\n  pos 0 0 0\n  box 30 1 10\n${floors[0]}`), got = go(`entity a\n  pos 0 0 0\n  box 10 1 10\n${from}entity b\n  pos 10 0 0\n  tiles solid=# plane=xz depth=1\n${'    ####################\n'.repeat(10)}`);
+    assert.ok(got > 0.8 * way, `${from.trim()}, crate ${k} of ${size} at ${f(v)}: ${got} of ${way}`);
+  }
 });
 
 test('tiles (box3d): over ground that is slippery in places a body goes on at the same height, and a crate straight on', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
