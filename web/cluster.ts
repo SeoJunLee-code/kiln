@@ -108,6 +108,7 @@ export function makeClusters(device: any, desc: any, main: string, groups: any[]
   desc.vertex = { ...desc.vertex, module };
   desc.fragment = { ...desc.fragment, module };
   desc.code = code;
+  desc.cells = layout;
   const USAGE = (globalThis as any).GPUBufferUsage;
   const make = (size: number, usage = USAGE.STORAGE): any => device.createBuffer({ size, usage: usage | USAGE.COPY_DST });
   // The buffers grow (to a power of two) when a frame needs more; the bind group is made again then.

@@ -101,6 +101,8 @@ export interface Box3 {
   m?: Float32Array;
   /** The part `paved` (`art` in a 3D scene): above 0 it stands still and is drawn as laid with slabs, one a unit from its corner. Another number has other slabs warmer. */
   paved?: number;
+  /** A shader of the game's own (`shader`, the part `shaders`), and what it is given. */
+  fx?: import('./shaderfiles.ts').Use;
 }
 
 /**
@@ -121,6 +123,8 @@ export function planes(m: Float32Array): number[] {
  */
 export function seen(pl: number[], b: Box3): boolean {
   if (b.clip) return true;
+  // One a vertex() bends may reach out of its box too.
+  /*shaders*/if (b.fx?.sh.vertex) return true;/*/shaders*/
   const x = b.s[0] / 2, y = b.s[1] / 2, z = b.s[2] / 2, r = b.q ? Math.hypot(x, y, z) : 0;
   for (let i = 0; i < 24; i += 4) {
     if (pl[i] * (b.p[0] + x) + pl[i + 1] * (b.p[1] + y) + pl[i + 2] * (b.p[2] + z) + pl[i + 3] + Math.abs(pl[i]) * (r || x) + Math.abs(pl[i + 1]) * (r || y) + Math.abs(pl[i + 2]) * (r || z) < 0) return false;
@@ -217,6 +221,8 @@ export interface Renderer3 {
   signs?(part: typeof import('./sign.ts'), quads: import('./sign.ts').Quads): void;
   /** GPU culling (`sky cull`, the part web/cull.ts): from then on every box's instance is sent when the boxes change, and a compute pass picks those the camera and the sun's maps take each frame, drawn by indirect draws. Not while temporal upscaling is on. Only WebGPU has it. */
   cull?(part: typeof import('./cull.ts')): void;
+  /** Shaders the game writes (`shader`, the part web/shader3.ts): from then on boxes with `fx` are drawn by theirs, and `now`, on what comes back, says the frame's time, sky and whole-view shaders. */
+  shaders?(part: typeof import('./shader3.ts')): { now: import('./shader3.ts').Now };
   /** True while a picture that stands would still change if drawn again (temporal upscaling settling after the camera stops). */
   more?(): boolean | undefined;
   /** The last frame's pixels (RGBA, top row first), for a renderer whose canvas cannot simply be read. `live`: drawn as the next frame, not as a picture that settles (see makeRendererGpu). */
