@@ -200,6 +200,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       body(held.a).wakeUp();
     },
     groups: 16,
+    boxes: true,
     filter(key: number, as: Lets): void {
       const b = handles.has(key) ? body(key) : null;
       if (!b) return;
