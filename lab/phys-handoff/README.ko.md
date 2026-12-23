@@ -8,7 +8,7 @@
 |---|---|---|---|
 | #532 캐릭터·3D 쌓기 | `claude/phys-contacts` | c0fa5122 | 검토 끝, 열차에 있다 |
 | **#543 묶음**: #533, #534, #535, 메시, pass 63종 | `claude/phys-bundle` | 8a3906ad | 검토자 5가 본다. 밑은 `claude/rigid-pass` |
-| 다음 PR(아직 안 엶): `world substeps=`, `kiln test`의 권하는 줄, 메시 둘 | `claude/substeps` | 이 표를 쓸 때 ad60e30d | 본문 초안 `pr/substeps.md`. 전체 시험을 돌리는 중이었다 |
+| **#545**: `world substeps=`, `kiln test`의 권하는 줄, 메시 둘 | `claude/substeps` | ca70f66f | 열었다, 밑은 `claude/phys-bundle`. `npm test` 1,723개 중 실패 0. 검토 전 |
 | #536 승강기 | `claude/lifts`(옛 자리 86bfb2e0), **`claude/lifts-last`**(묶음 위로 옮긴 판) | | 검토는 "병합". 기준 하나(승강기와 선반의 겹침 22 → 42 / 6,000)에 서준의 답을 기다린다. 답이 오면 `claude/lifts-last`를 `claude/lifts`로 밀고(앞으로만 간다) 본문은 `pr/536.md`, 밑은 #543의 가지로 |
 
 `claude/lifts-last`는 닿는 시험 68개와 해시 검사만 통과했다. 전체 시험은 안 돌렸다.
@@ -17,7 +17,7 @@
 
 1. #532와 #520이 main에 들어가면 #543에 main을 합치고 밑을 main으로 바꾼다. 부딪힐 곳: `backends/box2d/index.ts`와 `box3d/index.ts`의 용수철 줄(이쪽 것을 쓰되 `j.length || 0.005`는 #520 것), `docs/PHYSICS-GOAL-2026-12-22.ko.md`. wasm은 합치지 말고 다시 짓는다. #526, #529와도 작게 부딪힌다(`world.groups`와 `fresh`는 이쪽, `maps`와 `tileKey`는 #529). 못 박힌 해시(`tests/ray.test.ts`, `tests/box2d.test.ts`, `tests/hashes/HASHES`)는 다시 잰다.
 2. 검토자 5의 판정에 답한다. 강제 밀기는 저장소 규칙으로 막혀 있다.
-3. `claude/substeps`로 PR을 연다.
+3. #545의 검토. #543이 들어가면 밑을 main으로 바꾼다.
 4. 다 들어가면 새 main에서 다시 잰다: `bench/physversus`의 질과 속도 표(`docs/PHYS-VERSUS-2026-12-22.ko.md`, `results/`), `lab/review-phys/limits.json`, `docs/PARITY.md`의 물리 줄. 속도는 다른 것이 돌지 않을 때.
 5. #409, #450, #468, #382는 그때 닫는다(허브에 말해 둠).
 
