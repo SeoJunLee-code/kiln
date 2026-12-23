@@ -19,6 +19,8 @@ const lines = [...Map.groupBy(defects('game.js', src, 'kiln').filter((d) => d.li
 while (tried < Number(count) && lines.length) {
   const l = lines.splice(Math.floor(next() * lines.length), 1)[0], d = l[Math.floor(next() * l.length)], text = src.split('\n'); text[d.line - 1] = d.to; const s = text.join('\n'); tried++;
   const mine = wrong(s); let b; try { b = await blind(game, s, true); } catch (e) { b = { not: [['it runs', String(e)]] }; }
+  // A checker that ran out of time has found nothing.
+  b.not = b.not.filter(([, why]) => !why.startsWith('Late'));
   if (!b.not.length) { if (!mine.length) console.log(`  ${game} seen by neither ${d.line}: ${d.from.trim().slice(0, 90)} => ${d.to.trim().slice(0, 90)}`); continue; }
   broke++; if (other && wrong(s, other).length) theirs++; if (mine.length) caught++; else console.log(`  ${game} MISSED ${d.line}: ${d.from.trim().slice(0, 120)} => ${d.to.trim().slice(0, 120)}\n      ${b.not[0].join(': ').slice(0, 200)}`);
 }

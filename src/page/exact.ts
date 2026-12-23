@@ -38,7 +38,7 @@ function log(x: number): number {
   return n * E1 + (2 * f * s + n * E2);
 }
 function pow(x: number, y: number): number {
-  if (y === 0) return 1; if (x !== x || y !== y) return NaN;
+  if (y === 2) return x * x; if (y === 0) return 1; if (x !== x || y !== y) return NaN;
   if (floor(y) === y && abs(y) <= 1024) { let r = 1, b = x, k = abs(y); while (k) { if (k & 1) r *= b; b *= b; k = floor(k / 2); } return y < 0 ? 1 / r : r; }
   if (y === 0.5) return sqrt(x);
   return x < 0 ? (floor(y) === y ? (y % 2 ? -1 : 1) * exp(y * log(-x)) : NaN) : x === 0 ? (y > 0 ? 0 : Infinity) : exp(y * log(x));

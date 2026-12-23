@@ -1,10 +1,11 @@
 name: browsers
 
 # Rigid bodies in real Safari (macOS) and Firefox (Linux): a built game on a plain host and on a cross-origin isolated one
-# reaches the hash headless Kiln does (scripts/browsers.ts). Chrome is in ci.yml. Only when the backends change.
+# reaches the hash headless Kiln does (scripts/browsers.ts). Games of one file (src/page) hold there, after the same keys, what they
+# hold without a browser (scripts/pagebrowsers.ts). Chrome is in ci.yml. Only when the backends or what such a game stands on change.
 on:
   pull_request:
-    paths: ['backends/box2d/**', 'backends/box3d/**', 'scripts/browsers.ts', 'bench/bodies.ts', '.github/workflows/browsers.yml']
+    paths: ['backends/box2d/**', 'backends/box3d/**', 'scripts/browsers.ts', 'bench/bodies.ts', '.github/workflows/browsers.yml', 'scripts/webdriver.ts', 'scripts/pagebrowsers.ts', 'web/page.ts', 'src/page/bodies.ts', 'src/page/exact.ts', 'src/page/kit.ts', 'src/page/words.ts']
   workflow_dispatch:
 
 permissions:
@@ -33,3 +34,20 @@ jobs:
         run: sudo safaridriver --enable
       # One thread and as many as the page takes, in turn: the slowest tick is to be no worse for the threads.
       - run: node scripts/browsers.ts ${{ matrix.browser }} --cores 1,0,1,0,1,0
+  pages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, browser: safari }
+          - { os: ubuntu-latest, browser: firefox }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: matrix.browser == 'safari'
+        run: sudo safaridriver --enable
+      - run: node scripts/pagebrowsers.ts ${{ matrix.browser }}

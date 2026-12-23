@@ -1,7 +1,7 @@
 // The 3D view of a game of one file: solids lit by a sun with soft shadows, a sky that is brighter above than below, and a little light from
 // where the eye is, so that a room with a ceiling is still read. WebGL 2, metres, y up, light added in linear light.
 import type { Eye, Meshes, Solid } from '../src/page/kit.ts';
-import { rgba } from '../src/page/pen.ts';
+import { rgba } from '../src/page/color.ts';
 
 const VS = /*shader*/ `#version 300 es
 layout(location=0) in vec3 a_p; layout(location=1) in vec3 a_n; layout(location=2) in vec4 a_c; layout(location=3) in mat4 a_m;
@@ -24,6 +24,14 @@ void main() {
 }`;
 const DARK = /*shader*/ `#version 300 es
 precision mediump float; void main() {}`;
+
+/** Behind everything: the sky's colour where the ground ends, deeper above and below, and the corners of the view a little darker. */
+const FAR = /*shader*/ `#version 300 es
+out vec2 v; void main() { v = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(v, 0.0, 1.0); }`;
+const AIR = /*shader*/ `#version 300 es
+precision highp float; in vec2 v; uniform vec3 u_sky; uniform vec4 u_look; out vec4 o;
+void main() { float y = (u_look.x + v.y * u_look.y) / sqrt(1.0 + v.x * v.x * u_look.w + v.y * v.y * u_look.z), k = 1.12 - (y > 0.0 ? 0.62 * smoothstep(0.0, 0.9, y) : 0.5 * smoothstep(0.0, 0.8, -y));
+  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453); o = vec4(u_sky * k * (1.0 - 0.16 * dot(v, v) * 0.5) + (n - 0.5) / 255.0, 1.0); }`;
 
 type V = number[];
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a: V): V => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); };
@@ -49,9 +57,9 @@ function cube(): Float32Array {
 }
 
 export function solidsOn(canvas: HTMLCanvasElement): (solids: Solid[], eye: Eye | undefined, meshes: Meshes, width?: number, height?: number) => void {
-  let gl: WebGL2RenderingContext | null = null, main: WebGLProgram, dark: WebGLProgram, buffer: WebGLBuffer, frame: WebGLFramebuffer;
+  let gl: WebGL2RenderingContext | null = null, main: WebGLProgram, dark: WebGLProgram, air: WebGLProgram, none: WebGLVertexArrayObject, buffer: WebGLBuffer, frame: WebGLFramebuffer;
   const have = new Map<string, { vao: WebGLVertexArrayObject; n: number }>(); let SIZE = 2048;
-  const program = (fs: string): WebGLProgram => { const g = gl!, p = g.createProgram()!; for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, fs]] as [number, string][]) { const h = g.createShader(t)!; g.shaderSource(h, s); g.compileShader(h); g.attachShader(p, h); } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(`shader: ${g.getProgramInfoLog(p)} ${g.getAttachedShaders(p)!.map((h) => g.getShaderInfoLog(h)).join(' ')}`); return p; };
+  const program = (fs: string, vs = VS): WebGLProgram => { const g = gl!, p = g.createProgram()!; for (const [t, s] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]] as [number, string][]) { const h = g.createShader(t)!; g.shaderSource(h, s); g.compileShader(h); g.attachShader(p, h); } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(`shader: ${g.getProgramInfoLog(p)} ${g.getAttachedShaders(p)!.map((h) => g.getShaderInfoLog(h)).join(' ')}`); return p; };
   const upload = (name: string, data: Float32Array): void => {
     // Corners go round against the clock as seen from outside, so that the far side of a thing is not drawn.
     for (let i = 0; i < data.length; i += 18) { const a = [...data.slice(i, i + 3)], b = [...data.slice(i + 6, i + 9)], c = [...data.slice(i + 12, i + 15)], n = [0, 1, 2].map((j) => data[i + 3 + j] + data[i + 9 + j] + data[i + 15 + j]); if (dot(cross(sub(b, a), sub(c, a)), n) < 0) { const t = data.slice(i + 6, i + 12); data.copyWithin(i + 6, i + 12, i + 18); data.set(t, i + 12); } }
@@ -61,7 +69,7 @@ export function solidsOn(canvas: HTMLCanvasElement): (solids: Solid[], eye: Eye 
     const g = gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }); if (!g) throw new Error('this browser has no WebGL 2');
     // Drawn without a GPU, a coarser shadow buys a third of the frame.
     const info = g.getExtension('WEBGL_debug_renderer_info'); if (info && /swiftshader|llvmpipe|basic render/i.test(String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)))) SIZE = 1024;
-    main = program(FS); dark = program(DARK); buffer = g.createBuffer()!; upload('', cube());
+    main = program(FS); dark = program(DARK); air = program(AIR, FAR); none = g.createVertexArray()!; buffer = g.createBuffer()!; upload('', cube());
     const map = g.createTexture(); g.bindTexture(g.TEXTURE_2D, map); g.texStorage2D(g.TEXTURE_2D, 1, g.DEPTH_COMPONENT24, SIZE, SIZE);
     for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE], [g.TEXTURE_COMPARE_FUNC, g.LEQUAL]]) g.texParameteri(g.TEXTURE_2D, k, v);
     frame = g.createFramebuffer()!; g.bindFramebuffer(g.FRAMEBUFFER, frame); g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, map, 0); g.drawBuffers([g.NONE]); g.readBuffer(g.NONE);
@@ -87,7 +95,8 @@ export function solidsOn(canvas: HTMLCanvasElement): (solids: Solid[], eye: Eye 
     g.enable(g.DEPTH_TEST); g.enable(g.CULL_FACE);
     g.bindFramebuffer(g.FRAMEBUFFER, frame); g.viewport(0, 0, SIZE, SIZE); g.clear(g.DEPTH_BUFFER_BIT); g.useProgram(dark); g.uniformMatrix4fv(at(dark, 'u_vp'), false, sunvp); g.uniformMatrix4fv(at(dark, 'u_sunvp'), false, sunvp); draw();
     const sky = rgba(eye.sky).slice(0, 3).map((v) => v / 255);
-    g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, width, height); g.clearColor(sky[0], sky[1], sky[2], 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.useProgram(main);
+    g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, width, height); g.clearColor(sky[0], sky[1], sky[2], 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
+    const up = Math.sqrt(Math.max(0, 1 - f[1] * f[1])); g.depthMask(false); g.disable(g.DEPTH_TEST); g.useProgram(air); g.bindVertexArray(none); g.uniform3fv(at(air, 'u_sky'), sky); g.uniform4f(at(air, 'u_look'), f[1], up / t, 1 / t / t, (width / height / t) ** 2); g.drawArrays(g.TRIANGLES, 0, 3); g.enable(g.DEPTH_TEST); g.depthMask(true); g.useProgram(main);
     g.uniformMatrix4fv(at(main, 'u_vp'), false, vp); g.uniformMatrix4fv(at(main, 'u_sunvp'), false, sunvp); g.uniform3fv(at(main, 'u_eye'), eye.at); g.uniform3fv(at(main, 'u_sun'), way); g.uniform3fv(at(main, 'u_sky'), sky); g.uniform1f(at(main, 'u_far'), Math.max(far, 25)); draw();
   };
 }

@@ -2,27 +2,14 @@
 // Not a picture to look at (that is Chrome's, from the same calls: `calls`), but the answer to "where is something red": what lies on top
 // counts, edges are not smoothed, a letter is a row of thin strokes in its box, and a gradient counts as the mean of its colours.
 import { cos, PI, sin } from './exact.ts';
+import { hueOf, rgba } from './color.ts';
 import { H, W } from './kit.ts';
+import { wide } from './letters.ts';
 import type { Eye, Meshes, Solid } from './kit.ts';
 
 type M = [number, number, number, number, number, number];
+export { hueOf, rgba } from './color.ts';
 const ONE: M = [1, 0, 0, 1, 0, 0];
-const NAMED: Record<string, string> = { black: '#000', white: '#fff', red: '#f00', green: '#008000', blue: '#00f', yellow: '#ff0', orange: '#ffa500', cyan: '#0ff', magenta: '#f0f', gray: '#808080', grey: '#808080', silver: '#c0c0c0', purple: '#800080', brown: '#a52a2a', pink: '#ffc0cb', gold: '#ffd700', lime: '#0f0', navy: '#000080', teal: '#008080', maroon: '#800000', olive: '#808000', darkgray: '#a9a9a9', lightgray: '#d3d3d3', dimgray: '#696969', whitesmoke: '#f5f5f5', transparent: '#0000' };
-const known = new Map<string, [number, number, number, number]>();
-/** A colour as red, green, blue (0 to 255) and how solid it is (0 to 1). One this does not know is a grey. */
-export function rgba(s: string): [number, number, number, number] {
-  const had = known.get(s); if (had) return had;
-  let out: [number, number, number, number] = [128, 128, 128, 1];
-  const t = NAMED[s.trim().toLowerCase()] ?? s.trim().toLowerCase(), hex = /^#([\da-f]{3,8})$/.exec(t), f = /^(rgb|hsl)a?\(([^)]*)\)/.exec(t);
-  if (hex) { const h = hex[1].length < 5 ? [...hex[1]].map((c) => c + c).join('') : hex[1]; out = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(h.length > 6 ? parseInt(h.slice(6, 8), 16) / 255 : 1) as typeof out; } else if (f) {
-    const v = f[2].split(/[\s,/]+/).filter(Boolean).map((x) => (x.endsWith('%') ? (parseFloat(x) / 100) * (f[1] === 'rgb' ? 255 : 1) : parseFloat(x))), a = v[3] === undefined ? 1 : /%\s*$/.test(f[2]) && f[1] === 'rgb' ? v[3] / 255 : v[3];
-    if (f[1] === 'rgb') out = [v[0], v[1], v[2], a]; else { const [h, sat, l] = v, k = (n: number): number => (n + h / 30) % 12, g = (n: number): number => 255 * (l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))); out = [g(0), g(8), g(4), a]; }
-  }
-  known.set(s, out); return out;
-}
-/** Hue in degrees, and how far from grey (0 to 1). */
-export const hueOf = ([r, g, b]: number[]): [number, number] => { const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo; return [d ? ((hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60) : 0, hi ? d / hi : 0]; };
-
 /** Something to see: a colour's own number for each pixel (`ids`), and those colours. From `SOLID` up they are of the 3D view. */
 export const SOLID = 2048;
 interface Shape { subs: number[][]; id: number; odd?: boolean; clip?: number }
@@ -31,8 +18,6 @@ export interface Said { text: string; x: number; y: number; w: number; h: number
 /** Every call on the pen and every value set, to be done again on a real canvas. */
 export type Call = [string, ...unknown[]];
 
-/** How wide a letter is in a plain sans-serif, in its size. */
-const wide = (c: string): number => (/[ilj.,:;'!|]/.test(c) ? 0.27 : /[ftrI ()[\]-]/.test(c) ? 0.33 : /[mwMW@%]/.test(c) ? 0.88 : /[A-Z]/.test(c) ? 0.68 : c > '\u2e80' ? 1 : 0.56);
 const FIELDS = ['fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'globalAlpha', 'font', 'textAlign', 'textBaseline', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'globalCompositeOperation', 'filter', 'lineDashOffset', 'letterSpacing', 'imageSmoothingEnabled', 'direction'] as const;
 const FRESH: Record<string, unknown> = { fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineCap: 'butt', lineJoin: 'miter', miterLimit: 10, globalAlpha: 1, font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic', shadowColor: 'rgba(0,0,0,0)', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, globalCompositeOperation: 'source-over', filter: 'none', lineDashOffset: 0, letterSpacing: '0px', imageSmoothingEnabled: true, direction: 'ltr' };
 
@@ -114,7 +99,7 @@ export class Pen {
   createRadialGradient(...a: number[]): Fade { this.calls.push(['radial', ++this.fades, ...a]); return new Fade(this, this.fades); }
   createConicGradient(...a: number[]): Fade { this.calls.push(['conic', ++this.fades, ...a]); return new Fade(this, this.fades); }
   private get size(): number { return parseFloat(/([\d.]+)px/.exec(this.state.font as string)?.[1] ?? '10'); }
-  measureText(s: string): object { const w = [...String(s)].reduce((a, c) => a + wide(c), 0) * this.size, z = this.size; return { width: w, actualBoundingBoxAscent: z * 0.73, actualBoundingBoxDescent: z * 0.2, fontBoundingBoxAscent: z * 0.9, fontBoundingBoxDescent: z * 0.22, actualBoundingBoxLeft: 0, actualBoundingBoxRight: w }; }
+  measureText(s: string): object { const w = [...String(s)].reduce((a, c) => a + wide(c, this.state.font as string), 0) * this.size, z = this.size; return { width: w, actualBoundingBoxAscent: z * 0.73, actualBoundingBoxDescent: z * 0.2, fontBoundingBoxAscent: z * 0.9, fontBoundingBoxDescent: z * 0.22, actualBoundingBoxLeft: 0, actualBoundingBoxRight: w }; }
   fillText(s: unknown, x: number, y: number, most?: number): void { this.calls.push(most === undefined ? ['fillText', String(s), x, y] : ['fillText', String(s), x, y, most]); this.write(String(s), x, y, this.state.fillStyle); }
   strokeText(s: unknown, x: number, y: number): void { this.calls.push(['strokeText', String(s), x, y]); }
   private write(s: string, x: number, y: number, style: unknown): void {
@@ -124,7 +109,7 @@ export class Pen {
     if (!s.trim()) return;
     const id = this.ink(style); if (id > 0) this.said.push({ id, text: s, x: mid[0], y: mid[1], w: w * k, h: z * 0.72 * k, color: String(style) });
     const strokes: number[][] = [];
-    for (const c of s) { const a = wide(c) * z; if (c.trim()) { const t = Math.max(1, z * 0.09); strokes.push(this.quad(at + a * 0.12, top, t, z * 0.72)); if (a > z * 0.3) strokes.push(this.quad(at + a * 0.72, top, t, z * 0.72)); } at += a; }
+    for (const c of s) { const a = wide(c, this.state.font as string) * z; if (c.trim()) { const t = Math.max(1, z * 0.09); strokes.push(this.quad(at + a * 0.12, top, t, z * 0.72)); if (a > z * 0.3) strokes.push(this.quad(at + a * 0.72, top, t, z * 0.72)); } at += a; }
     if (strokes.length) this.put(strokes, style);
   }
   drawImage(): void { throw new Error('drawImage: a game of one file has no pictures of its own: draw with shapes'); }
@@ -166,13 +151,26 @@ for (const f of FIELDS) Object.defineProperty(Pen.prototype, f, { get(this: Pen)
 
 function mean(stops: string[]): string { const c = stops.map(rgba); return c.length ? `rgba(${[0, 1, 2, 3].map((i) => { const v = c.reduce((a, x) => a + x[i], 0) / c.length; return i < 3 ? Math.round(v) : v; }).join(',')})` : '#000'; }
 
-/** The runs of pixels whose middle is inside the outline, row by row. */
+const FIRST = new Float64Array(540), SECOND = new Float64Array(540), CROSSED = new Uint8Array(540);
+/** 1 or -1 for a box whose sides stand straight, by the way its corners go round; else 0. */
+const straight = (s: number[]): number => { if (s.length !== 8) return 0; const [a, b, c, d, e, f, g, h] = s; return (b === d && c === e && f === h && a === g) || (a === c && d === f && e === g && b === h) ? Math.sign((c - a) * (f - b) - (d - b) * (e - a)) || 0 : 0; };
+/** The runs of pixels whose middle is inside the outline, a pixel perhaps more than once. */
 function scan(subs: number[][], odd: boolean, run: (y: number, from: number, to: number) => void): void {
-  // A box that stands straight is most of what is drawn.
-  if (subs.length === 1 && subs[0].length === 8) { const [a, b, c, d, e, f, g, h] = subs[0]; if (b === d && c === e && f === h && a === g) { const x0 = Math.max(0, Math.ceil(Math.min(a, c) - 0.5)), x1 = Math.min(W, Math.ceil(Math.max(a, c) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(b, f) - 0.5)), y1 = Math.min(H, Math.ceil(Math.max(b, f) - 0.5)); if (x1 > x0) for (let y = y0; y < y1; y++) run(y, x0, x1); return; } }
+  // Boxes that stand straight are most of what is drawn: one alone, or the strokes of words, all turned the same way round.
+  let way = 0; for (const s of subs) { const t = straight(s); if (!t || (way && t !== way) || (odd && subs.length > 1)) { way = 0; break; } way = t; }
+  if (way) { for (const [a, b, c, d, e, f] of subs) { const x0 = Math.max(0, Math.ceil(Math.min(a, c, e) - 0.5)), x1 = Math.min(W, Math.ceil(Math.max(a, c, e) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(b, d, f) - 0.5)), y1 = Math.min(H, Math.ceil(Math.max(b, d, f) - 0.5)); if (x1 > x0) for (let y = y0; y < y1; y++) run(y, x0, x1); } return; }
   let lo = Infinity, hi = -Infinity;
   for (const s of subs) for (let i = 1; i < s.length; i += 2) { if (s[i] < lo) lo = s[i]; if (s[i] > hi) hi = s[i]; }
   const y0 = Math.max(0, Math.ceil(lo - 0.5)), y1 = Math.min(H, Math.ceil(hi - 0.5)); if (!(y1 > y0)) return;
+  // Most others are crossed twice by each row.
+  if (subs.length === 1 && subs[0].length > 4) {
+    const s = subs[0], n = s.length; CROSSED.fill(0, y0, y1); let twice = true;
+    for (let i = 0; i < n && twice; i += 2) {
+      const x1 = s[i], b1 = s[i + 1], j = i + 2 === n ? 0 : i + 2, x2 = s[j], b2 = s[j + 1]; if (b1 === b2) continue; const k = (x2 - x1) / (b2 - b1);
+      for (let y = Math.max(y0, Math.ceil(Math.min(b1, b2) - 0.5)), last = Math.min(y1, Math.ceil(Math.max(b1, b2) - 0.5)); y < last; y++) { const x = x1 + (y + 0.5 - b1) * k; if (!CROSSED[y]) FIRST[y] = x; else if (CROSSED[y] === 1) SECOND[y] = x; else { twice = false; break; } CROSSED[y]++; }
+    }
+    if (twice) { for (let y = y0; y < y1; y++) if (CROSSED[y] === 2) { const u = FIRST[y], v = SECOND[y], a = Math.max(0, Math.ceil((u < v ? u : v) - 0.5)), b = Math.min(W, Math.ceil((u < v ? v : u) - 0.5)); if (b > a) run(y, a, b); } return; }
+  }
   const rows: number[][] = Array.from({ length: y1 - y0 }, () => []);
   for (const s of subs) for (let i = 0, n = s.length; i < n && n > 4; i += 2) {
     const x1 = s[i], b1 = s[i + 1], x2 = s[(i + 2) % n], b2 = s[(i + 3) % n]; if (b1 === b2) continue;
