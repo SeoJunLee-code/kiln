@@ -407,11 +407,12 @@ const UNDER = 0.1, INTO = 4;
  */
 const RIM = [0.015, 0.05];
 /**
- * How far a broad face goes on into the next one, how wide its edge slopes away there (or in under one that goes on into it), and how low
- * that is at its end; in cells. OVER - SLOPE, what it goes on level, is no less than SLOPE + RIM, what that one slopes away under it. Found by
- * measuring (lab/tile-seams/README.ko.md).
+ * How wide the edge of a broad face slopes away where it meets others, and how low it is at its end; and how far one goes on into the
+ * next, which is also how far a strip reaches from the edge it lies over: its own slope, and as much level as that one slopes away under
+ * it. In cells, found by measuring (lab/tile-seams/README.ko.md). No further than that: a crate at rest touches every piece it lies on, and
+ * each contact is solved.
  */
-const OVER = 0.85, SLOPE = 0.4, LOW = 0.01;
+const SLOPE = 0.2, LOW = 0.007, OVER = 2 * SLOPE + RIM[1];
 /**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
@@ -430,7 +431,7 @@ const OVER = 0.85, SLOPE = 0.4, LOW = 0.01;
  * Their marks are four times two bits, for the sides left, right, above and below. 2: all of it meets others, and it goes on into them
  * and slopes away there, under their level part. 1 (`slopes`): some of it does, and it slopes away before its edge. 0: it ends at its
  * edge. No slope may lie bare, or a ball at rest rolls down it: 8 to 15 are strips over them, with the same marks, along the side
- * kind % 4: 8 to 11 one cell wide where nothing is beside that side, 12 to 15 over this piece and the next. So every place of the
+ * kind % 4: 8 to 11 over a row of cells with nothing beside them on that side, 12 to 15 over this piece and the next. So every place of the
  * face is under the level part of some piece (tests/tileseams.test.ts). A crate still loses some speed at such a join, and is now and
  * then caught.
  */
@@ -494,7 +495,7 @@ function outline(cells: Uint8Array, wide: number, deep: boolean, slopes: boolean
     for (let k = 0; k < 4; k++) {
       if (((marks >> (2 * k)) & 3) !== 1) continue;
       const by = k < 2 ? wide : 1, m = k < 2 ? h : n, to = NEXT(k, wide), ends = k < 2 ? 12 : 3;
-      // What has to lie over the slope at cell c: nothing where the next piece does (0), a strip a cell wide where nothing is beside it (1),
+      // What has to lie over the slope at cell c: nothing where the next piece does (0), a strip to the rim where nothing is beside it (1),
       // one over both where the next one slopes away towards this one (2) or, going on over it, slopes at that end (3).
       const need = (c: number): number => (!cells[c + to] ? 1 : tilt[c + to] & (1 << (k ^ 1)) ? 2 : tilt[c + to] & ends ? 3 : 0);
       for (let a = 0, c = side(i, n, h, k, wide), l = 1; a < m; a += l, c += l * by) {
@@ -549,10 +550,12 @@ function lay(w: World, link: Link, m: number): void {
     const back = kind > 5 || marks & 16 ? 0 : UNDER;
     if (kind === 1 || kind === 3) { b1 = b0 + 1; b0 = b1 - h + back; } else b1 -= back;
     if (broad) {
-      a0 += (marks & 3) < 2 ? rim : -OVER;
-      a1 -= (marks & 12) < 8 ? rim : -OVER;
-      b0 += (marks & 48) < 32 ? rim : -OVER;
-      b1 -= marks < 128 ? rim : -OVER;
+      // How far a side is in from the edge of its cells: `rim` in; on into others (2); a strip (1) as far as it reaches over its cell.
+      const inn = (mark: number): number => (mark > 1 ? -OVER : mark && kind > 7 ? 1 - OVER : rim);
+      a0 += inn(marks & 3);
+      a1 -= inn((marks >> 2) & 3);
+      b0 += inn((marks >> 4) & 3);
+      b1 -= inn(marks >> 6);
     } else if (kind < 6 && world.boxes) {
       if (!(marks & 5)) a0 += rim;
       if (!(marks & 10)) a1 -= rim;
