@@ -63,6 +63,8 @@ const clock = (rate: number): string => `(() => {
   // What style sheets and element.animate() move goes by the browser's clock: it is stopped and set to the frames' time.
   const moved = new Map();
   const animate = () => { for (const a of document.getAnimations()) { if (!moved.has(a)) { if (a.playState === 'paused') continue; a.pause(); moved.set(a, 0); } const t = moved.get(a) + FRAME * (a.playbackRate || 1), end = a.effect?.getComputedTiming().endTime ?? 0; if (t < end) { moved.set(a, t); a.currentTime = t; } else { moved.delete(a); a.finish(); } } };
+  // On the way to another page: the frames stop here, and go on there.
+  addEventListener('beforeunload', () => { busy++; });
   Performance.prototype.now = () => now; Object.defineProperty(Event.prototype, 'timeStamp', { get: () => now });
   window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(base + now); } static now() { return base + now; } };
   window.requestAnimationFrame = (f) => { frames.set(++id, f); return id; };
@@ -95,6 +97,8 @@ const clock = (rate: number): string => `(() => {
 
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.glb': 'model/gltf-binary', '.css': 'text/css', '.woff2': 'font/woff2' };
 
+/** What Chrome says when a page went away under a question. */
+const GONE = /navigated or closed|Not attached to an active page|context (was destroyed|with specified id)|__frames is not defined/;
 interface Home { url: string; server: ReturnType<typeof http>; browser: Browser; /** When the page last asked for a file. */ asked: number }
 async function pageInstalled(dir: string, rate: number, drop: () => void): Promise<Installed> {
   // A home is a browser and an origin of its own: what a page keeps (localStorage and the rest) is kept there, and no page waits behind another to be painted.
@@ -117,23 +121,34 @@ async function pageInstalled(dir: string, rate: number, drop: () => void): Promi
     async open(home) {
       const at = await homeOf(home), { url, browser } = at, page: Page = await browser.open(url, { width: WIDTH, height: HEIGHT }, { init: clock(rate) });
       let held = false;
+      const shot = async (): Promise<Picture> => decodePng(await page.screenshot());
+      // It loads in real time: files, WebAssembly. A frame now and then lets it go on; it is there once the screen shows more than one colour.
+      const loaded = async (): Promise<void> => {
+        for (const until = Date.now() + 30000; Date.now() < until;) {
+          try { await page.eval('window.__here = 1, __frames(1).then(() => 0)'); await wait(25); if (Date.now() > until - 29500 && !plain(await shot())) return; } catch (e) { if (!GONE.test((e as Error).message)) throw e; await wait(25); }
+        }
+      };
+      // A game may go from its title to another page: what was asked of the old one is asked of the new one, once that is there.
+      const steady = async <T>(ask: () => Promise<T>): Promise<T> => {
+        for (let n = 0; ; n++) try { if (!await page.eval('window.__here')) await loaded(); return await ask(); } catch (e) { if (n > 4 || !GONE.test((e as Error).message)) throw e; await wait(50); }
+      };
+      const send = (method: string, params: object): Promise<void> => steady(async () => { await page.send(method, params); });
       const play: Play = {
-        step: async (n) => {
+        step: (n) => steady(async () => {
           const from = performance.now(); await page.eval(`__frames(${n}).then(() => 0)`);
           // A module or a picture it asked for meanwhile is waited for too: until nothing more is asked for 60 ms.
           for (const until = performance.now() + 3000; at.asked > from && performance.now() - at.asked < 60 && performance.now() < until;) await wait(10);
-        },
-        shot: async () => decodePng(await page.screenshot()),
-        key: async (name, down, again) => { const [key, code, vk] = KEYS[name], text = down && key.length === 1 ? key : down && name === 'Enter' ? '\r' : undefined; await page.send('Input.dispatchKeyEvent', { type: !down ? 'keyUp' : text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}), ...(again ? { autoRepeat: true } : {}) }); },
+        }),
+        shot: () => steady(shot),
+        key: async (name, down, again) => { const [key, code, vk] = KEYS[name], text = down && key.length === 1 ? key : down && name === 'Enter' ? '\r' : undefined; await send('Input.dispatchKeyEvent', { type: !down ? 'keyUp' : text ? 'keyDown' : 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}), ...(again ? { autoRepeat: true } : {}) }); },
         mouse: async (x, y, down) => {
-          await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, ...(held ? { button: 'left', buttons: 1 } : {}) });
-          if (down !== undefined) { await page.send('Input.dispatchMouseEvent', { type: down ? 'mousePressed' : 'mouseReleased', x, y, button: 'left', buttons: down ? 1 : 0, clickCount: 1 }); held = down; }
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, ...(held ? { button: 'left', buttons: 1 } : {}) });
+          if (down !== undefined) { await send('Input.dispatchMouseEvent', { type: down ? 'mousePressed' : 'mouseReleased', x, y, button: 'left', buttons: down ? 1 : 0, clickCount: 1 }); held = down; }
         },
         errors: () => page.errors(),
         close: () => page.close(),
       };
-      // It loads in real time: files, WebAssembly. A frame now and then lets it go on; it is there once the screen shows more than one colour.
-      for (const until = Date.now() + 30000; Date.now() < until;) { await play.step(1); await wait(25); if (Date.now() > until - 29500 && !plain(await play.shot())) break; }
+      await loaded();
       await play.step(10);
       return play;
     },

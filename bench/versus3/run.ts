@@ -5,7 +5,7 @@
 //   --first with plan, run or all adds the fourth arm: Kiln with the request written down as checks before there is a game
 //   node bench/versus3/run.ts plan [--set small|step|large]                      the runs in their order, the requests' hashes, the most it can cost
 //   node bench/versus3/run.ts all --out DIR --fake [--only GAME,GAME] [--way W,W]   every step with a made-up model: what the test does
-//   node bench/versus3/run.ts selftest [--part 1/4]                          the right games pass every check, the broken ones do not
+//   node bench/versus3/run.ts selftest [--part 1/4] [--match RE]             the right games pass every check, however they are written; the broken ones do not
 //   node bench/versus3/run.ts run --out DIR [--set S] [--way W,W] [--dry] [--fake]
 //   node bench/versus3/run.ts score DIR [--plant N]                         plays the games, asks `verify`, plants defects
 //   node bench/versus3/run.ts pairs DIR [--fake]                            the covered pairs, each both ways round
@@ -236,14 +236,16 @@ export function collect(out: string): { rows: Row[]; looks: Look[] } {
 }
 
 /** The checkers held against games whose answer is known: every right game of refs/ keeps everything, every one of broken.ts fails at its place. */
-async function selftest(part: number, parts: number): Promise<number> {
-  const { BROKEN, breakIt, refDir } = await import('./broken.ts');
+async function selftest(part: number, parts: number, match?: RegExp): Promise<number> {
+  const { BROKEN, breakIt, refDir } = await import('./broken.ts'), { ALIKE, writeIt } = await import('./alike.ts');
+  const names = [...draw().flatMap(({ game }) => WAYS.filter((w) => existsSync(refDir(game, w))).map((w) => `right ${game} ${w}`)), ...BROKEN.map((b) => `broken ${b.game} ${b.way} ${b.breaks}`), ...ALIKE.map((a) => `alike ${a.game} ${a.way} ${a.says}`)];
   const jobs: (() => Promise<string | undefined>)[] = [
     ...draw().flatMap(({ game }) => WAYS.filter((w) => existsSync(refDir(game, w))).map((w) => async () => { const r = await score(game, w, refDir(game, w), { tools }), bad = r.checks.filter((c) => c.v !== 'pass'); console.log(`${bad.length ? 'WRONG' : 'ok   '} right ${game} ${w}: ${r.kept} of ${r.of}${bad.map((c) => `; ${c.n} ${c.v} ${c.why}`).join('')}`); return bad.length ? game : undefined; })),
     ...BROKEN.map((b) => async () => { const c = breakIt(b); try { const k = (await score(b.game, b.way, c.dir, { only: [b.breaks], tools })).checks[0]; console.log(`${k.v === 'pass' ? 'WRONG' : 'ok   '} broken ${b.game} ${b.way}, ${b.says}: ${k.n} ${k.v}${k.why ? ` ${k.why}` : ''}`); return k.v === 'pass' ? b.says : undefined; } finally { c.drop(); } }),
+    ...ALIKE.map((a) => async () => { const c = writeIt(a); try { const r = await score(a.game, a.way, c.dir, { tools }), bad = r.checks.filter((k) => k.v !== 'pass'); console.log(`${bad.length ? 'WRONG' : 'ok   '} right ${a.game} ${a.way}, ${a.says}: ${r.kept} of ${r.of}${bad.map((k) => `; ${k.n} ${k.v} ${k.why}`).join('')}${bad.length ? r.errors.map((e) => `\n      ${e}`).join('') : ''}`); return bad.length ? a.says : undefined; } finally { c.drop(); } }),
   ];
   let wrong = 0, n = 0;
-  for (const [i, job] of jobs.entries()) if (i % parts === part - 1) { n++; if (await job()) wrong++; }
+  for (const [i, job] of jobs.entries()) if (i % parts === part - 1 && (!match || match.test(names[i]))) { n++; if (await job()) wrong++; }
   console.log(`${n - wrong} of ${n} as they should be`);
   return wrong ? 1 : 0;
 }
@@ -255,7 +257,7 @@ async function main(argv: string[]): Promise<number> {
   if (!SETS[o.set] || o.ways.some((w) => !WAYS.includes(w))) { console.log(`--set ${Object.keys(SETS).join('|')}, --way ${WAYS.join(',')}`); return 2; }
   const part = of('--part')?.split('/').map(Number);
   if (cmd === 'setup') { await setupDeps(); return 0; }
-  if (cmd === 'selftest') return selftest(part?.[0] ?? 1, part?.[1] ?? 1);
+  if (cmd === 'selftest') { const m = of('--match'); return selftest(part?.[0] ?? 1, part?.[1] ?? 1, m ? new RegExp(m) : undefined); }
   if (cmd === 'plan') {
     const s = SETS[o.set], runs = plan(o.set, o.first, o.rep), looks = runs.length * 2, cap = capOf(o.set, [...WAYS], o.first), pair = looksCap(o.set, o.first), games = [...new Set(runs.map((r) => r.game))];
     for (const g of games) console.log(`${g.padEnd(18)} ${sha(readFileSync(requestFile(g), 'utf8'))}`);

@@ -47,6 +47,10 @@ export const checks: Check[] = [
     // Two cells to the wall: after three cells' time the player has stood against it for a while.
     await hold(s, 'Up', 3 * CELL); const c = s.picture; await hold(s, 'Up', 30); if (change(c, s.picture) > 0.03) return 'the player walks on through the wall';
     await hold(s, 'Down', 2 * CELL + 90); const d = s.picture; await hold(s, 'Down', 30); if (change(d, s.picture) > 0.03) return 'walking back goes through the wall behind';
+    // How fast: a wall in one colour looks the same from near and far, the red door does not. Seen from 3 metres, then after a third of a second more: its width goes with one over the distance.
+    await s.open(); const w = await begin(s); await w.go(TO_DOOR.slice(0, -1)); await w.turn(0); await s.look(); const wide = (): number => s.of('red')[0]?.w ?? 0, far = wide();
+    await hold(s, 'Up', 20); const near = wide(); if (!far || !near) return 'the way to the door, counted in cells of 40 steps, does not lead to it: the player does not walk 3 metres a second';
+    const pace = 9 * (1 - far / near); if (pace < 2.4 || pace > 3.6) return `the door comes nearer at about ${pace.toFixed(1)} metres a second`;
   } },
   { says: 'walking against a wall at a slant slides along it', async run(s) {
     await begin(s); await hold(s, 'Right', QUARTER / 2); await hold(s, 'Up', 30); const a = s.picture; await hold(s, 'Up', 30);
