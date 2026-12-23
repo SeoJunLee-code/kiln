@@ -52,3 +52,19 @@ for (const [k, o] of Object.entries(T).sort((a, b) => b[1].usd - a[1].usd)) cons
 console.log('\n| 게임 | 요청 | $ | 초 | 요청, 고친 뒤 어림 | $ | 초 |\n|---|---|---|---|---|---|---|');
 const sum = [{ n: 0, usd: 0, s: 0 }, { n: 0, usd: 0, s: 0 }];
 for (const [g, a, b] of [...rows, ['모두', ...sum]]) { if (g !== '모두') [a, b].forEach((x, i) => { for (const k in x) sum[i][k] += x[k]; }); console.log(`| ${g} | ${a.n} | ${a.usd.toFixed(2)} | ${a.s.toFixed(0)} | ${b.n} | ${b.usd.toFixed(2)} | ${b.s.toFixed(0)} |`); }
+// The least a game could take: one request that reads (request and guide), one that writes the game with its checks, one that mends, one
+// that asks whether it is done, one that answers. What is written is what was written: the output of the requests that wrote the game,
+// of the largest one that wrote a check, and of the answer, with their thinking (`all`) or without (`bare`). Not a forecast.
+console.log('\n| 게임 | 쓴 글(생각 포함) | 생각 뺀 글 | 5번이면 $ | 생각 없이 $ | 웹의 $ | 그 절반 |\n|---|---|---|---|---|---|---|');
+const tot = [0, 0, 0, 0, 0];
+for (const g of games) {
+  const { reqs } = load(`${D}/kiln/${g}-kiln-1/log.jsonl`), of = (k) => (CAUSE[g][k] ?? '').split(',').filter(Boolean).flatMap((p) => { const [a, b = a] = p.split('-').map(Number); return reqs.slice(a - 1, b); });
+  const out = (r) => r.u.output_tokens, bare = (r) => out(r) - (r.u.output_tokens_details?.thinking_tokens ?? 0), checks = [...of('verify'), ...of('again')].sort((a, b) => out(b) - out(a))[0];
+  const kept = [...of('game'), ...(checks ? [checks] : []), ...of('answer')], web = load(`${D}/web/${g}-web-1/log.jsonl`).reqs.reduce((n, r) => n + usdOf(r.u), 0);
+  // 11,500 tokens are there before the first word (cached: 6,700); the request and the core guide are 5,000; a mend and an answer to read, 1,000 each.
+  const cost = (w) => { let ctx = 11500, usd = (6700 * 0.1 + 4800 * 2.5) / 1e6; for (const [read, written] of [[0, 130], [5000, w * 0.9], [1000, w * 0.05], [1000, 100], [1000, w * 0.05]]) { usd += (ctx * 0.1 + read * 2.5 + written * 12.5) / 1e6; ctx += read + written; } return usd; };
+  const a = kept.reduce((n, r) => n + out(r), 0), b = kept.reduce((n, r) => n + bare(r), 0), line = [a, b, cost(a), cost(b), web];
+  line.forEach((x, i) => { tot[i] += x; });
+  console.log(`| ${g} | ${a} | ${b} | ${line[2].toFixed(2)} | ${line[3].toFixed(2)} | ${web.toFixed(2)} | ${(web / 2).toFixed(2)} |`);
+}
+console.log(`| 모두 | ${tot[0]} | ${tot[1]} | ${tot[2].toFixed(2)} | ${tot[3].toFixed(2)} | ${tot[4].toFixed(2)} | ${(tot[4] / 2).toFixed(2)} |`);

@@ -19,7 +19,7 @@ const apiLine = (src: string): number => src.split(/\r?\n/).findIndex((l) => /\b
 
 /**
  * Import a file of the game's. Node says of one below a package.json that names no type that it had to read it twice, three lines after
- * the command's own: nothing is wrong with the game, and who reads the last line of an answer reads that instead (docs/COST-GAME-2026-12-23.ko.md).
+ * the command's own: nothing is wrong with the game, and who reads the last line of an answer reads that instead (proof/versus3-2026-12-23/CAUSES.ko.md).
  */
 export async function importFile(path: string): Promise<Record<string, unknown>> {
   const was = process.emitWarning;

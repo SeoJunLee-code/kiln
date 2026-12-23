@@ -324,7 +324,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
     // An eye inside its own box looks out of it: that box is not drawn, and the view goes level by `turn`, not from the offset to the
     // middle (which, straight above it, was the floor whichever way it was turned: versus3's maze, 2026-12-23).
-    const e: Vals = world.get(eyeId, 'eye')!, body = world.get(eyeId, 'box'), first = !!body && ['w', 'h', 'd'].every((k, i) => Math.abs(e['xyz'[i]] as number) * 2 < (body[k] as number));
+    const e: Vals = world.get(eyeId, 'eye')!, body = world.get(eyeId, 'box'), first = body && [...'xyz'].every((k, i) => Math.abs(e[k] as number) * 2 < (body['whd'[i]] as number));
     const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD, TR/*pose*/, IK/*/pose*/] = THINGS.cols;
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i], r = at(id, P[i]!, B[i], Q[i], R[i]), sp = SP[i], color = sp?.color ?? 'white', wall = !!SO[i], clip = CL[i];

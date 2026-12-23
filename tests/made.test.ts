@@ -1,4 +1,4 @@
-// What sent an agent round in circles while it made a game (versus3, run 51274883369: docs/COST-GAME-2026-12-23.ko.md), each
+// What sent an agent round in circles while it made a game (versus3, run 51274883369: proof/versus3-2026-12-23/CAUSES.ko.md), each
 // as the answer that ends it: one play that comes back to a scene, a key nobody pressed, the game's own screen checks in
 // `done`, what they print, a saved choice after the program is opened again, and Node's own word about a package.json.
 import assert from 'node:assert/strict';

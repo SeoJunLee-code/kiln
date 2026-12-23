@@ -314,7 +314,7 @@ try {
         const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
         // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
         // A button was pressed: who pressed it knows why, and waits for the next scene.
-        const wait = ev.b && world.has(world.ids.get(ev.b) ?? -1, 'button') ? 100 : 600;
+        const wait = world.has(world.ids.get(ev.b)!, 'button') ? 100 : 600;
         /*mix*/sounds?.leave(wait / 1200);/*/mix*/
         const go = (): void => {
           // A picture being taken (`look` at the tick a scene ends, on a slow machine) is let finish: leaving would end it.
