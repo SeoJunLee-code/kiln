@@ -1183,15 +1183,22 @@
       "title": "Physics reviewer 10: lifts with the floor fix (f550408), then the mirror fix #561 and what takes back the costs of #555 ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnT3T5eB2YuLbGr1Yix"
     },
     {
       "title": "Physics line 9: a lift keeps to its way in a tight shaft (#564), and the mirror fix (#561) inside its time bar ($0)",
       "kind": "core",
       "lane": "physics-wasm",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnRwhHa8AXenUJpPjgU"
+    },
+    {
+      "title": "Physics reviewer 11: the new heads of #564 and #561, then the PR that takes back the costs of #555, #498, and main with all ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnTCvrRmnv1WuhsT6q3"
     }
   ]
 }
