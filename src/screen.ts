@@ -161,7 +161,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
           const how = paint.get(row[c]), solid = (t.solid as string).includes(row[c]);
           // In a style a cell nothing stands against and that has no colour is not drawn.
           if ((row[c] === '.' && !how) || (art && !solid && !how?.[0] && !how?.[1])) continue;
-          const pic = how?.[1] ? look?.(how[1]) : undefined, color = how?.[0] || (solid ? art?.land ?? '#4c5668' : '#59616e'), a = how?.[1] ? 1 : alphaOf(color);
+          const pic = how?.[1] ? look?.(how[1]) : undefined, color = how?.[0] || (solid ? art?.land ?? '#404858' : '#59616e'), a = how?.[1] ? 1 : alphaOf(color);
           if (a > 0) add({ id: -1 - (m * 1e6 + r * 1000 + c), kind: how?.[1] ? 'image' : 'tile', x: u(p.x) * scale + ox + c * size, y: u(p.y) * scale + oy + r * size, w: size, h: size, ...(pic?.grid ? { grid: pic.grid } : {}), color: pic?.color ?? css(color), ...(a < 1 ? { alpha: a } : {}), ...(how?.[1] ? { picture: pictureOf(how[1]) } : {}) });
         }
       });
@@ -182,7 +182,7 @@ export function screenOf(world: World, bounds: Bounds, view: View = { width: 960
     if (far >= 0) { tiles(); tiles = () => {}; }
     const sp = world.get(id, 'sprite'), [x, y, w, h, un, turn] = rect(id), image = sp?.image as string | undefined, seen = art && !image ? seenAs(world, id, art, w, h, un, area) : undefined;
     const color = (sp?.color as string) ?? 'white', button = world.has(id, 'button'), state = stateOf(id, [x, y, w, h]), themed = state ? (world.get(id, 'theme')?.[state > 1 ? 'press' : 'hover'] as string) || '' : '';
-    pen.fillStyle = color === 'white' ? (world.has(id, 'solid') || button ? art?.land ?? '#4c5668' : '#d7dbe2') : color;
+    pen.fillStyle = color === 'white' ? (world.has(id, 'solid') || button ? art?.land ?? '#404858' : '#d7dbe2') : color;
     tint(g, world, id, state);
     const fill = color === 'white' && !themed && seen?.color ? seen.color : pen.fillStyle, alpha = (((sp?.alpha as number) ?? 100) / 100) * (image ? 1 : alphaOf(fill)) * (seen?.alpha ?? 1);
     if (alpha <= 0) continue;

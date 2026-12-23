@@ -710,7 +710,7 @@ entity life
         return out;
       })()`);
       const where = `${width}x${height}`;
-      assert.deepEqual(r.at0, ['0,128,128', '128,0,128', '76,86,104'], where);
+      assert.deepEqual(r.at0, ['0,128,128', '128,0,128', '64,72,88'], where);
       assert.ok(behind(r.below), `${where}: quit is scrolled out of sight: ${r.below}`);
       assert.equal(r.ring, '240,192,64', `${where}: play has the focus`);
       assert.deepEqual(r.life, ['0,255,0', '215,219,226'], `${where}: the meter`);

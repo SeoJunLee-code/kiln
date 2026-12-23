@@ -294,7 +294,7 @@ const inside = (r: number[], x: number, y: number): boolean => r[2] > 0 && x >= 
 export function tint(g: CanvasRenderingContext2D, w: World, id: number, s: number): void {
   const lk: Vals | undefined = w.get(id, 'theme'), c = lk && (s > 1 ? lk.press : s ? lk.hover : '');
   // A slider or a field with no colour of its own is drawn as a button is.
-  if ((w.has(id, 'slider') || w.has(id, 'field')) && (w.get(id, 'sprite')?.color ?? 'white') === 'white') g.fillStyle = '#4c5668';
+  if ((w.has(id, 'slider') || w.has(id, 'field')) && (w.get(id, 'sprite')?.color ?? 'white') === 'white') g.fillStyle = '#404858';
   if (c) g.fillStyle = c;
 }
 

@@ -54,7 +54,7 @@ test('dress: a dull board shows its cells, in its colour; a bright one, one as l
 test('dress: a thing has a shadow under it and keeps its colour in the middle; what stands still is laid down the same each frame', { skip }, async () => {
   const text = `${EYE}entity ground\n  pos 2 1.25\n  box 20 10\n  sprite color=#cccccc\nentity a\n  pos 10 5\n  box 2 2\n  sprite color=#20d040\n`, p = await shot(text), q = await shot(text);
   assert.deepEqual(px(p, 11, 6), [32, 208, 64]);
-  assert.ok(px(p, 11, 7.12)[0] < px(p, 11, 8.5)[0] - 15, `its shadow: ${px(p, 11, 7.12)} on ${px(p, 11, 8.5)}`);
+  assert.ok(px(p, 11, 7.12)[0] < px(p, 11, 8.5)[0] - 8, `its shadow: ${px(p, 11, 7.12)} on ${px(p, 11, 8.5)}`);
   assert.ok(px(p, 11, 5.03)[0] > 37 && px(p, 11, 6.97)[1] < 190, `light above, shade below: ${px(p, 11, 5.03)} and ${px(p, 11, 6.97)}`);
   assert.deepEqual(p.rgba, q.rgba);
 });

@@ -467,8 +467,8 @@ try {
   // How a 2D scene is drawn that says nothing of its look (no `art`; docs/LOOK-DEFAULT-2026-12-23.ko.md). What is painted here is painted once, on a
   // canvas of its own by its `key`, and laid down again each frame: `paint` paints it where it is (x, y, w, h), up to `m` beyond. Too large a one is painted each time.
   const made = new Map<string, HTMLCanvasElement>();
-  let floor = '', room = 0;
-  const lay = (key: string, x: number, y: number, w: number, h: number, m: number, paint: () => void): void => {
+  let floor = '', under = '', room = 0;
+  const lay = (key: string, x: number, y: number, w: number, h: number, m: number, paint: () => void): string | void => {
     // Laid on whole pixels of the screen, so that it is copied and not made anew from its neighbours. What fills its place to the edge (m 0) begins and ends on
     // them, and what touches goes on touching; another is painted for each quarter of a pixel it can be off them (px, py).
     const d = window.devicePixelRatio || 1, q = m ? 4 : 1, at = (v: number): number => Math.round((v - m) * d * q) / q, left = Math.floor(at(x)), top = Math.floor(at(y)), px = at(x) - left, py = at(y) - top;
@@ -491,6 +491,7 @@ try {
       made.set(key, c);
     }
     g.drawImage(c, left / d, top / d, wide / d, high / d);
+    return key;
   };
   /** What is behind a 2D scene: dark, a little lighter above than below. */
   const back = (): void => {
@@ -504,7 +505,7 @@ try {
     });
   };
   // From the top of a box to its bottom: light on its upper edge and shade on its lower, `t` deep; the colour the scene gave it between them.
-  const sheen = (x: number, y: number, w: number, h: number, t: number, a = '4', b = '5'): void => {
+  const sheen = (x: number, y: number, w: number, h: number, t: number, a = '7', b = '6'): void => {
     const s = g.createLinearGradient(0, y, 0, y + h);
     [`#fff${a}`, '#fff0', '#0000', `#000${b}`].forEach((c, i) => s.addColorStop([0, t, 1 - t, 1][i], c));
     g.fillStyle = s;
@@ -514,7 +515,7 @@ try {
   const box = (x: number, y: number, w: number, h: number, u: number, wall: boolean, ball?: boolean): void => {
     const c = g.fillStyle as string, nx = w / u, ny = h / u, whole = (n: number): boolean => n > 7.9 && Math.abs(n - Math.round(n)) < 0.01, big = Math.max(nx, ny) > 8;
     // A box in the colour said to be behind everything (`sky`'s own, until 2026-12-23 the page's) is there to hide what goes under it: it still does.
-    if (c === '#14161a') return lay(`${x} ${y} ${canvas.clientHeight}`, x, y, w, h, 0, back);
+    if (c === '#14161a') return void lay(`${x} ${y} ${canvas.clientHeight}`, x, y, w, h, 0, back);
     if (c[0] !== '#' || Math.min(w, h) < 3) return ball ? (g.beginPath(), g.roundRect(x, y, w, h, Math.min(w, h) / 2), g.fill()) : g.fillRect(x, y, w, h);
     // How light it is, and that it is no bright hue.
     let most = 0;
@@ -523,10 +524,10 @@ try {
     lay(c + wall + ball + u, x, y, w, h, m, () => {
       g.beginPath();
       // (A pixel more where it is cut there anyway.)
-      m ? g.roundRect(x, y, w, h, ball ? Math.min(w, h) / 2 : soft ? Math.min(u * 0.2, Math.min(w, h) * 0.2) : 0) : g.rect(x, y, w + 1, h + 1);
+      m ? g.roundRect(x, y, w, h, ball ? Math.min(w, h) / 2 : soft ? Math.min(u * 0.35, Math.min(w, h) * 0.3) : 0) : g.rect(x, y, w + 1, h + 1);
       if (soft) {
         const d = window.devicePixelRatio || 1;
-        g.shadowColor = '#0008';
+        g.shadowColor = '#0005';
         g.shadowBlur = u * 0.24 * d;
         g.shadowOffsetY = u * 0.09 * d;
       }
@@ -537,7 +538,9 @@ try {
         g.fillStyle = most > 128 ? '#0001' : '#ffffff0d';
         for (let r = 0; r < ny - 0.5; r++) for (let i = r % 2; i < nx - 0.5; i += 2) g.fillRect(x + i * u, y + r * u, u, u);
       }
-      big && !wall ? sheen(x, y, w, h, 0.5, board ? '0' : '1', '3') : sheen(x, y, w, h, Math.min(0.3, u * 0.08 / h));
+      big && !wall ? sheen(x, y, w, h, 0.5, board ? '0' : '1', '2') : sheen(x, y, w, h, Math.min(0.3, u * 0.09 / h));
+      // A ball shines.
+      if (ball) { g.fillStyle = '#fff9'; g.beginPath(); g.arc(x + w * 0.35, y + h * 0.27, Math.min(w, h) * 0.08, 0, 7); g.fill(); }
     });
   };
 
@@ -595,7 +598,9 @@ try {
       const all = low, key = `${all?.map((e) => e[0]).join('|')}`, paint = (): void => { back(); for (const e of all!) e[1](); };
       low = undefined;
       if (!all) return;
-      if (key === floor) lay(key, 0, 0, cw, ch, 0, paint); else paint();
+      // (One is kept: the one before goes when another is made.)
+      const now = key === floor ? lay(key, 0, 0, cw, ch, 0, paint) : paint();
+      if (now && now !== under) { if (made.delete(under)) room -= canvas.width * canvas.height; under = now; }
       floor = key;
     };
     /*art*/art = ar.artOf(world, share - 1);/*/art*/
@@ -617,7 +622,7 @@ try {
           const how = paint.get(row[c]), im = how?.[1] ? image(how[1]) : null;
           if (row[c] === '.' && !how) continue;
           const x = left + c * size, y = top + r * size;
-          g.fillStyle = how?.[0] || ((t.solid as string).includes(row[c]) ? '#4c5668' : '#59616e');
+          g.fillStyle = how?.[0] || ((t.solid as string).includes(row[c]) ? '#404858' : '#59616e');
           /*art*/if (art && !im) {
             if (solid(r, c)) ar.ground(g, art, x, y, size, size, size, how?.[0] || art.land, r, c, solid(r - 1, c), solid(r + 1, c), solid(r, c - 1), solid(r, c + 1), art.grass && !how?.[0]);
             else ar.floor(g, art, x, y, size, how?.[0] || '', r, c);
@@ -660,7 +665,7 @@ try {
       const color = (sp?.color as string) ?? 'white', dress = plain && (world.has(id, 'vel') || !(same.get(`${w} ${h}`)! > 40));
       const one = (): void => {
       /*alpha*/g.globalAlpha = (sp?.alpha ?? 100) / 100;/*/alpha*/
-      g.fillStyle = color !== 'white' ? color : world.has(id, 'solid') || world.has(id, 'button') ? '#4c5668' : '#d7dbe2';
+      g.fillStyle = color !== 'white' ? color : world.has(id, 'solid') || world.has(id, 'button') ? '#404858' : '#d7dbe2';
       /*ui*/ui.tint(g, world, id, stateOf(id, [x, y, w, h]));/*/ui*/
       const im = sp?.image ? image(sp.image as string) : null;
       /*crop*/const cut = crops.length > 0 && world.has(id, 'vel') && !world.has(id, 'pin');
