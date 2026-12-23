@@ -86,15 +86,16 @@ async function written(g: Game): Promise<Shown[]> {
   return out;
 }
 
-export interface Asked { first: string; more: string[] }
+export interface Asked { first: string; more: string[]; /** There are no rows of the request to go by. */ none?: true }
+const NONE: Asked = { first: 'not compared with what was asked for: no list of it is here', more: [], none: true };
 /** What to say first, and what of the screen the rows seem to speak of; nothing when every row has an expect or is left to a person. */
 export async function asked(dir: string): Promise<Asked | undefined> {
   const mine = join(dir, 'CHECKS.md'), own = existsSync(mine) ? readFileSync(mine, 'utf8') : '', from = own ? starterOf(own) : undefined, came = (n: number): boolean => !!from && rowsOf(own).some((r) => +r.slice(1).split('|')[0] === n && from.rows.has(r));
   // The rows a starter came with, word for word, are not the request's.
   const left = checksIn(own).filter((c) => !came(c.n)), file = left.length ? mine : specOf(dir) ?? (own ? mine : undefined), checks: SpecCheck[] = file === undefined ? [] : file === mine ? left : checksIn(readFileSync(file, 'utf8'));
-  // Told only where there are rows of the request to go by. To have it copied into CHECKS.md first cost twice as much and found
+  // Without rows of the request that is said, and nothing is asked for: to have it copied into CHECKS.md first cost twice as much and found
   // no more where a starter's expects were there (docs/EXP-ASKED-2026-12-22.ko.md, S1: 50 of 60 against 48).
-  if (file === undefined || !checks.length || (from && file === mine && !left.length)) return undefined;
+  if (file === undefined || !checks.length || (from && file === mine && !left.length)) return NONE;
   const g = open(dir), tags = ofList(tagsOf(dir, [...g.files.keys()]), checks, file === mine ? checks : checksIn(own))[0], played = new Set(g.cases.map((c) => c.from));
   const missing: SpecCheck[] = [], judged: number[] = [];
   for (const c of checks) {

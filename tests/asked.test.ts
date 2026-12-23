@@ -74,16 +74,20 @@ test('an expect that cannot fail is none', async () => {
 });
 
 test('a request that is written nowhere, one beside the game, and the rows a starter came with', async () => {
+  const none = { first: 'not compared with what was asked for: no list of it is here', more: [], none: true };
   await folder({ 'game.kiln': `${GAME}\nexpect event got by 60\n`, 'game.input': INPUT }, async (dir) => {
-    // No rows to go by: it is not told to copy the request first.
-    assert.equal(await asked(dir), undefined);
+    // No rows to go by: that is said, and it is not told to copy the request first.
+    assert.deepEqual(await asked(dir), none);
+    const said = (await command('done', { file: dir, why: true })).text;
+    assert.match(said, /^ok done, but not compared with what was asked for: no list of it is here\n/);
+    assert.doesNotMatch(said, /CHECKS\.md|the first line says/);
     writeFileSync(join(dir, '..', 'SPEC.md'), '1. A coin to walk into.\n2. A score.\n');
     assert.match((await asked(dir))!.first, /^2 of 2 lines of the request \(SPEC\.md\) have no expect .*: 1 "A coin to walk into\.", 2 "A score\."$/);
   });
   const top = mkdtempSync(join(tmpdir(), 'kiln-asked-')), dir = join(top, 'game');
   try {
     newGame(dir, 'runner');
-    assert.equal(await asked(dir), undefined);
+    assert.deepEqual(await asked(dir), none);
     // The starter's comments number the starter's rows, not the request's.
     writeFileSync(join(top, 'SPEC.md'), '1. A runner in the rain.\n2. Umbrellas to pick up.\n');
     assert.match((await asked(dir))!.first, /^2 of 2 lines of the request \(SPEC\.md\) .* CHECKS\.md and its "# check" comments are the starter 'runner''s/);
