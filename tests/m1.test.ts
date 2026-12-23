@@ -296,7 +296,7 @@ test('guide: the core and its topics cover every component and command, and each
   }
   const bad = await command('guide', { topic: 'nope' });
   assert.equal(bad.code, 2);
-  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform cars physics joints nav net view art 3d levels rules ui menus widgets audio pad script rays import prove checks recipes\)/);
+  assert.match(bad.text, /^E K003 unknown guide topic 'nope' \(hint: valid: find share shapes platform cars physics joints nav net view art sign 3d levels rules ui menus widgets audio pad script rays import prove checks recipes\)/);
   // Room for the next few core components: adding one must not be what breaks this test.
   // 5,600 until 2026-11-28; 5,900 since apply, diff and watch (the one-call loop) and the
   // topic lines of rules and joints went in. Raise it only for something an agent needs on every run.
@@ -677,7 +677,10 @@ test('anim: the frame comes from the tick and the state, and the facing is saved
   assert.match(await check(scene('anim 0')), /^W K320 /m);
   assert.match(await check(scene('anim 4').replace(' sheet.png', '')), /^W K321 scene 'hero' has 'anim' but its sprite has no image/m);
   assert.match(await check(scene('anim 4 idle=1', '')), /^W K322 scene anim on 'hero' has idle=1 but 'hero' has no 'vel'/m);
-  assert.match(await check(scene('anim 4') + 'entity cam\n  pos 0 0\n  eye 0 -8 9\n'), /^W K323 scene 'hero' has 'anim', but the scene is drawn in 3D/m);
+  // In 3D too a picture has its frames (guide sign); a mesh has none.
+  const cam = 'entity cam\n  pos 0 0\n  eye 0 -8 9\n';
+  assert.doesNotMatch(await check(scene('anim 4') + cam), /K323/);
+  assert.match(await check(scene('anim 4').replace('sheet.png', 'sheet.png mesh=a.obj') + cam), /^W K323 scene 'hero' has 'anim', but its sprite is a mesh/m);
   assert.match(await check('entity a\n  pos 0 0\n  box 1 1\n  anim 2\n'), /^W K310 scene 'a' has 'anim' but no 'sprite'/m);
   assert.doesNotMatch(await check(scene('anim 4 idle=1')), /^W K32/m);
 });
@@ -843,9 +846,9 @@ test('ui: a tap or its key presses a button, as recorded input that replays', as
   assert.match(bad, /^W K310 scene 'b' has 'button' but no 'box', so it does nothing/m);
   assert.match(bad, /^W K310 scene 'b' has 'button' but no 'pos' or 'pin', so it is nowhere to click/m);
   assert.match(bad, /^W K310 scene 'c' has 'pin' but no 'box' or 'label', so there is nothing to draw/m);
-  // Over a 3D view pinned things are drawn; a label with no pin is not, and check says so.
+  // Over a 3D view pinned things are drawn, and a label with no pin stands in the scene (tests/sign.test.ts).
   assert.doesNotMatch(await check('entity a\n  pin top\n  label hi\nentity cam\n  pos 0 0\n  eye 0 -8 9\n'), /K331/);
-  assert.match(await check('entity a\n  pos 0 0\n  label hi\nentity cam\n  pos 0 0\n  eye 0 -8 9\n'), /^W K331 scene 'a' has 'label' but no 'pin', and the scene is drawn in 3D/m);
+  assert.doesNotMatch(await check('entity a\n  pos 0 0\n  label hi\nentity cam\n  pos 0 0\n  eye 0 -8 9\n'), /K331/);
 
   // The example: the title's button opens the first level, and the run goes on to the end.
   const followed = await command('test', { file: ex('title.kiln'), inputFile: ex('title.input'), follow: true });
