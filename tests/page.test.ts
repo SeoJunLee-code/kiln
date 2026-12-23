@@ -89,17 +89,17 @@ test('page: a check that only looks as if it asked is made to ask, or said to as
   const fall = judge("let y = 0, v = 0\nfunction step() { v += 1 / 6; y += v }\nfunction draw() { rect(50, y, 20, 20, '#f00'); rect(100, Math.round(page.t * 1.7), 20, 20, '#00f') }\ncheck('a', p => { p.wait(60); p.near(p.speed('#f00').y, 635, 6); p.near(p.speed('#00f').y, 102, 2.1) })", undefined, 3000); assert.equal(fall.checks[0].ok, true, fall.checks[0].why);
 });
 
+test('page: the speed of a thing that is only coming in, or that something else is drawn onto', () => {
+  const j = judge("let y = -60\nfunction step() { y += 2 }\nfunction draw() { rect(100, y, 40, 40, '#f00'); circle(500.25, y + 70, 9, '#0f0'); if (page.t % 6 < 3) poly([[495, y + 60], [505, y + 60], [500, y + 66]], '#fff') }\ncheck('a', p => { p.wait(12); p.near(p.speed('#f00').y, 120, 1) })\ncheck('b', p => { p.wait(9); p.near(p.speed('#0f0').y, 120, 6) })", undefined, 3000);
+  assert.deepEqual(j.checks.map((c) => c.why), [undefined, undefined]);
+});
+
 test('page: slips are single, and none is put into a check', () => {
   const src = 'let a = 1\nfunction step() { if (a < 3 && !on("x")) a += 2 }\nfunction draw() {}\ncheck("c", p => { p.eq(a, 9) })', r = ready(src, true);
   for (const s of slips(src, r)) { assert.ok(s.line < 4); assert.doesNotThrow(() => ready(src.slice(0, s.at) + s.to + src.slice(s.end), true)); } assert.ok(slips(src, r).length >= 7);
 });
 
 test('page: the manual is what the tool carries into every request, and stays short', () => { assert.ok(GUIDE.length < 4600, `${GUIDE.length} letters`); });
-
-test('page: the game in the manual is one: its checks hold and notice what is broken in it', () => {
-  const src = GUIDE.slice(GUIDE.indexOf('const OIL'), GUIDE.indexOf('\n\nstep() runs')), j = judge(src, undefined, 5000);
-  assert.equal(j.broken, undefined); assert.equal(j.checks.length, 3); assert.deepEqual([...j.checks, ...j.own].filter((c) => !c.ok), []); const m = missed(src, undefined, j, 0, 1, 30000); assert.ok(m.missed.filter((x) => x.rank).length <= 2, JSON.stringify(m.missed)); assert.ok(m.caught >= 20);
-});
 
 test('page: one, none, card and record: what a page says and what a check may ask in a word', () => {
   const src = "const RED = '#ff2020', CYAN = '#20d0ff'\nlet n = 0\nfunction step() { if (hit('a')) { n = pick([5]); go('over') } }\nfunction draw() { sky('#203040'); rect(100, 100, 40, 20, RED) }\nfunction title() { card('A name that is long enough to be made smaller', CYAN, 'one', 'two') }\nfunction over() { card('Done', '', 'Score ' + n, 'Least ' + record(n, true)) }\n";

@@ -100,10 +100,11 @@ export class Player {
     const N = 6; let a = whole();
     // One that is only coming in is waited for.
     for (let i = 0; i < 90 && !a.length; i++) { this.wait(1); a = whole(); }
-    this.wait(N); let best: { d: number; to: Spot & { at?: number[] }; from: Spot & { at?: number[] } } | undefined;
-    for (const to of whole()) for (const from of a) { const d = Math.abs(to.cx - from.cx) + Math.abs(to.cy - from.cy); if (alike(from, to) && (!best || d < best.d)) best = { d, from, to }; }
+    let best: { d: number; to: Spot & { at?: number[] }; from: Spot & { at?: number[] } } | undefined;
+    // One that is still coming in at the top or the bottom is another size a little later: looked at again.
+    for (let i = 0; i < 8 && !best; i++) { if (i) a = whole(); this.wait(N); for (const to of whole()) for (const from of a) { const d = Math.abs(to.cx - from.cx) + Math.abs(to.cy - from.cy); if (alike(from, to) && (!best || d < best.d)) best = { d, from, to }; } }
     if (!best) throw new No(`speed: no whole patch of ${color} is there for ${N} steps`);
-    const { from, to } = best, part = [from, to].some((s) => s.at?.some((v) => Math.abs(2 * v - Math.round(2 * v)) > 1e-6));
+    const { from, to } = best, part = from.at && to.at && [from, to].some((s) => s.at!.some((v) => Math.abs(2 * v - Math.round(2 * v)) > 1e-6));
     if (part) return { x: ((to.at![0] - from.at![0]) * 60) / N, y: ((to.at![1] - from.at![1]) * 60) / N };
     // Painted at whole pixels it says little in six steps: looked at for longer, as long as it goes on the same way.
     const [vx, vy] = [to.cx - from.cx, to.cy - from.cy]; let last: Spot = to, n = 1;
