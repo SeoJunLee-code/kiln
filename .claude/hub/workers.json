@@ -1211,7 +1211,8 @@
       "title": "Why a game in Kiln cost an agent 2.5 times what it cost on the web: read the 18 runs, cut the waste at its cause ($0)",
       "kind": "feature",
       "lane": "agent-cost",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnU8YwVk9jYwdCKzYBi"
     },
     {
       "title": "Physics reviewer 12: #566 (lifts, mirror and the costs of #555 as one), then #498 on it ($0)",
@@ -1224,7 +1225,8 @@
       "title": "Look of a Kiln game: six of six lost to the web in the covered look, win it back by the engine's defaults ($0)",
       "kind": "core",
       "lane": "look",
-      "state": "queued"
+      "state": "active",
+      "id": "session_013tULnSM8C3EEP7xcM3akzG"
     }
   ]
 }
