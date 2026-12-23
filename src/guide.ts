@@ -356,9 +356,8 @@ still, too small.`,
 sprite mesh=NAME.obj (.gltf, .glb): the box as that model; color=transparent: not drawn.
 rot 20 axis=x|y|z (quat: a rigid body's, guide physics) turns the drawing,
 solids and triggers; movers need poly turned (guide shapes).
-Light it by the sky (light=1: day): without WebGPU no light, grading, fogheight or dof is
-drawn. On top: light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
-Dusk (black there): light=0.3.
+Light it by the sky (light=1: day, 0.3: dusk). On top: light orange range=6 on what glows
+(32 nearest). Only WebGPU draws light shadow=1, sky lamps=300 (300), grading, fogheight, dof.
 First person: hide the player so; entity head: parent player 0 -0.6 0, eye 0 0 0.1.
 A script turns eye.turn (+: left); ahead is x -sin, z -cos (k.sinCos: guide script).
 A character (glTF clips idle run jump):

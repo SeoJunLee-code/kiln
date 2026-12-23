@@ -112,10 +112,3 @@ test('a SPEC.md where the command runs is the request of a game in there, and of
     assert.equal(specOf(join(top, 'away', 'a', 'game')), undefined);
   } finally { process.chdir(was); rmSync(top, { recursive: true, force: true }); }
 });
-
-test('done and look say of a 3D scene lit by lamps that a browser without WebGPU shows it near black', async () => {
-  const { lampLit } = await import('../src/look.ts'), scene = (sky: string, lamp = '  light white range=9\n'): string => `entity cam\n  pos 0 0 0\n  eye 0 0 1\n${sky}${lamp}expect at 1 cam.pos.x == 0\n`;
-  assert.match(lampLit(scene('  sky #0b1230 light=0.3\n'))!, /^a browser without WebGPU draws no 'light', .* sky light=0\.3 alone/);
-  for (const well of [scene(''), scene('  sky #0b1230 light=0.9\n'), scene('  sky #0b1230 light=0.3\n', '')]) assert.equal(lampLit(well), undefined);
-  await folder({ 'game.kiln': scene('  sky #0b1230 light=0.3\n') }, async (dir) => assert.match((await command('done', { file: dir })).text, /^dark for some: game\.kiln: a browser without WebGPU/m));
-});
