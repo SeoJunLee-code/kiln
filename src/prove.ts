@@ -59,8 +59,10 @@ const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-z0-9]$/.t
 
 /** Names a check may use for a key, besides the browser's own (KeyboardEvent.key). */
 const ALIAS: Record<string, string> = { Space: ' ', Spacebar: ' ', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Esc: 'Escape', Return: 'Enter', Minus: '-', Plus: '+' };
-/** After a trigger asks for another scene the page waits this long, then opens it (player.ts). */
-const LEAVE_MS = 600;
+/** After a trigger asks for another scene the page waits this long, then opens it; after a button that was pressed does, this long (player.ts). */
+const LEAVE_MS = 600, PRESSED_MS = 100;
+/** How long a key is down before the keyboard repeats it. */
+const REPEAT_MS = 500;
 
 // ---------------------------------------------------------------- the game
 
@@ -254,6 +256,9 @@ export class Player {
   private script: InputScript = new Map();
   private log: string[] = [];
   private held = new Set<string>();
+  /** When each key that is down went down, and what is held on into a new scene until the keyboard repeats it there. */
+  private since = new Map<string, number>();
+  private waiting: { at: number; key: string; action: string }[] = [];
   private down = new Set<string>();
   /** What each key that is down gave (web/player.ts `downs`), and what the scripts ask for (src/letters.ts). */
   private gave = new Map<string, string[]>();
@@ -341,18 +346,23 @@ export class Player {
       write(this.world, before, this.store);
       for (let i = before; i < this.world.events.length; i++) {
         const ev = this.world.events[i];
-        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + LEAVE_MS, scene: ev.a, keep: kept(this.world) + more(this.world, this.scene, this.handed, this.store), end: { ticks: this.world.tick, hash: hash(this.world) } };
+        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + (this.page === 'v2' && ev.b && this.world.has(this.world.ids.get(ev.b) ?? -1, 'button') ? PRESSED_MS : LEAVE_MS), scene: ev.a, keep: kept(this.world) + more(this.world, this.scene, this.handed, this.store), end: { ticks: this.world.tick, hash: hash(this.world) } };
       }
     } else this.heardFrom = this.world.events.length;
     if (this.leaving && this.ms >= this.leaving.at) {
-      const { scene, keep } = this.leaving, held = [...this.held];
+      const { scene, keep } = this.leaving, held = [...this.held], keys = [...this.gave];
       // What was pressed after the scene asked to go never reached the engine's record of it.
       this.log = this.log.filter((l) => parseInt(l) < this.leaving!.end.ticks);
       this.segments.push(this.close());
       this.reset(scene, keep || undefined);
-      // A key still held goes on repeating, and the new page takes the first repeat as a press.
-      for (const a of held) this.press(a, true);
+      // A key still held is repeated half a second after it went down, and the new page takes the first repeat as a press.
+      if (this.page === 'v1') for (const a of held) this.press(a, true);
+      this.waiting = keys.flatMap(([key, gives]) => gives.map((action) => ({ at: (this.since.get(key) ?? 0) + REPEAT_MS, key, action })));
     }
+    if (this.waiting.length) this.waiting = this.waiting.filter((k) => {
+      if (this.ms >= k.at && this.gave.has(k.key)) this.press(k.action, true);
+      return this.ms < k.at && this.gave.has(k.key);
+    });
   }
 
   // ---- what a person does
@@ -362,6 +372,7 @@ export class Player {
     const k = ALIAS[key] ?? key;
     if (this.down.has(code || k)) return this;
     this.down.add(code || k);
+    this.since.set(code || k, this.ms);
     this.acts.push({ t: this.ms, e: 'down', key: k, ...(code && { code }) });
     this.seen = undefined;
     if (this.page === 'v2') {
@@ -563,6 +574,8 @@ export class Player {
     c.held = new Set(this.held);
     c.down = new Set(this.down);
     c.gave = new Map(this.gave);
+    c.since = new Map(this.since);
+    c.waiting = this.waiting.slice();
     c.asks = new Set(this.asks);
     listen(c.here, c.asks);
     c.acts = this.acts.slice();
@@ -587,7 +600,7 @@ export class Player {
   }
 
   /** A short key for the state, for a search to tell plays apart (state hash, held keys, scene, pause). */
-  stateKey(): string { return `${this.scene}|${this.paused}|${[...this.held].sort().join(',')}|${hash(this.world)}`; }
+  stateKey(): string { return `${this.scene}|${this.paused}|${[...this.held, ...this.waiting.map((k) => `${k.at - this.ms}${k.action}`)].sort().join(',')}|${hash(this.world)}`; }
 
   /**
    * Look for a play, from here, after which `goal` holds on the screen. A play is a run of

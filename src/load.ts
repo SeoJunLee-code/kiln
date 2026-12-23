@@ -17,6 +17,16 @@ export const NONDET = /\bMath\.random\b|\bDate\b|\bperformance\b|\bsetTimeout\b|
 /** The line of a script's `export const api`, for a diagnostic about it (1 when there is none). */
 const apiLine = (src: string): number => src.split(/\r?\n/).findIndex((l) => /\bexport\s+const\s+api\b/.test(l)) + 1 || 1;
 
+/**
+ * Import a file of the game's. Node says of one below a package.json that names no type that it had to read it twice, three lines after
+ * the command's own: nothing is wrong with the game, and who reads the last line of an answer reads that instead (docs/COST-GAME-2026-12-23.ko.md).
+ */
+export async function importFile(path: string): Promise<Record<string, unknown>> {
+  const was = process.emitWarning;
+  process.emitWarning = ((w: string | Error, ...rest: []) => { if (!String(w).startsWith('Module type of ')) was.call(process, w, ...rest); }) as typeof process.emitWarning;
+  try { return await import(pathToFileURL(path).href); } finally { process.emitWarning = was; }
+}
+
 /** Import every script named by a scene's `use` lines and collect what they register. */
 export async function loadMods(sceneText: string, sceneFile: string): Promise<Mods> {
   const mods: Mods = { pre: [], post: [] };
@@ -44,7 +54,7 @@ export async function loadMods(sceneText: string, sceneFile: string): Promise<Mo
       // By their real names, as Node loads them: the scene may be named through a link.
       const real = realpathSync(path);
       if (real.startsWith(KILN) && fromPackage(real)) await import(new URL('../bin/hooks.js', import.meta.url).href);
-      const mod = await import(pathToFileURL(path).href);
+      const mod = await importFile(path) as { default?: unknown };
       if (typeof mod.default !== 'function') err('K123', `script '${m[1]}' has no default export function`, 'export default (k) => { k.system((w) => { ... }) }');
       else {
         const why = useScript(mod, mods);

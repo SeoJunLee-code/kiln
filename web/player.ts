@@ -313,14 +313,16 @@ try {
         const on = !segd ? '' : `&seg=${Math.max(seg, 0) + 1}`;/*/play*/
         const k = kept(world)/*stay*/ + stay.more(world, cfg.scene, handed ?? '', store)/*/stay*/;
         // With `mix` (web/audio.ts) the music fades out meanwhile, and the next scene goes on with the same track where it was.
-        /*mix*/sounds?.leave(0.5);/*/mix*/
+        // A button was pressed: who pressed it knows why, and waits for the next scene.
+        const wait = ev.b && world.has(world.ids.get(ev.b) ?? -1, 'button') ? 100 : 600;
+        /*mix*/sounds?.leave(wait / 1200);/*/mix*/
         const go = (): void => {
           // A picture being taken (`look` at the tick a scene ends, on a slow machine) is let finish: leaving would end it.
           /*play*/if (taking) return void setTimeout(go, 50);/*/play*/
           /*mix*/const m = sounds?.music();/*/mix*/
           location.search = `?scene=${encodeURIComponent(ev.a)}${k && `&keep=${encodeURIComponent(k)}`}`/*play*/ + on/*/play*//*mix*/ + (m ? `&music=${encodeURIComponent(m.file)}&at=${m.at.toFixed(2)}` : '')/*/mix*/;
         };
-        setTimeout(go, 600);
+        setTimeout(go, wait);
       }
     }
   };
