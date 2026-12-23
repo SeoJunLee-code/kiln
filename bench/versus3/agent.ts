@@ -21,15 +21,20 @@ export function answered(log: string, last = false): number | undefined {
   return out;
 }
 
-/** End every process that has this run's name in its environment, whatever became of its parents. */
+/** End every process that has this run's name in its environment, whatever became of its parents: how many there were. It returns once they are
+ * gone, two seconds at most: a killed process is there a while longer on a busy machine, and one it was just starting is seen the next time round. */
 export function endAll(name: string): number {
   if (process.platform !== 'linux') return 0;
-  let n = 0;
-  for (const p of readdirSync('/proc')) {
-    if (!/^\d+$/.test(p) || Number(p) === process.pid) continue;
-    try { if (readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(`VERSUS3_RUN=${name}`)) { process.kill(Number(p), 'SIGKILL'); n++; } } catch { /* gone, or not ours */ }
+  const ended = new Set<string>(), nap = new Int32Array(new SharedArrayBuffer(4));
+  for (const until = Date.now() + 2000; ;) {
+    let there = 0;
+    for (const p of readdirSync('/proc')) {
+      if (!/^\d+$/.test(p) || Number(p) === process.pid) continue;
+      try { if (readFileSync(`/proc/${p}/environ`, 'utf8').split('\0').includes(`VERSUS3_RUN=${name}`)) { there++; ended.add(p); process.kill(Number(p), 'SIGKILL'); } } catch { /* gone, or not ours */ }
+    }
+    if (!there || Date.now() > until) return ended.size;
+    Atomics.wait(nap, 0, 0, 10);
   }
-  return n;
 }
 
 /** What a log on the disk says was spent, also of a run that never ended. */

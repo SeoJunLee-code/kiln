@@ -22,7 +22,7 @@ defineComponent('slider', 'n from min to max in steps of by (0: any): a click or
 defineComponent('field', 'text typed with focus (a click gives it), max long, _ a space; enter emits event. Its label shows while empty. Caret: at (-1: the end), selected from sel (-1: none)',
   [{ name: 'event', type: 'str', def: '' }, { name: 'max', type: 'int', def: 16 }, { name: 'text', type: 'str', def: '' }/*caret*/, { name: 'at', type: 'int', def: -1 }, { name: 'sel', type: 'int', def: -1 }/*/caret*//*edit*/, { name: 'edit', type: 'int', def: 0 }, { name: 'lines', type: 'int', def: 1 }/*rows*/, { name: 'wrap', type: 'int', def: 0 }, { name: 'top', type: 'int', def: 0 }/*/rows*//*/edit*/], 'menus');
 defineComponent('font', 'its label size units high, in file (.ttf .otf .woff2 beside the scene)',
-  [{ name: 'size', type: 'fx', def: 27525 }, { name: 'file', type: 'str', def: '' }], 'menus');
+  [{ name: 'size', type: 'fx', def: 27525 }, { name: 'file', type: 'str', def: '' }]);
 defineComponent('meter', 'its box filled n/max of the way, n its tally (life)',
   [{ name: 'max', type: 'int', def: 10 }, { name: 'color', type: 'str', def: '#4caf50' }], 'menus');
 defineComponent('theme', 'colours of a control: hover, press (held), focus (outline)',

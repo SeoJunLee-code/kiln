@@ -101,59 +101,22 @@ Change it into the game you are asked for; keep its title screen's controls text
 Starter templates with art, sound and a title screen: \`${node} ${cli} new DIR --from NAME\`, NAME one of
 ${Object.keys(STARTERS).join(', ')}. Starting from the nearest one is quicker than from this scene.
 `}
-Read the manual first. It is one short page:
+Read the manual first, one page: \`cmd=guide\` of the \`kiln\` MCP tool (\`.mcp.json\`), or in a shell
+\`${node} ${cli} guide\` (called \`kiln\` below). It has the scene format, the script API, screens and commands.
 
-\`\`\`
-${node} ${cli} guide
-\`\`\`
+1. Write the whole game with one \`apply\` (files and edits, then check and test), with \`expect\` lines that say what
+   "working" means. Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
+2. A level needs an input that finishes it: \`apply\` with \`solve=true\` writes \`NAME.input\`, or write it by hand.
+   If \`solve\` gives up twice, change the level; do not raise the budget again.
+3. Fix from the text of \`check\`, \`test\` (the expect lines) and \`solve\` before you open a \`look\` picture. To see
+   values during a run use \`watch\`, not a failing expect.
+4. \`done\` shows whether it plays through. Then look at each scene once, and stop when it shows what was asked for.
 
-If the \`kiln\` MCP tool is available (see \`.mcp.json\`), use it instead of the shell: \`cmd=guide\`, then \`apply\`, \`solve\`, \`done\`.
-\`guide recipes\` lists example games that pass their checks; start from the nearest one.
-
-## Loop
-
-1. Say what "working" means as \`expect\` lines in the scene, before building it. Keep the pass checks as rows of \`CHECKS.md\`,
-   and put \`# check N\` above the expects that show row N: \`test .\` then says which rows still need a person (\`guide checks\`).
-2. Write and check in one call: \`apply\` (files and edits, then check and test). Fix every \`E\` line, then apply again; a \`fix {"edits":[...]}\` line is edits to give \`apply\` as they are.
-3. \`solve\` it, or \`apply\` with \`solve=true\`, which writes \`NAME.input\` for each scene that has goals and no input.
-   If it fails, the message says which goal is still open; fix the level, not the check.
-4. Keep \`test\` passing after every change. To see values during a run use \`watch\`, not a failing expect.
-5. Fix from the text of \`check\`, \`test\` (the expect lines) and \`solve\` before you open a \`look\` picture.
-   Then look with \`--view\` (ASCII) or \`look\` (a small picture first; \`detail=full\` only when needed). \`play\` is for a person.
-
-## Done means
-
-\`done\` passes: the folder checks, every scene has expect lines, every scene passes with its input,
-every \`load:\` names a scene that is there, and the game plays through from its first scene.
-Then look at each scene once. Stop when \`done\` passes and the pictures show what the task asks for.
-
-## Stop rules
-
-- The same call on unchanged files gets the same answer (the server says "same as call #N"): change something first.
-- A failure that comes back after three changes gets a note: read the line it names, or \`watch\` the values, before a fourth try.
-- \`solve\` that gives up twice on the same level: change the level or write the input by hand; do not raise the budget again.
-- \`map\` shows the folder and \`map focus=NAME\` where a name is used, instead of reading every file.
-
-## Commands
-
-\`\`\`
-${node} ${cli} check game.kiln
-${node} ${cli} solve game.kiln --out game.input
-${node} ${cli} test game.kiln --input game.input --view
-${node} ${cli} done .
-${node} ${cli} play .
-${node} ${cli} build . --out dist
-${node} ${cli} share .          # a link that holds the whole game (guide share)
-\`\`\`
-
-## Rules
-
-- The game starts in the scene \`kiln.json\` names (\`{"start": "game.kiln"}\`); \`play .\`, \`build .\` and \`done .\` start there. Add a title or menu scene? Name it there.
-
-- Game logic goes in components and triggers first; write a script only when they cannot express the rule.
-- In scripts: fixed-point numbers only, no \`Math.random\` or clocks, state lives in components.
-- A level is not done until \`solve\` or a recorded input proves it can be finished.
-- A game of several scenes can be played through by one input: \`scene NAME.kiln\` lines split it, and the lines after one are played in that scene when the game loads it, ticks from 0 there (\`guide levels\`). \`test game.kiln --input game.input --follow\` plays it to the end; \`play . --input game.input\` replays it, and \`play\`'s copied input is in this form.
+- The same call on unchanged files gets the same answer: change something first. After three tries at one failure, \`watch\` the values.
+- Components and triggers first; a script only for what they cannot say. In scripts: fixed-point numbers, no
+  \`Math.random\` or clocks, state in components.
+- \`kiln.json\` names the scene the game starts in: a title or menu scene goes there.
+- For a person: \`kiln play .\` opens it, \`kiln build . --out dist\` makes the page, \`kiln share .\` a link with the game in it.
 `;
 
 export interface Starter { name: string; rows: Set<string>; expects: Set<string> }

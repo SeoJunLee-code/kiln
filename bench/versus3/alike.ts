@@ -24,6 +24,7 @@ export const ALIKE: Alike[] = [
   { game: 'bowling', way: 'godot', says: 'the renderer a new project has (Forward+)', change: [['project.godot', '"GL Compatibility"', '"Forward Plus"'], ['project.godot', 'renderer/rendering_method="gl_compatibility"\n', '']] },
   { game: 'first-person-maze', way: 'godot', says: 'the renderer a new project has (Forward+)', change: [['project.godot', '"GL Compatibility"', '"Forward Plus"'], ['project.godot', 'renderer/rendering_method="gl_compatibility"\n', '']] },
   { game: 'snake', way: 'kiln', says: 'a scene of its own for the title', with: 'scenes-kiln' },
+  { game: 'frogger', way: 'kiln', says: 'title, play and end as three scenes', with: 'scenes-frogger-kiln' },
   { game: 'memory-cards', way: 'kiln', says: 'the menu of button components, a scene of its own', with: 'buttons-kiln' },
 ];
 /** A copy of the right game written that way; `drop` takes it away. */

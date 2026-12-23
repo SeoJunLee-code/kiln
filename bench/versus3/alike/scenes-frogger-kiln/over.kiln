@@ -1,0 +1,18 @@
+# The end, a scene of its own: Enter opens the game again.
+world hz=60
+entity bar
+  pin center 0 -2.5
+  box 9 1.2
+  sprite color=#FF30D0
+entity said
+  pin center 0 -0.5
+  font 1.2
+  label Game_over color=#dddddd
+entity start
+  pin center 0 1.6
+  box 5 1
+  sprite color=#3a3f48
+  label Again_(Enter)
+  button start load:frogger.kiln key=enter
+
+expect at 5 start.button.event == start

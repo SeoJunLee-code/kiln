@@ -23,7 +23,7 @@ export const READS: Record<string, string> = {
   diff: `${PLAY} against`, done: 'file edition', map: 'file focus',
   fuzz: 'file scene ticks runs seed case budget',
   profile: `${PLAY} out`, synctest: `${PLAY} rewind`, try: `${PLAY} code at`,
-  look: `${PLAY} detail`, more: 'id',
+  look: `${PLAY} detail size`, more: 'id',
 };
 const KNOWN = [...new Set(Object.values(READS).join(' ').split(' '))];
 
@@ -39,7 +39,7 @@ const ALSO: Record<string, string> = {
 };
 /** Of one cmd, and first: also names that are arguments of another cmd, which this one does not read. */
 const HERE: Record<string, Record<string, string>> = {
-  look: { at: 'ticks', region: 'detail', crop: 'detail' }, try: { tick: 'at', script: 'code' }, diff: { before: 'against', other: 'against', with: 'against' }, run: { against: 'before' }, test: { against: 'before' },
+  look: { at: 'ticks', region: 'detail', crop: 'detail', window: 'size', viewport: 'size' }, try: { tick: 'at', script: 'code' }, diff: { before: 'against', other: 'against', with: 'against' }, run: { against: 'before' }, test: { against: 'before' },
   guide: { file: 'topic', focus: 'topic', what: 'topic', section: 'topic', name: 'topic' }, schema: { topic: 'focus', what: 'focus', component: 'focus', comp: 'focus', name: 'focus' }, map: { what: 'focus', name: 'focus' }, tune: { field: 'what', value: 'what' },
 };
 const same = (k: string): string => k.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/-/g, '_').toLowerCase().replace(/s$/, '');
