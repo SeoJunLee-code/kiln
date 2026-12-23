@@ -1095,6 +1095,12 @@
       "lane": "review",
       "state": "active",
       "id": "session_013tULnQgpJQ6o3jU5HrGFJa"
+    },
+    {
+      "title": "A crate that falls goes 0.1 into the floor for one tick in 44% of rooms, on main too: find the cause, fix it if it is one place ($0)",
+      "kind": "core",
+      "lane": "physics-wasm",
+      "state": "queued"
     }
   ]
 }
