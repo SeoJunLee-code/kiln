@@ -132,6 +132,38 @@ test('tiles (box3d): over a floor plan with holes a ball rolls as over one solid
   assert.equal(stopped, 0, `${stopped} of 24 crates were stopped`);
 });
 
+test('tiles (box3d): a crate stays by the very edge of a floor plan, lies level over a hole a hair smaller, falls down a shaft of its own size, and comes out of a floor it starts in', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  const plan = ['######.#', '########', '########', '###.####', '########', '#######.'];
+  const rest = (x: number, y: number, z: number, size: number, ticks = 240): number => {
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(plan, ' plane=xz depth=1')}entity c\n  pos ${x - size / 2} ${y - size} ${z - size / 2}\n  box ${size} ${size} ${size}\n  rigid\n`).world;
+    for (let t = 0; t < ticks; t++) step(w);
+    const low = at(w, 'c', 'pos', 'y') + size;
+    freeLink(w);
+    return low;
+  };
+  // (Its middle this far in from the edge: with a rim drawn in by 0.05 all of these fell.)
+  for (const size of [0.4, 0.8, 1.5]) for (const e of [0.01, 0.02, 0.04]) for (const [x, z] of [[e, 2.5], [8 - e, 2.5], [3.5, 6 - e]]) assert.ok(Math.abs(rest(x, 0, z, size)) < 0.01, `a crate of ${size}, ${e} in from the edge at ${x}, ${z}`);
+  for (const size of [1.01, 1.05, 1.09]) assert.ok(Math.abs(rest(3.5, 0, 3.5, size)) < 0.01, `a crate of ${size} over a hole of 1 sank`);
+  assert.ok(rest(3.5, -0.2, 3.5, 1) > 2, 'a crate as wide as the hole stuck in it');
+  // Its middle under the floor's face: the triangles there hold it no more, what fills them does.
+  for (const into of [0.3, 0.42, 0.5]) assert.ok(Math.abs(rest(1.5, into, 2.5, 0.8)) < 0.03, `put down ${into} into the floor`);
+});
+
+test('tiles (box3d): over ground that is slippery in places a body goes on at the same height, and a crate straight on', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  const plan = Array.from({ length: 8 }, (_, z) => Array.from({ length: 24 }, (_, x) => ((x + (z % 3)) % 7 < 3 ? '~' : '#')).join(''));
+  for (const body of ['friction=0', 'ball']) for (const v of [0.7, 3, 12]) for (const z of [2.2, 3.4]) {
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}entity map\n  pos 0 0 0\n  surface friction=0.05 chars=~\n  tiles solid=#~ plane=xz\n${plan.map((r) => `    ${r}\n`).join('')}entity c\n  pos 2 -1 ${z}\n  box 1 1 1\n  rigid ${body}\n  vel ${v} 0 0\n`).world;
+    let high = 0;
+    for (let t = 0; t < (18 / v) * 60; t++) { step(w); high = Math.max(high, -1 - at(w, 'c', 'pos', 'y')); if (at(w, 'c', 'pos', 'x') > 21) break; }
+    // (A ball that rolls has more grip on one ground than on the other, and may bear off a little.)
+    assert.ok(high < 0.01 && Math.abs(at(w, 'c', 'pos', 'z') - z) < (body === 'ball' ? 0.3 : 0.1), `${body} at ${v}, row ${z}: ${high} up, ${at(w, 'c', 'pos', 'z') - z} aside`);
+    if (body !== 'ball') assert.ok(at(w, 'c', 'pos', 'x') > 19, `stopped at ${at(w, 'c', 'pos', 'x')}`);
+    freeLink(w);
+  }
+});
+
 test('tiles (box3d): on a floor plan of steps and lanes balls and stacks put down stay where they are', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
   await loadBackend('box3d');
   // (Of broad bodies that slope where they meet: a slope that nothing lay over set balls rolling, some off the map.)

@@ -164,8 +164,25 @@ export function halfTurn(c: number, s: number, to: Float64Array | number[], at: 
   else { let z = Math.sqrt((1 - c) / 2); if (s < 0) z = -z; to[at] = z; to[at + 1] = s / (2 * z); }
 }
 
+/** The same as `hull2` of the four corners of a shape that bends the same way at each (going round, or the last two the other way about): most
+ * bodies of a tile map, of which a large one makes thousands in its first tick. Nothing for any other four points. */
+function four(p: number[]): number[] | undefined {
+  for (const k of [2, 3]) {
+    const [ax, ay, bx, by] = p, cx = p[2 * k], cy = p[2 * k + 1], dx = p[10 - 2 * k], dy = p[11 - 2 * k];
+    const a = (bx - ax) * (cy - by) - (by - ay) * (cx - bx), b = (cx - bx) * (dy - cy) - (cy - by) * (dx - cx), c = (dx - cx) * (ay - dy) - (dy - cy) * (ax - dx), d = (ax - dx) * (by - ay) - (ay - dy) * (bx - ax);
+    if (!(a > 0 && b > 0 && c > 0 && d > 0) && !(a < 0 && b < 0 && c < 0 && d < 0)) continue;
+    const q = a > 0 ? [ax, ay, bx, by, cx, cy, dx, dy] : [ax, ay, dx, dy, cx, cy, bx, by];
+    // From the leftmost on, of two the one with the lesser y.
+    let m = 0;
+    for (let i = 2; i < 8; i += 2) if (q[i] < q[m] || (q[i] === q[m] && q[i + 1] < q[m + 1])) m = i;
+    return m ? q.slice(m).concat(q.slice(0, m)) : q;
+  }
+  return undefined;
+}
 /** A convex hull of points (x, y), counter-clockwise, at most 8 corners (Box2D's limit): the corners that add least are left out. */
 function hull2(pts: number[]): number[] {
+  const quick = pts.length === 8 ? four(pts) : undefined;
+  if (quick) return quick;
   const p: [number, number][] = [];
   for (let i = 0; i < pts.length; i += 2) p.push([pts[i], pts[i + 1]]);
   p.sort((a, b) => a[0] - b[0] || a[1] - b[1]);

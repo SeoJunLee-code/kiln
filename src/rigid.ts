@@ -542,7 +542,34 @@ function outline(cells: Uint8Array, wide: number, deep: boolean/*surface*/, skin
   return { ids: Int32Array.from(ids), what: Float64Array.from(what) };
 }
 /** How many cells wide and high a piece of a tile map is where the backend makes them from cells (`BackendWorld.tiles`). */
-const PIECE = 16;
+const PIECE = 8;
+/**
+ * `lay` where the backend makes the bodies from the cells: in pieces of a few cells each way, so that a cell changed makes little anew. A
+ * piece is what it was if no cell of it or next to it changed. The number of one is that of its first cell * 16, and 4, or 5 of the ground with a `surface`.
+ */
+function layPieces(w: World, link: Link, m: number, of: unknown[], cells: Uint8Array, wide: number/*surface*/, skins?: Uint8Array/*/surface*/): void {
+  /*surface*/if (skins) for (let i = 0; i < cells.length; i++) if (skins[i]) cells[i] = 2;/*/surface*/
+  const { world, maps } = link, t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, had = maps.get(m)/*surface*/, sf = w.get(m, 'surface')/*/surface*/;
+  const ids: number[] = [], pieces: TilePiece[] = [], high = cells.length / wide, kept = had?.cells && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]) && had.cells.length === cells.length ? had.cells : undefined;
+  const before = new Set(had?.ids);
+  for (let b = 1; b < high - 1; b += PIECE) for (let a = 1; a < wide - 1; a += PIECE) {
+    const n = Math.min(PIECE, wide - 1 - a), h = Math.min(PIECE, high - 1 - b), i = b * wide + a;
+    let is = 0, as = !!kept;
+    for (let r = -1; r <= h; r++) for (let c = i + r * wide - 1, end = c + n + 2; c < end; c++) if (kept && kept[c] !== cells[c]) as = false;
+    for (let r = 0; r < h; r++) for (let c = i + r * wide, end = c + n; c < end; c++) is |= cells[c];
+    for (let ground = 1; ground < 3; ground++) {
+      const id = i * 16 + 3 + ground, has = is & ground;
+      if (has) ids.push(id);
+      if (as && has) { before.delete(id); continue; }
+      if (has) pieces.push({ key: tileKey(m, id), a, b, n, h, ground, friction: 0.5, bounce: 0/*surface*/, ...(ground > 1 ? { friction: num(sf, 'friction'), bounce: num(sf, 'bounce') } : {})/*/surface*/ });
+    }
+  }
+  for (const id of before) world.removeBody(tileKey(m, id));
+  world.tiles!({ cells, wide, size: num(t, 'size'), depth: num(t, 'depth'), flat: t.plane === 'xz', at: [num(p, 'x'), num(p, 'y'), num(p, 'z')] }, pieces);
+  /*pass*/const lets = link.pass?.of.get(m);
+  if (lets) for (const t of pieces) world.filter!(t.key, lets);/*/pass*/
+  maps.set(m, { of, wide, ids: Int32Array.from(ids), what: new Float64Array(0), cells });
+}
 /** Make the bodies of tile map `m` or, once something of it changed, bring them in line: only those that are others than before go or come. */
 function lay(w: World, link: Link, m: number): void {
   const { world, maps } = link, t = w.get(m, 'tiles')!, p = w.get(m, 'pos')!, had = maps.get(m), of = TILE.map((f, k) => (k < 5 ? t[f] : p[f]));
@@ -556,30 +583,7 @@ function lay(w: World, link: Link, m: number): void {
     cells[(r + 1) * wide + c + 1] = is;
     /*surface*/if (skins && is && (!sf!.chars || (sf!.chars as string).includes(row[c]))) skins[(r + 1) * wide + c + 1] = 1;/*/surface*/
   }
-  if (deep && world.tiles) {
-    // In pieces of a few cells each way, so that a cell changed makes little anew: a piece is what it was if no cell of it or next to it changed.
-    /*surface*/if (skins) for (let i = 0; i < cells.length; i++) if (skins[i]) cells[i] = 2;/*/surface*/
-    const ids: number[] = [], pieces: TilePiece[] = [], high = cells.length / wide, kept = had?.cells && had.wide === wide && had.of.every((v, k) => k < 2 || v === of[k]) && had.cells.length === cells.length ? had.cells : undefined;
-    const before = new Set(had?.ids);
-    for (let b = 1; b < high - 1; b += PIECE) for (let a = 1; a < wide - 1; a += PIECE) {
-      const n = Math.min(PIECE, wide - 1 - a), h = Math.min(PIECE, high - 1 - b), i = b * wide + a;
-      let is = 0, as = !!kept;
-      for (let r = -1; r <= h; r++) for (let c = i + r * wide - 1, end = c + n + 2; c < end; c++) if (kept && kept[c] !== cells[c]) as = false;
-      for (let r = 0; r < h; r++) for (let c = i + r * wide, end = c + n; c < end; c++) is |= cells[c];
-      for (let ground = 1; ground < 3; ground++) {
-        const id = i * 16 + 3 + ground, has = is & ground;
-        if (has) ids.push(id);
-        if (as && has) { before.delete(id); continue; }
-        if (has) pieces.push({ key: tileKey(m, id), a, b, n, h, ground, friction: 0.5, bounce: 0/*surface*/, ...(ground > 1 ? { friction: num(sf, 'friction'), bounce: num(sf, 'bounce') } : {})/*/surface*/ });
-      }
-    }
-    for (const id of before) world.removeBody(tileKey(m, id));
-    world.tiles({ cells, wide, size: s, depth, flat, at: [num(p, 'x'), num(p, 'y'), num(p, 'z')] }, pieces);
-    /*pass*/const lets = link.pass?.of.get(m);
-    if (lets) for (const t of pieces) world.filter!(t.key, lets);/*/pass*/
-    maps.set(m, { of, wide, ids: Int32Array.from(ids), what: new Float64Array(0), cells });
-    return;
-  }
+  if (deep && world.tiles) { layPieces(w, link, m, of, cells, wide/*surface*/, skins/*/surface*/); return; }
   const { ids, what } = outline(cells, wide, deep/*surface*/, skins/*/surface*/), now = { of, wide, ids, what }, rim = RIM[+deep], under = Math.min(rim * s, depth / 4);
   // The same grid at the same place: a body with the number and the measures of one from before is that one. Both lists go up by the
   // number, first the stretches and then the rest, so one walk along both finds what is gone and what is new.
@@ -597,13 +601,9 @@ function lay(w: World, link: Link, m: number): void {
   const half = [0, 0, 0], at = [0, 0, 0], pts: number[] = [], pieces = [pts], X0 = num(p, 'x'), Y0 = num(p, 'y'), Z0 = num(p, 'z');
   const body: BodyDesc = { kind: 'fixed', shape: 'box', rot: [0, 0, 0, 1], vel: [0, 0, 0], spin: [0, 0, 0], density: 1, bounce: 0, friction: 0.5, half, at, hull: undefined };
   const corner = (a: number, b: number, d: number): void => { if (flat) pts.push(a, d, b); else pts.push(a, b, d); };
-  for (let q = 0; q < ids.length; q++) {
-    for (; o < old.length && place(old[o]) < place(ids[q]); o++) world.removeBody(tileKey(m, old[o]));
-    if (old[o] === ids[q]) {
-      if (had!.what[o++] === what[q]) continue;
-      world.removeBody(tileKey(m, ids[q]));
-    }
-    const kind = ids[q] & 15, i = ids[q] >> 4, marks = what[q] % 512, size = (what[q] - marks) / 512, h = size % 65536, n = (size - h) / 65536;
+  /** Write into `body` the one with these two numbers (`outline`). (By itself, as V8 is slow to speed up a loop inside a function this long: the first map of a game.) */
+  const cut = (id: number, is: number): void => {
+    const kind = id & 15, i = id >> 4, marks = is % 512, size = (is - marks) / 512, h = size % 65536, n = (size - h) / 65536;
     // Along the stretch from a0 to a1, and into the wall from b0 to b1, in cells; where the wall goes on, for half a cell with it.
     const down = kind === 2 || kind === 3, broad = deep && kind > 5, on0 = kind > 5 ? 0 : marks & 1, on1 = kind > 5 ? 0 : (marks >> 1) & 1, first = down ? (i / wide) | 0 : i % wide;
     let a0 = first - on0 / 2, a1 = first + n + on1 / 2;
@@ -653,6 +653,14 @@ function lay(w: World, link: Link, m: number): void {
     at[0] = X0 + x; at[1] = flat ? Y0 + depth / 2 : Y0 + y; at[2] = flat ? Z0 + y : Z0 + depth / 2;
     /*surface*/if (sf) { body.bounce = marks & 256 ? num(sf, 'bounce') : 0; body.friction = marks & 256 ? num(sf, 'friction') : 0.5; }/*/surface*/
     body.density = 1; body.hull = pts.length ? pieces : undefined;
+  };
+  for (let q = 0; q < ids.length; q++) {
+    for (; o < old.length && place(old[o]) < place(ids[q]); o++) world.removeBody(tileKey(m, old[o]));
+    if (old[o] === ids[q]) {
+      if (had!.what[o++] === what[q]) continue;
+      world.removeBody(tileKey(m, ids[q]));
+    }
+    cut(ids[q], what[q]);
     const key = tileKey(m, ids[q]);
     world.addBody(key, body);
     /*pass*/if (lets) world.filter!(key, lets);/*/pass*/
