@@ -1253,7 +1253,7 @@
       "title": "Why a game in Kiln cost 2.5 times, second hand: the table of causes from the 18 runs, the big ones mended, all scored again ($0)",
       "kind": "feature",
       "lane": "agent-cost",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQzBq6JhqtMmpnxQtk"
     },
     {
@@ -1274,15 +1274,36 @@
       "title": "Godot with Kiln's checks on top: the smallest layer that can be raced, and what the race would cost ($0)",
       "kind": "feature",
       "lane": "godot-layer",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnSBKaSFYzYHocKTzQj"
     },
     {
       "title": "The AI's interface, designed again: a game and its checks written once and proved in one call, at half the web's money ($0)",
       "kind": "core",
       "lane": "interface",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnQd5pNBJPdfkZxHDj7"
+    },
+    {
+      "title": "Look, joined with main: #568 on top of #572, measured again on the joined engine ($0)",
+      "kind": "mechanical",
+      "lane": "look",
+      "state": "done",
+      "id": "session_013tULnSGCmbDaJ3gzFgPViD"
+    },
+    {
+      "title": "One-file games, second hand: words of the six out of the guide, wrong games that pass their checks, ready for the practice round ($0)",
+      "kind": "core",
+      "lane": "interface",
+      "state": "done",
+      "id": "session_013tULnTs1K496YQfuuRo9nn"
+    },
+    {
+      "title": "One-file games, third hand: from 16 to 12 cents a game, pictures that hold against the web, the same state in Safari and Firefox ($0)",
+      "kind": "core",
+      "lane": "interface",
+      "state": "active",
+      "id": "session_013tULnSFEyiA4zxTKVppwz9"
     }
   ]
 }
