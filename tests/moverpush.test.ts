@@ -104,6 +104,9 @@ for (const phys of ['rapier', 'box2d', 'box3d']) {
       freeLink(w);
       assert.ok(fast < 6, `at 4 a second it walked, and went at ${fast.toFixed(1)}`);
     }
+  });
+}
+
 // A `push` crate has no `body`, so what lies on it is its load, and is asked how far up it can go. Where things fall along x, a hero
 // pushes such a crate up: what tells how far was not handed on there, and the tick threw.
 for (const phys of ['rapier', 'box2d', 'box3d']) {
