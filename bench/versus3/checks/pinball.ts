@@ -5,7 +5,9 @@ const ball = (s: Stage): Patch | undefined => s.of('yellow').find((p) => Math.ma
 const lives = (s: Stage): number => inside(s.all, 'green', 0, 0, 960, 44).length;
 const score = (s: Stage): number => inside(s.all, 'blue', 0, 0, 960, 44).reduce((n, p) => n + p.w, 0);
 const flippers = (s: Stage): Patch[] => s.of('cyan').filter((p) => p.cy > 250).slice(0, 2).sort((a, b) => a.cx - b.cx);
-const bumpers = (s: Stage): Patch[] => s.of('orange').filter((p) => p.cy < 270 && p.area > 150);
+/** All of them, and those with their middle in the upper half: one right on the line of 270 is seen a hair above or below it, as the ball covers it. */
+const anywhere = (s: Stage): Patch[] => s.of('orange').filter((p) => p.area > 150);
+const bumpers = (s: Stage): Patch[] => anywhere(s).filter((p) => p.cy < 275);
 
 interface Seen { x: number; y: number; score: number; bumpers: Patch[]; frame: number }
 /** Shoot the waiting ball and watch it until it is lost, for at most `most` frames, or until `each`, which may press keys, says it is enough. */
@@ -14,7 +16,7 @@ async function shoot(s: Stage, most: number, every: number, each?: (b: Patch) =>
   await s.press('Space', 6); await s.look();
   while (s.frames - began < most) {
     const b = ball(s);
-    if (b) { seen.push({ x: b.cx, y: b.cy, score: score(s), bumpers: bumpers(s), frame: s.frames }); if (await each?.(b)) return { seen, lost: false }; }
+    if (b) { seen.push({ x: b.cx, y: b.cy, score: score(s), bumpers: anywhere(s), frame: s.frames }); if (await each?.(b)) return { seen, lost: false }; }
     if (s.bar('magenta') || lives(s) < had) return { seen, lost: true };
     await s.step(every);
   }
