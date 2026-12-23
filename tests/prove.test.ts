@@ -82,7 +82,7 @@ entity hud
   label Lap_1/3
 entity loose
   pos 3 -2 0
-  label not_on_the_screen
+  label in_the_world
 `;
 
 function folder(files: Record<string, string>): string {
@@ -172,7 +172,7 @@ test('prove: the screen finds a board, buttons with their labels, colours', asyn
   assert.equal(s.number(/Board/), undefined);
 });
 
-test('prove: in 3D the boxes are projected, rays find the nearest, and only the screen layer shows text', () => {
+test('prove: in 3D the boxes are projected, rays find the nearest, and the text that stands in the scene is listed with its depth', () => {
   const w = parseScene(SPACE).world;
   const s = screenOf(w, boundsOf(w));
   assert.equal(s.mode, '3d');
@@ -180,8 +180,8 @@ test('prove: in 3D the boxes are projected, rays find the nearest, and only the 
   assert.ok(crate && crate.depth! > 0);
   assert.equal(at(s, crate.x + crate.w / 2, crate.y + crate.h / 2)?.color, '#ff0000');
   assert.equal(at(s, crate.x + crate.w / 2, s.height - 5)?.color, '#808080', 'the floor below it');
-  const texts = s.items.filter((i) => i.kind === 'text').map((i) => i.text);
-  assert.deepEqual(texts, ['Lap 1/3']);
+  const texts = s.items.filter((i) => i.kind === 'text').map((i) => [i.text, i.depth !== undefined]);
+  assert.deepEqual(texts, [['in the world', true], ['Lap 1/3', false]]);
   assert.equal(toneOf('coin'), toneOf('coin'));
 });
 

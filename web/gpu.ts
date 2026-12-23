@@ -435,6 +435,8 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
   let envView = pixel([0, 0, 0, 0]), hasEnv = 0;
   // The map as the backdrop (web/sky.ts, loaded with the map): draws into the main pass.
   let backdrop: ((pass: any, hdr?: Post) => void) | undefined;
+  /*sign*/// Words and pictures in the scene (web/sign.ts): what draws them, last in the main pass, and what of them there is.
+  let sign: ReturnType<typeof import('./sign.ts').signsGpu> | undefined, quads: import('./sign.ts').Quads;/*/sign*/
   const envSampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   /*shade*/// Lamps' shadows (web/shade.ts, `light shadow=1`), once the part is loaded: its map and matrices; until then a stand-in the shader never reads.
   let shade: ReturnType<typeof makeShade> | undefined, lampMap = device.createTexture({ size: [1, 1], format: 'depth32float', usage: TEX.TEXTURE_BINDING }), lampViews = device.createBuffer({ size: 1536, usage: USAGE.UNIFORM });/*/shade*/
@@ -620,6 +622,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (shaded) post?.bind(pass), lit?.(pass, vp, e, target, lamps, sky);
       drawAll(pass, shaded);
       if (shaded) backdrop?.(pass, post);
+      /*sign*/if (shaded) sign?.(quads, pass, post);/*/sign*/
       pass.end();
     });
     if (clock) {
@@ -660,6 +663,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
       if (show) backdrop = (await import('./sky.ts')).makeBackdrop(device, mainDesc, groups[0], MAIN, format);
       if (boundTo) bindMain();
     },/*/env*/
+    /*sign*/signs(part, q) { sign ??= part.signsGpu(device, mainDesc, groups[0], format); quads = q; },/*/sign*/
     more: () => post?.more(),
     bloom(part) {
       made = part.makePost(device, mainDesc, MAIN, format, frame);
