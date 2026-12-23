@@ -180,17 +180,18 @@ index b41aa68..8486cdb 100644
  				float newImpulse = b3MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index bfdbed9..4b1c620 100644
+index bfdbed9..377f911 100644
 --- a/src/joint.c
 +++ b/src/joint.c
-@@ -1800,10 +1800,137 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
+@@ -1800,10 +1800,138 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
  }
  #endif
  
 +// Kiln (k3/box3d.patch): a link of a taut chain, pulled at `r` from its centre by `impulse` a sub-step at either end, swings across the pull at
 +// a rate of w^2 = 2 pull |r| / inertia. Past what a sub-step of `h` follows (w h = 2) it gains energy until the chain flies apart, however
 +// well the joints are solved: short light links, strong gravity, a heavy end. Such a link, and only such, is taken for this step to have
-+// as much inertia as keeps (w h)^2 at a half (geometric stiffness, Andrews et al. 2017), by its joints and by what it touches alike: by
++// as much inertia as keeps (w h)^2 at one (geometric stiffness, Andrews et al. 2017; from
++// a half on, links far apart on long arms, which would have held, swung ever higher), by its joints and by what it touches alike: by
 +// its joints alone, a hand caught between a doll's legs whirled it round.
 +static void b3SteadyLink( b3World* world, b3SolverSet* awakeSet, int bodyId, b3Vec3 anchor, float impulse, float h )
 +{
@@ -203,7 +204,7 @@ index bfdbed9..4b1c620 100644
 +	b3BodySim* sim = b3Array_Get( awakeSet->bodySims, body->localIndex );
 +	b3Vec3 r = b3Sub( anchor, sim->localCenter );
 +	float length = b3Length( r );
-+	float pull = 4.0f * h * impulse * length;
++	float pull = 2.0f * h * impulse * length;
 +	b3Matrix3 m = sim->invInertiaWorld;
 +	if ( length < B3_LINEAR_SLOP || pull * ( m.cx.x + m.cy.y + m.cz.z ) <= 1.0f )
 +	{
@@ -322,7 +323,7 @@ index bfdbed9..4b1c620 100644
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
-@@ -2037,6 +2164,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
+@@ -2037,6 +2165,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
  	b3TracyCZoneEnd( solve_joints );
  }
  
