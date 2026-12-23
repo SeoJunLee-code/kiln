@@ -45,7 +45,8 @@ K301 cli.ts share.ts
 K312 cli.ts lint.ts shadercheck.ts share.ts
 K315 commands.ts look.ts
 K381 assetcheck.ts meshcheck.ts
-K382 assetcheck.ts commands.ts meshcheck.ts`;
+K382 assetcheck.ts commands.ts meshcheck.ts
+K410 build.ts shadercheck.ts`;
 
 test('codes: a diagnostic code that more than one file gives is written here', () => {
   const files = ['src', 'web', 'backends/box2d', 'backends/box3d', 'backends/rapier'].flatMap((d) => (readdirSync(root + d, { recursive: true }) as string[])

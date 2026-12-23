@@ -181,11 +181,13 @@ test('share browser: a link plays to the same state at tick 60 as a headless run
   const games = [ex('patrol.kiln'), ex('garden.kiln'), ex('marbles.kiln'), ex('robot.kiln'), ex('arena3d.kiln'), ex('glow3d.kiln'), fileURLToPath(new URL('../templates/platformer/title.kiln', import.meta.url)), fileURLToPath(new URL('../templates/editor/board.kiln', import.meta.url)),
     // Rigid bodies on each backend. roll3d has a turned box and nothing round: its link said the game does without
     // src/round.ts, which the whole engine of the page asks for there, and on Box3D the game stopped as it began.
-    ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url))];
+    ex('roll3d.kiln'), join(folder({ 'roll.3d.kiln': readFileSync(ex('roll3d.kiln'), 'utf8').replace('physics=rapier', 'physics=box3d') }), 'roll.3d.kiln'), fileURLToPath(new URL('../bench/physbench/swap2d/push.kiln', import.meta.url)),
+    // Shaders of the game's own, which the page reads as they were written.
+    fileURLToPath(new URL('../proof/demos/spriteshaders/sprites.kiln', import.meta.url)), fileURLToPath(new URL('../proof/demos/skyshaders/sky.kiln', import.meta.url))];
   for (const f of games) {
     const l = shareLink(f, site), r = await played(l.url.replace('#', '?paused&renderer=webgl2#'));
     assert.deepEqual([r.tick, r.hash, r.error], [60, await headless(f), ''], f);
-    assert.equal(r.renderer, /3d\b/.test(f) ? 'webgl2' : '2d', f);
+    assert.equal(r.renderer, /3d\b|skyshaders/.test(f) ? 'webgl2' : '2d', f);
     if (/garden/.test(f)) assert.ok(r.image > 0, 'an image of the link is an image');
   }
 });

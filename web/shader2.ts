@@ -196,7 +196,8 @@ export interface Hooks {
 }
 
 export function makeShader2() {
-  const out = document.createElement('canvas'), plain = document.createElement('canvas'), s = plain.getContext('2d')!;
+  const out = document.createElement('canvas');
+  let plain = document.createElement('canvas'), s = plain.getContext('2d')!;
   let gl = out.getContext('webgl2', { antialias: false, premultipliedAlpha: true }), brush = gl && painter(gl), sheet: WebGLTexture | null = null, view: WebGLTexture | null = null;
   if (!gl) say('shaders need WebGL2, which this browser has not: the game is drawn without them');
   // A GPU that gives up on a shader takes the context with it: what is drawn from then on is plain.
@@ -215,13 +216,27 @@ export function makeShader2() {
     const ox = turned ? 0 : Math.floor((x - grow) * k), oy = turned ? 0 : Math.floor((y - grow) * k);
     return { id, use, k, x: 0, y: 0, ox, oy, r, turned, w: turned ? Math.ceil((w + 2 * grow) * k) : Math.ceil((x + w + grow) * k) - ox, h: turned ? Math.ceil((hh + 2 * grow) * k) : Math.ceil((y + hh + grow) * k) - oy };
   };
-  const ready = (): WebGLTexture => (sheet ??= brush!.sheet());
+  /** Whether an entity shows a picture of another site, which the GPU may not be handed: it is drawn plain, and that is said once. */
+  const told = new Set<string>(), far = (id: number, u: Use): boolean => {
+    const im = (h.world.get(id, 'sprite')?.image as string) ?? '';
+    if (!/^https?:/i.test(im) || new URL(im).origin === location.origin) return false;
+    if (!told.has(im)) { told.add(im); say(`shader ${u.sh.file}: not on '${h.world.names[id]}', whose picture is on another site (${im}): put the file beside the scene`); }
+    return true;
+  };
+  /** Hands a canvas to the GPU. One that holds a picture of another site may not be read: then the shaders that wanted it are given up. */
+  const sent = (t: WebGLTexture, c: HTMLCanvasElement, by: Use[]): boolean => {
+    try { brush!.sent(t, c, true); return true; } catch {
+      for (const u of by) drop(u.sh, 'what it is on has a picture of another site, which that site does not lend to the GPU: put the file beside the scene');
+      if (c === plain) { plain = document.createElement('canvas'); s = plain.getContext('2d')!; plain.width = out.width; plain.height = out.height; }
+      return false;
+    }
+  };
   const whole = (): void => {
     for (const use of wholes(h.world)) {
       if (!gl || !brush) return;
       const W = h.g.canvas.width, H = h.g.canvas.height, k = share(use.sh.cost * W * H), w = Math.ceil(W * k), hh = Math.ceil(H * k);
       room(w, hh);
-      brush.sent((view ??= brush.sheet()), h.g.canvas, true);
+      if (!sent((view ??= brush.sheet()), h.g.canvas, [use])) continue;
       gl.viewport(0, 0, out.width, out.height);
       gl.disable(gl.SCISSOR_TEST);
       gl.clearColor(0, 0, 0, 0);
@@ -249,7 +264,7 @@ export function makeShader2() {
       mode = '';
       page = new Map();
       const uses = new Map<number, Use>(), all = h.hud ? [] : wholes(h.world);
-      if (gl) for (const [, id] of list) { const u = useOf(h.world, id); if (u?.sh.kind === 'canvas_item') uses.set(id, u); }
+      if (gl) for (const [, id] of list) { const u = useOf(h.world, id); if (u?.sh.kind === 'canvas_item' && !far(id, u)) uses.set(id, u); }
       if (!uses.size && !all.length) return yield* list;
       let work = 0;
       for (const [id, u] of uses) { const [, , w, hh] = h.rect(id); work += u.sh.cost * Math.min(w * hh, 4 * h.cw * h.ch) * h.dpr ** 2; }
@@ -294,8 +309,7 @@ export function makeShader2() {
             s.restore();
           }
           if (!gl || !brush) { mode = ''; yield list[i]; continue; }
-          brush.sent(ready(), plain, true);
-          if (alone(use)) brush.sent((view ??= brush.sheet()), h.g.canvas, true);
+          if (!sent((sheet ??= brush.sheet()), plain, [...page.values()].map((c) => c.use)) || (alone(use) && !sent((view ??= brush.sheet()), h.g.canvas, [use]))) page.clear();
           gl.viewport(0, 0, out.width, out.height);
           gl.disable(gl.SCISSOR_TEST);
           gl.clearColor(0, 0, 0, 0);

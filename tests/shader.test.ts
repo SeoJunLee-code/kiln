@@ -20,7 +20,7 @@ import { EFFECTS_GUIDE, SHADER_GUIDE } from '../src/shaderguide.ts';
 import { MOST, compile } from '../src/shadertext.ts';
 import { hash } from '../src/sim.ts';
 import { shareLink } from '../src/share.ts';
-import { host, openSite } from './site.ts';
+import { host, listen, openSite } from './site.ts';
 
 let browser: Browser;
 before(async () => { browser = await launch({ args: GPU_SWITCHES }); });
@@ -348,11 +348,17 @@ test('a build carries shaders only for a game that has one, and draws them; a li
     const site = await host(dir);
     try {
       for (const r of renderers) {
-        const asked: string[] = [], page = await openSite(browser, site, `?paused&offscreen&panel${r ? `&renderer=${r}` : ''}`, { width: 320, height: 240 }, { network: (m, p) => { if (m === 'Network.requestWillBeSent') asked.push(p.request.url); } });
+        const asked: string[] = [], page = await openSite(browser, site, `?paused&offscreen&panel${r ? `&renderer=${r}` : ''}`, { width: 320, height: 240 }, { init: "window.gls = []; { const was = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { const g = was.call(this, k, ...a); if (k === 'webgl2') window.gls.push(g); return g; }; }", network: (m, p) => { if (m === 'Network.requestWillBeSent') asked.push(p.request.url); } });
         const png = await page.eval<string>('(async () => { kiln.runTo(20); return (await kiln.shot()).png; })()');
         assert.deepEqual(page.errors(), []);
         assert.ok(apart(decodePng(Buffer.from(png.slice(png.indexOf(',') + 1), 'base64')), (await shot(file, r)).pic, 3) < 0.002, `the built page, ${r || '2d'}`);
         assert.deepEqual(asked.filter((u) => !u.startsWith(site.files.prefix) && !/^(data|blob):/.test(u)), []);
+        // A GPU that gives up while it draws them takes the shaders, not the game.
+        if (!r) {
+          const left = await page.eval<{ tick: number; same: boolean }>("(async () => { for (const g of window.gls) g.getExtension('WEBGL_lose_context').loseContext(); await new Promise((r) => setTimeout(r, 200)); const h = kiln.runTo(40); return { tick: kiln.world.tick, same: h === kiln.hash() && (await kiln.shot()).png.length > 1000 }; })()");
+          assert.deepEqual(left, { tick: 40, same: true });
+          assert.match(page.errors().join('\n'), /the GPU was lost while it drew shaders/);
+        }
         await page.close();
       }
     } finally { site.close(); }
@@ -364,6 +370,20 @@ test('a build carries shaders only for a game that has one, and draws them; a li
   assert.ok(build(game(TWO()), out(), { edition: 'standard' }).written.includes('engine/src/shadertext.js'));
   // A wrong one is said by the build too, and leaves the built game running.
   assert.match(build(game(TWO(undefined, 'shader_type canvas_item;\nvoid fragment() { COLOR = nope; }\n')), out()).warnings.join('\n'), /^W K410 ident\.gdshader:2 'nope' is not known here/m);
+});
+
+test('2D: a picture another site does not lend leaves its entity plain, and the game goes on', { timeout: 60_000 }, async () => {
+  const other = await listen((url) => (url.endsWith('.svg') ? { path: 'a.svg', body: TILE } : undefined));
+  try {
+    const text = TWO(undefined, 'shader_type canvas_item;\nvoid fragment() { COLOR.rgb = COLOR.bgr; }\n')['a.kiln'].replace('tile.svg', `${other.url}tile.svg`);
+    const p = await openPlayer(game({ ...TWO(), 'a.kiln': text }), { browser, closePage: true, width: 320, height: 240 });
+    try {
+      // The picture is drawn as it was; the shader stays on what is not another site's.
+      const got = await p.page.eval<{ hash: string; drawn: boolean }>(`(async () => { kiln.runTo(10); await kiln.shot().catch(() => {}); return { hash: kiln.runTo(20), drawn: true }; })()`);
+      assert.equal(got.hash, hash(run(text, { ticks: 20 }).world));
+      assert.deepEqual(p.page.errors().filter((e) => /shader/.test(e)).map((e) => /not on '(\w+)', whose picture is on another site/.exec(e)?.[1]), ['c']);
+    } finally { await p.close(); }
+  } finally { other.close(); }
 });
 
 test('a shader saved while the game plays is drawn without a restart; one saved wrong leaves the one before', { timeout: 60_000 }, async () => {

@@ -47,6 +47,7 @@ const picture = (path: string): HTMLCanvasElement | null => {
       };
       im.onerror = () => { say(`shader picture ${path}: cannot be read`); done(); };
     }));
+    im.crossOrigin = 'anonymous';
     im.src = new URL(path, game).href;
   }
   return pictures.get(path)!;

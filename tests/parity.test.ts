@@ -108,7 +108,7 @@ test('a row at none that counts Godot demos gives the count of the table of demo
   const demos = readFileSync(join(root, 'docs/GODOT-DEMOS.ko.md'), 'utf8').replace(/\r\n/g, '\n');
   const blocked = rowsOf(demos).map(lacks);
   const said = [...text.matchAll(/\| none \| (\d+) of Godot's (\d+) official demos need it \([^"]*"([^"]+)"\)/g)];
-  assert.equal(said.length, 5);
+  assert.equal(said.length, 4);
   for (const [, n, , feature] of said) assert.equal(+n, blocked.filter((b) => b.includes(feature)).length, feature);
 })
 
