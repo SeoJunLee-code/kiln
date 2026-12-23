@@ -26,7 +26,7 @@ s = p.screen(), as it is now (ask again after a wait):
   buttons() with label; lattice() a board of cells; dominant() colour; moved(before) changes(before)
   heard: sounds started
 A load: by a trigger or when shows its scene 0.6 s later, by a button 0.1 s. console.log prints.
-Use only what a person sees: no component names, no imports. In 3D a colour is the lit one, and a
-word behind a thing is not read. Look once all the same: a picture shows what no row asks.
+Use only what a person sees: no component names, no imports. In 3D a colour is the one
+written, not as lit (too dark to see passes here: look), and a word behind a thing is not read.
 --out DIR keeps each row's play, --replay DIR FILE plays one again. A judge's checks are files like it.`,
 };
