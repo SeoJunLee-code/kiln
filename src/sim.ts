@@ -1,5 +1,5 @@
 import { ONE, fdiv, isqrt, mul/*quat*/, sinCos24/*/quat*/, tickShare, wrapDeg } from './fx.ts';
-import { physicsHash, physicsStep, physicsSweep, physicsSync } from './physics.ts';
+import { physicsHash, physicsRise, physicsStep, physicsSweep, physicsSync } from './physics.ts';
 import { KilnFail, serialize, suggest } from './scene.ts';
 import type { Diag } from './scene.ts';
 import { changes, schemaOf } from './store.ts';
@@ -1192,6 +1192,12 @@ function headroom(id: number, cur: number[], size: number[], a: number, want: nu
   return want > 0 ? Math.max(0, got) : Math.min(0, got);
 }
 
+/** `reach` for a mover that a moving solid takes along: up, no further than what lies on its head has room for. */
+function taken(w: World, id: number, cur: number[], size: number[], a: number, want: number, way: number): number {
+  const to = reach(id, cur, size, a, want, way);
+  return w.physics && (to - cur[a]) * way > 0 ? cur[a] + physicsRise(w, cur, size, a, to - cur[a], id, headroom) : to;
+}
+
 /**
  * A ledge in the way of a walking body: up by no more than `step`, across at that height,
  * and down again onto it, each a swept move like any other. True, with `cur` moved on
@@ -1523,7 +1529,7 @@ function pushedAside(w: World, index: SolidIndex, id: number, cur: number[], siz
       /*oneway*/if (OWD.has(sp) && (a !== 1 || by * ow >= 0 || (ow > 0 ? cur[1] + size[1] > from - by : cur[1] < from - by + sb.h))) continue;/*/oneway*/
       for (let c = 0; c < 3; c++) if (cur[c] >= sp[P[c]] + sb[S[c]] || sp[P[c]] >= cur[c] + size[c]) continue axes;
       const want = cur[a] + push;
-      if ((cur[a] = reach(id, cur, size, a, want, by)) === want) continue;
+      if ((cur[a] = taken(w, id, cur, size, a, want, by)) === want) continue;
       sp[P[a]] = from + cur[a] - want;
       sv[P[a]] = DRIFTS[m + 3]?.axis === P[a] ? -sv[P[a]] : 0;
       reindex(w);
@@ -1675,7 +1681,7 @@ function moveAll(w: World, index: SolidIndex, maps: number[], slid: number, k: n
         d[0] += part(pv.x);
         d[2] += part(pv.z);
         const py = lifts ? part(pv.y) : 0;
-        if (py) cur[1] = reach(id, cur, size, 1, (cur[1] + py) | 0, py);
+        if (py) cur[1] = taken(w, id, cur, size, 1, (cur[1] + py) | 0, py);
       }
     }
     // What a moving solid came into this tick goes ahead of it. Where there is no room for that

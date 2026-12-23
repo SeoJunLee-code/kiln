@@ -868,6 +868,26 @@ function lifted(w: World, id: number, key: number, at: number[], half: number[],
   return by < 0 ? null : { go: up * Math.floor(go * ONE), id: by };
 }
 /**
+ * How far up, to `want` (fixed-point), a lift can take the mover `id` (corner `cur`, `size`) that stands on it: as far as the bodies on its
+ * head can go. Under a roof the two would be pressed together, and the mover shot out at a side.
+ */
+export function rise(w: World, cur: number[], size: number[], a: number, want: number, id: number, clear: Clear): number {
+  if (upOf(w) * want <= 0 || a !== fall) return want;
+  const { world, pass } = w.link as Link, half = [0, 0, 0], at = [0, 0, 0], far = Math.abs(want) / ONE, touched = world.touching(id);
+  for (let k = 0; k < 3; k++) { half[k] = size[k] / ONE / 2; at[k] = cur[k] / ONE + half[k]; }
+  let go = far;
+  // `gap`: from the mover to the body. Less than 0 where it was taken on towards the body already this tick (no step has moved the body yet).
+  const over = (key: number, gap: number): void => { go = Math.min(go, Math.max(0, gap + room(w, key, go - gap, clear))); };
+  const hit = world.cast(half, at, AXES[fall].map((x) => x * up), far, pass?.of.get(id));
+  if (hit) over(hit.key, hit.dist > 0 ? hit.dist : Math.min(0, -into(w, hit.key, at, half)));
+  for (const t of touched) {
+    if (t.key === hit?.key || !onTop(t)) continue;
+    const d = into(w, t.key, at, half);
+    if ((out[fall] - at[fall]) * up > 0) over(t.key, -d);
+  }
+  return go < far - 1 / 4096 ? up * Math.floor(go * ONE) : want;
+}
+/**
  * Whether body `key`, met on the line `advance` cast (`VEC`, `DIR`, `WIDE`, `len`) for a mover that hangs, is only its load going
  * with it, and nothing else is on that line. `sweep` let the mover on with its load: it did not go round it. Asked again
  * without the strip where loads lie, for a body the load hid.

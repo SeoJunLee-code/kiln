@@ -44,6 +44,26 @@ for (const [phys, gate] of [['box2d', 'movergate'], ['box3d', 'movergate3'], ['r
   });
 }
 
+// Under a roof the lift has no room for a hero with a crate on its head: it turns round where the crate meets the roof. It looked over its own load
+// for a roof and not over the hero's, went on, and the hero was pressed out from under the crate, up to half a unit in one tick.
+for (const phys of ['box2d', 'box3d', 'rapier'] as const) {
+  test(`${phys}: a lift under a roof turns round before it presses the hero and the crate on its head together`, { skip: skip(phys) }, async () => {
+    const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+    await loadBackend(phys);
+    const z = phys === 'box2d' ? ['', '', '', '', '', '', '', ''] : [' -2', ' 4', ' -8', ' 16', ' -0.4', ' 0.8', ' -0.3', ' 0.6'];
+    for (const speed of [1, 2.5, 4]) for (const x of [-0.5, -0.3, -0.1]) {
+      const w = parseScene(`world gravity=0,30 physics=${phys}\nentity lift\n  pos -2 0${z[0]}\n  box 4 0.5${z[1]}\n  solid\n  vel\n  pace y -6 0 ${speed}\nentity roof\n  pos -8 -7${z[2]}\n  box 16 1${z[3]}\n  solid\nentity hero\n  pos -0.4 -1${z[4]}\n  box 0.8 1${z[5]}\n  vel\n  body\n  ctrl 4 12\nentity crate\n  pos ${x} -3${z[6]}\n  box 0.6 0.6${z[7]}\n  rigid\n`).world, keys = parseInput('');
+      const at = (name: string, k: string): number => (w.get(w.ids.get(name)!, 'pos')![k] as number) / 65536;
+      let side = 0, top = 0;
+      for (let n = 0; n < 900; n++) { step(w, keys); side = Math.max(side, Math.abs(at('hero', 'x') + 0.4)); if (at('crate', 'y') < at('hero', 'y') - 0.5) top = Math.min(top, at('lift', 'y')); }
+      freeLink(w);
+      assert.ok(side < 0.05, `lift at ${speed}, crate at ${x}: the hero went ${side.toFixed(3)} aside`);
+      // While the crate is on his head (thrown up and down long enough, it can fall off): the roof's underside is at -6, the crate 0.6 high, the hero 1.
+      assert.ok(top > -4.41 && top < -4.4 + speed / 60 + 0.03, `lift at ${speed}, crate at ${x}: it went up to ${top.toFixed(3)}, there is room to -4.4`);
+    }
+  });
+}
+
 // A hero rides a lift up and a crate falls on its head, and one on the lift beside it. The lift took the hero on into the crate, which then lay
 // 0.1 to 0.7 inside it for the rest of the way: no blow ahead, it was taken for one that the hero goes by, and the hero was put there, not driven.
 for (const phys of ['box2d', 'box3d', 'rapier']) {
