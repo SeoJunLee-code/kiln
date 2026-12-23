@@ -14,5 +14,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --prefix backends/rapier --ignore-scripts --no-audit --no-fund
-      - run: node lab/x/kill.ts
+      - run: git fetch -q --depth 1 origin main && git show FETCH_HEAD:src/chrome.ts > /tmp/old.ts && cp src/chrome.ts /tmp/new.ts
+      - name: old engine, the new test must fail
+        run: cp /tmp/old.ts src/chrome.ts; node --test --test-name-pattern 'on macOS a browser makes no copy' tests/chromeload.test.ts && echo OLD-PASSED || echo OLD-FAILED
+      - name: new engine
+        run: cp /tmp/new.ts src/chrome.ts; node --test tests/chromeload.test.ts && echo NEW-PASSED || echo NEW-FAILED
+      - name: ended by the system, through launch
+        run: mkdir -p part; node lab/x/kill.ts 2>&1 | tee part/tests.log
+      - name: What macOS says of a browser it ended
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        shell: bash
+        run: |
+          grep "browser ended by SIG" part/tests.log || exit 0
+          log show --last 20m --style compact --info --predicate '(process == "kernel" OR process == "amfid") AND (eventMessage CONTAINS "AMFI: " OR eventMessage CONTAINS "not valid" OR eventMessage CONTAINS "signature validation failed" OR eventMessage CONTAINS "memorystatus: kill")' | tail -60 | cut -c1-400
