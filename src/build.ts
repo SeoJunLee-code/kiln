@@ -626,6 +626,8 @@ const ISOLATE = `<script>
 `;
 
 const PLAYER_TAG = '<script type="module" src="engine/web/player.js"></script>';
+/** What a `live` page (a shared game, whose text can be changed on the page) keeps of `play`: changing it, and the hints that say how to mend what is wrong. */
+const LIVE = new Set(['web/player.ts', 'web/shaderfiles.ts', 'src/scene.ts', 'src/expect.ts']);
 /** What the player asks for later than its start: the 3D view (by a scene with an eye), a session, sound, play's panel. */
 export const LATER = new Set(['web/view3.ts', 'web/netplay.ts', 'web/audio.ts', 'web/synth.ts', 'web/inspect.ts']);
 /**
@@ -780,7 +782,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   while (todo.length) {
     const rel = todo.pop()!;
     const code = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
-    const js = unplay(rel, opts.live && (rel === 'web/player.ts' || rel === 'web/shaderfiles.ts') ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
+    const js = unplay(rel, opts.live && LIVE.has(rel) ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
     const path = (m: RegExpMatchArray): string => posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
     imports.set(rel, { now: [...js.matchAll(IMPORT)].map(path), later: [...js.matchAll(LAZY)].map(path) });
     for (const dep of Object.values(imports.get(rel)!).flat()) {
