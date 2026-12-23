@@ -817,7 +817,7 @@ W CODE file message  runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
 1. apply it all at once, with expects for what "working" means and an input where a key
-   is waited for. Fix what it reports before opening a look picture.
+   is waited for. Fix what it reports before a look.
 2. solve (apply solve=true writes NAME.input). A failure names the open goal, draws
    the furthest try: fix the level there.
 3. done, then look once at each scene.
