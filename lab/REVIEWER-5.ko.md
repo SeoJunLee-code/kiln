@@ -4,7 +4,7 @@
 
 | 무엇 | 본 head | 판정 | 고친 head에서 볼 것 | 글 |
 |---|---|---|---|---|
-| #543 | 8a3906ad | 하나를 고치고 병합 | `review-543b/after.ts --part C --n 600` Box2D 14, Box3D 94 이하. `light.ts` P, M(Box3D M은 틀린 판 8 이하), L(씨앗 2, 3), `ring`, `springs` D. `layers` F(24359be2, db88eaa2)와 `springs` G(2ac95313, 9d8102fb)는 같아야 한다 | `review-543b/` |
+| #543 | be1707fb(덧붙임) | 고침은 풀림, Box3D M이 선을 1 넘어 서준의 답 | 이 head로 합친 판, 비공개 장면. 또 바뀌면: `review-543b/after.ts --part C --n 600` Box2D 14, Box3D 94 이하. `light.ts` P, M(Box3D M은 틀린 판 8 이하), L(씨앗 2, 3), `ring`, `springs` D. `layers` F(24359be2, db88eaa2)와 `springs` G(2ac95313, 9d8102fb)는 같아야 한다 | `review-543b/` |
 | 합친 판 | 위 + #520 #529 #526 | 새 결함 없음, 시험 하나가 선에 걸림 | `movergate.ts --only rooms`(허브: 선은 안 옮기고 원인을 고친다). `together.ts` 전부 | `review-together/` |
 | #545 | ca70f66f | 병합, #543의 고침 뒤에 | `review-545/sub.ts` S, R, O | `review-545/` |
 
