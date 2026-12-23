@@ -132,4 +132,4 @@ export const checks: Check[] = [
   } },
 ];
 /** Steps of 1/60 s for one thing the game does by itself: measured on a screen of 60 and of 120 pictures a second (score.ts sameSpeed). */
-export async function pace(s: Stage): Promise<number> { const g = new Snake(s); await g.begin(); const from = g.b.head![0], began = s.frames; while (board(s).head![0] < from + 5 && s.frames - began < 200) await s.step(1); return s.frames - began; }
+export async function pace(s: Stage): Promise<number> { const g = new Snake(s); await g.begin(); const from = g.b.head![0], began = s.frames; /* Between two cells, where a game may draw it on a fast screen, no cell has the head. */ while ((board(s).head?.[0] ?? 0) < from + 5 && s.frames - began < 200) await s.step(1); return s.frames - began; }
