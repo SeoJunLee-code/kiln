@@ -15,8 +15,9 @@ function board(s: Stage): Board {
 }
 const score = (s: Stage): number => inside(s.all, 'blue', 0, 8, 960, 44).length;
 
-/** The first food may lie in the first two cells ahead (two games in 237) and is eaten before a check has looked: one cell and one square more, by luck and by no fault of the game. */
-const early = (s: Stage, b: Board): number => (b.body.length === 3 && score(s) === 1 ? 1 : 0);
+/** Food may lie in the first two cells ahead (two games in 237), the next one right behind it (one in 236 of those), and is eaten before a check has looked:
+ * as many cells as squares more, by luck and by no fault of the game. */
+const early = (s: Stage, b: Board): number => { const n = score(s); return b.body.length === 2 + n ? n : 0; };
 
 class Snake {
   dir = 'Right';
