@@ -151,10 +151,10 @@ async function handle(msg: Msg, since: number): Promise<unknown> {
       const again = session.recall(key);
       if (again) return reply(again);
       // look answers with the picture itself, so the agent sees the frame without a second call.
-      const fresh = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen) : await engine(cmd, args, since);
-      if (said.note) fresh.text = noted(cmd, fresh.text, said.note);
-      if (note) fresh.text = noted(cmd, fresh.text, `note: ${note}`);
-      return reply(session.answer(call, key, fresh, a));
+      const got = cmd === 'look' ? await (await import('./look.ts')).lookAnswer(a, call, seen, (c, args) => fresh(c, args, Math.max(1000, LIMIT_MS - (performance.now() - since)))) : await engine(cmd, args, since);
+      if (said.note) got.text = noted(cmd, got.text, said.note);
+      if (note) got.text = noted(cmd, got.text, `note: ${note}`);
+      return reply(session.answer(call, key, got, a));
     }
     default:
       throw { code: -32601, message: `method not found: ${msg.method}` };

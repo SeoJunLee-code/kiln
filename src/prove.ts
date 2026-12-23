@@ -14,12 +14,12 @@
 // docs/PROVE-2026-12-09.ko.md: the design, the check format, what was measured.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { format } from 'node:util';
 import { ONE } from './fx.ts';
 import { cloneWorld } from './solve.ts';
 import { listen, meant } from './letters.ts';
 import { startScene } from './gamemap.ts';
-import { loadMods } from './load.ts';
+import { importFile, loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
 import type { SavedLink } from './physics.ts';
 import type { Mods } from './run.ts';
@@ -35,7 +35,7 @@ import './round.ts';
 import './rules.ts';
 import './car.ts';
 import './clips.ts';
-import { arrive, back, more, stored, write } from './stay.ts';
+import { arrive, back, more, saves, stored, write } from './stay.ts';
 import type { Store } from './stay.ts';
 
 /** The player page's keys (web/player.ts KEYS; tests/prove.test.ts holds the two the same). */
@@ -59,8 +59,10 @@ const named = (key: string): string | undefined => NAMED[key] ?? (/^[c-z0-9]$/.t
 
 /** Names a check may use for a key, besides the browser's own (KeyboardEvent.key). */
 const ALIAS: Record<string, string> = { Space: ' ', Spacebar: ' ', Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight', Esc: 'Escape', Return: 'Enter', Minus: '-', Plus: '+' };
-/** After a trigger asks for another scene the page waits this long, then opens it (player.ts). */
-const LEAVE_MS = 600;
+/** After a trigger asks for another scene the page waits this long, then opens it; after a button that was pressed does, this long (player.ts). */
+const LEAVE_MS = 600, PRESSED_MS = 100;
+/** How long a key is down before the keyboard repeats it. */
+const REPEAT_MS = 500;
 
 // ---------------------------------------------------------------- the game
 
@@ -254,6 +256,9 @@ export class Player {
   private script: InputScript = new Map();
   private log: string[] = [];
   private held = new Set<string>();
+  /** When each key that is down went down, and what is held on into a new scene until the keyboard repeats it there. */
+  private since = new Map<string, number>();
+  private waiting: { at: number; key: string; action: string }[] = [];
   private down = new Set<string>();
   /** What each key that is down gave (web/player.ts `downs`), and what the scripts ask for (src/letters.ts). */
   private gave = new Map<string, string[]>();
@@ -341,18 +346,23 @@ export class Player {
       write(this.world, before, this.store);
       for (let i = before; i < this.world.events.length; i++) {
         const ev = this.world.events[i];
-        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + LEAVE_MS, scene: ev.a, keep: kept(this.world) + more(this.world, this.scene, this.handed, this.store), end: { ticks: this.world.tick, hash: hash(this.world) } };
+        if (ev.name === 'load' && ev.a && !this.leaving) this.leaving = { at: this.ms + (this.page === 'v2' && ev.b && this.world.has(this.world.ids.get(ev.b) ?? -1, 'button') ? PRESSED_MS : LEAVE_MS), scene: ev.a, keep: kept(this.world) + more(this.world, this.scene, this.handed, this.store), end: { ticks: this.world.tick, hash: hash(this.world) } };
       }
     } else this.heardFrom = this.world.events.length;
     if (this.leaving && this.ms >= this.leaving.at) {
-      const { scene, keep } = this.leaving, held = [...this.held];
+      const { scene, keep } = this.leaving, held = [...this.held], keys = [...this.gave];
       // What was pressed after the scene asked to go never reached the engine's record of it.
       this.log = this.log.filter((l) => parseInt(l) < this.leaving!.end.ticks);
       this.segments.push(this.close());
       this.reset(scene, keep || undefined);
-      // A key still held goes on repeating, and the new page takes the first repeat as a press.
-      for (const a of held) this.press(a, true);
+      // A key still held is repeated half a second after it went down, and the new page takes the first repeat as a press.
+      if (this.page === 'v1') for (const a of held) this.press(a, true);
+      this.waiting = keys.flatMap(([key, gives]) => gives.map((action) => ({ at: (this.since.get(key) ?? 0) + REPEAT_MS, key, action })));
     }
+    if (this.waiting.length) this.waiting = this.waiting.filter((k) => {
+      if (this.ms >= k.at && this.gave.has(k.key)) this.press(k.action, true);
+      return this.ms < k.at && this.gave.has(k.key);
+    });
   }
 
   // ---- what a person does
@@ -362,6 +372,7 @@ export class Player {
     const k = ALIAS[key] ?? key;
     if (this.down.has(code || k)) return this;
     this.down.add(code || k);
+    this.since.set(code || k, this.ms);
     this.acts.push({ t: this.ms, e: 'down', key: k, ...(code && { code }) });
     this.seen = undefined;
     if (this.page === 'v2') {
@@ -511,7 +522,8 @@ export class Player {
     this.muted = false;
     this.awake = false;
     this.pointer = undefined;
-    this.reset(this.game.entry, undefined);
+    // What `save` wrote is on the player's disk, and is there when the program is opened again.
+    this.reset(this.game.entry, this.page === 'v2' && this.store.size ? saves(this.store) : undefined);
     return this;
   }
 
@@ -563,6 +575,8 @@ export class Player {
     c.held = new Set(this.held);
     c.down = new Set(this.down);
     c.gave = new Map(this.gave);
+    c.since = new Map(this.since);
+    c.waiting = this.waiting.slice();
     c.asks = new Set(this.asks);
     listen(c.here, c.asks);
     c.acts = this.acts.slice();
@@ -587,7 +601,7 @@ export class Player {
   }
 
   /** A short key for the state, for a search to tell plays apart (state hash, held keys, scene, pause). */
-  stateKey(): string { return `${this.scene}|${this.paused}|${[...this.held].sort().join(',')}|${hash(this.world)}`; }
+  stateKey(): string { return `${this.scene}|${this.paused}|${[...this.held, ...this.waiting.map((k) => `${k.at - this.ms}${k.action}`)].sort().join(',')}|${hash(this.world)}`; }
 
   /**
    * Look for a play, from here, after which `goal` holds on the screen. A play is a run of
@@ -669,8 +683,8 @@ export class Player {
 
   // ---- verdicts
 
-  pass(why: string): Verdict { return { v: 'pass', why, evidence: this.evidence() }; }
-  fail(why: string): Verdict { return { v: 'fail', why, evidence: this.evidence() }; }
+  pass(why = ''): Verdict { return { v: 'pass', why, evidence: this.evidence() }; }
+  fail(why = ''): Verdict { return { v: 'fail', why, evidence: this.evidence() }; }
   unknown(why: string): Verdict { return { v: 'unknown', why, evidence: this.evidence() }; }
 }
 
@@ -736,7 +750,7 @@ export class Checks {
 }
 
 export interface RowResult { n: number; v: Verdict['v']; why: string; ms: number; evidence?: Evidence }
-export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; printed?: number; rows: RowResult[]; error?: string; errors: string[] }
+export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; printed?: number; said?: string[]; rows: RowResult[]; error?: string; errors: string[] }
 
 /**
  * What in a check module's text reaches past the keys and the screen: the world, the game's files,
@@ -758,10 +772,14 @@ export async function prove(dir: string, checksFile: string, o: { view?: View; o
   // the verdicts' output (and --json), and counted.
   const was = { log: console.log, info: console.info, debug: console.debug, warn: console.warn };
   let printed = 0;
-  console.log = console.info = console.debug = console.warn = () => { printed++; };
+  const said: string[] = [];
+  console.info = console.debug = console.warn = () => { printed++; };
+  // What the checks themselves print is for who wrote them: from the row that runs, unless it is the game's script that speaks.
+  console.log = (...a: unknown[]) => { printed++; if (said.length < 40 && !/[\\/]src[\\/]sim\.[jt]s/.test(new Error().stack ?? '')) said.push(format(...a)); };
   try {
     const r = await proveQuiet(dir, checksFile, o);
     if (printed) r.printed = printed;
+    if (said.length) r.said = said;
     return r;
   } finally { Object.assign(console, was); }
 }
@@ -777,7 +795,7 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
   }
   const past = reachesPast(readFileSync(checksFile, 'utf8'));
   if (past.length) { out.error = `the checks reach past the keys and the screen: ${past.join('; ')}`; out.ms = performance.now() - t0; return out; }
-  const mod = await import(pathToFileURL(resolve(checksFile)).href);
+  const mod = await importFile(resolve(checksFile));
   const c = new Checks(game, view, page);
   (mod.default as (c: Checks) => void)(c);
   for (const r of c.rows.sort((a, b) => a.n - b.n)) {
@@ -827,6 +845,9 @@ export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; 
   return { ok, lines };
 }
 
+/** What the checks printed, and a line for each row. */
+export const rowLines = (r: ProveResult): string[] => [...(r.said ?? []).flatMap((t) => t.split('\n').map((l) => `log: ${l}`)), ...(r.error ? [`E ${r.error}`] : r.rows.map((x) => `${x.v.padEnd(7)} ${String(x.n).padStart(2)}  ${x.why}${x.evidence ? `  [tick ${x.evidence.end.tick} hash ${x.evidence.end.hash}]` : ''}`))];
+
 /** `kiln prove DIR CHECKS.ts`: one line a row, the verdicts, and evidence in --out. */
 export async function proveCommand(args: string[]): Promise<{ text: string; code: number }> {
   const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -853,9 +874,9 @@ export async function proveCommand(args: string[]): Promise<{ text: string; code
     for (const row of r.rows) if (row.evidence) writeFileSync(join(outDir, `row-${row.n}.json`), JSON.stringify(row, null, 1) + '\n');
   }
   if (args.includes('--json')) return { text: JSON.stringify({ ...r, rows: r.rows.map(({ evidence, ...x }) => ({ ...x, hash: evidence?.end.hash })) }, null, 1) + '\n', code: r.error ? 2 : 0 };
-  const lines = r.error ? [`E ${r.error}`] : r.rows.map((x) => `${x.v.padEnd(7)} ${String(x.n).padStart(2)}  ${x.why}${x.evidence ? `  [tick ${x.evidence.end.tick} hash ${x.evidence.end.hash}]` : ''}`);
+  const lines = rowLines(r);
   const count = (v: string): number => r.rows.filter((x) => x.v === v).length;
-  lines.push(`${r.error ? 'fail' : 'ok'} prove rows=${r.rows.length} pass=${count('pass')} fail=${count('fail')} unknown=${count('unknown')} human=${count('human')} ms=${Math.round(r.ms)}`);
+  lines.push(`${r.error || count('fail') || count('unknown') ? 'fail' : 'ok'} prove rows=${r.rows.length} pass=${count('pass')} fail=${count('fail')} unknown=${count('unknown')} human=${count('human')} ms=${Math.round(r.ms)}`);
   return { text: lines.join('\n') + '\n', code: r.error ? 2 : count('fail') || count('unknown') ? 1 : 0 };
 }
 

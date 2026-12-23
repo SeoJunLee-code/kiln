@@ -322,6 +322,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     };
     // The middle of an entity as it is drawn: of its box, or its pos when it has none.
     const mid = (id: number): number[] => { at(id, world.get(id, 'pos')!, world.get(id, 'box'), world.get(id, 'quat'), world.get(id, 'rot')); return [OUT[0] + S[0] / 2, OUT[1] + S[1] / 2, OUT[2] + S[2] / 2]; };
+    // An eye inside its own box looks out of it: that box is not drawn, and the view goes level by `turn`, not from the offset to the
+    // middle (which, straight above it, was the floor whichever way it was turned: versus3's maze, 2026-12-23).
+    const e: Vals = world.get(eyeId, 'eye')!, body = world.get(eyeId, 'box'), first = body && [...'xyz'].every((k, i) => Math.abs(e[k] as number) * 2 < (body['whd'[i]] as number));
     const ids = find(world, THINGS), [P, B, Q, R, SP, SO, CL, PL, RD, TR/*pose*/, IK/*/pose*/] = THINGS.cols;
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i], r = at(id, P[i]!, B[i], Q[i], R[i]), sp = SP[i], color = sp?.color ?? 'white', wall = !!SO[i], clip = CL[i];
@@ -335,7 +338,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       /*shaders*/let fx = own && useOf(world, id) || undefined;
       if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;/*/shaders*/
       // Nor is one of no colour, or at alpha 0, unless a shader of its own draws it.
-      const gone = /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
+      const gone = first && id === eyeId || /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
       for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/gone || TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
@@ -367,7 +370,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       asked.add('shaders');
       loading.push(part(import('./shader3.ts')).then((m) => { if (m) own = renderer.shaders?.(m); drawn = []; }));
     }/*/shaders*/
-    const e: Vals = world.get(eyeId, 'eye')!, target = mid(eyeId);
+    let target = mid(eyeId);
     // A spot (`light cone=`, the part `spot`) shines down as its rot or quat turns it (into OUT, by `mid`). One that casts
     // shadows (`light shadow=1`, the part `shade`) casts them from beyond its own box (S, by `mid`).
     const lamps: Lamp[] = world.query('light', 'pos').map((id) => {
@@ -426,6 +429,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     /*grade*/if (sky) lit.splice(11, 4, ...grade);/*/grade*/
     /*fog*/if (sky) lit[15] = u(sky.fogheight);/*/fog*/
     /*dof*/if (sky) Object.assign(lit, { 16: u(sky.dof), 17: u((sky.dofrange as number) ?? 2 * ONE), 18: sky.dofblur ?? 6 });/*/dof*/
+    if (first) target = [eye[0] - sin, eye[1], eye[2] - cos];
     // What else a picture is drawn from: the canvas's size, the camera, the sky and the lamps. With
     // `keep`, the boxes as they were (`same`) and all of this too, the one on the page is that picture
     // (unless the renderer is still settling it).

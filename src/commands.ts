@@ -22,7 +22,7 @@ import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
 import { Strain, strained, withSubsteps } from './strain.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
-import { longest, segments, unasked } from './segments.ts';
+import { longest, PATIENCE, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
 import { KilnFail, compLine, fixes, fmtDiag, parseScene, schemaText, serialize, suggest } from './scene.ts';
 import { shaderFaults } from './shadercheck.ts';
@@ -456,6 +456,13 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     item('play-through', played.code === 0, played.code === 0 ? `${path}${/^round /m.test(played.text) ? ' (and round again)' : ''}` : `from ${first}: ${last}`, body(played.text));
   } else item('play-through', checked.code !== 2, scenes.length > 1 ? 'not run: check failed' : `one scene, ${first}`);
 
+  // The game's own checks of its screen (guide prove), played as a person would.
+  const own = join(dir, 'checks.ts');
+  if (checked.code !== 2 && existsSync(own)) {
+    const { prove, rowLines } = await import('./prove.ts'), r = await prove(dir, own), bad = r.rows.filter((x) => x.v === 'fail' || x.v === 'unknown');
+    item('checks.ts', !r.error && !bad.length && r.rows.length > 0, r.error ? 'not run' : `${r.rows.length - bad.length} of ${r.rows.length} rows hold on the screen`, rowLines({ ...r, rows: r.error ? [] : bad }));
+  }
+
   // A written spec beside the game (SPEC.md here, one folder up, or where the command runs): what it names that no file mentions.
   const specFile = specOf(dir);
   if (specFile) {
@@ -492,7 +499,7 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     lines.push(...tellLooks(notes));
   }
   // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
-  if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
+  if (ask && !(ask.none && items.some((i) => i.name === 'checks.ts'))) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask && !ask.none ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }
@@ -1145,6 +1152,12 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
         const note = [e.note, e.ok ? '' : nearNote(near, e)].filter(Boolean).join('; ');
         out.push(`${e.ok ? 'pass' : 'FAIL'} ${r.from}:${e.line} ${e.text}${note ? ` -- ${note}` : ''}`);
       }
+      // Most often nobody pressed it: the input that does, as it is written.
+      const unheard = again[1].input !== undefined ? [] : r.expects.flatMap((e) => (e.ok || e.kind !== 'event' ? [] : r.world.query('button').filter((id) => r.world.get(id, 'button')!.event === e.a).slice(0, 1)));
+      if (unheard.length) {
+        const id = unheard[0], key = r.world.get(id, 'button')!.key as string;
+        out.push(`next: nothing was pressed: write ${r.from.replace(/\.kiln$/, '.input')} with ${key ? `the lines "10 ${key} down" and "12 ${key} up"` : `the line "10 ${r.world.names[id]} tap"`}`);
+      }
       if (!r.expects.length && !asks) out.push(`W K300 ${file} has no expect lines`);
     };
     report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
@@ -1182,7 +1195,15 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
       // A scene the one input does not reach (its parts all played) is played with no input, not its own NAME.input.
       const file1 = !parts && existsSync(nextInput) ? readFileSync(nextInput, 'utf8') : undefined, cut = file1 === undefined ? undefined : segments(file1), own = parts ? seg?.text : Array.isArray(cut) ? cut[0].text : file1;
       const opts = { input: own, file: next, inputFile: parts ? a.inputFile : nextInput, mods: m, kept: r.kept };
-      r = run(t, { ...opts, ticks: until(t, own) ?? a.ticks, each: watching });
+      // One input that comes back to a scene (Enter on the end screen begins anew) mostly goes on there for a key or two: what the
+      // scene asks for later is about its first visit, and was judged there.
+      const back = !!parts && path.includes(basename(next)) && !(seg && splitInput(seg.text).expects.length), upTo = back ? longest(own ?? '', '') - PATIENCE : 0;
+      r = run(t, { ...opts, ticks: back && !parts!.length ? a.ticks ?? upTo + 1 : until(t, own) ?? a.ticks, each: watching });
+      if (back) {
+        const now = r.expects.filter((e) => e.ok || e.by <= upTo), left = r.expects.length - now.length;
+        if (left) out.push(`note: ${basename(next)} is played again, to tick ${r.world.tick}: ${left} of its expects ask${left === 1 ? 's' : ''} for what comes later and ${left === 1 ? 'is' : 'are'} judged on the first visit only`);
+        r = { ...r, expects: now, ok: now.every((e) => e.ok) };
+      }
       report(r, next, [t, opts]);
       path.push(basename(next));
     }

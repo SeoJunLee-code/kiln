@@ -51,10 +51,9 @@ export function back(text: string, file: string, handed = ''): string {
   return was ? [...text.split(/\r?\n/).filter((l) => /^use\s/.test(l)), ...was.map((l) => l.slice(1))].join('\n') + '\n' : text;
 }
 
-/** Put `lines` (component lines) on the entity `name`: those named in `want`, or all of them. */
+/** Put `lines` (component lines) on the entity `name`: those named in `want` (it is there: `arrive`), or all of them. */
 function put(w: World, name: string, lines: string[], want?: string[]): void {
-  const id = w.ids.get(name) ?? (want ? undefined : w.born(name));
-  if (id === undefined) return;
+  const id = w.ids.get(name) ?? w.born(name);
   const ok = lines.filter((l) => { const c = l.trim().split(' ')[0]; return registry.has(c) && c !== 'tiles' && (!want || want.includes(c)); });
   const from = parseScene(`entity ${name}\n${ok.join('\n')}`, 'kept').world;
   if (!want) for (const m of w.comps.values()) m.delete(id);
@@ -67,7 +66,7 @@ function put(w: World, name: string, lines: string[], want?: string[]): void {
  */
 export function arrive(w: World, handed = ''): void {
   for (const [name, lines] of blocks(handed, 'save')) {
-    const id = w.ids.get(name), s = id === undefined ? undefined : w.get(id, 'save');
+    const s = w.get(w.ids.get(name)!, 'save');
     if (s) put(w, name, lines, String(s.what).split(','));
   }
   for (const [name, lines] of blocks(handed, 'global')) put(w, name, lines);
@@ -79,12 +78,7 @@ export function write(w: World, from: number, store: Store): boolean {
   for (const id of w.query('save')) {
     const s = w.get(id, 'save')!;
     if (!w.events.slice(from).some((e) => e.name === s.on)) continue;
-    const lines: string[] = [];
-    for (const n of String(s.what).split(',')) {
-      const def = registry.get(n), c = w.get(id, n);
-      if (def && c && n !== 'tiles') lines.push(compLine(def, c));
-    }
-    store.set(w.names[id]!, lines.join('\n'));
+    store.set(w.names[id]!, String(s.what).split(',').flatMap((n) => { const def = registry.get(n), c = w.get(id, n); return def && c && n !== 'tiles' ? compLine(def, c) : []; }).join('\n'));
     any = true;
   }
   return any;
