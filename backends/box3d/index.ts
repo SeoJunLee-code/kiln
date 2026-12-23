@@ -361,6 +361,8 @@ function wrap(st: State): BackendWorld {
     },
     mass(key: number): number { return M._k3_body_mass(h(key)); },
     step(): void {
+      const fix = (globalThis as unknown as { k3fix?: number }).k3fix;
+      if (fix) { if (lab.n !== fix || st.threads !== fix) st.threads = hand(world, fix); M._k3_world_step(world, st.dt, SUBSTEPS); return; }
       const big = slots.size >= PAR_MIN;
       // (A big world that was calm goes back to as many when it is busy again. Where big worlds are not timed there is no mean to ask.)
       if (big && !st.tries.whole && THREADS > 1 && (TRY < 1 || st.tries.mean >= BUSY)) { st.threads = hand(world, first); st.tries = { ...untried(), whole: true }; }

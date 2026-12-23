@@ -1,1 +1,1 @@
---arms plain:1,plain:0,diag:0,nap:0,napdiag:0,diag:1 --rounds 4
+--arms plain:0:1,plain:0:2,plain:0:3,nap:0:3,plain:0,diag:0:3 --rounds 6

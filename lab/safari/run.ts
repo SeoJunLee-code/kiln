@@ -19,7 +19,8 @@ const ask = (method: string, path: string, body?: unknown): Promise<any> => new 
   });
   q.on('error', no).on('timeout', () => q.destroy(new Error('no answer'))); q.end(text);
 });
-async function measure(ticks: number, file: string, cores: number): Promise<object> {
+async function measure(ticks: number, file: string, cores: number, fix: number): Promise<object> {
+  (globalThis as any).k3fix = fix;
   if (cores) Object.defineProperty(navigator, 'hardwareConcurrency', { value: cores });
   const from = (f: string): Promise<any> => import(new URL(`./engine/${f}`, location.href).href);
   const [{ parseScene }, { hash, step }, { loadBackend }] = await Promise.all([from('src/scene.js'), from('src/sim.js'), from('src/physics.js')]);
@@ -29,7 +30,7 @@ async function measure(ticks: number, file: string, cores: number): Promise<obje
   const tick = (): void => { const t = performance.now(); n.push(lab.n); step(w); ms.push(+(performance.now() - t).toFixed(1)); at.push(performance.timeOrigin + t); };
   tick();
   const asked = performance.now();
-  while (b.READY < Math.min(1, b.THREADS - 1) && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
+  while (b.READY < (fix ? fix - 1 : Math.min(1, b.THREADS - 1)) && performance.now() - asked < 5000) await new Promise((r) => setTimeout(r, 10));
   for (let i = 2; i <= ticks; i++) { tick(); await new Promise((r) => setTimeout(r)); }
   const gaps: number[][] = [];
   if (lab.M._k3_gaps) { const p = lab.M._k3_gaps() >> 3, f = new Float64Array(lab.M.HEAPU8.buffer), c = f[lab.M._k3_scratch() >> 3]; for (let i = 0; i < c; i++) gaps.push([...f.slice(p + 5 * i, p + 5 * i + 5)]); }
@@ -69,14 +70,17 @@ const all: Record<string, number[][]> = {};
 let bad = 0;
 try {
   for (let r = 0; r < ROUNDS; r++) for (const arm of r % 2 ? [...ARMS].reverse() : ARMS) {
-    const [b, c] = arm.split(':'), before = cpu(), t0 = Date.now();
-    const got = JSON.parse(await inPage(`${sites[b].url}blank.html`, `(${measure})(...${JSON.stringify([TICKS, 'pile3d.kiln', Number(c)])}).then(JSON.stringify, (e) => JSON.stringify({ error: String(e && e.stack || e) }))`));
+    const [b, c, f] = arm.split(':'), before = cpu(), t0 = Date.now();
+    const got = JSON.parse(await inPage(`${sites[b].url}blank.html`, `(${measure})(...${JSON.stringify([TICKS, 'pile3d.kiln', Number(c), Number(f ?? 0)])}).then(JSON.stringify, (e) => JSON.stringify({ error: String(e && e.stack || e) }))`));
     if (got.error) { bad++; console.log(`BAD ${arm} ${got.error}`); continue; }
     const wall = (Date.now() - t0) / 1000, others = [...cpu()].map(([k, v]) => [k, v - (before.get(k) ?? 0)] as const).filter(([, v]) => v > 0.15).sort((x, y) => y[1] - x[1]).slice(0, 8);
     const ms = got.ms as number[], s = ms.slice(1).sort((x, y) => x - y), at = (q: number): number => s[Math.min(s.length - 1, Math.floor(q * s.length))];
     if (got.hash !== want) bad++;
     (all[arm] ??= []).push([at(0.5), at(0.95), at(0.99), at(1)]);
     console.log(`${got.hash === want ? 'ok ' : 'BAD'} ${r} ${arm} threads ${got.threads} ready ${got.ready} p50 ${at(0.5)} p95 ${at(0.95)} p99 ${at(0.99)} max ${at(1)} napped ${got.napped} | ${wall.toFixed(1)} s, cpu s: ${others.map(([k, v]) => `${k.split(' ').slice(1).join(' ')} ${v.toFixed(1)}`).join(', ')}`);
+    console.log(`    raw ${arm} ${r} ${JSON.stringify(ms)}`);
+    if (got.gaps.length) for (const th of [0, 1, 2]) { const g = (got.gaps as number[][]).filter((x) => x[0] === th && x[1] !== 9 && x[1] !== 3 && x[1] !== 4 && x[1] !== 10 && x[1] !== 7 && x[1] !== 5).map((x) => x[4] - x[3]).filter((x) => x > 4); console.log(`    T${th} stopped in a piece, over 4 ms: ${g.map((x) => x.toFixed(0)).join(' ')}`); }
+    if (got.gaps.length) console.log(`    over 20 ms: ${(got.gaps as number[][]).filter((x) => x[4] - x[3] > 20).map((x) => `T${x[0]} ${TAG[x[1]]}>${TAG[x[2]]} ${(x[4] - x[3]).toFixed(0)} at tick ${got.at.findIndex((a: number) => a > x[3])}`).join('; ')}`);
     // Ticks far over the ones around them, and what was not running then.
     for (let i = 1; i < ms.length; i++) {
       const near = ms.slice(Math.max(1, i - 8), i + 9).sort((x, y) => x - y), mid = near[near.length >> 1];
