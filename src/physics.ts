@@ -239,8 +239,8 @@ export interface Link {
 }
 /**
  * The names and #tags some `pass` lists (`refs`), and the groups the backend's bodies are in by them: what of a body is listed,
- * NAME, #TAG or NAME#TAG (`groups`; group 0 is '', nothing). Neither ever shrinks, so that a body's group
- * stays what it is. `of`: the filter of each body that was given one, and of each tile map. All of it is saved but `stamp`.
+ * NAME, #TAG or NAME#TAG (`groups`; group 0 is '', nothing). Both only grow, so that a body's group stays
+ * what it is, until the backend has no number left: then they are made again of what is there. `of`: the filter of each body that was given one, and of each tile map. All of it is saved but `stamp`.
  */
 export interface Passes { refs: Set<string>; groups: string[]; of: Map<number, Lets>; stamp: unknown[] }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
