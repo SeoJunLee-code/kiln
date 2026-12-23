@@ -31,10 +31,46 @@ index e7b7139..9efedd4 100644
  {
  	b2SolverSet* set = b2Array_Get( world->solverSets, body->setIndex );
 diff --git a/src/contact_solver.c b/src/contact_solver.c
-index 254ee87..868d9fb 100644
+index 254ee87..bddcab3 100644
 --- a/src/contact_solver.c
 +++ b/src/contact_solver.c
-@@ -286,7 +286,6 @@ void b2PushContacts_Overflow( b2StepContext* context )
+@@ -235,24 +235,23 @@ void b2WarmStartContacts_Overflow( b2StepContext* context )
+ 		b2Vec2 tangent = b2RightPerp( constraint->normal );
+ 		int pointCount = constraint->pointCount;
+ 
++		// Kiln (kb/box2d.patch): both points together, see b2WarmStartContacts_Wide
++		b2Vec2 P = b2Vec2_zero;
++		float angularA = 0.0f, angularB = 0.0f;
+ 		for ( int j = 0; j < pointCount; ++j )
+ 		{
+ 			b2ContactConstraintPoint* cp = constraint->points + j;
+-
+-			// fixed anchors
+-			b2Vec2 rA = cp->anchorA;
+-			b2Vec2 rB = cp->anchorB;
+-
+-			b2Vec2 P = b2Add( b2MulSV( cp->normalImpulse, normal ), b2MulSV( cp->tangentImpulse, tangent ) );
+-
++			b2Vec2 p = b2Add( b2MulSV( cp->normalImpulse, normal ), b2MulSV( cp->tangentImpulse, tangent ) );
+ 			cp->totalNormalImpulse += cp->normalImpulse;
+-
+-			wA -= iA * b2Cross( rA, P );
+-			vA = b2MulAdd( vA, -mA, P );
+-			wB += iB * b2Cross( rB, P );
+-			vB = b2MulAdd( vB, mB, P );
++			P = b2Add( P, p );
++			angularA += b2Cross( cp->anchorA, p );
++			angularB += b2Cross( cp->anchorB, p );
+ 		}
+ 
++		vA = b2MulAdd( vA, -mA, P );
++		vB = b2MulAdd( vB, mB, P );
++		wA -= iA * angularA;
++		wB += iB * angularB;
+ 		wA -= iA * constraint->rollingImpulse;
+ 		wB += iB * constraint->rollingImpulse;
+ 
+@@ -286,7 +285,6 @@ void b2PushContacts_Overflow( b2StepContext* context )
  	b2BodyState* states = awakeSet->bodyStates.data;
  
  	float inv_h = context->inv_h;
@@ -42,7 +78,7 @@ index 254ee87..868d9fb 100644
  
  	// This is a dummy body to represent a static body since static bodies don't have a solver body.
  	b2BodyState dummyState = b2_identityBodyState;
-@@ -314,6 +313,10 @@ void b2PushContacts_Overflow( b2StepContext* context )
+@@ -314,18 +312,17 @@ void b2PushContacts_Overflow( b2StepContext* context )
  
  		b2Vec2 dp = b2Sub( stateB->deltaPosition, stateA->deltaPosition );
  
@@ -53,17 +89,341 @@ index 254ee87..868d9fb 100644
  		b2Vec2 normal = constraint->normal;
  		b2Softness softness = constraint->softness;
  		int pointCount = constraint->pointCount;
-@@ -352,7 +355,8 @@ void b2PushContacts_Overflow( b2StepContext* context )
+ 
+ 		float vnc = b2Dot( b2Sub( vB, vA ), normal );
+ 
+-		float rnA[2], rnB[2];
+-		float impulses[2] = { 0.0f, 0.0f };
+-		float normalImpulse = 0.0f;
+-		float angularA = 0.0f;
+-		float angularB = 0.0f;
+-
++		float rnA[2], rnB[2], vn[2], bias[2], massScale[2], held[2], first[2];
+ 		for ( int j = 0; j < pointCount; ++j )
+ 		{
+ 			b2ContactConstraintPoint* cp = constraint->points + j;
+@@ -339,43 +336,46 @@ void b2PushContacts_Overflow( b2StepContext* context )
+ 			b2Vec2 ds = b2Add( dp, b2Sub( b2RotateVector( dqB, rB ), b2RotateVector( dqA, rA ) ) );
+ 			float s = cp->baseSeparation + b2Dot( ds, normal );
+ 
+-			float velocityBias;
+-			float massScale;
+-			float impulseScale;
+ 			if ( s > 0.0f )
+ 			{
+ 				// speculative bias is positive
+-				velocityBias = s * inv_h;
+-				massScale = 1.0f;
+-				impulseScale = 0.0f;
++				bias[j] = s * inv_h;
++				massScale[j] = 1.0f;
++				held[j] = 0.0f;
+ 			}
  			else
  			{
  				// overlap bias is negative
 -				velocityBias = b2MaxFloat( softness.massScale * softness.biasRate * s, -contactSpeed );
-+				velocityBias =
+-				massScale = softness.massScale;
+-				impulseScale = softness.impulseScale;
++				bias[j] =
 +					b2MaxFloat( softness.massScale * softness.biasRate * s, -b2MinFloat( contactSpeed, b2MaxFloat( shallow, -contactSpeed * s ) ) );
- 				massScale = softness.massScale;
- 				impulseScale = softness.impulseScale;
++				massScale[j] = softness.massScale;
++				held[j] = softness.impulseScale * cp->normalImpulse;
  			}
-@@ -778,17 +782,17 @@ void b2WarmStartContacts_Wide( b2SolverBlock block, b2StepContext* context )
+ 
+ 			rnA[j] = b2Cross( rA, normal );
+ 			rnB[j] = b2Cross( rB, normal );
+ 
+ 			// Relative normal velocity at contact.
+-			float vn = vnc + wB * rnB[j] - wA * rnA[j];
+-			for ( int k = 0; k < j; ++k )
++			vn[j] = vnc + ( wB * rnB[j] - wA * rnA[j] );
++			first[j] = b2MaxFloat( -cp->normalMass * ( massScale[j] * vn[j] + bias[j] ) - held[j], -cp->normalImpulse );
++		}
++
++		// Kiln (kb/box2d.patch): the mean of both orders, see b2MeanW
++		float k21 = pointCount == 2 ? mA + mB + ( iA * ( rnA[0] * rnA[1] ) + iB * ( rnB[0] * rnB[1] ) ) : 0.0f;
++		float normalImpulse = 0.0f;
++		float angularA = 0.0f;
++		float angularB = 0.0f;
++		for ( int j = 0; j < pointCount; ++j )
++		{
++			b2ContactConstraintPoint* cp = constraint->points + j;
++			float impulse = first[j];
++			if ( pointCount == 2 )
+ 			{
+-				// Point 2 only depends on the impulse from point 1.
+-				vn += ( mA + mB + iA * rnA[k] * rnA[j] + iB * rnB[k] * rnB[j] ) * impulses[k];
++				float second = b2MaxFloat( -cp->normalMass * ( massScale[j] * ( vn[j] + k21 * first[1 - j] ) + bias[j] ) - held[j], -cp->normalImpulse );
++				impulse = 0.5f * ( impulse + second );
+ 			}
+-
+-			float impulse = b2MaxFloat( -cp->normalMass * ( massScale * vn + velocityBias ) - impulseScale * cp->normalImpulse,
+-										-cp->normalImpulse );
+ 			cp->normalImpulse += impulse;
+ 			cp->totalNormalImpulse += impulse;
+-
+-			impulses[j] = impulse;
+-
+-			// These accumulators are not used until the loop is done.
+ 			normalImpulse += impulse;
+ 			angularA += impulse * rnA[j];
+ 			angularB += impulse * rnB[j];
+@@ -472,6 +472,7 @@ void b2SolveContacts_Overflow( b2StepContext* context )
+ 			rtB[j] = b2Cross( cp->anchorB, tangent );
+ 		}
+ 
++		float bias[2], firsts[2], vns[2];
+ 		for ( int j = 0; j < pointCount; ++j )
+ 		{
+ 			b2ContactConstraintPoint* cp = constraint->points + j;
+@@ -486,17 +487,24 @@ void b2SolveContacts_Overflow( b2StepContext* context )
+ 			float s = cp->baseSeparation + b2Dot( ds, normal );
+ 
+ 			// Speculative bias, zero when overlapped.
+-			float velocityBias = s > 0.0f ? s * inv_h : 0.0f;
++			bias[j] = s > 0.0f ? s * inv_h : 0.0f;
+ 
+ 			// Relative normal velocity at contact.
+-			float vn = vnc + wB * rnB[j] - wA * rnA[j];
+-			for ( int k = 0; k < j; ++k )
++			vns[j] = vnc + ( wB * rnB[j] - wA * rnA[j] );
++			firsts[j] = b2MaxFloat( -cp->normalMass * ( vns[j] + bias[j] ), -cp->normalImpulse );
++		}
++
++		// Kiln (kb/box2d.patch): the mean of both orders, see b2MeanW
++		float k21 = pointCount == 2 ? mA + mB + ( iA * ( rnA[0] * rnA[1] ) + iB * ( rnB[0] * rnB[1] ) ) : 0.0f;
++		for ( int j = 0; j < pointCount; ++j )
++		{
++			b2ContactConstraintPoint* cp = constraint->points + j;
++			float impulse = firsts[j];
++			if ( pointCount == 2 )
+ 			{
+-				// This allows getting point 2 normal velocity with only one dependency.
+-				vn += ( mA + mB + iA * rnA[k] * rnA[j] + iB * rnB[k] * rnB[j] ) * normalImpulses[k];
++				float second = b2MaxFloat( -cp->normalMass * ( vns[j] + k21 * firsts[1 - j] + bias[j] ), -cp->normalImpulse );
++				impulse = 0.5f * ( impulse + second );
+ 			}
+-
+-			float impulse = b2MaxFloat( -cp->normalMass * ( vn + velocityBias ), -cp->normalImpulse );
+ 			cp->normalImpulse += impulse;
+ 			cp->totalNormalImpulse += impulse;
+ 			normalImpulses[j] = impulse;
+@@ -508,11 +516,12 @@ void b2SolveContacts_Overflow( b2StepContext* context )
+ 		// Rolling resistance
+ 		float rollingImpulse;
+ 		{
+-			float Cdot = wB - wA;
++			float spun = 0.0f;
+ 			for ( int j = 0; j < pointCount; ++j )
+ 			{
+-				Cdot += ( iA * rnA[j] + iB * rnB[j] ) * normalImpulses[j];
++				spun += ( iA * rnA[j] + iB * rnB[j] ) * normalImpulses[j];
+ 			}
++			float Cdot = wB - wA + spun;
+ 
+ 			float lambda = constraint->rollingImpulse;
+ 			float maxLambda = constraint->rollingResistance * totalNormalImpulse;
+@@ -521,33 +530,43 @@ void b2SolveContacts_Overflow( b2StepContext* context )
+ 		}
+ 
+ 		// Friction
++		float vts[2], limits[2];
+ 		for ( int j = 0; j < pointCount; ++j )
+ 		{
+ 			b2ContactConstraintPoint* cp = constraint->points + j;
+ 
+ 			// relative tangent velocity at contact
+-			float vt = vtc + wB * rtB[j] - wA * rtA[j] + ( iA * rtA[j] + iB * rtB[j] ) * rollingImpulse;
++			float pushed = 0.0f;
+ 			for ( int k = 0; k < pointCount; ++k )
+ 			{
+-				vt += ( iA * rtA[j] * rnA[k] + iB * rtB[j] * rnB[k] ) * normalImpulses[k];
++				pushed += ( iA * rtA[j] * rnA[k] + iB * rtB[j] * rnB[k] ) * normalImpulses[k];
+ 			}
++			vts[j] = vtc + ( wB * rtB[j] - wA * rtA[j] ) + ( iA * rtA[j] + iB * rtB[j] ) * rollingImpulse + pushed;
+ 
+-			for ( int k = 0; k < j; ++k )
++			// clamp the accumulated force
++			limits[j] = friction * cp->normalImpulse;
++			firsts[j] = b2ClampFloat( -cp->tangentMass * vts[j], -limits[j] - cp->tangentImpulse, limits[j] - cp->tangentImpulse );
++		}
++
++		float k43 = pointCount == 2 ? mA + mB + ( iA * ( rtA[0] * rtA[1] ) + iB * ( rtB[0] * rtB[1] ) ) : 0.0f;
++		for ( int j = 0; j < pointCount; ++j )
++		{
++			b2ContactConstraintPoint* cp = constraint->points + j;
++			float impulse = firsts[j];
++			if ( pointCount == 2 )
+ 			{
+-				vt += ( mA + mB + iA * rtA[k] * rtA[j] + iB * rtB[k] * rtB[j] ) * tangentImpulses[k];
++				float second = b2ClampFloat( -cp->tangentMass * ( vts[j] + k43 * firsts[1 - j] ), -limits[j] - cp->tangentImpulse,
++											 limits[j] - cp->tangentImpulse );
++				impulse = 0.5f * ( impulse + second );
+ 			}
+-
+-			// clamp the accumulated force
+-			float maxFriction = friction * cp->normalImpulse;
+-			float impulse = b2ClampFloat( -cp->tangentMass * vt, -maxFriction - cp->tangentImpulse, maxFriction - cp->tangentImpulse );
+ 			cp->tangentImpulse += impulse;
+ 			tangentImpulses[j] = impulse;
+ 		}
+ 
+ 		float normalImpulse = 0.0f;
+ 		float tangentImpulse = 0.0f;
+-		float angularA = rollingImpulse;
+-		float angularB = rollingImpulse;
++		float angularA = 0.0f;
++		float angularB = 0.0f;
+ 		for ( int j = 0; j < pointCount; ++j )
+ 		{
+ 			normalImpulse += normalImpulses[j];
+@@ -558,9 +577,9 @@ void b2SolveContacts_Overflow( b2StepContext* context )
+ 
+ 		b2Vec2 P = b2Add( b2MulSV( normalImpulse, normal ), b2MulSV( tangentImpulse, tangent ) );
+ 		vA = b2MulSub( vA, mA, P );
+-		wA -= iA * angularA;
++		wA -= iA * ( angularA + rollingImpulse );
+ 		vB = b2MulAdd( vB, mB, P );
+-		wB += iB * angularB;
++		wB += iB * ( angularB + rollingImpulse );
+ 
+ 		if ( stateA->flags & b2_dynamicFlag )
+ 		{
+@@ -578,6 +597,19 @@ void b2SolveContacts_Overflow( b2StepContext* context )
+ 	b2TracyCZoneEnd( solve_contact );
+ }
+ 
++// Kiln (kb/box2d.patch): what a point that would push `impulse` more may push, see b2BounceW
++static float b2Bounce( float impulse, const b2ContactConstraintPoint* cp, float vn, float restitution, float compression, bool armed, float* approach )
++{
++	*approach = b2MinFloat( b2MaxFloat( -cp->normalMass * vn, 0.0f ), b2MaxFloat( impulse, 0.0f ) );
++	if ( armed )
++	{
++		// Poisson kinetic restitution guarantees no energy gain.
++		float allowance = restitution * ( compression + *approach ) - cp->restitutionImpulse;
++		impulse = b2MinFloat( impulse, *approach + b2MaxFloat( allowance, 0.0f ) );
++	}
++	return impulse;
++}
++
+ void b2ApplyRestitution_Overflow( b2StepContext* context )
+ {
+ 	b2TracyCZoneNC( restitution_overflow, "Restitution Overflow", b2_colorViolet, true );
+@@ -628,6 +660,8 @@ void b2ApplyRestitution_Overflow( b2StepContext* context )
+ 		float restitution = constraint->restitution;
+ 		int pointCount = constraint->pointCount;
+ 
++		float rnA[2], rnB[2], vn[2], bias[2], compression[2], impulses[2];
++		bool armed[2];
+ 		for ( int j = 0; j < pointCount; ++j )
+ 		{
+ 			b2ContactConstraintPoint* cp = constraint->points + j;
+@@ -636,52 +670,75 @@ void b2ApplyRestitution_Overflow( b2StepContext* context )
+ 			b2Vec2 rB = cp->anchorB;
+ 
+ 			// The total normal impulse is 0 for speculative points.
+-			float compressionImpulse = cp->totalNormalImpulse - cp->restitutionImpulse;
+-			bool armed = restitution > 0.0f && cp->relativeVelocity < -threshold && compressionImpulse > 0.0f;
++			compression[j] = cp->totalNormalImpulse - cp->restitutionImpulse;
++			armed[j] = restitution > 0.0f && cp->relativeVelocity < -threshold && compression[j] > 0.0f;
+ 
+-			float velocityBias;
+-			if ( armed )
++			if ( armed[j] )
+ 			{
+-				velocityBias = restitution * cp->relativeVelocity;
++				bias[j] = restitution * cp->relativeVelocity;
+ 			}
+ 			else
+ 			{
+ 				b2Vec2 ds = b2Add( dp, b2Sub( b2RotateVector( dqB, rB ), b2RotateVector( dqA, rA ) ) );
+ 				float s = cp->baseSeparation + b2Dot( ds, normal );
+ 
+-				velocityBias = s > 0.0f ? s * inv_h : 0.0f;
++				bias[j] = s > 0.0f ? s * inv_h : 0.0f;
+ 			}
+ 
+-			b2Vec2 vrA = b2Add( vA, b2CrossSV( wA, rA ) );
+-			b2Vec2 vrB = b2Add( vB, b2CrossSV( wB, rB ) );
+-			float vn = b2Dot( b2Sub( vrB, vrA ), normal );
+-
+-			float impulse = -cp->normalMass * ( vn + velocityBias );
+-
+-			float newImpulse = b2MaxFloat( cp->normalImpulse + impulse, 0.0f );
+-			impulse = newImpulse - cp->normalImpulse;
+-
+-			float approachImpulse = b2MinFloat( b2MaxFloat( -cp->normalMass * vn, 0.0f ), b2MaxFloat( impulse, 0.0f ) );
++			rnA[j] = b2Cross( rA, normal );
++			rnB[j] = b2Cross( rB, normal );
++			vn[j] = b2Dot( b2Sub( vB, vA ), normal ) + ( wB * rnB[j] - wA * rnA[j] );
++			impulses[j] = b2MaxFloat( -cp->normalMass * ( vn[j] + bias[j] ), -cp->normalImpulse );
++		}
+ 
+-			if ( armed )
++		// Kiln (kb/box2d.patch): both points at once where that can be done and neither would pull, else the mean of both orders (see b2MeanW).
++		if ( pointCount == 2 )
++		{
++			b2ContactConstraintPoint* cp1 = constraint->points + 0;
++			b2ContactConstraintPoint* cp2 = constraint->points + 1;
++			float k11 = mA + mB + ( iA * ( rnA[0] * rnA[0] ) + iB * ( rnB[0] * rnB[0] ) );
++			float k22 = mA + mB + ( iA * ( rnA[1] * rnA[1] ) + iB * ( rnB[1] * rnB[1] ) );
++			float k21 = mA + mB + ( iA * ( rnA[0] * rnA[1] ) + iB * ( rnB[0] * rnB[1] ) );
++			float det = k11 * k22 - k21 * k21;
++			bool apart = 1000.0f * det > k11 * k22;
++			float b1 = vn[0] + bias[0], b2 = vn[1] + bias[1];
++			float invDet = 1.0f / ( apart ? det : 1.0f );
++			float both1 = invDet * ( k21 * b2 - k22 * b1 );
++			float both2 = invDet * ( k21 * b1 - k11 * b2 );
++			if ( apart && cp1->normalImpulse + both1 > 0.0f && cp2->normalImpulse + both2 > 0.0f )
+ 			{
+-				// Poisson kinetic restitution guarantees no energy gain.
+-				float allowance = restitution * ( compressionImpulse + approachImpulse ) - cp->restitutionImpulse;
+-				impulse = b2MinFloat( impulse, approachImpulse + b2MaxFloat( allowance, 0.0f ) );
++				impulses[0] = both1;
++				impulses[1] = both2;
+ 			}
++			else
++			{
++				float second1 = b2MaxFloat( -cp1->normalMass * ( vn[0] + k21 * impulses[1] + bias[0] ), -cp1->normalImpulse );
++				float second2 = b2MaxFloat( -cp2->normalMass * ( vn[1] + k21 * impulses[0] + bias[1] ), -cp2->normalImpulse );
++				impulses[0] = 0.5f * ( impulses[0] + second1 );
++				impulses[1] = 0.5f * ( impulses[1] + second2 );
++			}
++		}
+ 
++		float normalImpulse = 0.0f, angularA = 0.0f, angularB = 0.0f;
++		for ( int j = 0; j < pointCount; ++j )
++		{
++			b2ContactConstraintPoint* cp = constraint->points + j;
++			float approach;
++			float impulse = b2Bounce( impulses[j], cp, vn[j], restitution, compression[j], armed[j], &approach );
+ 			cp->normalImpulse += impulse;
+-			cp->restitutionImpulse += impulse - approachImpulse;
++			cp->restitutionImpulse += impulse - approach;
+ 			cp->totalNormalImpulse += impulse;
+-
+-			b2Vec2 P = b2MulSV( impulse, normal );
+-			vA = b2MulSub( vA, mA, P );
+-			wA -= iA * b2Cross( rA, P );
+-
+-			vB = b2MulAdd( vB, mB, P );
+-			wB += iB * b2Cross( rB, P );
++			normalImpulse += impulse;
++			angularA += impulse * rnA[j];
++			angularB += impulse * rnB[j];
+ 		}
+ 
++		b2Vec2 P = b2MulSV( normalImpulse, normal );
++		vA = b2MulSub( vA, mA, P );
++		wA -= iA * angularA;
++		vB = b2MulAdd( vB, mB, P );
++		wB += iB * angularB;
++
+ 		if ( stateA->flags & b2_dynamicFlag )
+ 		{
+ 			stateA->linearVelocity = vA;
+@@ -778,17 +835,17 @@ void b2WarmStartContacts_Wide( b2SolverBlock block, b2StepContext* context )
  	b2WarmStartContacts_WideW4( block, context );
  }
  
@@ -115,20 +475,105 @@ index 6d034dc..9a55ac5 100644
  void b2ApplyRestitution_WideW8( b2SolverBlock block, b2StepContext* context );
  void b2StoreImpulses_WideW8( b2SolverBlock block, b2StepContext* context, int workerIndex );
 diff --git a/src/contact_solver_wide.inl b/src/contact_solver_wide.inl
-index a03a71b..f284583 100644
+index a03a71b..ab61743 100644
 --- a/src/contact_solver_wide.inl
 +++ b/src/contact_solver_wide.inl
-@@ -1738,15 +1738,19 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
+@@ -1689,44 +1689,24 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
+ 		b2BodyStateW bA = b2GatherVelocities( states, c->indexA );
+ 		b2BodyStateW bB = b2GatherVelocities( states, c->indexB );
+ 
++		// Kiln (kb/box2d.patch): both points together, so that a scene and its mirror image round alike.
+ 		b2FloatW tangentX = c->normal.Y;
+ 		b2FloatW tangentY = b2SubW( b2ZeroW(), c->normal.X );
+-
+-		{
+-			// fixed anchors
+-			b2Vec2W rA = c->anchorA1;
+-			b2Vec2W rB = c->anchorB1;
+-
+-			b2Vec2W P;
+-			P.X = b2AddW( b2MulW( c->normalImpulse1, c->normal.X ), b2MulW( c->tangentImpulse1, tangentX ) );
+-			P.Y = b2AddW( b2MulW( c->normalImpulse1, c->normal.Y ), b2MulW( c->tangentImpulse1, tangentY ) );
+-			bA.w = b2MulSubW( bA.w, c->invIA, b2CrossW( rA, P ) );
+-			bA.v.X = b2MulSubW( bA.v.X, c->invMassA, P.X );
+-			bA.v.Y = b2MulSubW( bA.v.Y, c->invMassA, P.Y );
+-			bB.w = b2MulAddW( bB.w, c->invIB, b2CrossW( rB, P ) );
+-			bB.v.X = b2MulAddW( bB.v.X, c->invMassB, P.X );
+-			bB.v.Y = b2MulAddW( bB.v.Y, c->invMassB, P.Y );
+-
+-			c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, c->normalImpulse1 );
+-		}
+-
+-		{
+-			// fixed anchors
+-			b2Vec2W rA = c->anchorA2;
+-			b2Vec2W rB = c->anchorB2;
+-
+-			b2Vec2W P;
+-			P.X = b2AddW( b2MulW( c->normalImpulse2, c->normal.X ), b2MulW( c->tangentImpulse2, tangentX ) );
+-			P.Y = b2AddW( b2MulW( c->normalImpulse2, c->normal.Y ), b2MulW( c->tangentImpulse2, tangentY ) );
+-			bA.w = b2MulSubW( bA.w, c->invIA, b2CrossW( rA, P ) );
+-			bA.v.X = b2MulSubW( bA.v.X, c->invMassA, P.X );
+-			bA.v.Y = b2MulSubW( bA.v.Y, c->invMassA, P.Y );
+-			bB.w = b2MulAddW( bB.w, c->invIB, b2CrossW( rB, P ) );
+-			bB.v.X = b2MulAddW( bB.v.X, c->invMassB, P.X );
+-			bB.v.Y = b2MulAddW( bB.v.Y, c->invMassB, P.Y );
+-
+-			c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, c->normalImpulse2 );
+-		}
++		b2Vec2W P1 = { b2AddW( b2MulW( c->normalImpulse1, c->normal.X ), b2MulW( c->tangentImpulse1, tangentX ) ),
++					   b2AddW( b2MulW( c->normalImpulse1, c->normal.Y ), b2MulW( c->tangentImpulse1, tangentY ) ) };
++		b2Vec2W P2 = { b2AddW( b2MulW( c->normalImpulse2, c->normal.X ), b2MulW( c->tangentImpulse2, tangentX ) ),
++					   b2AddW( b2MulW( c->normalImpulse2, c->normal.Y ), b2MulW( c->tangentImpulse2, tangentY ) ) };
++		b2Vec2W P = { b2AddW( P1.X, P2.X ), b2AddW( P1.Y, P2.Y ) };
++
++		bA.w = b2MulSubW( bA.w, c->invIA, b2AddW( b2CrossW( c->anchorA1, P1 ), b2CrossW( c->anchorA2, P2 ) ) );
++		bA.v.X = b2MulSubW( bA.v.X, c->invMassA, P.X );
++		bA.v.Y = b2MulSubW( bA.v.Y, c->invMassA, P.Y );
++		bB.w = b2MulAddW( bB.w, c->invIB, b2AddW( b2CrossW( c->anchorB1, P1 ), b2CrossW( c->anchorB2, P2 ) ) );
++		bB.v.X = b2MulAddW( bB.v.X, c->invMassB, P.X );
++		bB.v.Y = b2MulAddW( bB.v.Y, c->invMassB, P.Y );
++
++		c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, c->normalImpulse1 );
++		c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, c->normalImpulse2 );
+ 
+ 		bA.w = b2MulSubW( bA.w, c->invIA, c->rollingImpulse );
+ 		bB.w = b2MulAddW( bB.w, c->invIB, c->rollingImpulse );
+@@ -1738,15 +1718,44 @@ void B2_WIDE( b2WarmStartContacts_Wide )( b2SolverBlock block, b2StepContext* co
  	b2TracyCZoneEnd( warm_start_contact );
  }
  
 -void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context )
++// Kiln (kb/box2d.patch): the two points of a contact are solved one after the other, so the first of them took more of a blow than the second.
++// Which is first does not turn round in a mirror: a crate thrown left bounced 2.5 times as far as the same crate thrown right. Here the pair
++// is solved in both orders, and each point takes the mean of its two impulses (each order alone never adds energy, so nor does their mean).
++static inline __attribute__( ( always_inline ) ) b2FloatW b2MeanW( b2FloatW a, b2FloatW b )
+ {
+-	b2TracyCZoneNC( solve_contact, "Solve Contact", b2_colorAliceBlue, true );
++	return b2MulW( b2SplatW( 0.5f ), b2AddW( a, b ) );
++}
++
++// The impulse that brings `vn` to minus `bias`, of a point that has pushed `impulse` so far and never pulls.
++static inline __attribute__( ( always_inline ) ) b2FloatW b2NormalW( b2FloatW mass, b2FloatW vn, b2FloatW bias, b2FloatW impulse )
++{
++	return b2MaxW( b2NegW( b2MulW( mass, b2AddW( vn, bias ) ) ), b2NegW( impulse ) );
++}
+ 
++static inline __attribute__( ( always_inline ) ) b2FloatW b2FrictionW( b2FloatW mass, b2FloatW vt, b2FloatW limit, b2FloatW impulse )
++{
++	return b2MaxW( b2SubW( b2NegW( limit ), impulse ), b2MinW( b2NegW( b2MulW( mass, vt ) ), b2SubW( limit, impulse ) ) );
++}
++
++static inline __attribute__( ( always_inline ) ) b2FloatW b2SoftW( b2FloatW mass, b2FloatW massScale, b2FloatW vn, b2FloatW bias,
++																   b2FloatW held, b2FloatW impulse )
++{
++	return b2MaxW( b2NegW( b2AddW( b2MulW( mass, b2AddW( b2MulW( massScale, vn ), bias ) ), held ) ), b2NegW( impulse ) );
++}
++
 +// Kiln (kb/box2d.patch): `again` is the second or third push in one sub-step. Bodies do not move between them, so its bias is the first one's, kept in
 +// the restitution's impulses, which nothing uses until the restitution.
 +static inline __attribute__( ( always_inline ) ) void b2PushContactsW( b2SolverBlock block, b2StepContext* context, bool again )
- {
--	b2TracyCZoneNC( solve_contact, "Solve Contact", b2_colorAliceBlue, true );
--
++{
  	b2BodyState* states = context->states;
  	b2GraphColor* color = context->graph->colors + block.colorIndex;
  	b2ContactConstraintWide* constraints = color->wideConstraints;
@@ -142,7 +587,7 @@ index a03a71b..f284583 100644
  	b2FloatW oneW = b2SplatW( 1.0f );
  	b2FloatW zeroW = b2ZeroW();
  
-@@ -1768,11 +1772,21 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1768,11 +1777,21 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  		b2FloatW biasRate = b2BlendW( dynamicBiasRate, staticBiasRate, softMask );
  		b2FloatW massScale = b2BlendW( dynamicMassScale, staticMassScale, softMask );
  		b2FloatW impulseScale = b2BlendW( dynamicImpulseScale, staticImpulseScale, softMask );
@@ -164,7 +609,7 @@ index a03a71b..f284583 100644
  		{
  			// Moving anchors for current separation
  			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA1 );
-@@ -1791,16 +1805,25 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1791,16 +1810,25 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  			b2FloatW specBias = b2MulW( s, inv_h );
  
  			// Overlap bias - negative when overlapped
@@ -191,7 +636,7 @@ index a03a71b..f284583 100644
  		{
  			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA2 );
  			b2Vec2W rsB = b2RotateVectorW( bB.dq, c->anchorB2 );
-@@ -1810,8 +1833,9 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1810,8 +1838,9 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  
  			b2FloatW separated = b2GreaterThanW( s, zeroW );
  			b2FloatW specBias = b2MulW( s, inv_h );
@@ -202,7 +647,40 @@ index a03a71b..f284583 100644
  
  			massScale2 = b2BlendW( massScale, oneW, separated );
  			impulseScale2 = b2BlendW( impulseScale, zeroW, separated );
-@@ -1860,6 +1884,20 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+@@ -1823,23 +1852,22 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
+ 		b2FloatW rnB2 = b2CrossW( c->anchorB2, normal );
+ 
+ 		b2FloatW k21 = b2AddW( b2AddW( c->invMassA, c->invMassB ),
+-							   b2AddW( b2MulW( b2MulW( c->invIA, rnA1 ), rnA2 ), b2MulW( b2MulW( c->invIB, rnB1 ), rnB2 ) ) );
++							   b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB2 ) ) ) );
+ 
+ 		b2FloatW dn = b2DotW( b2SubVW( bB.v, bA.v ), normal );
+ 		b2FloatW vn1 = b2AddW( dn, b2SubW( b2MulW( bB.w, rnB1 ), b2MulW( bA.w, rnA1 ) ) );
+ 		b2FloatW vn2 = b2AddW( dn, b2SubW( b2MulW( bB.w, rnB2 ), b2MulW( bA.w, rnA2 ) ) );
+ 
+-		b2FloatW negImpulse1 = b2AddW( b2MulW( c->normalMass1, b2AddW( b2MulW( massScale1, vn1 ), velocityBias1 ) ),
+-									   b2MulW( impulseScale1, c->normalImpulse1 ) );
+-		b2FloatW impulse1 = b2MaxW( b2NegW( negImpulse1 ), b2NegW( c->normalImpulse1 ) );
++		b2FloatW held1 = b2MulW( impulseScale1, c->normalImpulse1 ), held2 = b2MulW( impulseScale2, c->normalImpulse2 );
++		b2FloatW first1 = b2SoftW( c->normalMass1, massScale1, vn1, velocityBias1, held1, c->normalImpulse1 );
++		b2FloatW first2 = b2SoftW( c->normalMass2, massScale2, vn2, velocityBias2, held2, c->normalImpulse2 );
++		b2FloatW second1 = b2SoftW( c->normalMass1, massScale1, b2MulAddW( vn1, k21, first2 ), velocityBias1, held1, c->normalImpulse1 );
++		b2FloatW second2 = b2SoftW( c->normalMass2, massScale2, b2MulAddW( vn2, k21, first1 ), velocityBias2, held2, c->normalImpulse2 );
++		b2FloatW impulse1 = b2MeanW( first1, second1 );
++		b2FloatW impulse2 = b2MeanW( first2, second2 );
++
+ 		c->normalImpulse1 = b2AddW( c->normalImpulse1, impulse1 );
+ 		c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, impulse1 );
+-
+-		vn2 = b2MulAddW( vn2, k21, impulse1 );
+-
+-		b2FloatW negImpulse2 = b2AddW( b2MulW( c->normalMass2, b2AddW( b2MulW( massScale2, vn2 ), velocityBias2 ) ),
+-									   b2MulW( impulseScale2, c->normalImpulse2 ) );
+-		b2FloatW impulse2 = b2MaxW( b2NegW( negImpulse2 ), b2NegW( c->normalImpulse2 ) );
+ 		c->normalImpulse2 = b2AddW( c->normalImpulse2, impulse2 );
+ 		c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, impulse2 );
+ 
+@@ -1860,6 +1888,20 @@ void B2_WIDE( b2PushContacts_Wide )( b2SolverBlock block, b2StepContext* context
  		b2ScatterBodies( states, c->indexA, &bA );
  		b2ScatterBodies( states, c->indexB, &bB );
  	}
@@ -223,22 +701,266 @@ index a03a71b..f284583 100644
  
  	b2TracyCZoneEnd( solve_contact );
  }
-@@ -1948,6 +1986,7 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
- 										  b2NegW( c->normalImpulse1 ) );
+@@ -1928,12 +1970,12 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 		b2FloatW wtB1 = b2MulW( c->invIB, rtB1 );
+ 
+ 		b2FloatW invMass = b2AddW( c->invMassA, c->invMassB );
+-		b2FloatW k21 = b2AddW( invMass, b2AddW( b2MulW( wnA1, rnA2 ), b2MulW( wnB1, rnB2 ) ) );
++		b2FloatW k21 = b2AddW( invMass, b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB2 ) ) ) );
+ 		b2FloatW k31 = b2AddW( b2MulW( wnA1, rtA1 ), b2MulW( wnB1, rtB1 ) );
+ 		b2FloatW k32 = b2AddW( b2MulW( wnA2, rtA1 ), b2MulW( wnB2, rtB1 ) );
+ 		b2FloatW k41 = b2AddW( b2MulW( wnA1, rtA2 ), b2MulW( wnB1, rtB2 ) );
+ 		b2FloatW k42 = b2AddW( b2MulW( wnA2, rtA2 ), b2MulW( wnB2, rtB2 ) );
+-		b2FloatW k43 = b2AddW( invMass, b2AddW( b2MulW( wtA1, rtA2 ), b2MulW( wtB1, rtB2 ) ) );
++		b2FloatW k43 = b2AddW( invMass, b2AddW( b2MulW( c->invIA, b2MulW( rtA1, rtA2 ) ), b2MulW( c->invIB, b2MulW( rtB1, rtB2 ) ) ) );
+ 
+ 		b2Vec2W dv = b2SubVW( bB.v, bA.v );
+ 		b2FloatW dn = b2DotW( dv, normal );
+@@ -1944,20 +1986,22 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 		b2FloatW vt1 = b2AddW( dt, b2SubW( b2MulW( bB.w, rtB1 ), b2MulW( bA.w, rtA1 ) ) );
+ 		b2FloatW vt2 = b2AddW( dt, b2SubW( b2MulW( bB.w, rtB2 ), b2MulW( bA.w, rtA2 ) ) );
+ 
+-		b2FloatW normalImpulse1 = b2MaxW( b2NegW( b2MulW( c->normalMass1, b2AddW( vn1, velocityBias1 ) ) ),
+-										  b2NegW( c->normalImpulse1 ) );
++		b2FloatW firstNormal1 = b2NormalW( c->normalMass1, vn1, velocityBias1, c->normalImpulse1 );
++		b2FloatW firstNormal2 = b2NormalW( c->normalMass2, vn2, velocityBias2, c->normalImpulse2 );
++		b2FloatW secondNormal1 = b2NormalW( c->normalMass1, b2MulAddW( vn1, k21, firstNormal2 ), velocityBias1, c->normalImpulse1 );
++		b2FloatW secondNormal2 = b2NormalW( c->normalMass2, b2MulAddW( vn2, k21, firstNormal1 ), velocityBias2, c->normalImpulse2 );
++		b2FloatW normalImpulse1 = b2MeanW( firstNormal1, secondNormal1 );
++		b2FloatW normalImpulse2 = b2MeanW( firstNormal2, secondNormal2 );
++
  		c->normalImpulse1 = b2AddW( c->normalImpulse1, normalImpulse1 );
  		c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, normalImpulse1 );
+-
+-		vn2 = b2MulAddW( vn2, k21, normalImpulse1 );
+-
+-		b2FloatW normalImpulse2 = b2MaxW( b2NegW( b2MulW( c->normalMass2, b2AddW( vn2, velocityBias2 ) ) ),
+-										  b2NegW( c->normalImpulse2 ) );
 +		c->restitutionImpulse1 = zeroW;
- 
- 		vn2 = b2MulAddW( vn2, k21, normalImpulse1 );
- 
-@@ -1955,6 +1994,7 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
- 										  b2NegW( c->normalImpulse2 ) );
  		c->normalImpulse2 = b2AddW( c->normalImpulse2, normalImpulse2 );
  		c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, normalImpulse2 );
 +		c->restitutionImpulse2 = zeroW;
  
- 		vt1 = b2MulAddW( b2MulAddW( vt1, k31, normalImpulse1 ), k32, normalImpulse2 );
- 		vt2 = b2MulAddW( b2MulAddW( vt2, k41, normalImpulse1 ), k42, normalImpulse2 );
+-		vt1 = b2MulAddW( b2MulAddW( vt1, k31, normalImpulse1 ), k32, normalImpulse2 );
+-		vt2 = b2MulAddW( b2MulAddW( vt2, k41, normalImpulse1 ), k42, normalImpulse2 );
++		vt1 = b2AddW( vt1, b2AddW( b2MulW( k31, normalImpulse1 ), b2MulW( k32, normalImpulse2 ) ) );
++		vt2 = b2AddW( vt2, b2AddW( b2MulW( k41, normalImpulse1 ), b2MulW( k42, normalImpulse2 ) ) );
+ 
+ 		b2FloatW angularA = b2AddW( b2MulW( normalImpulse1, rnA1 ), b2MulW( normalImpulse2, rnA2 ) );
+ 		b2FloatW angularB = b2AddW( b2MulW( normalImpulse1, rnB1 ), b2MulW( normalImpulse2, rnB2 ) );
+@@ -1985,17 +2029,14 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 		}
+ 
+ 		b2FloatW maxFriction1 = b2MulW( c->friction, c->normalImpulse1 );
+-		b2FloatW tangentImpulse1 = b2NegW( b2MulW( c->tangentMass1, vt1 ) );
+-		tangentImpulse1 = b2MaxW( b2SubW( b2NegW( maxFriction1 ), c->tangentImpulse1 ),
+-								  b2MinW( tangentImpulse1, b2SubW( maxFriction1, c->tangentImpulse1 ) ) );
+-		c->tangentImpulse1 = b2AddW( c->tangentImpulse1, tangentImpulse1 );
+-
+-		vt2 = b2MulAddW( vt2, k43, tangentImpulse1 );
+-
+ 		b2FloatW maxFriction2 = b2MulW( c->friction, c->normalImpulse2 );
+-		b2FloatW tangentImpulse2 = b2NegW( b2MulW( c->tangentMass2, vt2 ) );
+-		tangentImpulse2 = b2MaxW( b2SubW( b2NegW( maxFriction2 ), c->tangentImpulse2 ),
+-								  b2MinW( tangentImpulse2, b2SubW( maxFriction2, c->tangentImpulse2 ) ) );
++		b2FloatW firstTangent1 = b2FrictionW( c->tangentMass1, vt1, maxFriction1, c->tangentImpulse1 );
++		b2FloatW firstTangent2 = b2FrictionW( c->tangentMass2, vt2, maxFriction2, c->tangentImpulse2 );
++		b2FloatW secondTangent1 = b2FrictionW( c->tangentMass1, b2MulAddW( vt1, k43, firstTangent2 ), maxFriction1, c->tangentImpulse1 );
++		b2FloatW secondTangent2 = b2FrictionW( c->tangentMass2, b2MulAddW( vt2, k43, firstTangent1 ), maxFriction2, c->tangentImpulse2 );
++		b2FloatW tangentImpulse1 = b2MeanW( firstTangent1, secondTangent1 );
++		b2FloatW tangentImpulse2 = b2MeanW( firstTangent2, secondTangent2 );
++		c->tangentImpulse1 = b2AddW( c->tangentImpulse1, tangentImpulse1 );
+ 		c->tangentImpulse2 = b2AddW( c->tangentImpulse2, tangentImpulse2 );
+ 
+ 		angularA = b2AddW( angularA, b2AddW( b2MulW( tangentImpulse1, rtA1 ), b2MulW( tangentImpulse2, rtA2 ) ) );
+@@ -2021,6 +2062,19 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
+ 	b2TracyCZoneEnd( solve_contact );
+ }
+ 
++// What a point that would push `impulse` more may push, as far as Poisson's restitution allows. `approach` is the part that only stops what
++// still comes in.
++static inline __attribute__( ( always_inline ) ) b2FloatW b2BounceW( b2FloatW impulse, b2FloatW mass, b2FloatW vn, b2FloatW restitution,
++																	 b2FloatW compression, b2FloatW restitutionImpulse, b2FloatW armed,
++																	 b2FloatW* approach )
++{
++	b2FloatW zeroW = b2ZeroW();
++	b2FloatW coming = b2MinW( b2MaxW( b2NegW( b2MulW( mass, vn ) ), zeroW ), b2MaxW( impulse, zeroW ) );
++	b2FloatW allowance = b2SubW( b2MulW( restitution, b2AddW( compression, coming ) ), restitutionImpulse );
++	*approach = coming;
++	return b2BlendW( impulse, b2MinW( impulse, b2AddW( coming, b2MaxW( allowance, zeroW ) ) ), armed );
++}
++
+ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* context )
+ {
+ 	b2TracyCZoneNC( restitution, "Restitution", b2_colorDodgerBlue, true );
+@@ -2049,99 +2103,89 @@ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* con
+ 		b2FloatW normalMass2 = propagate ? c->normalMass2 : b2BlendW( zeroW, c->normalMass2, restitutionMask );
+ 		b2Vec2W dp = { b2SubW( bB.dp.X, bA.dp.X ), b2SubW( bB.dp.Y, bA.dp.Y ) };
+ 
++		b2Vec2W normal = c->normal;
++		b2FloatW compression1 = b2SubW( c->totalNormalImpulse1, c->restitutionImpulse1 );
++		b2FloatW armed1 = b2AndW( b2AndW( restitutionMask, b2LessThanW( c->relativeVelocity1, negRestitutionThreshold ) ),
++								  b2GreaterThanW( compression1, zeroW ) );
++		b2FloatW velocityBias1;
+ 		{
+-			b2Vec2W rA = c->anchorA1;
+-			b2Vec2W rB = c->anchorB1;
+-
+-			b2FloatW compressionImpulse = b2SubW( c->totalNormalImpulse1, c->restitutionImpulse1 );
+-			b2FloatW armed = b2AndW( b2AndW( restitutionMask, b2LessThanW( c->relativeVelocity1, negRestitutionThreshold ) ),
+-									 b2GreaterThanW( compressionImpulse, zeroW ) );
+-
+-			b2Vec2W rsA = b2RotateVectorW( bA.dq, rA );
+-			b2Vec2W rsB = b2RotateVectorW( bB.dq, rB );
++			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA1 );
++			b2Vec2W rsB = b2RotateVectorW( bB.dq, c->anchorB1 );
+ 			b2Vec2W ds = { b2AddW( dp.X, b2SubW( rsB.X, rsA.X ) ), b2AddW( dp.Y, b2SubW( rsB.Y, rsA.Y ) ) };
+-			b2FloatW s = b2AddW( b2DotW( c->normal, ds ), c->baseSeparation1 );
+-
++			b2FloatW s = b2AddW( b2DotW( normal, ds ), c->baseSeparation1 );
+ 			b2FloatW specBias = b2MaxW( zeroW, b2MulW( s, inv_h ) );
+-			b2FloatW velocityBias = b2BlendW( specBias, b2MulW( c->restitution, c->relativeVelocity1 ), armed );
+-
+-			b2FloatW dvx = b2SubW( b2SubW( bB.v.X, b2MulW( bB.w, rB.Y ) ), b2SubW( bA.v.X, b2MulW( bA.w, rA.Y ) ) );
+-			b2FloatW dvy = b2SubW( b2AddW( bB.v.Y, b2MulW( bB.w, rB.X ) ), b2AddW( bA.v.Y, b2MulW( bA.w, rA.X ) ) );
+-			b2FloatW vn = b2AddW( b2MulW( dvx, c->normal.X ), b2MulW( dvy, c->normal.Y ) );
+-
+-			b2FloatW negImpulse = b2MulW( normalMass1, b2AddW( vn, velocityBias ) );
+-
+-			b2FloatW newImpulse = b2MaxW( b2SubW( c->normalImpulse1, negImpulse ), zeroW );
+-			b2FloatW impulse = b2SubW( newImpulse, c->normalImpulse1 );
+-
+-			b2FloatW approachImpulse = b2MinW( b2MaxW( b2NegW( b2MulW( normalMass1, vn ) ), zeroW ), b2MaxW( impulse, zeroW ) );
+-			b2FloatW allowance =
+-				b2SubW( b2MulW( c->restitution, b2AddW( compressionImpulse, approachImpulse ) ), c->restitutionImpulse1 );
+-			b2FloatW maxImpulse = b2AddW( approachImpulse, b2MaxW( allowance, zeroW ) );
+-			impulse = b2BlendW( impulse, b2MinW( impulse, maxImpulse ), armed );
+-
+-			c->normalImpulse1 = b2AddW( c->normalImpulse1, impulse );
+-			c->restitutionImpulse1 = b2AddW( c->restitutionImpulse1, b2SubW( impulse, approachImpulse ) );
+-			c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, impulse );
+-
+-			b2FloatW Px = b2MulW( impulse, c->normal.X );
+-			b2FloatW Py = b2MulW( impulse, c->normal.Y );
+-
+-			bA.v.X = b2MulSubW( bA.v.X, c->invMassA, Px );
+-			bA.v.Y = b2MulSubW( bA.v.Y, c->invMassA, Py );
+-			bA.w = b2MulSubW( bA.w, c->invIA, b2SubW( b2MulW( rA.X, Py ), b2MulW( rA.Y, Px ) ) );
+-
+-			bB.v.X = b2MulAddW( bB.v.X, c->invMassB, Px );
+-			bB.v.Y = b2MulAddW( bB.v.Y, c->invMassB, Py );
+-			bB.w = b2MulAddW( bB.w, c->invIB, b2SubW( b2MulW( rB.X, Py ), b2MulW( rB.Y, Px ) ) );
++			velocityBias1 = b2BlendW( specBias, b2MulW( c->restitution, c->relativeVelocity1 ), armed1 );
+ 		}
+ 
++		b2FloatW compression2 = b2SubW( c->totalNormalImpulse2, c->restitutionImpulse2 );
++		b2FloatW armed2 = b2AndW( b2AndW( restitutionMask, b2LessThanW( c->relativeVelocity2, negRestitutionThreshold ) ),
++								  b2GreaterThanW( compression2, zeroW ) );
++		b2FloatW velocityBias2;
+ 		{
+-			b2Vec2W rA = c->anchorA2;
+-			b2Vec2W rB = c->anchorB2;
+-
+-			b2FloatW compressionImpulse = b2SubW( c->totalNormalImpulse2, c->restitutionImpulse2 );
+-			b2FloatW armed = b2AndW( b2AndW( restitutionMask, b2LessThanW( c->relativeVelocity2, negRestitutionThreshold ) ),
+-									 b2GreaterThanW( compressionImpulse, zeroW ) );
+-
+-			b2Vec2W rsA = b2RotateVectorW( bA.dq, rA );
+-			b2Vec2W rsB = b2RotateVectorW( bB.dq, rB );
++			b2Vec2W rsA = b2RotateVectorW( bA.dq, c->anchorA2 );
++			b2Vec2W rsB = b2RotateVectorW( bB.dq, c->anchorB2 );
+ 			b2Vec2W ds = { b2AddW( dp.X, b2SubW( rsB.X, rsA.X ) ), b2AddW( dp.Y, b2SubW( rsB.Y, rsA.Y ) ) };
+-			b2FloatW s = b2AddW( b2DotW( c->normal, ds ), c->baseSeparation2 );
+-
++			b2FloatW s = b2AddW( b2DotW( normal, ds ), c->baseSeparation2 );
+ 			b2FloatW specBias = b2MaxW( zeroW, b2MulW( s, inv_h ) );
+-			b2FloatW velocityBias = b2BlendW( specBias, b2MulW( c->restitution, c->relativeVelocity2 ), armed );
+-
+-			b2FloatW dvx = b2SubW( b2SubW( bB.v.X, b2MulW( bB.w, rB.Y ) ), b2SubW( bA.v.X, b2MulW( bA.w, rA.Y ) ) );
+-			b2FloatW dvy = b2SubW( b2AddW( bB.v.Y, b2MulW( bB.w, rB.X ) ), b2AddW( bA.v.Y, b2MulW( bA.w, rA.X ) ) );
+-			b2FloatW vn = b2AddW( b2MulW( dvx, c->normal.X ), b2MulW( dvy, c->normal.Y ) );
++			velocityBias2 = b2BlendW( specBias, b2MulW( c->restitution, c->relativeVelocity2 ), armed2 );
++		}
+ 
+-			b2FloatW negImpulse = b2MulW( normalMass2, b2AddW( vn, velocityBias ) );
++		b2FloatW rnA1 = b2CrossW( c->anchorA1, normal );
++		b2FloatW rnB1 = b2CrossW( c->anchorB1, normal );
++		b2FloatW rnA2 = b2CrossW( c->anchorA2, normal );
++		b2FloatW rnB2 = b2CrossW( c->anchorB2, normal );
++		b2FloatW invMass = b2AddW( c->invMassA, c->invMassB );
++		b2FloatW k21 = b2AddW( invMass,
++							   b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB2 ) ) ) );
+ 
+-			b2FloatW newImpulse = b2MaxW( b2SubW( c->normalImpulse2, negImpulse ), zeroW );
+-			b2FloatW impulse = b2SubW( newImpulse, c->normalImpulse2 );
++		b2FloatW dn = b2DotW( b2SubVW( bB.v, bA.v ), normal );
++		b2FloatW vn1 = b2AddW( dn, b2SubW( b2MulW( bB.w, rnB1 ), b2MulW( bA.w, rnA1 ) ) );
++		b2FloatW vn2 = b2AddW( dn, b2SubW( b2MulW( bB.w, rnB2 ), b2MulW( bA.w, rnA2 ) ) );
+ 
+-			b2FloatW approachImpulse = b2MinW( b2MaxW( b2NegW( b2MulW( normalMass2, vn ) ), zeroW ), b2MaxW( impulse, zeroW ) );
+-			b2FloatW allowance =
+-				b2SubW( b2MulW( c->restitution, b2AddW( compressionImpulse, approachImpulse ) ), c->restitutionImpulse2 );
+-			b2FloatW maxImpulse = b2AddW( approachImpulse, b2MaxW( allowance, zeroW ) );
+-			impulse = b2BlendW( impulse, b2MinW( impulse, maxImpulse ), armed );
++		// Both points at once where that can be done and neither would pull, else the mean of both orders (see b2MeanW).
++		b2FloatW k11 = b2AddW( invMass, b2AddW( b2MulW( c->invIA, b2MulW( rnA1, rnA1 ) ), b2MulW( c->invIB, b2MulW( rnB1, rnB1 ) ) ) );
++		b2FloatW k22 = b2AddW( invMass, b2AddW( b2MulW( c->invIA, b2MulW( rnA2, rnA2 ) ), b2MulW( c->invIB, b2MulW( rnB2, rnB2 ) ) ) );
++		b2FloatW k1122 = b2MulW( k11, k22 );
++		b2FloatW det = b2SubW( k1122, b2MulW( k21, k21 ) );
++		b2FloatW apart = b2AndW( b2GreaterThanW( b2MulW( b2SplatW( 1000.0f ), det ), k1122 ),
++								 b2AndW( b2GreaterThanW( normalMass1, zeroW ), b2GreaterThanW( normalMass2, zeroW ) ) );
++		b2FloatW b1 = b2AddW( vn1, velocityBias1 );
++		b2FloatW b2 = b2AddW( vn2, velocityBias2 );
++		b2FloatW invDet = b2DivW( b2SplatW( 1.0f ), b2BlendW( b2SplatW( 1.0f ), det, apart ) );
++		b2FloatW both1 = b2MulW( invDet, b2SubW( b2MulW( k21, b2 ), b2MulW( k22, b1 ) ) );
++		b2FloatW both2 = b2MulW( invDet, b2SubW( b2MulW( k21, b1 ), b2MulW( k11, b2 ) ) );
++		b2FloatW push = b2AndW( apart, b2AndW( b2GreaterThanW( b2AddW( c->normalImpulse1, both1 ), zeroW ),
++											   b2GreaterThanW( b2AddW( c->normalImpulse2, both2 ), zeroW ) ) );
++
++		b2FloatW first1 = b2NormalW( normalMass1, vn1, velocityBias1, c->normalImpulse1 );
++		b2FloatW first2 = b2NormalW( normalMass2, vn2, velocityBias2, c->normalImpulse2 );
++		b2FloatW second1 = b2NormalW( normalMass1, b2MulAddW( vn1, k21, first2 ), velocityBias1, c->normalImpulse1 );
++		b2FloatW second2 = b2NormalW( normalMass2, b2MulAddW( vn2, k21, first1 ), velocityBias2, c->normalImpulse2 );
++
++		b2FloatW approach1, approach2;
++		b2FloatW impulse1 = b2BounceW( b2BlendW( b2MeanW( first1, second1 ), both1, push ), normalMass1, vn1, c->restitution, compression1,
++									   c->restitutionImpulse1, armed1, &approach1 );
++		b2FloatW impulse2 = b2BounceW( b2BlendW( b2MeanW( first2, second2 ), both2, push ), normalMass2, vn2, c->restitution, compression2,
++									   c->restitutionImpulse2, armed2, &approach2 );
+ 
+-			c->normalImpulse2 = b2AddW( c->normalImpulse2, impulse );
+-			c->restitutionImpulse2 = b2AddW( c->restitutionImpulse2, b2SubW( impulse, approachImpulse ) );
+-			c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, impulse );
++		c->normalImpulse1 = b2AddW( c->normalImpulse1, impulse1 );
++		c->restitutionImpulse1 = b2AddW( c->restitutionImpulse1, b2SubW( impulse1, approach1 ) );
++		c->totalNormalImpulse1 = b2AddW( c->totalNormalImpulse1, impulse1 );
++		c->normalImpulse2 = b2AddW( c->normalImpulse2, impulse2 );
++		c->restitutionImpulse2 = b2AddW( c->restitutionImpulse2, b2SubW( impulse2, approach2 ) );
++		c->totalNormalImpulse2 = b2AddW( c->totalNormalImpulse2, impulse2 );
+ 
+-			b2FloatW Px = b2MulW( impulse, c->normal.X );
+-			b2FloatW Py = b2MulW( impulse, c->normal.Y );
++		b2FloatW impulse = b2AddW( impulse1, impulse2 );
++		b2FloatW Px = b2MulW( impulse, normal.X );
++		b2FloatW Py = b2MulW( impulse, normal.Y );
+ 
+-			bA.v.X = b2MulSubW( bA.v.X, c->invMassA, Px );
+-			bA.v.Y = b2MulSubW( bA.v.Y, c->invMassA, Py );
+-			bA.w = b2MulSubW( bA.w, c->invIA, b2SubW( b2MulW( rA.X, Py ), b2MulW( rA.Y, Px ) ) );
++		bA.v.X = b2MulSubW( bA.v.X, c->invMassA, Px );
++		bA.v.Y = b2MulSubW( bA.v.Y, c->invMassA, Py );
++		bA.w = b2MulSubW( bA.w, c->invIA, b2AddW( b2MulW( impulse1, rnA1 ), b2MulW( impulse2, rnA2 ) ) );
+ 
+-			bB.v.X = b2MulAddW( bB.v.X, c->invMassB, Px );
+-			bB.v.Y = b2MulAddW( bB.v.Y, c->invMassB, Py );
+-			bB.w = b2MulAddW( bB.w, c->invIB, b2SubW( b2MulW( rB.X, Py ), b2MulW( rB.Y, Px ) ) );
+-		}
++		bB.v.X = b2MulAddW( bB.v.X, c->invMassB, Px );
++		bB.v.Y = b2MulAddW( bB.v.Y, c->invMassB, Py );
++		bB.w = b2MulAddW( bB.w, c->invIB, b2AddW( b2MulW( impulse1, rnB1 ), b2MulW( impulse2, rnB2 ) ) );
+ 
+ 		b2ScatterBodies( states, c->indexA, &bA );
+ 		b2ScatterBodies( states, c->indexB, &bB );
 diff --git a/src/core.h b/src/core.h
 index c1a89b1..ecc811f 100644
 --- a/src/core.h
@@ -373,6 +1095,31 @@ index 986a3f6..6640df2 100644
  				float impulse = -massScale * joint->axialMass * ( Cdot + bias ) - impulseScale * joint->upperImpulse;
  				float newImpulse = b2MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
+diff --git a/src/geometry.c b/src/geometry.c
+index 523e725..a14b6fc 100644
+--- a/src/geometry.c
++++ b/src/geometry.c
+@@ -347,16 +347,16 @@ b2MassData b2ComputePolygonMass( const b2Polygon* shape, float density )
+ 	float rotationalInertia = 0.0f;
+ 
+ 	// Get a reference point for forming triangles.
+-	// Use the first vertex to reduce round-off errors.
+-	b2Vec2 r = vertices[0];
++	// Kiln (kb/box2d.patch): its middle, not its first vertex, so that the center of a box is its middle to the bit and not a hair to one side.
++	b2Vec2 r = shape->centroid;
+ 
+ 	const float inv3 = 1.0f / 3.0f;
+ 
+-	for ( int i = 1; i < count - 1; ++i )
++	for ( int i = 0; i < count; ++i )
+ 	{
+ 		// Triangle edges
+ 		b2Vec2 e1 = b2Sub( vertices[i], r );
+-		b2Vec2 e2 = b2Sub( vertices[i + 1], r );
++		b2Vec2 e2 = b2Sub( vertices[i + 1 < count ? i + 1 : 0], r );
+ 
+ 		float D = b2Cross( e1, e2 );
+ 
 diff --git a/src/joint.c b/src/joint.c
 index 94e1d9d..441614e 100644
 --- a/src/joint.c
@@ -510,6 +1257,84 @@ index 9a4774f..8e819b9 100644
  void b2WarmStartJoint( b2JointSim* joint, b2StepContext* context );
  void b2SolveJoint( b2JointSim* joint, b2StepContext* context, bool useBias );
  
+diff --git a/src/manifold.c b/src/manifold.c
+index 4aa58ad..ff3e0bf 100644
+--- a/src/manifold.c
++++ b/src/manifold.c
+@@ -555,43 +555,25 @@ static b2LocalManifold b2ClipPolygons( const b2Polygon* polyA, const b2Polygon*
+ 
+ 	b2Vec2 tangent = b2CrossSV( 1.0f, normal );
+ 
+-	float lower1 = 0.0f;
+-	float upper1 = b2Dot( b2Sub( v12, v11 ), tangent );
+-
+-	// Incident edge points opposite of tangent due to CCW winding
+-	float upper2 = b2Dot( b2Sub( v21, v11 ), tangent );
+-	float lower2 = b2Dot( b2Sub( v22, v11 ), tangent );
++	// Kiln (kb/box2d.patch): each end is measured from the reference vertex at its own end, so that a mirror image gives mirrored points
++	// to the bit. Incident edge points opposite of tangent due to CCW winding, so v22 is at the lower end (v11) and v21 at the upper (v12).
++	float below = b2Dot( b2Sub( v11, v22 ), tangent );
++	float above = b2Dot( b2Sub( v21, v12 ), tangent );
++	float length2 = b2Dot( b2Sub( v21, v22 ), tangent );
+ 
+ 	// Are the segments disjoint?
+-	if ( upper2 < lower1 || upper1 < lower2 )
++	if ( b2Dot( b2Sub( v21, v11 ), tangent ) < 0.0f || b2Dot( b2Sub( v22, v12 ), tangent ) > 0.0f )
+ 	{
+ 		return manifold;
+ 	}
+ 
+-	b2Vec2 vLower;
+-	if ( lower2 < lower1 && upper2 - lower2 > FLT_EPSILON )
+-	{
+-		vLower = b2Lerp( v22, v21, ( lower1 - lower2 ) / ( upper2 - lower2 ) );
+-	}
+-	else
+-	{
+-		vLower = v22;
+-	}
+-
+-	b2Vec2 vUpper;
+-	if ( upper2 > upper1 && upper2 - lower2 > FLT_EPSILON )
+-	{
+-		vUpper = b2Lerp( v22, v21, ( upper1 - lower2 ) / ( upper2 - lower2 ) );
+-	}
+-	else
+-	{
+-		vUpper = v21;
+-	}
++	b2Vec2 vLower = below > 0.0f && length2 > FLT_EPSILON ? b2Lerp( v22, v21, below / length2 ) : v22;
++	b2Vec2 vUpper = above > 0.0f && length2 > FLT_EPSILON ? b2Lerp( v21, v22, above / length2 ) : v21;
+ 
+ 	// todo vLower can be very close to vUpper, reduce to one point?
+ 
+ 	float separationLower = b2Dot( b2Sub( vLower, v11 ), normal );
+-	float separationUpper = b2Dot( b2Sub( vUpper, v11 ), normal );
++	float separationUpper = b2Dot( b2Sub( vUpper, v12 ), normal );
+ 
+ 	float r1 = poly1->radius;
+ 	float r2 = poly2->radius;
+@@ -768,7 +750,8 @@ static float b2FindMaxSeparation( int* edgeIndex, const b2Polygon* poly1, const
+ 
+ b2LocalManifold b2CollidePolygons( const b2Polygon* polygonA, const b2Polygon* polygonB, b2Transform xf )
+ {
+-	b2Vec2 origin = polygonA->vertices[0];
++	// Kiln (kb/box2d.patch): its middle, not its first vertex, which a mirror image has at the other side.
++	b2Vec2 origin = polygonA->centroid;
+ 	float linearSlop = B2_LINEAR_SLOP;
+ 	float speculativeDistance = B2_SPECULATIVE_DISTANCE;
+ 
+@@ -778,9 +761,7 @@ b2LocalManifold b2CollidePolygons( const b2Polygon* polygonA, const b2Polygon* p
+ 	b2Polygon localPolyA;
+ 	localPolyA.count = polygonA->count;
+ 	localPolyA.radius = polygonA->radius;
+-	localPolyA.vertices[0] = b2Vec2_zero;
+-	localPolyA.normals[0] = polygonA->normals[0];
+-	for ( int i = 1; i < localPolyA.count; ++i )
++	for ( int i = 0; i < localPolyA.count; ++i )
+ 	{
+ 		localPolyA.vertices[i] = b2Sub( polygonA->vertices[i], origin );
+ 		localPolyA.normals[i] = polygonA->normals[i];
 diff --git a/src/physics_world.c b/src/physics_world.c
 index 8df95fb..b8f7818 100644
 --- a/src/physics_world.c
