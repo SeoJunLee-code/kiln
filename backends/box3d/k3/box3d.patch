@@ -82,10 +82,48 @@ index 5ad3751..56f0e9f 100644
  
  				b3FloatW pointMassScale = b3BlendW( massScale, oneW, separated );
 diff --git a/src/distance_joint.c b/src/distance_joint.c
-index b41aa68..dea5e1c 100644
+index b41aa68..8486cdb 100644
 --- a/src/distance_joint.c
 +++ b/src/distance_joint.c
-@@ -312,7 +312,22 @@ void b3PrepareDistanceJoint( b3JointSim* base, b3StepContext* context )
+@@ -258,6 +258,37 @@ b3Vec3 b3GetDistanceJointForce( b3World* world, b3JointSim* base )
+ // K = J * invM * JT
+ //   = invMass1 + invI1 * cross(r1, u)^2 + invMass2 + invI2 * cross(r2, u)^2
+ 
++// Kiln: whether one of the joint's two bodies has three springs or more on it.
++static bool b3ManySprings( b3World* world, const b3JointSim* base )
++{
++	int ids[2] = { base->bodyIdA, base->bodyIdB };
++	for ( int i = 0; i < 2; ++i )
++	{
++		const b3Body* body = b3Array_Get( world->bodies, ids[i] );
++		if ( body->type != b3_dynamicBody || body->jointCount < 3 )
++		{
++			continue;
++		}
++
++		int springs = 0;
++		for ( int key = body->headJointKey; key != B3_NULL_INDEX && springs < 3; )
++		{
++			b3Joint* other = b3Array_Get( world->joints, key >> 1 );
++			if ( other->type == b3_distanceJoint && b3GetJointSim( world, other )->distanceJoint.enableSpring )
++			{
++				springs += 1;
++			}
++			key = other->edges[key & 1].nextKey;
++		}
++
++		if ( springs >= 3 )
++		{
++			return true;
++		}
++	}
++	return false;
++}
++
+ void b3PrepareDistanceJoint( b3JointSim* base, b3StepContext* context )
+ {
+ 	B3_ASSERT( base->type == b3_distanceJoint );
+@@ -312,7 +343,23 @@ void b3PrepareDistanceJoint( b3JointSim* base, b3StepContext* context )
  	float k = mA + mB + b3Dot( crA, b3MulMV( iA, crA ) ) + b3Dot( crB, b3MulMV( iB, crB ) );
  	joint->axialMass = k > 0.0f ? 1.0f / k : 0.0f;
  
@@ -93,9 +131,10 @@ index b41aa68..dea5e1c 100644
 +	// Kiln (k3/box3d.patch): the frequency and the damping ratio are those of a mass of 1; what the spring moves is lighter or heavier by k, the
 +	// turning of both bodies counted. So a spring pulls with its stiffness times its stretch, whatever hangs on it.
 +	float rootK = sqrtf( k );
-+	// No faster than 1 radian a sub-step, which a load sags by about its weight's way in one: several faster ones on one light body gain energy.
++	// Three springs or more on one light body, each faster than 1 radian a sub-step, shake it across their lines faster than a sub-step follows, and
++	// it gains energy: such are held to that rate (and sag more under a heavy load). One or two are not, and hold a load as their stiffness says.
 +	float swing = context->h * 2.0f * B3_PI * rootK * joint->hertz;
-+	float slower = b3MaxFloat( swing, 1.0f );
++	float slower = swing > 1.0f && b3ManySprings( context->world, base ) ? swing : 1.0f;
 +	joint->distanceSoftness = b3MakeSoft( rootK * joint->hertz / slower, rootK * joint->dampingRatio * slower, context->h );
 +	// It pulls by the stretch it has as a sub-step begins, not by the one it will have at its end, which ate the swing by itself (two thirds of
 +	// it in 5 s, at 1.2 a second). Not a spring that turns by over 0.2 in a sub-step: several such on one light body gain energy so.
@@ -109,7 +148,7 @@ index b41aa68..dea5e1c 100644
  
  	if ( context->enableWarmStarting == false )
  	{
-@@ -420,8 +435,9 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
+@@ -420,8 +467,9 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
  	// - and (joint limit is disabled or limits are not equal)
  	if ( joint->enableSpring && ( joint->minLength < joint->maxLength || joint->enableLimit == false ) )
  	{
@@ -120,7 +159,7 @@ index b41aa68..dea5e1c 100644
  		{
  			// Cdot = dot(u, v + cross(w, r))
  			b3Vec3 vr = b3Add( b3Sub( vB, vA ), b3Sub( b3Cross( wB, rB ), b3Cross( wA, rA ) ) );
-@@ -501,6 +517,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
+@@ -501,6 +549,19 @@ void b3SolveDistanceJoint( b3JointSim* base, b3StepContext* context, bool useBia
  					impulseScale = base->constraintSoftness.impulseScale;
  				}
  
@@ -141,17 +180,18 @@ index b41aa68..dea5e1c 100644
  				float newImpulse = b3MaxFloat( 0.0f, joint->upperImpulse + impulse );
  				impulse = newImpulse - joint->upperImpulse;
 diff --git a/src/joint.c b/src/joint.c
-index bfdbed9..4b1c620 100644
+index bfdbed9..377f911 100644
 --- a/src/joint.c
 +++ b/src/joint.c
-@@ -1800,10 +1800,137 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
+@@ -1800,10 +1800,138 @@ void b3Joint_SetSpringRotationTarget( b3JointId jointId, b3Quat relativeBodyRota
  }
  #endif
  
 +// Kiln (k3/box3d.patch): a link of a taut chain, pulled at `r` from its centre by `impulse` a sub-step at either end, swings across the pull at
 +// a rate of w^2 = 2 pull |r| / inertia. Past what a sub-step of `h` follows (w h = 2) it gains energy until the chain flies apart, however
 +// well the joints are solved: short light links, strong gravity, a heavy end. Such a link, and only such, is taken for this step to have
-+// as much inertia as keeps (w h)^2 at a half (geometric stiffness, Andrews et al. 2017), by its joints and by what it touches alike: by
++// as much inertia as keeps (w h)^2 at one (geometric stiffness, Andrews et al. 2017; from
++// a half on, links far apart on long arms, which would have held, swung ever higher), by its joints and by what it touches alike: by
 +// its joints alone, a hand caught between a doll's legs whirled it round.
 +static void b3SteadyLink( b3World* world, b3SolverSet* awakeSet, int bodyId, b3Vec3 anchor, float impulse, float h )
 +{
@@ -164,7 +204,7 @@ index bfdbed9..4b1c620 100644
 +	b3BodySim* sim = b3Array_Get( awakeSet->bodySims, body->localIndex );
 +	b3Vec3 r = b3Sub( anchor, sim->localCenter );
 +	float length = b3Length( r );
-+	float pull = 4.0f * h * impulse * length;
++	float pull = 2.0f * h * impulse * length;
 +	b3Matrix3 m = sim->invInertiaWorld;
 +	if ( length < B3_LINEAR_SLOP || pull * ( m.cx.x + m.cy.y + m.cz.z ) <= 1.0f )
 +	{
@@ -283,7 +323,7 @@ index bfdbed9..4b1c620 100644
  	joint->constraintSoftness = b3MakeSoft( hertz, joint->constraintDampingRatio, context->h );
  
  	switch ( joint->type )
-@@ -2037,6 +2164,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
+@@ -2037,6 +2165,30 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias )
  	b3TracyCZoneEnd( solve_joints );
  }
  

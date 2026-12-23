@@ -28,6 +28,17 @@ for (const phys of ['box2d', 'box3d']) {
       freeLink(w);
     }
   });
+  // (A light ring with a stiff spring: the spring is faster than a sub-step follows, and was held to a rate that could not carry the load.)
+  test(`${phys}: a stiff spring holds what hangs from its small ring by a rope`, async () => {
+    await loadBackend(phys);
+    for (const stiff of [800, 3000]) {
+      const w = parseScene(world(phys, 30) + box(phys, 'ring', 0, 1, 1, `  joint spring world ${O(phys)} length=1 stiff=${stiff} damp=${Math.sqrt(stiff * 20).toFixed(1)}\n`.replace(O(phys), phys === 'box2d' ? '0 -1' : '0 -1 0'), 0.1) + box(phys, 'load', 0, 2.5, 20, `  joint rope ring ${O(phys)} length=1.5\n`)).world;
+      for (let i = 0; i < 900; i++) step(w);
+      const low = (w.get(w.ids.get('ring')!, 'pos') as Any).y / ONE - 0.9, want = ((20 + (phys === 'box2d' ? 0.04 : 0.008)) * 30) / stiff;
+      assert.ok(Math.abs(low / want - 1) < 0.03, `stiff ${stiff}: ${low.toFixed(3)} low, not ${want.toFixed(3)}`);
+      freeLink(w);
+    }
+  });
   test(`${phys}: two bodies on a spring swing at the rate of their masses, and go on swinging`, async () => {
     await loadBackend(phys);
     for (const d of [0.25, 1, 4]) {
