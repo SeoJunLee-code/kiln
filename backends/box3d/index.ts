@@ -7,7 +7,7 @@
 //
 // Threads: KILN_PHYS_THREADS=K gives a world with PAR_MIN dynamic bodies or more K workers (Kiln's own pool in
 // k3/glue.c, on Emscripten's pthreads). The hash does not change with K.
-import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets } from '../../src/physics.ts';
+import type { Backend, BackendWorld, BodyDesc, JointDesc, Lets, TileGrid, TilePiece } from '../../src/physics.ts';
 import { KilnFail } from '../../src/scene.ts';
 
 const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
@@ -36,6 +36,8 @@ interface K3 {
   _k3_world_profile(w: number): void;
   _malloc(n: number): number; _free(p: number): void; HEAPU8: Uint8Array;
   _k3_shape_mesh(h: number, vertices: number, vertexCount: number, indices: number, triangleCount: number, friction: number, bounce: number): number;
+  _k3_shape_tiles(h: number, cells: number, wide: number, a: number, b: number, n: number, deep: number, ground: number, size: number, depth: number, flat: number, friction: number, bounce: number): number;
+  _k3_body_triangles(h: number): number;
   _k3_joint_create(w: number, kind: number, a: number, b: number, ground: number): number; _k3_joint_destroy(j: number): void;
   _k3_joint_drive(j: number, kind: number, lo: number, hi: number, speed: number, power: number): void;
   _k3_world_save(w: number): number; _k3_world_restore(image: number, size: number): number;
@@ -118,8 +120,8 @@ function roundPts(r: number, hy: number, top: number, sides = 16): number[] {
 function meshShape(h: number, b: BodyDesc): void {
   const { pts, tris } = b.mesh!, nv = Math.floor(pts.length / 3), nt = Math.floor(tris.length / 3);
   const pv = M._malloc(nv * 12), pi = M._malloc(nt * 12);
-  M.HEAPF32.set(pts.slice(0, nv * 3), pv >> 2);
-  M.HEAP32.set(Int32Array.from(tris.subarray(0, nt * 3)), pi >> 2);
+  M.HEAPF32.set(pts.length === nv * 3 ? pts : pts.slice(0, nv * 3), pv >> 2);
+  M.HEAP32.set(tris.subarray(0, nt * 3), pi >> 2);
   const ok = M._k3_shape_mesh(h, pv, nv, pi, nt, b.friction, b.bounce);
   M._free(pi);
   if (!ok) fail('this triangle mesh');
@@ -170,6 +172,23 @@ function wrap(st: State): BackendWorld {
       shapesOf(made, b);
       handles.set(key, made); kinds.set(key, b.kind); keyOf.set(made, key);
       if (type === DYNAMIC) slots.set(key, M._k3_body_slot(made));
+    },
+    tiles(grid: TileGrid, pieces: TilePiece[]): void {
+      if (!pieces.length) return;
+      const p = M._malloc(grid.cells.length), [x, y, z] = grid.at;
+      M.HEAPU8.set(grid.cells, p);
+      for (const t of pieces) {
+        const made = M._k3_body_create(world, 0, x, y, z, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        if (made < 0) fail(`tiles at (${grid.at.join(', ')}): Box3D refused them`);
+        M._k3_shape_tiles(made, p, grid.wide, t.a, t.b, t.n, t.h, t.ground, grid.size, grid.depth, +grid.flat, t.friction, t.bounce);
+        handles.set(t.key, made); kinds.set(t.key, 'fixed'); keyOf.set(made, t.key);
+      }
+      M._free(p);
+    },
+    triangles(key: number): Float32Array {
+      const p = M._k3_body_triangles(h(key)), all = M.HEAPF32.slice(p >> 2, (p >> 2) + 12 * f64()[S]);
+      M._free(p);
+      return all;
     },
     removeBody(key: number): void {
       const hb = handles.get(key);
