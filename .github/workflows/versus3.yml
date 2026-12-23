@@ -1,0 +1,109 @@
+name: versus3
+
+# The same AI and request three ways: a web page without an engine, Godot, Kiln (docs/VERSUS-3WAY-2026-12-22.ko.md: the rules, written before a
+# run). workflow_dispatch only, on the repository's API key; at most SETS[set].cap + pairCap dollars (bench/versus3/run.ts), a third more with `first`. fake: a made-up
+# model that costs nothing, to see that the machine does.
+#   gh api -X POST repos/{owner}/{repo}/actions/workflows/versus3.yml/dispatches -f ref=main -f 'inputs[commit]=...' -f 'inputs[set]=small' -f 'inputs[fake]=no'
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit every run is made at
+        required: true
+      set:
+        description: small (four games once), step (six games once, with rep 1, 2, 3 in turn) or large (six games three times)
+        default: small
+      rep:
+        description: Which step this is (set step)
+        default: '1'
+      first:
+        description: yes adds the fourth arm, Kiln with the request written down as checks first (a third more money)
+        default: 'no'
+      fake:
+        description: yes costs nothing and sends nothing; no spends money
+        default: 'yes'
+
+permissions:
+  contents: read
+
+env:
+  FAKE: ${{ inputs.fake == 'no' && '' || '--fake' }}
+  FIRST: ${{ inputs.first == 'yes' && '--first' || '' }}
+
+jobs:
+  way:
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [web, godot, kiln]
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: test -n "$FAKE$KEY" || { echo "no key, nothing was sent"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
+          npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
+          node bench/versus3/run.ts setup
+      - name: Runs
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          git rev-parse HEAD
+          # Outside the checkout: an agent that looks around its folder does not meet the checkers.
+          node bench/versus3/run.ts run --out /tmp/versus3 --set "${{ inputs.set }}" --rep "${{ inputs.rep }}" --way ${{ matrix.way }} $FIRST $FAKE || echo "stopped (exit $?)"
+      - name: Play them
+        run: node bench/versus3/run.ts score /tmp/versus3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: versus3-${{ matrix.way }}
+          path: |
+            /tmp/versus3
+            !/tmp/versus3/*/snaps
+  looks:
+    needs: way
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm i -g @anthropic-ai/claude-code@2.1.354 --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: versus3-*
+          merge-multiple: true
+          path: out/versus3
+      - name: Covered pairs
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WORKSPACE: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+        run: |
+          if [ -n "$WORKSPACE" ]; then export ANTHROPIC_CUSTOM_HEADERS="anthropic-workspace-id: $WORKSPACE"; fi
+          node bench/versus3/run.ts pairs out/versus3 --set "${{ inputs.set }}" $FAKE || echo "stopped (exit $?)"
+      - name: Tables
+        if: always()
+        run: node bench/versus3/run.ts report out/versus3 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: versus3
+          path: out/versus3
