@@ -239,7 +239,7 @@ const JOINT_KIND: Record<string, number> = { fixed: 0, slider: 1, rope: 3, sprin
 
 interface Held { id: Id; a: number; b: number; kind: string }
 interface State {
-  world: number; dt: number; gravity: number[];
+  world: number; dt: number; substeps: number; gravity: number[];
   /** Solved on the threads (PAR_MIN). */
   threaded?: boolean;
   /** Body ids by key, in the order they were added; each body's kind and its z (Box2D has none). */
@@ -431,7 +431,7 @@ function wrap(s: State): BackendWorld {
     mass(key: number): number { const b = id(key); return X.kb_body_mass(b.index1, b.wg); },
     step(): void {
       if (THREADS > 1 && !threaded && slots.size >= PAR_MIN) { threaded = true; if (spawn() > 0) X.kb_world_threads(world); }
-      X.kb_world_step(world, s.dt, SUBSTEPS);
+      X.kb_world_step(world, s.dt, s.substeps);
       if (PROFILE) { X.kb_world_profile(world); const h = scratch(); for (let i = 0; i < 23; i++) PROFILE[i] += h[S + i]; profiled++; }
       X.kb_block_update_moved(block, world);
       if (placed.size) { for (const k of placed) { const slot = slots.get(k); if (slot !== undefined) X.kb_block_update_slot(block, slot); } placed.clear(); }
@@ -478,6 +478,7 @@ function wrap(s: State): BackendWorld {
         const r = S + 8 * i, sign = keyOf.get(h[r]) === key ? -1 : 1, k = h[r + 7];
         out[0] += h[r + 4] * k * sign; out[1] += h[r + 5] * k * sign;
       }
+      out[3] = h[S + 8 * n];
     },
     read(key: number, out: Float64Array): void {
       const b = id(key);
@@ -502,7 +503,7 @@ function wrap(s: State): BackendWorld {
       const raw = (m: Map<number, Id>) => new Map([...m].map(([k, v]) => [k, { index1: v.index1, generation: v.generation }]));
       return {
         bytes: snapshot.length,
-        state: { snapshot, dt: s.dt, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
+        state: { snapshot, dt: s.dt, substeps: s.substeps, gravity: s.gravity, bodies: raw(bodies), kinds: new Map(kinds), zs: new Map(zs), joints: new Map([...joints].map(([k, j]) => [k, { ...j, id: { index1: j.id.index1, generation: j.id.generation } }])), sent: copied(sent), moving: new Set(moving) },
       };
     },
     planarBlock: (): Float32Array => blockOf(),
@@ -514,11 +515,11 @@ function wrap(s: State): BackendWorld {
 const backend: Backend = {
   name: 'box2d',
   most: 128,   // B2_MAX_WORLDS
-  create(gravity: number[], dt: number): BackendWorld {
-    return wrap({ world: makeWorld(gravity), dt, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
+  create(gravity: number[], dt: number, substeps = SUBSTEPS): BackendWorld {
+    return wrap({ world: makeWorld(gravity), dt, substeps, gravity: gravity.slice(), bodies: new Map(), kinds: new Map(), zs: new Map(), slots: new Map(), block: X.kb_block_create(64), joints: new Map() });
   },
   restore(state: unknown): BackendWorld {
-    const st = state as { snapshot: Uint8Array; dt: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
+    const st = state as { snapshot: Uint8Array; dt: number; substeps: number; gravity: number[]; bodies: Map<number, { index1: number; generation: number }>; kinds: Map<number, BodyDesc['kind']>; zs: Map<number, number>; joints: Map<number, Held & { id: { index1: number; generation: number } }>; sent: Map<number, Float32Array>; moving: Set<number> };
     let dynamic = 0;
     for (const k of st.kinds.values()) if (k === 'dynamic') dynamic++;
     const threaded = THREADS > 1 && dynamic >= PAR_MIN, world = makeWorld(st.gravity, threaded);
@@ -532,7 +533,7 @@ const backend: Backend = {
     }
     const joints = new Map<number, Held>();
     for (const [k, j] of st.joints) joints.set(k, { ...j, id: idOf(j.id.index1, w0, j.id.generation) });
-    return wrap({ world, dt: st.dt, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
+    return wrap({ world, dt: st.dt, substeps: st.substeps, gravity: st.gravity, threaded, bodies, kinds: new Map(st.kinds), zs: new Map(st.zs), slots, block, joints, sent: st.sent, moving: st.moving });
   },
 };
 export default backend;

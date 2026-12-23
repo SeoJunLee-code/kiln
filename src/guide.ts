@@ -152,13 +152,13 @@ stand and ride on it. A body that hits a mover moves it by weight (a mover's: bo
 Box2D yet), never through a solid.
 pos, vel, quat of a rigid show the backend's, rounded. A script moves a body by writing
 them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz its spin.
-What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, z });
+Or add a push: w.add(id, 'impulse', { x, y, z });
 with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
-rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
+rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second.
 ccd=1 for bullets. 2D (no eye): bodies stay on x/y, rot turned.
-A ramp: solid + quat, or solid + rot 20 axis=x. Rigid bodies
-roll on it as drawn, and so do movers.
+A ramp: solid + quat, or solid + rot 20 axis=x: all go on it as drawn.
+A pile sags, a joint opens (test: sunk, loose): world substeps=8 (4-32; slower).
 A physics scene saved as text mid-run does not go on exactly: rerun it.
 Layers (who goes through whom): pass, guide platform.
 Joints (hinge, rope, spring): guide joints.`,

@@ -20,6 +20,7 @@ import { loadMods } from './load.ts';
 import type { Edition } from './world.ts';
 import { owning } from './owned.ts';
 import { freeLink, loadBackend, physicsOf } from './physics.ts';
+import { Strain, strained, withSubsteps } from './strain.ts';
 import { observe, read, run, splitInput, view } from './run.ts';
 import { longest, segments, unasked } from './segments.ts';
 import type { RunResult } from './run.ts';
@@ -1086,7 +1087,9 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
         if (ticks < 0) ticks = 0;
       }
     }
-    const each = !paths.length && !sets.length ? undefined : (w: World): void => {
+    const strain = cmd === 'test' && s0.world.physics ? new Strain() : undefined;
+    const each = !paths.length && !sets.length && !strain ? undefined : (w: World): void => {
+      strain?.look(w);
       if (sets.length) setErrs.push(...applySets(w, sets));
       if (!paths.length) return;
       last = '';
@@ -1115,6 +1118,10 @@ async function answer(cmd: string, a: CmdArgs): Promise<{ text: string; code: nu
       if (!r.expects.length && !asks) out.push(`W K300 ${file} has no expect lines`);
     };
     report(r, file, [text, { input, file, inputFile: a.inputFile, mods, each: sets.length ? (w) => void applySets(w, sets) : undefined }]);
+    if (strain) out.push(...strained(r.world, strain, (n) => {
+      const strain = new Strain(), more = run(withSubsteps(text, n), { input, file, inputFile: a.inputFile, ticks: r.world.tick - start, mods, each: (w) => { if (sets.length) applySets(w, sets); strain.look(w); } });
+      return { world: more.world, strain };
+    }));
     // --follow: when the scene loads another, go on in that one with its own NAME.input, as a
     // player would, until a scene ends without loading or one fails. A game played end to end.
     const path = [basename(file)];

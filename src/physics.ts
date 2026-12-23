@@ -114,7 +114,7 @@ export interface BackendWorld {
   near?: number;
   /** What the solid bodies that `key` touches gave it in the last step, summed: read before the next call. */
   braced?(key: number): number[];
-  /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
+  /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`, and (not Rapier) how deep it is in the deepest of them. */
   contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
   read(key: number, out: Float64Array): void;
@@ -144,7 +144,8 @@ export interface Backend {
   name: string;
   /** How many worlds it holds at once: one more would be none, and a scene on it plain wrong (Box2D) or a crash (Box3D). */
   most?: number;
-  create(gravity: number[], dt: number): BackendWorld;
+  /** `substeps`: how many steps it makes of one `step` (4 unless said), with contacts and joints as stiff as they allow. */
+  create(gravity: number[], dt: number, substeps?: number): BackendWorld;
   /** A new world in a state that `save` returned. */
   restore(state: unknown): BackendWorld;
 }

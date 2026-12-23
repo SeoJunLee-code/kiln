@@ -25,7 +25,7 @@ export function counted(b: Backend): Backend {
     /*play*/watch.made?.(w);/*/play*/
     return w;
   };
-  return { ...b, create: (gravity, dt) => open(() => b.create(gravity, dt)), restore: (state) => open(() => b.restore(state)) };
+  return { ...b, create: (gravity, dt, substeps) => open(() => b.create(gravity, dt, substeps)), restore: (state) => open(() => b.restore(state)) };
 }
 
 const num = (c: Comp | undefined, f: string): number => ((c?.[f] as number | undefined) ?? 0) / ONE;
@@ -173,7 +173,7 @@ const inverse = (q: number[]): number[] => [-q[0], -q[1], -q[2], q[3]];
 const local = (q: number[], v: number[]): number[] => mul(mul(inverse(q), [v[0], v[1], v[2], 0]), q).slice(0, 3);
 
 /** Where a joint's two ends are, in each body's own space, from where the bodies are now. */
-function jointDesc(w: World, id: number, to: number | null): JointDesc {
+export function jointDesc(w: World, id: number, to: number | null): JointDesc {
   const j = w.get(id, 'joint')!, kind = j.kind as string;
   const pose = (e: number): { at: number[]; rot: number[] } => {
     const d = describe(w, e, kindOf(w, e) === 'dynamic' ? 'dynamic' : 'fixed');
@@ -274,7 +274,7 @@ const HALF = [0, 0, 0], WIDE = [0, 0, 0], AT = [0, 0, 0], DIR = [0, 0, 0], VEC =
 export function sync(w: World, backend: Backend | null): void {
   let link = w.link as Link | undefined;
   if (!link) {
-    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
+    w.link = link = { world: backend!.create([w.gx / ONE, w.gy / ONE, w.gz / ONE], 1 / w.hz, w.substeps), kinds: new Map(), maps: new Set(), joints: new Map(), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: undefined/*/pass*/ };
   }
   shaped.at?.(w, link);
   // A 2D backend runs only a 2D scene (src/flat.ts decides which is which: nothing with `eye`, nothing off z = 0). Also
@@ -948,7 +948,7 @@ function syncSpace(w: World, link: Link): void {
 
 /** Each joint's body's speed just before the step (x, y, z), while some joint may break. Filled and read within one tick: not saved. */
 const before = new Map<number, Float64Array>();
-const PRESSED = [0, 0, 0];
+const PRESSED = [0, 0, 0, 0];
 
 /** Whether some joint in the backend says when it breaks. */
 function breakable(w: World, link: Link): boolean {

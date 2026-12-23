@@ -351,6 +351,9 @@ K3 void k3_world_step( int w, float dt, int substeps )
 	// move, and its slot still holds it.
 	b3KilnMoved = kilnMoved;
 	stepping = world;
+	// More sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count (k3_world_create: 45 Hz at 4).
+	if ( substeps != 4 )
+		b3World_SetContactTuning( world->id, 11.25f * substeps, 10.0f, 3.0f );
 	b3World_Step( world->id, dt, substeps );
 	// One that fell asleep in this step is read again: asleep, it has no speed.
 	b3BodyEvents ev = b3World_GetBodyEvents( world->id );
@@ -641,12 +644,14 @@ K3 void k3_body_impulse( int h, float ix, float iy, float iz, float px, float py
 /**
  * The body's touching contacts into the scratch buffer, 8 values each: the handle of A, of B, the body type of A, of
  * B (0 static, 1 kinematic, 2 dynamic), the normal (A to B) and the sum of the normal impulses of all its points.
+ * After the last of them, how far the deepest point of any is in (0 or more).
  */
 K3 int k3_body_contacts( int h )
 {
 	int w = h >> HANDLE_BITS;
 	b3ContactData data[56];
 	int n = b3Body_GetContactData( idOf( h ), data, 56 ), k = 0;
+	float deep = 0.0f;
 	for ( int i = 0; i < n && k < 63; ++i )
 	{
 		b3BodyId a = b3Shape_GetBody( data[i].shapeIdA ), b = b3Shape_GetBody( data[i].shapeIdB );
@@ -655,7 +660,10 @@ K3 int k3_body_contacts( int h )
 			const b3Manifold* man = data[i].manifolds + m;
 			float sum = 0.0f;
 			for ( int p = 0; p < man->pointCount; ++p )
+			{
 				sum += man->points[p].totalNormalImpulse;
+				deep = -man->points[p].separation > deep ? -man->points[p].separation : deep;
+			}
 			double* o = scratch + 8 * k++;
 			o[0] = (double)handleOf( w, a );
 			o[1] = (double)handleOf( w, b );
@@ -665,6 +673,7 @@ K3 int k3_body_contacts( int h )
 			o[7] = sum;
 		}
 	}
+	scratch[8 * k] = deep;
 	return k;
 }
 

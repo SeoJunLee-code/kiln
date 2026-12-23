@@ -182,9 +182,13 @@ function misnamed(name: string | null | undefined): string {
 }
 /*/play*/
 
+/** What `world substeps=` goes up to. */
+export const MOST_SUBSTEPS = 32;
 export class World {
   tick = 0;
   hz = 60;
+  /** How many steps a physics backend makes of a tick: more, and stacks sink less and joints open less, for its time. */
+  substeps = 4;
   /** How many play at once; above 1 the game can be played over a network (src/net.ts). */
   players = 1;
   gx = 0;
