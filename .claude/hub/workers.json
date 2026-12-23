@@ -1073,7 +1073,7 @@
       "title": "Physics reviewer 6: #543 be1707fb, then #545, #529, the hero in crates, and main with all of them ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPTdXWkeqagzr5WFE2"
     },
     {
@@ -1082,6 +1082,12 @@
       "lane": "physics-wasm",
       "state": "active",
       "id": "session_013tULnSywFB2Fc9rTLV6L5L"
+    },
+    {
+      "title": "rot on a moving 3D body is dropped without a word on Box3D: make it mean what it says, or let check say so ($0)",
+      "kind": "feature",
+      "lane": "physics-wasm",
+      "state": "queued"
     }
   ]
 }
