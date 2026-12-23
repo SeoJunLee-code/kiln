@@ -26,7 +26,7 @@ class Snake {
   constructor(s: Stage) { this.s = s; }
   /** Into the game, and to just after a move, so that each EVERY frames from here are one move. */
   async begin(): Promise<void> {
-    await this.s.start(); this.b = board(this.s);
+    await this.s.start(); this.b = await still(this.s);
     if (!this.b.head) throw new Unreached('no yellow head on the board');
     const was = `${this.b.head}`;
     for (let i = 0; i < 30; i++) { await this.s.step(1); this.b = board(this.s); if (this.b.head && `${this.b.head}` !== was) { await this.s.step(2); return; } }
@@ -69,11 +69,13 @@ class Snake {
   }
 }
 
+/** The board, not caught in the one picture in which a head that glides is between two cells. */
+async function still(s: Stage): Promise<Board> { await s.until(() => board(s).heads > 0, 6, 1); return board(s); }
 const show = (c?: Cell): string => (c ? `column ${c[0] + 1}, row ${c[1] + 1}` : 'nowhere');
 export const checks: Check[] = [
   { says: 'title screen, Enter starts the game', run: (s) => s.titled() },
   { says: 'three cells in the middle, one red food, no score', async run(s) {
-    await s.start(); const b = board(s), ate = early(s, b);
+    await s.start(); const b = await still(s), ate = early(s, b);
     if (b.heads !== 1) return `${b.heads} yellow cells`;
     if (b.body.length !== 2 + ate) return `${b.body.length} green cells`;
     if (b.food.length !== 1) return `${b.food.length} red cells`;
@@ -111,8 +113,8 @@ export const checks: Check[] = [
     if (g.over) throw new Unreached('the game ended too early');
     for (let i = 0; i < 14 && !g.over; i++) await g.move(i ? undefined : 'Up');
     if (!await s.until(() => g.over, 60)) return 'no magenta bar after the head ran into the edge';
-    await s.press('Enter'); await s.step(2); const b = board(s);
-    if (g.over) return 'Enter does not leave the end screen';
+    await s.press('Enter'); if (!await s.until(() => !g.over && !!board(s).head, 90, 2)) return 'Enter does not leave the end screen';
+    const b = board(s);
     if (b.body.length !== 2 || score(s)) return `the new game starts with ${b.body.length + 1} cells and ${score(s)} blue squares`;
   } },
   { says: 'the body ends the game', async run(s) {
