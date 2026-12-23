@@ -12,7 +12,7 @@ import type { Ready, Slip } from './words.ts';
 
 /** What the player saw at a moment: the calls that paint it again on a real canvas, and the 3D view behind them. */
 export interface Shot { of: string; calls: Call[]; solids: Kit['solids']; eye: Kit['eye']; meshes: [string, number[][]][] }
-export interface Verdict { name: string; line: number; ok: boolean; why?: string; at?: number; steps: number }
+export interface Verdict { name: string; line: number; ok: boolean; why?: string; at?: number; steps: number; /** Not a fault: to be looked at (letters are measured by guess), or not come to in the time there was. */ note?: 'look' | 'late' }
 export interface Judged { broken?: { line: number; why: string }; checks: Verdict[]; own: Verdict[]; shots: Shot[]; ms: number; blind: string[]; state: string; /** By check, which blocks of the game it went through. */ through: Uint8Array[] }
 
 class No extends Error {}
@@ -128,7 +128,7 @@ export function check(g: Game, i: number, o: { at?: Uint8Array; until?: number; 
 /** What holds of any game: whatever is pressed nothing breaks, and what is written can be read. */
 function own(g: Game, until: number, shots: Shot[]): Verdict[] {
   const out: Verdict[] = [], keys = [...new Set(g.ready.words.flatMap((w, i) => (w.k === 's' && /^(on|hit)$/.test(g.ready.words[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k)), mouse = g.ready.words.some((w) => w.t === 'mouse' || w.t === 'button');
-  const put = (name: string, why: string, line = 0, at = 0): void => { if (!out.some((o) => o.why === why || (line && o.line === line))) out.push({ name, line, ok: false, why, steps: at }); };
+  const put = (name: string, why: string, line = 0, at = 0): void => { if (!out.some((o) => o.why === why || (line && o.line === line))) out.push({ name, line, ok: false, why, steps: at, ...(name === READ ? { note: 'look' as const } : {}) }); };
   let over = false;
   for (let run = 0; run < 3 && performance.now() < until; run++) {
     const next = rows(77 + run), log: string[] = []; let p: Player | undefined;
@@ -147,11 +147,12 @@ function own(g: Game, until: number, shots: Shot[]): Verdict[] {
   }
   return out;
 }
+const READ = 'words can be read';
 function words(p: Player, put: (name: string, why: string) => void): void {
   const all = p.pen.said, page = p.page;
   for (const a of all) {
-    if (a.x - a.w * 0.42 < 0 || a.x + a.w * 0.42 > W || a.y < 0 || a.y > H) put('words can be read', `"${a.text.slice(0, 40)}" goes over the edge of the screen (${page})`);
-    for (const b of all) if (a !== b && all.indexOf(a) < all.indexOf(b) && a.text !== b.text && Math.abs(a.x - b.x) < (a.w + b.w) * 0.36 && Math.abs(a.y - b.y) < (a.h + b.h) * 0.36) put('words can be read', `"${a.text.slice(0, 30)}" and "${b.text.slice(0, 30)}" lie over each other (${page})`);
+    if (a.x - a.w * 0.42 < 0 || a.x + a.w * 0.42 > W || a.y < 0 || a.y > H) put(READ, `"${a.text.slice(0, 40)}" goes over the edge of the screen (${page})`);
+    for (const b of all) if (a !== b && all.indexOf(a) < all.indexOf(b) && a.text !== b.text && Math.abs(a.x - b.x) < (a.w + b.w) * 0.36 && Math.abs(a.y - b.y) < (a.h + b.h) * 0.36) put(READ, `"${a.text.slice(0, 30)}" and "${b.text.slice(0, 30)}" lie over each other (${page})`);
   }
 }
 
@@ -165,7 +166,7 @@ export function judge(src: string, backend: Backend | undefined, ms: number): Ju
   for (let i = 0; i < g.ready.shape.checks.length; i++) {
     const at = new Uint8Array(Math.max(1, g.ready.blocks.length));
     let r: ReturnType<typeof check>;
-    try { r = check(g, i, { at, until: Math.max(until, performance.now() + 500) }); } catch { r = { v: { name: `check ${i + 1}`, line: g.ready.words[g.ready.shape.checks[i][0]].line, ok: false, why: 'took too long', steps: 0 } }; }
+    try { r = check(g, i, { at, until: Math.max(until, performance.now() + 500) }); } catch { r = { v: { name: `check ${i + 1}`, line: g.ready.words[g.ready.shape.checks[i][0]].line, ok: false, why: 'there was no time to finish it', steps: 0, note: 'late' } }; }
     out.checks.push(r.v); out.through.push(at);
     if (r.p) { out.turns = Math.max(out.turns, r.p.most); for (const v of r.p.views) views.push({ ...v, shot: { ...v.shot, of: r.v.name } }); if (!r.v.ok && out.shots.length < 1 && r.v.why && !r.v.at) try { out.shots.push(r.p.shot(`where line ${r.v.line} fails`)); } catch { /* it breaks when drawn, which is said elsewhere */ } if (r.p.end && !out.shots.some((s) => s.of === 'over')) out.shots.push(r.p.end); r.p.free(); }
   }

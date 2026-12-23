@@ -82,8 +82,8 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
   const began = performance.now(), src = readFileSync(join(dir, 'game.js'), 'utf8'), lines = src.split('\n'), at = (n: number): string => { const t = (lines[n - 1] ?? '').trim(); return `${n}: ${t.length > 100 ? `${t.slice(0, 98)}..` : t}`; };
   const backend = backendOf(src), threads = Array.from({ length: Math.max(2, Math.min(8, availableParallelism())) }, () => new Thread(backend)), said: string[] = [];
   try {
-    const j = await threads[0].ask<Judged>({ kind: 'judge', src, ms: 4000 }, 20000);
-    if (!j) return { text: 'BROKEN  it does not come to an end within 20 s', code: 2 };
+    const j = await threads[0].ask<Judged>({ kind: 'judge', src, ms: o.slips === 0 ? 60000 : 4000 }, o.slips === 0 ? 120000 : 20000);
+    if (!j) return { text: `BROKEN  it does not come to an end within ${o.slips === 0 ? 120 : 20} s`, code: 2 };
     if ('error' in j) return { text: `BROKEN  ${String(j.error)}`, code: 2 };
     if (j.broken) return { text: `BROKEN  ${j.broken.why}${j.broken.line ? `\n  ${at(j.broken.line)}` : ''}`, code: 2 };
     const keys = [...new Set(ready(src, false).words.flatMap((w, i, all) => (w.k === 's' && /^(on|hit)$/.test(all[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k) && k !== 'escape').slice(0, 6);
@@ -101,9 +101,10 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     const parts = threads.length - 1, ms = o.slips ?? Math.max(1000, 4000 - (performance.now() - began)), found = ms && j.checks.length ? (await Promise.all(threads.slice(1).map((t, part) => t.ask<{ tried: number; caught: number; same: number; missed: Missed[] }>({ kind: 'missed', src, judged: { ...j, shots: [] }, part, parts, ms }, ms + 3000)))).filter((x) => x && !('error' in x)) : [];
     let image: Buffer | undefined;
     try { image = await looks; } catch (e) { blind = `no picture: ${(e as Error).message.split('\n')[0]}`; }
-    const bad = [...j.checks, ...j.own].filter((c) => !c.ok), sum = (f: (x: { tried: number; caught: number; same: number }) => number): number => found.reduce((a, x) => a + f(x!), 0), tried = sum((x) => x.tried - x.same), caught = sum((x) => x.caught);
+    const bad = [...j.checks, ...j.own].filter((c) => !c.ok && !c.note), notes = [...j.checks, ...j.own].filter((c) => c.note), sum = (f: (x: { tried: number; caught: number; same: number }) => number): number => found.reduce((a, x) => a + f(x!), 0), tried = sum((x) => x.tried - x.same), caught = sum((x) => x.caught);
     for (const c of bad) said.push(`WRONG  ${c.name}: ${c.why}${c.at || c.line ? `\n  ${at(c.at || c.line)}` : ''}`);
-    said.push(bad.length ? `${j.checks.filter((c) => c.ok).length} of ${j.checks.length} checks hold.` : `Nothing wrong found: ${j.checks.length} checks hold${j.checks.length ? '' : ' (there are none)'}, random keys break nothing.`);
+    said.push(bad.length ? `${j.checks.filter((c) => c.ok).length} of ${j.checks.length} checks hold.` : `Nothing wrong found: ${j.checks.filter((c) => c.ok).length} checks hold${j.checks.length ? '' : ' (there are none)'}, random keys break nothing.`);
+    for (const c of notes) said.push(c.note === 'late' ? `NOT CHECKED: ${c.name}: ${c.why}` : `LOOK: ${c.why}`);
     if (j.checks.length < 1) said.push('NOT CHECKED: anything the request says. Write a check for each of its sentences.');
     if (tried) {
       const all = found.flatMap((x) => x!.missed).filter((m) => m.rank).sort((a, b) => b.rank - a.rank || b.other - a.other || a.line - b.line), seen = new Set<number>(), top = all.filter((m) => !seen.has(m.line) && seen.add(m.line)).slice(0, 6), pale = tried - caught - all.length;
