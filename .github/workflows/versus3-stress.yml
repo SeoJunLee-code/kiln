@@ -1,0 +1,28 @@
+name: versus3-stress
+on:
+  push:
+    branches: [claude/versus-stress-4]
+permissions:
+  contents: read
+jobs:
+  all:
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        # Once everything; then twelve times the wrong games in which chance has a part.
+        what: ['--times 1', '--times 12 --match ^broken.(snake|memory-cards|pinball)']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
+          node bench/versus3/run.ts setup
+      - env:
+          WHAT: ${{ matrix.what }}
+        run: set -f; node bench/versus3/run.ts selftest --part ${{ matrix.part }}/12 $WHAT
