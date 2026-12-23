@@ -1,0 +1,8 @@
+// on.ts ROOT ON SCENE : at ticks, loads on their lift (over it within 0.05) / asleep / contact pairs moved
+import { pathToFileURL } from 'node:url'; import { readFileSync } from 'node:fs'; import { stripTypeScriptTypes } from 'node:module';
+const [root, on, sc] = process.argv.slice(2), R = pathToFileURL(root + '/').href;
+const k = { ...await import(R + 'src/scene.ts'), ...await import(R + 'src/sim.ts'), ...await import(R + 'src/physics.ts') }; await k.loadBackend(on);
+const src = stripTypeScriptTypes(readFileSync(process.env.W + '/rev/lab/review-536b/time.ts', 'utf8')), a = src.indexOf('let s = 5;'), b = src.indexOf('const text = make()'), deep = on === 'box3d';
+const w = k.parseScene(new Function('on', 'sc', 'deep', 'z', src.slice(a, b) + '; return make();')(on, sc, deep, (v: number) => deep ? ` ${+v.toFixed(3)}` : '')).world, n = sc === 'lifts300' ? 300 : 40, m = sc === 'lifts300' ? 1 : 2; const out = [];
+k.step(w); const lk = w.link.world, A = new Float64Array(13), B = new Float64Array(13); const h: Record<string, number> = {}; let pr: number[] = [], line: string[] = []; for (let t = 0; t < 600; t++) { k.step(w); for (let i = 0; i < n; i++) { lk.read(w.ids.get("l" + i), A); lk.read(w.ids.get("c" + i + "_0"), B); const r = B[1] - A[1], x = B[0] - A[0], d = Math.hypot(r - (pr[2*i] ?? r), x - (pr[2*i+1] ?? x)); if (t >= 60) { const b = d < 1e-6 ? "0" : d < 1e-4 ? "<1e-4" : d < 1e-3 ? "<1e-3" : d < 0.01 ? "<.01" : d < 0.05 ? "<.05" : ">.05"; h[b] = (h[b] ?? 0) + 1; } if (i === 7 && t > 200 && t < 215) line.push(r.toFixed(5)); pr[2*i] = r; pr[2*i+1] = x; } }
+console.log(root.split("/").pop(), on, JSON.stringify(h), line.join(" "));
