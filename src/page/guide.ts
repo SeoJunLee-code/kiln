@@ -1,0 +1,21 @@
+// All an AI has to be told to make a game of one file: it is the description of the MCP tool (src/page/tool.ts), so it is there from the
+// first request and no call is spent on reading it. Every word of it is paid for in each game: tests/page.test.ts holds its length.
+export const GUIDE = `Kiln: a game is one JavaScript file, DIR/game.js. Each call writes it (code, or edits), plays it, runs its checks and answers with what is wrong, what no check would notice, and pictures. Send the game and its checks together in the first call; mend with edits.
+
+The engine calls these functions of yours, 60 steps a second:
+step()  one step of the game while it is played. No dt.
+draw()  paints the 960 x 540 view, cleared to black before.
+title() over()  the first and the last page, painted each step; Enter goes on to the game by itself. Any function can be such a page: go('help'). go('back') returns; go('play') is a new game: the file runs again from its top, so \`let score = 0\` is all the setting up there is. localStorage outlives it.
+
+You have (plain JS besides; no DOM, no imports, no timers):
+on('left') held, hit('space') pressed in this step. Keys: left right up down space enter escape shift a..z 0..9. mouse.x .y .on .hit
+rect(x,y,w,h,color,round) circle(x,y,r,color) line(x1,y1,x2,y2,width,color) poly([[x,y],..],color) text(s,x,y,size,color,align)  centred; ctx is the canvas 2D context for the rest
+button(label,x,y,w,h,color)  paints it; true when clicked (in pages, not in draw)
+hits(a,b) do {x,y,w,h} or {x,y,r} overlap. after(steps,fn). random(a,b) pick(list) shuffle(list) clamp(v,lo,hi) beep(freq,secs). page.name page.t (steps on it)
+Physics: b = body({x,y, r | w,h | points:[[dx,dy],..] | line:[[x,y],..],thick, still, vx,vy, angle, spin, bounce, friction, density, drag, color}); x, y is the middle; it moves after each step(); read and write its fields; still: true stays or goes where you put it (a flipper: points from its pivot, set angle). b.hits: bodies touched in the last step. b.remove(). bodies: all. show(b) paints it. gravity(0,900)
+3D, metres, y up: camera(x,y,z, lookx,looky,lookz, fov) in draw() makes it 3D, lit, with shadows; sky(color) box(x,y,z,w,h,d,color,rot) ball(x,y,z,r,color) tube(x,y,z,r,h,color,rot) lathe(x,y,z,[[r,y],..],color,rot), middles; rot [rx,ry,rz]; what 2D paints lies over it. Bodies there have z, d, vz, r with h (a tube) or profile:[[r,y],..], and up (1 stands, 0 lies).
+
+Checks, at the end of the file, one for each sentence of the request, by what the player sees and does:
+check('a car costs a life', p => { p.press('up', 2); p.until(() => lives < 3); p.eq(p.see(BLUE).length, 2) })
+Each begins on a new game (with "title" in its name: on the title). It reads and sets your variables. p.press(key,times) p.hold('left up',steps) p.wait(steps) p.until(()=>..,most) p.click(x,y or spot) p.reopen() p.page
+p.see(color,[x,y,w,h]) the patches of that colour on the screen from left to right, {x,y,w,h,cx,cy,n}. p.speed(color,[x,y,w,h]) {x,y} of one of them in pixels a second. p.says(words). p.eq(is,should) p.near(is,should,by) p.ok(v)`;

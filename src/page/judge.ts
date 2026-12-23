@@ -1,0 +1,198 @@
+// A game of one file, judged headless: its own checks, each on a game just opened; what no request has to ask for (nothing throws, whatever is
+// pressed; words can be read); and which slips in the game its checks would not notice. It says what is wrong and what was not looked at.
+// It never says a game is right.
+import { keyOf, Kit, KEYS, compile, H, lineOf, stateOf, W } from './kit.ts';
+import type { Mouse } from './kit.ts';
+import type { Backend } from '../physics.ts';
+import { rows } from './exact.ts';
+import { Pen, same, SOLID, spots } from './pen.ts';
+import type { Call, Spot } from './pen.ts';
+import { ready, slips } from './words.ts';
+import type { Ready, Slip } from './words.ts';
+
+/** What the player saw at a moment: the calls that paint it again on a real canvas, and the 3D view behind them. */
+export interface Shot { of: string; calls: Call[]; solids: Kit['solids']; eye: Kit['eye']; meshes: [string, number[][]][] }
+export interface Verdict { name: string; line: number; ok: boolean; why?: string; at?: number; steps: number }
+export interface Judged { broken?: { line: number; why: string }; checks: Verdict[]; own: Verdict[]; shots: Shot[]; ms: number; blind: string[]; state: string; /** By check, which blocks of the game it went through. */ through: Uint8Array[]; /** By check, what it saw, in one number a look. */ saw: number[][] }
+
+class No extends Error {}
+const TURNS = 3e6, MOST = 60 * 60 * 5;
+const store = (): Kit['io']['store'] => { const m = new Map<string, string>(); return { getItem: (k) => m.get(String(k)) ?? null, setItem: (k, v) => { m.set(String(k), String(v)); }, removeItem: (k) => { m.delete(String(k)); } }; };
+const said = (v: unknown): string => { if (typeof v === 'number') return String(Math.round(v * 1000) / 1000); if (v === undefined || typeof v === 'function') return String(v); let s: string | undefined; try { s = JSON.stringify(v); } catch { s = String(v); } return s && s.length > 90 ? `${s.slice(0, 88)}..` : String(s); };
+const alike = (a: unknown, b: unknown): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-6 || Object.is(a, b) : typeof a === 'object' && a && b ? JSON.stringify(a) === JSON.stringify(b) : a === b);
+
+export interface Game { src: string; ready: Ready; three: boolean; backend?: Backend; make: Function }
+export function gameOf(src: string, backend: Backend | undefined, count = true): Game {
+  const r = ready(src, count), names = Object.keys(new Kit({ ...ready('function draw(){}', false) }, { ctx: new Pen() as unknown as CanvasRenderingContext2D, seed: 1, store: store() }, false).names);
+  return { src, ready: r, three: solidGame(r), backend, make: compile(r, Object.fromEntries(names.map((n) => [n, 0]))) };
+}
+/** Whether a game is seen in 3D: it calls camera(). Its bodies are then of the 3D physics. */
+export const solidGame = (r: Ready): boolean => r.words.some((w, i) => w.t === 'camera' && r.words[i + 1]?.t === '(' && r.words[i - 1]?.t !== 'function' && r.words[i - 1]?.t !== '.');
+
+/** Somebody at the game: keys, a mouse, eyes. The words of a check's `p`. */
+export class Player {
+  pen = new Pen(); kit!: Kit; steps = 0; at: Uint8Array; saw: number[] = []; looked: Uint16Array | undefined;
+  private down = new Set<string>(); private hit = new Set<string>(); private m: Mouse = { x: W / 2, y: H / 2, on: false, hit: false, up: false };
+  private turns = 0; private readonly keep = store(); private seen = -1; private readonly game: Game; private seed: number;
+  /** Until when (by performance.now) all of this may go on. */
+  until = Infinity; quick = false;
+  /** The colour the last look found nothing of. */
+  none = '';
+  constructor(game: Game, seed: number, at = new Uint8Array(Math.max(1, game.ready.blocks.length))) { this.game = game; this.seed = seed; this.at = at; this.reopen(); }
+  reopen(): void {
+    this.kit?.free(); this.turns = 0; this.down.clear(); this.seen = -1;
+    const go = (): boolean => { if (++this.turns > TURNS) throw new Error('a loop here goes on and on (3,000,000 turns in one step)'); return true; };
+    this.kit = new Kit(this.game.ready, { ctx: this.pen as unknown as CanvasRenderingContext2D, seed: this.seed++, store: this.keep, backend: this.game.backend, go, at: this.at }, this.game.three, this.game.make);
+  }
+  private step(): void {
+    this.turns = 0; if (++this.steps > MOST) throw new No('this check goes on for more than five minutes of play'); if (!(this.steps & 63) && performance.now() > this.until) throw new Late();
+    this.kit.step(this.down, this.hit, this.m); this.hit.clear(); this.m.hit = this.m.up = false;
+  }
+  private key(k: string): string { const n = keyOf(k); if (!KEYS.includes(n)) throw new No(`'${k}' is no key`); return n; }
+  get page(): string { return this.kit.page; }
+  wait(n = 1): void { for (let i = 0; i < n; i++) this.step(); }
+  /** Each press is a step down and a step up. */
+  press(k: string, n = 1): void { for (let i = 0; i < n; i++) { this.hold(k, 1); this.step(); } }
+  hold(keys: string, n: number): void { const ks = keys.split(' ').map((k) => this.key(k)); for (const k of ks) { this.down.add(k); this.hit.add(k); } this.wait(n); for (const k of ks) this.down.delete(k); }
+  /** Until something is so; how many steps it took. */
+  until_(is: () => unknown, most = 1800): number { for (let i = 0; i <= most; i++) { if (is()) return i; this.step(); } throw new No(`did not come about in ${most} steps: ${String(is).replace(/^\(\)\s*=>\s*/, '').replace(/__at\[\d+\]=1;|__go\(\)&&/g, '').slice(0, 80)}`); }
+  click(x: number | Spot, y?: number): void { const [a, b] = typeof x === 'object' && x ? [x.cx, x.cy] : [x as number, y as number]; if (!Number.isFinite(a) || !Number.isFinite(b)) throw new No('click: there is no such place (nothing of that colour was seen?)'); this.m = { x: a, y: b, on: true, hit: true, up: false }; this.step(); this.m.on = false; this.m.up = true; this.step(); }
+  move(x: number, y: number): void { this.m.x = x; this.m.y = y; this.step(); }
+  /** The screen as it is now: for each pixel the number of what is seen there. */
+  screen(): Uint16Array {
+    if (this.seen !== this.steps || this.kit.page === 'play') { this.turns = 0; this.kit.draw(); this.pen.stale(); this.seen = this.steps; }
+    const ids = this.pen.look(this.kit.solids, this.kit.eye, this.kit.meshes); this.looked = ids; return ids;
+  }
+  /** What the screen looks like, in one number: its colours at every fourth pixel each way. */
+  mark(): number { const ids = this.screen(), names = this.names(); let h = 0x811c9dc5; for (let y = 2; y < H; y += 4) for (let x = 2, i = y * W + 2; x < W; x += 4, i += 4) h = Math.imul(h ^ names[ids[i] < SOLID ? ids[i] : 4096 + ids[i] - SOLID], 0x01000193); return h >>> 0; }
+  private names(): number[] { const n: number[] = [0], hash = (s: string): number => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h, 31) + s.charCodeAt(i) | 0; return h; }; this.pen.colors.forEach((c, i) => { n[i + 1] = hash(c); }); this.kit.solids.forEach((s, i) => { n[4096 + i] = hash(s.color) + 1; }); return n; }
+  see(color: string, area?: number[]): Spot[] {
+    if (typeof color !== 'string') throw new No(`see: ${said(color)} is no colour`);
+    const ids = this.screen(), out = spots(ids, (id) => id > 0 && (id < SOLID ? same(this.pen.colors[id - 1], color, false) : same(this.kit.solids[id - SOLID].color, color, true)), area);
+    this.none = out.length ? '' : color; if (!this.quick) this.saw.push(this.mark()); return out;
+  }
+  /** How fast a patch of the colour goes, in pixels a second: the one farthest from the edges that is still whole a few steps on. */
+  speed(color: string, area = [0, 0, W, H]): { x: number; y: number } {
+    const N = 6, a = this.see(color, area), inside = (s: Spot): boolean => s.x > area[0] + 1 && s.x + s.w < area[0] + area[2] - 1; this.wait(N); const b = this.see(color, area).filter(inside);
+    let best: { d: number; x: number; y: number } | undefined;
+    for (const s of a.filter(inside)) for (const t of b) { const d = Math.abs(t.cx - s.cx) + Math.abs(t.cy - s.cy); if (Math.abs(t.w - s.w) + Math.abs(t.h - s.h) < 6 && (!best || d < best.d)) best = { d, x: ((t.cx - s.cx) * 60) / N, y: ((t.cy - s.cy) * 60) / N }; }
+    if (!best) throw new No(`speed: no whole patch of ${color} is there for ${N} steps`); return { x: best.x, y: best.y };
+  }
+  says(words: string): boolean { this.screen(); return this.pen.said.map((s) => s.text).join(' ').toLowerCase().includes(String(words).toLowerCase()); }
+  shot(of: string): Shot { this.screen(); const used = new Set(this.kit.solids.map((s) => s.mesh)); return { of, calls: this.pen.calls.slice(), solids: this.kit.solids.slice(), eye: this.kit.eye && { ...this.kit.eye }, meshes: [...this.kit.meshes].filter(([k]) => used.has(k)) }; }
+  free(): void { this.kit.free(); }
+}
+export class Late extends Error {}
+
+/** What a check is given. */
+function hand(p: Player): object {
+  const ok = (v: unknown, what?: string): void => { if (!v) throw new No(what ?? `is ${said(v)}`); };
+  return {
+    get page() { return p.page; }, get steps() { return p.steps; }, wait: (n?: number) => p.wait(n), press: (k: string, n?: number) => p.press(k, n), hold: (k: string, n: number) => p.hold(k, n), until: (is: () => unknown, most?: number) => p.until_(is, most),
+    click: (x: number | Spot, y?: number) => { if (x === undefined) throw new No('click: nothing is there to be clicked'); p.click(x, y); }, move: (x: number, y: number) => p.move(x, y), see: (c: string, a?: number[]) => p.see(c, a), speed: (c: string, a?: number[]) => p.speed(c, a), says: (s: string) => p.says(s), reopen: () => p.reopen(), ok,
+    eq: (a: unknown, b: unknown, what?: string) => { if (!alike(a, b)) throw new No(`${what ? `${what}: ` : ''}is ${said(a)}, should be ${said(b)}`); },
+    near: (a: number, b: number, by: number, what?: string) => { if (!(Math.abs(a - b) <= by)) throw new No(`${what ? `${what}: ` : ''}is ${said(a)}, should be ${said(b)}, give or take ${said(by)}`); },
+  };
+}
+
+/** From the title to the game, as Enter goes: a check begins there unless its name says the title. */
+const begin = (p: Player, name: string): void => { if (p.page === 'title' && !/\btitle\b|\bopens?\b/i.test(name)) p.press('enter'); };
+
+/** Run check `i`. `quick`: only whether it holds. */
+export function check(g: Game, i: number, o: { at?: Uint8Array; until?: number; quick?: boolean } = {}): { v: Verdict; p?: Player } {
+  let p: Player | undefined, name = `check ${i + 1}`;
+  const line = g.ready.words[g.ready.shape.checks[i]?.[0] ?? 0]?.line ?? 0, v = (ok: boolean, why?: string, at?: number): { v: Verdict; p?: Player } => ({ v: { name, line, ok, why, at, steps: p?.steps ?? 0 }, p });
+  try {
+    p = new Player(g, 11 + i, o.at); p.until = o.until ?? Infinity; p.quick = !!o.quick; const c = p.kit.checks[i]; if (!c) return v(true); name = String(c.name);
+    begin(p, name); const held: unknown = p.kit.checks[i].run(hand(p)); if (held === false) throw new No('is false');
+    return v(true);
+  } catch (e) { if (e instanceof Late) throw e; const at = lineOf(e, g.ready); const none = p?.none && !(e instanceof No && !/undefined|NaN/.test(e.message)) ? ` (nothing of ${p.none} is on the screen, step ${p.steps}, page ${p.page})` : ''; return v(false, `${e instanceof No || (e as Error).name === 'Error' ? '' : `${(e as Error).name}: `}${(e as Error).message}${none}`, at); }
+}
+
+/** What holds of any game: whatever is pressed nothing breaks, and what is written can be read. */
+function own(g: Game, until: number, shots: Shot[]): Verdict[] {
+  const out: Verdict[] = [], keys = [...new Set(g.ready.words.flatMap((w, i) => (w.k === 's' && /^(on|hit)$/.test(g.ready.words[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k)), mouse = g.ready.words.some((w) => w.t === 'mouse' || w.t === 'button');
+  const put = (name: string, why: string, line = 0, at = 0): void => { if (!out.some((o) => o.why === why)) out.push({ name, line, ok: false, why, steps: at }); };
+  let over = false;
+  for (let run = 0; run < 3 && performance.now() < until; run++) {
+    const next = rows(77 + run), log: string[] = []; let p: Player | undefined;
+    try {
+      p = new Player(g, 40 + run); p.until = until; if (p.page === 'title') { if (!run) { p.wait(2); shots.push(p.shot('title')); words(p, put); } p.press('enter'); log.push('enter'); }
+      for (let n = 0; p.steps < 1500; n++) {
+        const was = p.page, k = keys.length && (!mouse || next() < 0.5) ? keys[Math.floor(next() * keys.length)] : undefined;
+        if (k) { const long = next() < 0.4 ? Math.floor(next() * 50) : 1; p.hold(k, long + 1); log.push(k); } else if (mouse) { p.screen(); const b = p.kit.buttons, t = b[Math.floor(next() * b.length)]; if (t && next() < 0.6) p.click(t.x + t.w / 2, t.y + t.h / 2); else p.click(next() * W, next() * H); log.push('click'); }
+        p.wait(Math.floor(next() * 12));
+        if (!run && (n === 4 || n === 14)) { p.screen(); if (p.page === 'play') { shots.push(p.shot(`play, step ${p.steps}`)); words(p, put); } }
+        if (p.page === 'over' && was !== 'over') { p.wait(2); if (!over) { shots.push(p.shot('over')); words(p, put); } over = true; p.press('enter'); }
+      }
+      p.screen();
+    } catch (e) { if (!(e instanceof Late)) put('nothing breaks, whatever is pressed', `${(e as Error).message} (step ${p?.steps ?? 0}, after ${log.slice(-4).join(', ') || 'nothing'})`, lineOf(e, g.ready), p?.steps); } finally { p?.free(); }
+  }
+  return out;
+}
+function words(p: Player, put: (name: string, why: string) => void): void {
+  const all = p.pen.said, page = p.page;
+  for (const a of all) {
+    if (a.x - a.w * 0.42 < 0 || a.x + a.w * 0.42 > W || a.y < 0 || a.y > H) put('words can be read', `"${a.text.slice(0, 40)}" goes over the edge of the screen (${page})`);
+    for (const b of all) if (a !== b && all.indexOf(a) < all.indexOf(b) && a.text !== b.text && Math.abs(a.x - b.x) < (a.w + b.w) * 0.36 && Math.abs(a.y - b.y) < (a.h + b.h) * 0.36) put('words can be read', `"${a.text.slice(0, 30)}" and "${b.text.slice(0, 30)}" lie over each other (${page})`);
+  }
+}
+
+export function judge(src: string, backend: Backend | undefined, ms: number): Judged {
+  const began = performance.now(), out: Judged = { checks: [], own: [], shots: [], ms: 0, blind: [], state: '', through: [], saw: [] };
+  let g: Game;
+  try { g = gameOf(src, backend); new Player(g, 1).free(); } catch (e) { out.broken = { line: lineOf(e, ready(src, true)), why: `${(e as Error).name}: ${(e as Error).message}` }; return out; }
+  const until = began + ms;
+  for (let i = 0; i < g.ready.shape.checks.length; i++) {
+    const at = new Uint8Array(Math.max(1, g.ready.blocks.length));
+    let r: ReturnType<typeof check>;
+    try { r = check(g, i, { at, until: Math.max(until, performance.now() + 500) }); } catch { r = { v: { name: `check ${i + 1}`, line: g.ready.words[g.ready.shape.checks[i][0]].line, ok: false, why: 'took too long', steps: 0 } }; }
+    out.checks.push(r.v); out.through.push(at); out.saw.push(r.p?.saw ?? []);
+    if (r.p) { if (!r.v.ok && out.shots.length < 1 && r.v.why && !r.v.at) try { out.shots.push(r.p.shot(`where line ${r.v.line} fails`)); } catch { /* it breaks when drawn, which is said elsewhere */ } if (r.p.page === 'over' && !out.shots.some((s) => s.of === 'over')) try { out.shots.push(r.p.shot('over')); } catch { /* the same */ } r.p.free(); }
+  }
+  const shots: Shot[] = []; out.own = own(g, until + 1000, shots);
+  for (const s of shots) if (!out.shots.some((x) => x.of === s.of)) out.shots.push(s);
+  if (out.checks.length) { const ran = out.through.reduce((a, t) => a.map((v, i) => v | t[i]), new Uint8Array(g.ready.blocks.length)); for (let i = 0; i < ran.length; i++) if (!ran[i] && !inCheck(g.ready, g.ready.blocks[i])) out.blind.push(String(g.ready.words[g.ready.blocks[i]].line)); }
+  out.ms = performance.now() - began; return out;
+}
+const inCheck = (r: Ready, w: number): boolean => r.shape.checks.some(([a, b]) => w >= a && w <= b);
+
+export interface Missed { line: number; how: string; /** The words around it. */ near: string; /** Share of the looks at a game played for a while that are another picture with it. */ other: number; /** The game itself goes otherwise with it, not only its picture. */ rules: boolean }
+/** The slip with what stands beside it on its line. */
+const around = (src: string, s: Slip): string => { const from = src.lastIndexOf('\n', s.at - 1) + 1, e = src.indexOf('\n', s.at), to = e < 0 ? src.length : e; return src.slice(Math.max(from, s.at - 26), Math.min(to, Math.max(s.end, s.at + 26))).trim(); };
+/** Break the game in one place after another; which of those does no check notice, though a player would see it? `part` of `parts` of them. */
+export function missed(src: string, backend: Backend | undefined, j: Judged, part: number, parts: number, ms: number): { tried: number; caught: number; same: number; missed: Missed[] } {
+  const until = performance.now() + ms, g = gameOf(src, backend), out = { tried: 0, caught: 0, same: 0, missed: [] as Missed[] }, r = g.ready;
+  // In an order of their own, so that when time runs out what was tried is spread over the file.
+  const all = slips(src, r), next = rows(5), order = all.map((s) => [next(), s] as const).sort((a, b) => a[0] - b[0]).map(([, s]) => s).filter((_, i) => i % parts === part);
+  const holds = j.checks.map((c, i) => ({ i, c })).filter(({ c }) => c.ok).sort((a, b) => a.c.steps - b.c.steps);
+  const blockOf = (s: Slip): number => { let best = -1; for (let i = 0; i < r.blocks.length; i++) if (r.blocks[i] < s.word && r.words[r.blocks[i]].pair > s.word) best = i; return best; };
+  for (const s of order) {
+    if (performance.now() > until) break;
+    const block = blockOf(s), text = src.slice(0, s.at) + s.to + src.slice(s.end); let slipped: Game;
+    try { slipped = gameOf(text, backend, false); } catch { continue; }
+    let caught = false;
+    try { for (const { i } of holds) { if (block >= 0 && !j.through[i][block]) continue; const { v, p } = check(slipped, i, { quick: true, until }); p?.free(); if (!v.ok) { caught = true; break; } } if (!caught) { const o = differs(g, slipped, until); if (!o) { out.same++; out.tried++; continue; } if (o < 0) caught = true; else out.missed.push({ line: s.line, how: s.how, near: around(src, s), other: Math.abs(o), rules: o >= 1 }); } } catch (e) { if (e instanceof Late) break; throw e; }
+    out.tried++; if (caught) out.caught++;
+  }
+  return out;
+}
+/** How a game played for a while differs with the slip: 0 not to be seen, up to 1 the share of looks that do, 1 and more if the game itself went otherwise, below 0 it breaks (which `own` would say). */
+function differs(g: Game, slipped: Game, until: number): number {
+  const keys = [...new Set(g.ready.words.flatMap((w, i) => (w.k === 's' && /^(on|hit)$/.test(g.ready.words[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k)), mouse = g.ready.words.some((w) => w.t === 'mouse' || w.t === 'button');
+  const play = (x: Game): [number, string][] => {
+    const next = rows(9), seen: [number, string][] = [], p = new Player(x, 40), look = (): void => { seen.push([p.mark(), stateOf(p.kit)]); }; p.until = until;
+    try {
+      p.wait(1); look(); p.press('enter');
+      for (let n = 0; n < 40; n++) {
+        if (keys.length && (!mouse || n % 2)) p.hold(keys[Math.floor(next() * keys.length)], 1 + Math.floor(next() * 12)); else { p.screen(); const b = p.kit.buttons, t = b[Math.floor(next() * b.length)]; if (t && next() < 0.5) p.click(t.x + 5, t.y + 5); else p.click(next() * W, next() * H); }
+        p.wait(3); if (n % 4 === 0) look(); if (p.page === 'over') { look(); p.press('enter'); }
+      }
+      return seen;
+    } finally { p.free(); }
+  };
+  const a = kept.get(g) ?? play(g); kept.set(g, a);
+  let b: [number, string][]; try { b = play(slipped); } catch (e) { if (e instanceof Late) throw e; return -1; }
+  const looks = a.filter((v, i) => v[0] !== b[i]?.[0]).length / a.length; return looks && a.some((v, i) => v[1] !== b[i]?.[1]) ? 1 + looks : looks;
+}
+const kept = new WeakMap<Game, [number, string][]>();

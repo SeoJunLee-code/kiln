@@ -83,6 +83,10 @@ const HELP = `kiln <command> [scene] [options]
   guide [TOPIC]          print the manual, sized for an agent to read in one call;
                          with TOPIC: a part only some games need (the guide lists them)
   mcp                    serve these commands as one MCP tool over stdio
+  go DIR                 a game of one file (DIR/game.js; mcp --page says how it is written): play it, run its
+                         checks, put slips into it and say which of them no check notices (--picture FILE: what
+                         the player sees; --verify: the checks alone, exit 1 when something is wrong). play and
+                         build take such a folder too
   play SCENE|DIR         open the scene (a folder: the one it starts in, kiln.json) in a browser (--port N, default 5207; --input FILE replays it);
                          step through it tick by tick and look into its entities. A saved change
                          to the game's files runs the input so far again on the new code, goes on
@@ -202,11 +206,15 @@ process.on('warning', (w) => { if (w.name !== 'ExperimentalWarning') console.err
 const [cmd, ...rest] = process.argv.slice(2);
 // play, build, share, desktop and look open one scene; given the game folder, the one it starts in
 // (kiln.json {"start": "title.kiln"}, else the folder's first: gamemap.ts startScene).
+// A folder with a game.js is a game of one file (src/page/guide.ts), which has its own go, play and build.
+const page = rest[0] && !rest[0].startsWith('--') && existsSync(`${rest[0]}/game.js`);
+if (cmd === 'go' || (page && (cmd === 'play' || cmd === 'build'))) process.exit(await (await import('./page/cli.ts')).pageCommand(cmd, rest));
 if (['play', 'build', 'share', 'desktop', 'look'].includes(cmd) && rest[0] && !rest[0].startsWith('--') && existsSync(rest[0]) && statSync(rest[0]).isDirectory()) {
   const { sceneOf } = await import('./gamemap.ts');
   try { rest[0] = sceneOf(rest[0]); } catch (e) { console.log(`E K001 ${(e as Error).message}`); process.exit(2); }
 }
-if (cmd === 'mcp') {
+if (cmd === 'mcp' && rest.includes('--page')) (await import('./page/tool.ts')).server();
+else if (cmd === 'mcp') {
   await import('./mcp.ts');
   saveCompiled();
 } else if (cmd === 'relay') {
