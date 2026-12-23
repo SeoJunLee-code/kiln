@@ -13,7 +13,7 @@ import type { Ready, Slip } from './words.ts';
 /** What the player saw at a moment: the calls that paint it again on a real canvas, and the 3D view behind them. */
 export interface Shot { of: string; calls: Call[]; solids: Kit['solids']; eye: Kit['eye']; meshes: [string, number[][]][] }
 export interface Verdict { name: string; line: number; ok: boolean; why?: string; at?: number; steps: number }
-export interface Judged { broken?: { line: number; why: string }; checks: Verdict[]; own: Verdict[]; shots: Shot[]; ms: number; blind: string[]; state: string; /** By check, which blocks of the game it went through. */ through: Uint8Array[]; /** By check, what it saw, in one number a look. */ saw: number[][] }
+export interface Judged { broken?: { line: number; why: string }; checks: Verdict[]; own: Verdict[]; shots: Shot[]; ms: number; blind: string[]; state: string; /** By check, which blocks of the game it went through. */ through: Uint8Array[] }
 
 class No extends Error {}
 const TURNS = 3e6, MOST = 60 * 60 * 5;
@@ -31,7 +31,7 @@ export const solidGame = (r: Ready): boolean => r.words.some((w, i) => w.t === '
 
 /** Somebody at the game: keys, a mouse, eyes. The words of a check's `p`. */
 export class Player {
-  pen = new Pen(); kit!: Kit; steps = 0; at: Uint8Array; saw: number[] = []; looked: Uint16Array | undefined;
+  pen = new Pen(); kit!: Kit; steps = 0; at: Uint8Array; looked: Uint16Array | undefined;
   private down = new Set<string>(); private hit = new Set<string>(); private m: Mouse = { x: W / 2, y: H / 2, on: false, hit: false, up: false };
   private turns = 0; private readonly keep = store(); private seen = -1; private readonly game: Game; private seed: number;
   /** Until when (by performance.now) all of this may go on. */
@@ -40,6 +40,8 @@ export class Player {
   none = '';
   /** The first end this player came to, as it was seen. */
   end: Shot | undefined;
+  /** Moments a check looked at, each with its colours at 144 places. */
+  views: { shot: Shot; at: string[] }[] = [];
   constructor(game: Game, seed: number, at = new Uint8Array(Math.max(1, game.ready.blocks.length))) { this.game = game; this.seed = seed; this.at = at; this.reopen(); }
   reopen(): void {
     this.turns = 0; this.down.clear(); this.seen = -1;
@@ -74,7 +76,12 @@ export class Player {
   see(color: string, area?: number[]): Spot[] {
     if (typeof color !== 'string') throw new No(`see: ${said(color)} is no colour`);
     const ids = this.screen(), out = spots(ids, (id) => id > 0 && (id < SOLID ? same(this.pen.colors[id - 1], color, false) : same(this.kit.solids[id - SOLID].color, color, true)), area);
-    this.none = out.length ? '' : color; if (!this.quick) this.saw.push(this.mark()); return out;
+    this.none = out.length ? '' : color; if (!this.quick) this.view(ids); return out;
+  }
+  private view(ids: Uint16Array): void {
+    if (this.views.length > 40 || /^(title|over)$/.test(this.kit.page)) return;
+    const at = Array.from({ length: 144 }, (_, i) => { const id = ids[(30 + 60 * Math.floor(i / 16)) * W + 30 + 60 * (i % 16)]; return id < SOLID ? this.pen.colors[id - 1] ?? '' : this.kit.solids[id - SOLID].color; });
+    if (!this.views.some((v) => apart(v.at, at) < 4)) this.views.push({ shot: this.shot(''), at });
   }
   /** How fast a patch of the colour goes, in pixels a second: the one farthest from the edges that is still whole a few steps on. */
   speed(color: string, area = [0, 0, W, H]): { x: number; y: number } {
@@ -88,6 +95,8 @@ export class Player {
   free(): void { this.kit.free(); }
 }
 export class Late extends Error {}
+/** At how many of the places two moments differ. */
+const apart = (a: string[], b: string[]): number => a.reduce((n, v, i) => n + (v === b[i] ? 0 : 1), 0);
 
 /** What a check is given. */
 function hand(p: Player): object {
@@ -147,19 +156,23 @@ function words(p: Player, put: (name: string, why: string) => void): void {
 /** What holds of any game is said once: not again for a line that a check already broke on. */
 const news = (own: Verdict[], checks: Verdict[]): Verdict[] => own.filter((o) => !o.line || !checks.some((c) => c.at === o.line));
 export function judge(src: string, backend: Backend | undefined, ms: number): Judged {
-  const began = performance.now(), out: Judged = { checks: [], own: [], shots: [], ms: 0, blind: [], state: '', through: [], saw: [] };
+  const began = performance.now(), out: Judged = { checks: [], own: [], shots: [], ms: 0, blind: [], state: '', through: [] };
   let g: Game;
   try { g = gameOf(src, backend); new Player(g, 1).free(); } catch (e) { out.broken = { line: lineOf(e, ready(src, true)), why: `${(e as Error).name}: ${(e as Error).message}` }; return out; }
-  const until = began + ms;
+  const until = began + ms, views: { shot: Shot; at: string[] }[] = [];
   for (let i = 0; i < g.ready.shape.checks.length; i++) {
     const at = new Uint8Array(Math.max(1, g.ready.blocks.length));
     let r: ReturnType<typeof check>;
     try { r = check(g, i, { at, until: Math.max(until, performance.now() + 500) }); } catch { r = { v: { name: `check ${i + 1}`, line: g.ready.words[g.ready.shape.checks[i][0]].line, ok: false, why: 'took too long', steps: 0 } }; }
-    out.checks.push(r.v); out.through.push(at); out.saw.push(r.p?.saw ?? []);
-    if (r.p) { if (!r.v.ok && out.shots.length < 1 && r.v.why && !r.v.at) try { out.shots.push(r.p.shot(`where line ${r.v.line} fails`)); } catch { /* it breaks when drawn, which is said elsewhere */ } if (r.p.end && !out.shots.some((s) => s.of === 'over')) out.shots.push(r.p.end); r.p.free(); }
+    out.checks.push(r.v); out.through.push(at);
+    if (r.p) { for (const v of r.p.views) views.push({ ...v, shot: { ...v.shot, of: r.v.name } }); if (!r.v.ok && out.shots.length < 1 && r.v.why && !r.v.at) try { out.shots.push(r.p.shot(`where line ${r.v.line} fails`)); } catch { /* it breaks when drawn, which is said elsewhere */ } if (r.p.end && !out.shots.some((s) => s.of === 'over')) out.shots.push(r.p.end); r.p.free(); }
   }
+  const seen: { shot: Shot; at: string[] }[] = [];
   const shots: Shot[] = []; out.own = news(own(g, until + 1000, shots), out.checks);
   for (const s of shots) if (!out.shots.some((x) => x.of === s.of)) out.shots.push(s);
+  // Of all the checks looked at, the moments that are least alike: what a maker has not thought of is seen there, if anywhere.
+  while (views.length && seen.length < 5) { let best = 0, most = -1; views.forEach((v, i) => { const d = seen.length ? Math.min(...seen.map((x) => apart(x.at, v.at))) : v.at.filter((c, j, a) => a.indexOf(c) === j).length; if (d > most) { most = d; best = i; } }); if (most < 6 && seen.length) break; seen.push(...views.splice(best, 1)); }
+  out.shots.push(...seen.map((v) => v.shot));
   if (out.checks.length) { const ran = out.through.reduce((a, t) => a.map((v, i) => v | t[i]), new Uint8Array(g.ready.blocks.length)); for (let i = 0; i < ran.length; i++) if (!ran[i] && !inCheck(g.ready, g.ready.blocks[i])) out.blind.push(String(g.ready.words[g.ready.blocks[i]].line)); }
   out.ms = performance.now() - began; return out;
 }
@@ -169,14 +182,14 @@ export interface Missed { line: number; how: string; /** The words around it. */
 /** The slip with what stands beside it on its line. */
 const around = (src: string, s: Slip): string => { const from = src.lastIndexOf('\n', s.at - 1) + 1, e = src.indexOf('\n', s.at), to = e < 0 ? src.length : e; return src.slice(Math.max(from, s.at - 26), Math.min(to, Math.max(s.end, s.at + 26))).trim(); };
 /** Break the game in one place after another; which of those does no check notice, though a player would see it? `part` of `parts` of them. */
-export function missed(src: string, backend: Backend | undefined, j: Judged, part: number, parts: number, ms: number): { tried: number; caught: number; same: number; missed: Missed[] } {
+export function missed(src: string, backend: Backend | undefined, j: Judged, part: number, parts: number, ms: number, most = Infinity): { tried: number; caught: number; same: number; missed: Missed[] } {
   const until = performance.now() + ms, g = gameOf(src, backend), out = { tried: 0, caught: 0, same: 0, missed: [] as Missed[] }, r = g.ready;
   // In an order of their own, so that when time runs out what was tried is spread over the file.
   const all = slips(src, r), next = rows(5), order = all.map((s) => [next(), s] as const).sort((a, b) => a[0] - b[0]).map(([, s]) => s).filter((_, i) => i % parts === part);
   const holds = j.checks.map((c, i) => ({ i, c })).filter(({ c }) => c.ok).sort((a, b) => a.c.steps - b.c.steps);
   const blockOf = (s: Slip): number => { let best = -1; for (let i = 0; i < r.blocks.length; i++) if (r.blocks[i] < s.word && r.words[r.blocks[i]].pair > s.word) best = i; return best; };
   for (const s of order) {
-    if (performance.now() > until) break;
+    if (performance.now() > until || out.tried >= most) break;
     const block = blockOf(s), text = src.slice(0, s.at) + s.to + src.slice(s.end); let slipped: Game;
     try { slipped = gameOf(text, backend, false); } catch { continue; }
     let caught = false;

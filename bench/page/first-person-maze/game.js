@@ -21,7 +21,7 @@ function draw() {
   box(9, -.05, 10, 18, .1, 20, '#5b5a56'); box(9, 2.55, 10, 18, .1, 20, '#3a3b40')
   MAP.forEach((r, j) => [...r].forEach((c, i) => { if (c === '#') { box(i * 2 + 1, 1.25, j * 2 + 1, 2, 2.5, 2, (i + j) % 2 ? '#8d8a84' : '#a19d95'); box(i * 2 + 1, .06, j * 2 + 1, 2.04, .12, 2.04, '#3c3b39') } }))
   if (!has) box(key.x, 1.6, key.z, .45, .45, .45, YELLOW, [t / 40, t / 30, 0])
-  if (!open) box(door.x, 1.25, door.z, 2, 2.5, .3, RED)
+  if (!open) box(door.x, 1.25, door.z, 1.98, 2.5, 1.98, RED)
   tube(exit.x, 1.25, exit.z, .3, 2.5, GREEN)
   if (has) rect(900, 20, 30, 30, YELLOW)
 }
@@ -35,5 +35,5 @@ check('title: a cyan bar and no other colour', p => { const b = p.see(CYAN)[0]; 
 check('it starts in S looking east, 3 metres a second forward and back', p => { p.eq([x, z, a], [3, 3, 0]); p.hold('up', 40); p.near(x, 5, .01); p.eq(z, 3); p.hold('down', 40); p.near(x, 3, .01) })
 check('it turns 90 degrees a second, right is south', p => { p.hold('right', 60); p.near(a, Math.PI / 2, .001); p.hold('left', 120); p.near(a, -Math.PI / 2, .001) })
 check('walls stop it, at a slant it slides', p => { p.hold('down', 100); p.near(x, 2.3, .06); p.hold('right', 30); const was = x; p.hold('up', 60); p.near(z, 3.7, .06); p.ok(x > was + 1.5) })
-check('without the key the door is a wall', p => { walk(p, [...toKey.slice(0, 5), [5, 5], [5, 7]]); p.hold('left', 60); p.hold('up', 100); p.ok(p.see(RED)[0].n > 5000); p.ok(!open); p.ok(x < 14) })
+check('without the key the door is a wall', p => { walk(p, [...toKey.slice(0, 5), [5, 5], [5, 7]]); p.hold('left', 60); p.hold('up', 100); p.ok(p.see(RED)[0].n > 5000); p.eq(p.see(GREEN).length, 0); p.ok(!open); p.ok(x < 14) })
 check('the key is seen, taken and shown; the door opens; the exit ends it; Enter begins anew', p => { walk(p, toKey.slice(0, -1)); p.hold('right', 60); p.ok(p.see(YELLOW)[0].w > 20); walk(p, toKey.slice(-1)); p.ok(has); const k = p.see(YELLOW); p.eq([k.length, k[0].x, k[0].y, k[0].w, k[0].h], [1, 900, 20, 30, 30]); walk(p, toDoor); p.hold('left', 60); p.hold('up', 38); p.eq(p.see(RED).length, 1); p.hold('up', 42); p.ok(open); p.hold('right', 60); p.ok(p.see(GREEN)[0].h > 100); p.eq(p.see(RED).length, 0); p.hold('up', 60); p.eq(p.page, 'over'); p.ok(p.see(MAGENTA)[0].w >= 200); p.press('enter'); p.eq([x, z, a, has, open], [3, 3, 0, false, false]) })

@@ -20,6 +20,12 @@ on:
       first:
         description: yes adds the fourth arm, Kiln with the request written down as checks first (a third more money)
         default: 'no'
+      kiln:
+        description: How Kiln's way is made, scenes (what it was compared with first) or page (a game of one file, src/page)
+        default: scenes
+      only:
+        description: One arm alone (web, godot or kiln), to be read beside a run that has the others; empty for all
+        default: ''
       fake:
         description: yes costs nothing and asks no model; no spends money
         default: 'yes'
@@ -35,6 +41,7 @@ env:
   # Planting takes the longest, up to 100 minutes a game: a rehearsal plants one.
   PLANT: ${{ inputs.fake == 'no' && '5' || '1' }}
   REP: ${{ inputs.rep || '1' }}
+  VERSUS3_KILN: ${{ inputs.kiln || 'scenes' }}
   # Outside the checkout: an agent that looks at where its tools are, or around its folder, does not meet the checkers.
   VERSUS3_DEPS: /opt/versus3
   CLAUDE_CODE: '@anthropic-ai/claude-code@2.1.354'
@@ -44,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ${{ fromJSON(inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+        arm: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -111,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arm: ${{ fromJSON(inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
+        arm: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || inputs.first == 'yes' && '["web","godot","kiln","kiln-first"]' || '["web","godot","kiln"]') }}
         game: [snake, memory-cards, bowling, pinball, frogger, first-person-maze]
     runs-on: ubuntu-24.04
     timeout-minutes: 350

@@ -11,9 +11,9 @@ const FS = /*shader*/ `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 v_n, v_w; in vec4 v_s; flat in vec4 v_c; uniform vec3 u_eye, u_sun, u_sky; uniform float u_far; uniform sampler2DShadow u_map; out vec4 o;
 void main() {
-  vec3 n = normalize(v_n), e = u_eye - v_w; float d = length(e); e /= d; float face = dot(n, u_sun), lit = 0.0;
+  vec3 n = normalize(v_n), e = u_eye - v_w; float d = length(e), size = float(textureSize(u_map, 0).x); e /= d; float face = dot(n, u_sun), lit = 0.0;
   vec3 s = v_s.xyz * 0.5 + 0.5; s.z -= mix(0.0035, 0.0008, clamp(face, 0.0, 1.0));
-  for (int i = 0; i < 4; i++) lit += texture(u_map, vec3(s.xy + vec2(i & 1, i >> 1) * 1.6 / 2048.0 - 0.8 / 2048.0, s.z)) / 4.0;
+  if (face > 0.0) for (int i = 0; i < 4; i++) lit += texture(u_map, vec3(s.xy + vec2(i & 1, i >> 1) * 1.6 / size - 0.8 / size, s.z)) / 4.0;
   if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) lit = 1.0;
   vec3 c = pow(v_c.rgb, vec3(2.2)), sky = pow(u_sky, vec3(2.2));
   float around = 0.30 + 0.16 * n.y + 0.07 * n.x * n.x, near = 0.42 * max(dot(n, e), 0.0) / (1.0 + 0.045 * d * d);
@@ -50,7 +50,7 @@ function cube(): Float32Array {
 
 export function solidsOn(canvas: HTMLCanvasElement): (solids: Solid[], eye: Eye | undefined, meshes: Meshes, width?: number, height?: number) => void {
   let gl: WebGL2RenderingContext | null = null, main: WebGLProgram, dark: WebGLProgram, buffer: WebGLBuffer, frame: WebGLFramebuffer;
-  const have = new Map<string, { vao: WebGLVertexArrayObject; n: number }>(), SIZE = 2048;
+  const have = new Map<string, { vao: WebGLVertexArrayObject; n: number }>(); let SIZE = 2048;
   const program = (fs: string): WebGLProgram => { const g = gl!, p = g.createProgram()!; for (const [t, s] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, fs]] as [number, string][]) { const h = g.createShader(t)!; g.shaderSource(h, s); g.compileShader(h); g.attachShader(p, h); } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(`shader: ${g.getProgramInfoLog(p)} ${g.getAttachedShaders(p)!.map((h) => g.getShaderInfoLog(h)).join(' ')}`); return p; };
   const upload = (name: string, data: Float32Array): void => {
     // Corners go round against the clock as seen from outside, so that the far side of a thing is not drawn.
@@ -59,6 +59,8 @@ export function solidsOn(canvas: HTMLCanvasElement): (solids: Solid[], eye: Eye 
   };
   const start = (): void => {
     const g = gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true }); if (!g) throw new Error('this browser has no WebGL 2');
+    // Drawn without a GPU, a coarser shadow buys a third of the frame.
+    const info = g.getExtension('WEBGL_debug_renderer_info'); if (info && /swiftshader|llvmpipe|basic render/i.test(String(g.getParameter(info.UNMASKED_RENDERER_WEBGL)))) SIZE = 1024;
     main = program(FS); dark = program(DARK); buffer = g.createBuffer()!; upload('', cube());
     const map = g.createTexture(); g.bindTexture(g.TEXTURE_2D, map); g.texStorage2D(g.TEXTURE_2D, 1, g.DEPTH_COMPONENT24, SIZE, SIZE);
     for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE], [g.TEXTURE_COMPARE_FUNC, g.LEQUAL]]) g.texParameteri(g.TEXTURE_2D, k, v);

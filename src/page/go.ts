@@ -38,19 +38,20 @@ export class Eyes {
     if (!this.server) { this.server = createServer((q, r) => { const path = (q.url ?? '/').split('?')[0].slice(1) || 'index.html', d = this.files.get(path); if (d === undefined) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': path.endsWith('.html') ? 'text/html' : /\.m?js$/.test(path) ? 'text/javascript' : path.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream', 'cache-control': 'no-store' }); r.end(d); }); await new Promise<void>((ok) => this.server!.listen(0, '127.0.0.1', ok)); this.server.unref(); this.port = (this.server.address() as { port: number }).port; }
     return `http://127.0.0.1:${this.port}/`;
   }
-  /** Moments of the game side by side, at half their size, painted by the browser as the player's is. */
+  /** Moments of the game side by side, painted by the browser as the player's is: four at half their size, or nine at a third. */
   async sheet(files: Map<string, string | Buffer>, shots: Shot[]): Promise<Buffer> {
-    const all = new Map(files), wide = shots.length > 1 ? 960 : 480, rows = Math.ceil(shots.length / 2);
-    all.set('shots.json', JSON.stringify(shots.map((s) => ({ ...s, calls: s.calls }))));
+    const cols = shots.length > 4 ? 3 : 2, w = 960 / cols, h = w * 9 / 16, high = Math.ceil(shots.length / cols) * h, all = new Map(files);
+    all.set('shots.json', JSON.stringify(shots));
     all.set('sheet.html', `<!doctype html><body style="margin:0;background:#555"><script type="module">
 import { again, solidsOn } from './engine/web/page.js';
-const shots = await (await fetch('./shots.json')).json(), all = document.createElement('canvas'), c = all.getContext('2d'); all.width = ${wide}; all.height = ${rows * 270}; all.style.display = 'block'; document.body.append(all);
-const back = document.createElement('canvas'); back.style.cssText = 'position:fixed;left:0;top:0;width:480px;height:270px;z-index:-1'; document.body.append(back); const solids = solidsOn(back);
-shots.forEach((s, i) => { const x = (i % 2) * 480, y = Math.floor(i / 2) * 270, front = document.createElement('canvas'); front.width = 480; front.height = 270; const f = front.getContext('2d'); f.scale(0.5, 0.5); c.fillStyle = '#000'; c.fillRect(x, y, 479, 269);
-  if (s.eye) { solids(s.solids, s.eye, new Map(s.meshes), 960, 540); c.drawImage(back, x, y, 480, 270); } again(f, s.calls); c.drawImage(front, x, y); c.fillStyle = '#000a'; c.font = '11px sans-serif'; c.fillRect(x, y + 256, c.measureText(s.of).width + 8, 14); c.fillStyle = '#fff'; c.fillText(s.of, x + 4, y + 267); });
+const shots = await (await fetch('./shots.json')).json(), all = document.createElement('canvas'), c = all.getContext('2d'), W = ${w}, H = ${h}; all.width = 960; all.height = ${high}; all.style.display = 'block'; document.body.append(all);
+const back = document.createElement('canvas'), solids = solidsOn(back);
+shots.forEach((s, i) => { const x = (i % ${cols}) * W, y = Math.floor(i / ${cols}) * H, front = document.createElement('canvas'); front.width = W * 2; front.height = H * 2; const f = front.getContext('2d'); f.scale(W / 480, W / 480); c.fillStyle = '#000'; c.fillRect(x, y, W - 1, H - 1); c.imageSmoothingQuality = 'high';
+  if (s.eye) { solids(s.solids, s.eye, new Map(s.meshes), W * 2, H * 2); c.drawImage(back, x, y, W - 1, H - 1); } again(f, s.calls); c.drawImage(front, x, y, W - 1, H - 1);
+  const of = s.of.length > W / 6 ? s.of.slice(0, W / 6 - 2) + '..' : s.of; c.font = '11px sans-serif'; c.fillStyle = '#000b'; c.fillRect(x, y + H - 14, c.measureText(of).width + 8, 14); c.fillStyle = '#fff'; c.fillText(of, x + 4, y + H - 3); });
 document.body.dataset.done = 1;
 </script>`);
-    const b = await this.browser!, page = await b.open(`${await this.at(all)}sheet.html`, { width: wide, height: rows * 270 });
+    const b = await this.browser!, page = await b.open(`${await this.at(all)}sheet.html`, { width: 960, height: high });
     try { await page.eval(`new Promise((ok, no) => { const t = Date.now(), f = () => document.body.dataset.done ? ok(1) : Date.now() - t > 8000 ? no(new Error('the picture was not painted')) : setTimeout(f, 10); f(); })`); const e = page.errors(); if (e.length) throw new Error(e[0]); return encodePng(decodePng(await page.screenshot())); } finally { await page.close(); }
   }
   /** What the page itself holds after some steps with some keys. */
@@ -86,7 +87,8 @@ export async function go(dir: string, o: { eyes?: Eyes; picture?: boolean; slips
     if (j.broken) return { text: `BROKEN  ${j.broken.why}${j.broken.line ? `\n  ${at(j.broken.line)}` : ''}`, code: 2 };
     const keys = [...new Set(ready(src, false).words.flatMap((w, i, all) => (w.k === 's' && /^(on|hit)$/.test(all[i - 2]?.t ?? '') ? [keyOf(w.t.slice(1, -1))] : [])))].filter((k) => KEYS.includes(k) && k !== 'escape').slice(0, 6);
     const script: [string, number, number][] = [['enter', 1, 3], ...keys.map((k, i): [string, number, number] => [k, 10 + i * 17, 24 + i * 17 + i])], files = pageFiles(src);
-    const shots = [...j.shots.filter((s) => /fails/.test(s.of)), ...j.shots.filter((s) => s.of === 'title'), ...j.shots.filter((s) => /^play/.test(s.of)), ...j.shots.filter((s) => s.of === 'over')].slice(0, 4), wants = !!o.eyes && o.picture !== false && shots.length > 0;
+    const part = (is: (of: string) => boolean): Shot[] => j.shots.filter((s) => is(s.of)), usual = (of: string): boolean => /^(title|over|play, |where line)/.test(of);
+    const shots = [...part((of) => /^where line/.test(of)), ...part((of) => of === 'title'), ...part((of) => /^play/.test(of)), ...part((of) => !usual(of)), ...part((of) => of === 'over')].slice(0, 9), wants = !!o.eyes && o.picture !== false && shots.length > 0;
     let blind = '';
     const looks = (async (): Promise<Buffer | undefined> => {
       if (!o.eyes || !wants && !o.page) return undefined;
