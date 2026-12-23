@@ -1439,7 +1439,7 @@ index 20f293b..fe9fff7 100644
  											 b3Vec3 rhs )
  {
 diff --git a/src/mesh_contact.c b/src/mesh_contact.c
-index c1f0fcd..244b1d4 100644
+index c1f0fcd..4c8fabf 100644
 --- a/src/mesh_contact.c
 +++ b/src/mesh_contact.c
 @@ -59,8 +59,16 @@ static bool b3CollectTriangleIndicesCallback( b3Vec3 a, b3Vec3 b, b3Vec3 c, int
@@ -1469,7 +1469,55 @@ index c1f0fcd..244b1d4 100644
  	b3Vec3 extension = { radius, radius, radius };
  	meshContact->queryBounds.lowerBound = b3Sub( bounds->lowerBound, extension );
  	meshContact->queryBounds.upperBound = b3Add( bounds->upperBound, extension );
-@@ -1174,8 +1182,10 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+@@ -750,9 +758,12 @@ static bool b3AdmitsVertexNormal( const b3Shape* shape, int triangleIndex, const
+ // Voronoi test of an edge or vertex normal against the neighbor normals.
+ static b3NeighborResult b3TestNeighbors( const b3Shape* shape, int triangleIndex, const b3Vec3* vertices,
+ 										 b3Matrix3 meshToLocal, b3TriangleFeature feature, b3Vec3 candidateNormal,
+-										 int* ownerEdge )
++										 int* ownerEdge, bool* flat )
+ {
++	bool unused;
++	flat = flat != NULL ? flat : &unused;
+ 	*ownerEdge = B3_NULL_INDEX;
++	*flat = false;
+ 
+ 	int edges[2] = { 0, 0 };
+ 	int edgeCount = 1;
+@@ -801,6 +812,7 @@ static b3NeighborResult b3TestNeighbors( const b3Shape* shape, int triangleIndex
+ 	float tolerance = B3_NEIGHBOR_TOLERANCE;
+ 	bool admit = true;
+ 	bool convex = false;
++	*flat = true;
+ 
+ 	for ( int i = 0; i < edgeCount; ++i )
+ 	{
+@@ -820,6 +832,7 @@ static b3NeighborResult b3TestNeighbors( const b3Shape* shape, int triangleIndex
+ 
+ 		// Convex if at least one edge is convex.
+ 		convex = convex || b3Dot( triangleNormal, neighborTangent ) < -tolerance;
++		*flat = *flat && haveNeighbor && b3AbsFloat( b3Dot( triangleNormal, neighborTangent ) ) <= tolerance;
+ 	}
+ 
+ 	if ( admit )
+@@ -1074,7 +1087,7 @@ static b3NeighborResult b3TestHullFaceNeighbors( const b3Shape* shape, int trian
+ 	// skip, the face contact is empty when the hull is off this triangle.
+ 	int ownerEdge;
+ 	b3NeighborResult result =
+-		b3TestNeighbors( shape, triangleIndex, vertices, meshToLocal, feature, normal, &ownerEdge );
++		b3TestNeighbors( shape, triangleIndex, vertices, meshToLocal, feature, normal, &ownerEdge, NULL );
+ 	return result == b3_neighborSkip || result == b3_neighborDrop ? b3_neighborSnap : result;
+ }
+ 
+@@ -1137,7 +1150,7 @@ static void b3CollideBoundaryEdge( b3LocalManifold* manifold, const b3Shape* sha
+ 	}
+ 
+ 	int ownerEdge;
+-	if ( b3TestNeighbors( shapeA, triangleIndex, vertices, meshToLocal, feature, output.normal, &ownerEdge ) !=
++	if ( b3TestNeighbors( shapeA, triangleIndex, vertices, meshToLocal, feature, output.normal, &ownerEdge, NULL ) !=
+ 		 b3_neighborAdmit )
+ 	{
+ 		return;
+@@ -1174,8 +1187,10 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
  	float restOffset = B3_MESH_REST_OFFSET;
  
  	const b3HullData* hullB = shapeB->type == b3_hullShape ? shapeB->hull : NULL;
@@ -1481,7 +1529,7 @@ index c1f0fcd..244b1d4 100644
  
  	int* survivorIndices = b3Bump( arena, triangleCount * sizeof( int ) );
  	b3Vec3* survivorVertices = b3Bump( arena, 3 * triangleCount * sizeof( b3Vec3 ) );
-@@ -1340,22 +1350,106 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+@@ -1340,22 +1355,106 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
  	int* survivorManifolds = b3Bump( arena, survivorCount * sizeof( int ) );
  	memset( survivorManifolds, 0xFF, survivorCount * sizeof( int ) );
  
@@ -1555,7 +1603,7 @@ index c1f0fcd..244b1d4 100644
 -		switch ( shapeB->type )
 +		bool pushedOut = false;
 +		if ( outIndex != B3_NULL_INDEX )
- 		{
++		{
 +			b3Plane plane = b3MakePlaneFromPoints( vertices[0], vertices[1], vertices[2] );
 +			pushedOut = b3Dot( plane.normal, outPlane.normal ) > 0.999f && b3AbsFloat( plane.offset - outPlane.offset ) < linearSlop;
 +			if ( pushedOut )
@@ -1583,14 +1631,14 @@ index c1f0fcd..244b1d4 100644
 +		}
 +
 +		switch ( pushedOut ? b3_shapeTypeCount : shapeB->type )
-+		{
+ 		{
 +			case b3_shapeTypeCount:
 +				break;
 +
  			case b3_capsuleShape:
  				b3CollideTriangleAndCapsule( manifold, pointCapacity, vertices, &shapeB->capsule,
  											 &cache->simplexCache );
-@@ -1393,6 +1487,13 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+@@ -1393,6 +1492,13 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
  		uint8_t meshFlags = manifold->feature == b3_featureHullFace ? b3_meshContactHullFace : 0;
  		if ( handleGhosts && manifold->pointCount > 0 && manifold->feature != b3_featureTriangleFace )
  		{
@@ -1604,7 +1652,37 @@ index c1f0fcd..244b1d4 100644
  			if ( manifold->feature == b3_featureHullFace )
  			{
  				result =
-@@ -1448,6 +1549,11 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+@@ -1400,8 +1506,28 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+ 			}
+ 			else
+ 			{
++				bool flat;
+ 				result = b3TestNeighbors( shapeA, triangleIndex, vertices, relativeMatrix, manifold->feature,
+-										  manifold->normal, &ownerEdge );
++										  manifold->normal, &ownerEdge, &flat );
++
++				// Kiln (k3/box3d.patch): a ball or capsule beside the seam of two triangles of one flat floor. Up to a degree each is admitted
++				// (the tolerance), and the one it is not over held it by the seam: a ball put down there rolled away. It is held as by the
++				// one it is over, right under itself.
++				if ( hollow > 0.0f && hullB == NULL && flat && result == b3_neighborAdmit )
++				{
++					b3Plane plane = b3MakePlaneFromPoints( vertices[0], vertices[1], vertices[2] );
++					float radius = shapeB->type == b3_sphereShape ? shapeB->sphere.radius : shapeB->capsule.radius;
++					bool straight = b3Dot( manifold->normal, plane.normal ) > 0.999f;
++					for ( int i = 0; straight && i < manifold->pointCount; ++i )
++					{
++						b3LocalManifoldPoint* mp = manifold->points + i;
++						b3Vec3 center = b3MulAdd( mp->point, radius + 0.5f * mp->separation, manifold->normal );
++						float offset = b3PlaneSeparation( plane, center );
++						mp->point = b3MulSub( center, 0.5f * ( offset + radius ), plane.normal );
++						mp->separation = offset - radius;
++					}
++					manifold->normal = straight ? plane.normal : manifold->normal;
++				}
+ 			}
+ 
+ 			// Check deep overlap before skipping.
+@@ -1448,6 +1574,11 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
  				}
  			}
  
@@ -1616,7 +1694,7 @@ index c1f0fcd..244b1d4 100644
  			if ( result == b3_neighborSnap )
  			{
  				meshFlags |= b3_meshContactSnapped;
-@@ -1475,7 +1581,7 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
+@@ -1475,7 +1606,7 @@ static int b3CollideMeshTriangles( b3Cluster** clustersOut, const b3Shape* shape
  			{
  				b3BuildTriangleAndHullFaceContact( manifold, pointCapacity, vertices, hullB, &cache->satCache,
  												   enableSpeculative );
@@ -1625,7 +1703,7 @@ index c1f0fcd..244b1d4 100644
  				{
  					b3CollideBoundaryEdge( manifold, shapeA, triangleIndex, vertices, relativeMatrix, hullB,
  										   hullSpeculativeDistance );
-@@ -1808,7 +1914,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
+@@ -1808,7 +1939,7 @@ bool b3ComputeMeshManifolds( b3World* world, int workerIndex, b3Contact* contact
  	B3_ASSERT( shapeA->type == b3_meshShape || shapeA->type == b3_heightShape );
  	b3TaskContext* context = b3Array_Get( world->taskContexts, workerIndex );
  

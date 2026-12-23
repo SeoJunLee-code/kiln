@@ -192,6 +192,24 @@ test('tiles (box3d): a small thing that a crate falls on is not left in the floo
   }
 });
 
+test('tiles (box3d): a ball or a capsule put down on the seam of two triangles stays there', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
+  await loadBackend('box3d');
+  // The triangle beside held it by the seam and not under its middle: it rolled off, ever faster to 0.017 a second.
+  for (const body of ['ball', 'capsule']) for (const off of [0, 0.002]) {
+    let more = '';
+    const put: [number, number][] = [], tall = body === 'ball' ? 0.4 : 0.6;
+    for (let i = 1; i < 30; i++) for (let j = 1 + i % 3; j < 30; j += 3) {
+      const x = i / 2 + off, z = j / 2 + off;
+      more += `entity b${put.length}\n  pos ${(x - 0.2).toFixed(3)} ${-tall} ${(z - 0.2).toFixed(3)}\n  box 0.4 ${tall} 0.4\n  rigid ${body}\n`;
+      put.push([x, z]);
+    }
+    const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\n${EYE}${mapOf(Array(16).fill('#'.repeat(16)), ' plane=xz depth=1')}${more}`).world;
+    for (let t = 0; t < 180; t++) step(w);
+    put.forEach(([x, z], i) => { const far = Math.hypot(at(w, `b${i}`, 'pos', 'x') + 0.2 - x, at(w, `b${i}`, 'pos', 'z') + 0.2 - z); assert.ok(far < 0.001, `a ${body} at ${x}, ${z} went ${far}`); });
+    freeLink(w);
+  }
+});
+
 test('tiles (box3d): over ground that is slippery in places a body goes on at the same height, and a crate straight on', { skip: existsSync(root(`backends/${BUILT.box3d}`)) ? false : 'the box3d backend is not installed' }, async () => {
   await loadBackend('box3d');
   const plan = Array.from({ length: 8 }, (_, z) => Array.from({ length: 24 }, (_, x) => ((x + (z % 3)) % 7 < 3 ? '~' : '#')).join(''));
