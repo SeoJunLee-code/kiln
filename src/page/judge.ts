@@ -210,8 +210,8 @@ export function judge(src: string, backend: Backend | undefined, ms: number): Ju
   const seen: { shot: Shot; at: string[] }[] = [];
   const shots: Shot[] = []; out.own = news(own(g, until + 1000, shots), out.checks);
   for (const s of shots) if (!out.shots.some((x) => x.of === s.of)) out.shots.push(s);
-  // Of all the checks looked at, the moments that are least alike: what a maker has not thought of is seen there, if anywhere.
-  while (views.length && seen.length < 5) { let best = 0, most = -1; views.forEach((v, i) => { const d = seen.length ? Math.min(...seen.map((x) => apart(x.at, v.at))) : v.at.filter((c, j, a) => a.indexOf(c) === j).length; if (d > most) { most = d; best = i; } }); if (most < 6 && seen.length) break; seen.push(...views.splice(best, 1)); }
+  // Of all the checks looked at, the moments that are least alike, one of a check: what a maker has not thought of is seen there, if anywhere.
+  while (views.length && seen.length < 3) { let best = 0, most = -1; views.forEach((v, i) => { const d = seen.length ? Math.min(...seen.map((x) => apart(x.at, v.at))) : v.at.filter((c, j, a) => a.indexOf(c) === j).length; if (d > most) { most = d; best = i; } }); if (most < 6 && seen.length) break; const [v] = views.splice(best, 1); seen.push(v); for (let i = views.length - 1; i >= 0; i--) if (views[i].shot.of === v.shot.of) views.splice(i, 1); }
   out.shots.push(...seen.map((v) => v.shot));
   if (out.checks.length) { const ran = out.through.reduce((a, t) => a.map((v, i) => v | t[i]), new Uint8Array(g.ready.blocks.length)); for (let i = 0; i < ran.length; i++) if (!ran[i] && !inCheck(g.ready, g.ready.blocks[i])) out.blind.push(String(g.ready.words[g.ready.blocks[i]].line)); }
   out.ms = performance.now() - began; return out;

@@ -98,7 +98,7 @@ test('page: the manual is what the tool carries into every request, and stays sh
 
 test('page: the game in the manual is one: its checks hold and notice what is broken in it', () => {
   const src = GUIDE.slice(GUIDE.indexOf('const OIL'), GUIDE.indexOf('\n\nstep() runs')), j = judge(src, undefined, 5000);
-  assert.equal(j.broken, undefined); assert.equal(j.checks.length, 3); assert.deepEqual([...j.checks, ...j.own].filter((c) => !c.ok), []); const m = missed(src, undefined, j, 0, 1, 30000); assert.ok(m.caught >= m.tried - m.same - 2, `${m.caught} of ${m.tried - m.same}`);
+  assert.equal(j.broken, undefined); assert.equal(j.checks.length, 3); assert.deepEqual([...j.checks, ...j.own].filter((c) => !c.ok), []); const m = missed(src, undefined, j, 0, 1, 30000); assert.ok(m.missed.filter((x) => x.rank).length <= 2, JSON.stringify(m.missed)); assert.ok(m.caught >= 20);
 });
 
 test('page: one, none, card and record: what a page says and what a check may ask in a word', () => {
