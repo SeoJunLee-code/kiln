@@ -54,6 +54,9 @@ defineComponent('push', 'on a solid: movers shove it instead of stopping (one at
 // Only a game with the part `pass` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
 /*pass*/defineComponent('pass', 'what: names or #tags, joined by commas. It and they go through each other: neither blocks, pushes or carries the other (one side says it), and nav takes it for open ground. For solids, tiles, movers, crates; rigid: physics=rapier only. The rest blocks as before; triggers see both',
   [f('what', 'str')], 'platform');/*/pass*/
+// Only a game with the part `surface` carries it (src/build.ts, MARKED; the step's side is marked in src/sim.ts, the bodies' in src/rigid.ts).
+/*surface*/defineComponent('surface', 'on a solid or tiles: friction 0.5 is any other ground, 0.05 ice, 1 rubber; bounce: the share of its speed what hits it comes back with (0.9: a trampoline). On tiles, chars: the characters it is for (none: all)',
+  [f('friction', 'fx', 32768), f('bounce', 'fx', 0), f('chars', 'str', '')], 'ground');/*/surface*/
 defineComponent('round', 'its outline is the circle inside its box (not square: a capsule), for blocking, triggers and reach; x and y only', [], 'shapes');
 defineComponent('poly', 'outline: polygon, corners x,y from pos (0,2,4,0,4,2: a ramp); may bend inwards. poly turned: its box as rot or quat turns it (a ramp in 3D)', [f('pts', 'str')], 'shapes');
 defineComponent('bounce', 'share of speed kept off what stops it; round with 0: rolls off corners, slopes', [f('keep', 'fx', 65536)], 'shapes');
@@ -186,9 +189,13 @@ function misnamed(name: string | null | undefined): string {
 }
 /*/play*/
 
+/** What `world substeps=` goes up to. */
+export const MOST_SUBSTEPS = 16;
 export class World {
   tick = 0;
   hz = 60;
+  /** How many steps a physics backend makes of a tick: more, and stacks sink less and joints open less, for its time. */
+  substeps = 4;
   /** How many play at once; above 1 the game can be played over a network (src/net.ts). */
   players = 1;
   gx = 0;

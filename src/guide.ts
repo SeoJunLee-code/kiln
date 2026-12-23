@@ -93,7 +93,8 @@ A ctrl body standing on one-way solids alone drops through with down and up held
 one that sinks). One that moves (pace) lifts what stands on it but pushes nothing aside.
 check warns of oneway on what is not solid, or on tiles with no chars (K369).
 LAYERS (Godot's collision_layer and mask, Unity's matrix): a tag is the layer, and pass lists
-who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates.
+who goes through whom (names, #tags); everything else blocks. For solids, tiles, movers, crates,
+rigid bodies (up to 63 kinds of names and tags listed).
 entity gate               ghosts go through it, all others are stopped
   pos 5 0
   box 1 4
@@ -102,7 +103,7 @@ entity gate               ghosts go through it, all others are stopped
 One side saying it is enough (or pass gate on the hero). To nav, what its walker passes is open
 ground: a ghost's way leads through the gate, a guard's round it. A trigger still sees both.
 Movers without solid never block each other: no pass. In a script: w.add(id, 'pass', { what: 'hero' }).
-Rigid bodies: physics=rapier only, so far; on Box2D and Box3D the run stops and says so.
+
 check warns of a name or #tag that nothing has (K386).
 PAUSE (Godot's tree.paused): the action pause pauses the game (or, paused, goes on); resume
 goes on. It is state: saved, hashed, replayed. Paused, the tick counts on but nothing moves
@@ -116,6 +117,33 @@ entity resume             drawn, and heard, only while paused
   button resumed resume key=escape
   menu
 check warns of a menu that nothing in the scene pauses (K370).`,
+  },
+  ground: {
+    about: 'ice, trampolines',
+    text: `surface on a solid, or on tiles (all solid ones, or chars=~ those), says how it feels:
+entity rink                         entity mat
+  pos 0 8                             pos 12 8
+  box 10 1                            box 2 1
+  solid                               solid
+  surface friction=0.05               surface bounce=0.9
+Without it: friction 0.5, bounce 0.
+FRICTION. Two rigid things slide by the root of the product of theirs (rigid friction=, 0.5 unless
+written): m. One at speed v slides v*v / (2*m*gravity) far. On 0.05 with 0.5, m is 0.158.
+A ctrl body with gravity counts as 0.5: on friction below 0.5 it gains, turns and loses speed no
+faster than a crate there slides to rest (at speed 6, gravity 20: 5.7 units to stop; and as far
+to reach it). On 0 it cannot start or stop. In the air, or with a foot on other ground, the keys
+hold it as ever. 0.5 and above are all the same to it.
+It rides what moves under it (ice too), and does not slide down a slope by itself; a rigid does.
+What has its speed set each tick (pace, nav, car, a script) keeps it. push crates do not slide.
+BOUNCE. What hits it (rigid, or a mover) comes back with that share of its speed; of two bounces
+the greater counts. A fall of 4 onto 0.9 rises 0.9 * 0.9 * 4 = 3.2. Slower than two ticks of
+gravity it stays down. Every side of it bounces, but keys held against a wall win.
+Up held as it lands: the hero leaves at its jump speed or its bounce, whichever is faster.
+On a mover, bounce and friction are its own (guide shapes). A script may change a surface while
+the game runs (w.get(id, 'surface').friction = 0.5: the ice melts), add one or drop it.
+physics=rapier: once a scene has a surface, all its rigid friction goes by the root of the product;
+and where chars= tiles meet others a rigid body is jolted (not on Box2D; on Box3D a slow one).
+check warns of one that does nothing, and of who does not slide on it (K390).`,
   },
   cars: {
     about: 'driving, laps, a HUD',
@@ -150,7 +178,7 @@ entity over
 Opened again it starts anew.`,
   },
   physics: {
-    about: 'falling, tumbling bodies',
+    about: 'falling bodies',
     text: `3D: Box3D, 2D: Box2D (physics=rapier: Rapier). rigid + pos + box is a dynamic body.
 Shape: rigid box|ball|capsule|cylinder|cone (box gives the size, radius w/2), or its poly. rigid hull:
 the convex hull of its sprite mesh as drawn; rigid mesh: its triangles, standing still (a
@@ -160,16 +188,16 @@ stand and ride on it. A body that hits a mover moves it by weight (a mover's: bo
 Box2D yet), never through a solid.
 pos, vel, quat of a rigid show the backend's, rounded. A script moves a body by writing
 them: pos puts it somewhere, vel sets its speed, quat x y z w its turn, sx sy sz its spin.
-What it does not write stays exact. Or add a push: w.add(id, 'impulse', { x, y, z });
+Or add a push: w.add(id, 'impulse', { x, y, z });
 with ox oy oz it lands off the centre and turns the body too. 3D only.
 drive 30 on a rigid lets the arrow keys push it (plane=xz: up is -z); top=6 caps the speed.
-rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second (default 0).
+rigid ... damp=0.1 spin=0.1 loses that share of speed and of turning each second.
 ccd=1 for bullets. rot (spin= too) is its start. 2D (no eye): bodies stay on x/y.
-A ramp: solid + rot 20 axis=x (or quat). Rigid bodies and
-movers go on it as drawn.
+A ramp: solid + rot 20 axis=x (or quat): all go on it as drawn.
+A pile sags, a joint opens (test: sunk, loose): world substeps=8 (4-16; slower).
 A physics scene saved as text mid-run does not go on exactly: rerun it.
-Layers (who goes through whom): pass, guide platform.
-Joints (hinge, rope, spring): guide joints.`,
+Layers: pass, guide platform. Ice, trampolines: guide ground.
+Joints: guide joints.`,
   },
   joints: {
     about: 'hinges, ropes, springs',
@@ -194,8 +222,8 @@ pushes (not friction), plus what joints tied to it hold. A 1x1x1 body of density
 gravity 30 weighs 30; a jolt (taking the load at the start, a blow) weighs more for a tick.
 Broken: the backend drops it, the component goes, the event (default snap; a b: this, other)
 is emitted once, for when/tally.
-Joints have no friction: a doll's arm held clear of the floor by two of them turns for ever and
-the doll never sleeps. Give each part of a doll rigid spin=0.5.`,
+Joints have no friction, but that a ball joint on Box3D stops a body's turning about its own
+length in seconds, so that a doll comes to rest. On Rapier give a doll's parts rigid spin=0.5.`,
   },
   nav: {
     about: 'finding a way',
@@ -259,7 +287,7 @@ from the start). Measured to 64 players (bench/NET.md). State is not hidden from
 solve only presses for player 1.`,
   },
   view: {
-    about: 'turning, parents, animation, cameras',
+    about: 'turning, animation',
     text: `Parents, animation and cameras change no collision; rot and quat do (a mover's
 only with poly turned: guide shapes). A mover turned so meets everything as it stands
 turned (a round, along its axis, as a 32-sided prism).
@@ -278,7 +306,7 @@ Particles are only drawn (2D, 3D), never state: particles rate=20 angle=90 to=na
 bounces); on=EVENT: when the event names this entity (trigger or toucher), or nobody.`,
   },
   art: {
-    about: 'every 2D scene: a look in a line',
+    about: 'a 2D look in a line',
     text: `entity look
   art hills               or forest city cave sea space dusk room
 That one line gives a backdrop with depth that moves, ground with a surface, buttons, outlined

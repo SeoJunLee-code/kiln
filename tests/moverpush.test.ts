@@ -119,3 +119,31 @@ test('box3d: a hero that walks over balls does not squeeze them up into itself',
     assert.ok(deep < 0.1, `row ${k}: ${deep.toFixed(2)} inside a ball`);
   }
 });
+
+// Box2D and Box3D sweep a body that is no bullet against what stands still only. A hero is no such thing: a crate that fell on it at 15 a second
+// was up to a tick's way, a quarter of a unit, inside it before they touched, and was then pressed out (7.5 in 100 rooms of `movergate.ts`).
+for (const backend of ['box2d', 'box3d']) {
+  test(`${backend}: what falls on a hero stops at it, whether it stands, walks or jumps up into it`, async () => {
+    const { loadBackend, freeLink } = await import('../src/physics.ts'), { parseScene } = await import('../src/scene.ts'), { parseInput, step } = await import('../src/sim.ts');
+    await loadBackend(backend);
+    const deep = backend === 'box3d', at = (w: any, n: string, k: string): number => (w.get(w.ids.get(n)!, 'pos')[k] as number) / 65536;
+    for (const shape of ['box', 'ball']) for (const input of ['', '1 right down\n', deep ? '20 a down\n26 a up\n' : '20 up down\n26 up up\n']) for (let k = 0; k < 12; k++) {
+      // Set down above where the hero will be, as fast as it falls after 1 to 7 units.
+      const size = 0.5 + 0.08 * k, high = 1 + 0.55 * k, x = 0.4 - size / 2 + 0.08 * ((k % 5) - 2) + (input.includes('right') ? 4 * Math.sqrt(high / 15) : 0);
+      const w = parseScene(`world gravity=0,30 physics=${backend}\nentity floor\n  pos -20 0 ${deep ? -20 : 0}\n  box 40 1 40\n  solid\nentity hero\n  pos 0 -1 0\n  box 0.8 1 0.8\n  vel\n  body\n  ctrl 4 12${deep ? ' xz' : ''}\nentity c\n  pos ${x.toFixed(3)} ${(-1 - high - size).toFixed(3)} ${deep ? 0.1 : 0}\n  box ${size.toFixed(2)} ${size.toFixed(2)} ${size.toFixed(2)}\n  rigid ${shape} density=${1 + (k % 3)}\n`).world, keys = parseInput(input);
+      let most = 0, struck = false;
+      for (let n = 0; n < 90; n++) {
+        step(w, keys);
+        // Until it first turns, a crate is a level box: how far its lower side is below the hero's top, while it is over the hero.
+        const q = w.get(w.ids.get('c')!, 'quat') as any, dx = Math.abs(at(w, 'c', 'x') + size / 2 - at(w, 'hero', 'x') - 0.4);
+        const low = at(w, 'c', 'y') + size, top = at(w, 'hero', 'y');
+        if (shape === 'box' && (Math.abs(q?.z ?? 0) > 200 || Math.abs(q?.x ?? 0) > 200)) break;
+        if (dx > 0.35) continue;
+        most = Math.max(most, low - top); if (low > top - 0.05) struck = true;
+      }
+      freeLink(w);
+      assert.ok(most < 0.05, `${shape} ${size.toFixed(2)} from ${high.toFixed(2)} up, keys ${JSON.stringify(input)}: ${most.toFixed(3)} inside the hero`);
+      assert.ok(struck, `${shape} ${size.toFixed(2)} from ${high.toFixed(2)} up, keys ${JSON.stringify(input)}: it never came down on the hero`);
+    }
+  });
+}

@@ -83,3 +83,43 @@ test('box3d: chains of short links with an end of 100 links\' weight hold, at 30
     assert.ok(open < (hz === 30 ? 1.6 : hz === 60 ? 0.5 : 0.2) * N * L, `${kind}, link ${L}, ${hz} ticks: ${open.toFixed(1)} longer`);
   }
 });
+
+// A double pendulum of small boxes on hinges far outside them. A taut link that turns too fast for a sub-step is given more inertia; given to these,
+// which held without, it swung them ever higher (on Box2D up to 23 times the energy, before that was merged; on Box3D 1 in 8 of them at 30 ticks).
+for (const backend of ['box3d', 'box2d']) test(`${backend}: a double pendulum on long arms gains no energy in 40 s`, async () => {
+  await loadBackend(backend);
+  const flat = backend === 'box2d', z = (v: number): string => (flat ? '' : ` ${v}`), s = 0.15, g = 20;
+  for (const hz of [30, 60]) for (const [arm, m2, up] of [[1, 1, 0.3], [1.6, 1, 0.9], [2.2, 1, 0.6], [1.3, 0.3, 1.1]] as const) {
+    const at = [1, 2].map((k) => [k * arm * Math.cos(up), -k * arm * Math.sin(up)]) as [number, number][], out = (1.0 * arm) / 1;
+    let t = `world hz=${hz} gravity=0,${g} physics=${backend}\nentity far\n  pos 0 500${z(50)}\n  box 1 1${z(1)}\n  solid\n`;
+    at.forEach(([x, y], i) => { t += `entity b${i}\n  pos ${(x - s).toFixed(4)} ${(y - s).toFixed(4)}${z(-s)}\n  box 0.3 0.3${z(0.3)}\n  rigid density=${i ? m2 : 1}\n  joint hinge ${i ? 'b0' : 'world'} ${(-out * Math.cos(up)).toFixed(4)} ${(out * Math.sin(up)).toFixed(4)}${z(0)} axis=z\n`; });
+    const w = parseScene(t).world, m = [1, m2], I = (2 * s * s) / 3;
+    const energy = (): number => m.reduce((e, mass, i) => { const id = w.ids.get(`b${i}`)!, p: any = w.get(id, 'pos'), v: any = w.get(id, 'vel') ?? { x: 0, y: 0 }, q: any = w.get(id, 'quat'), turn = (((q?.sz ?? 0) / ONE) * Math.PI) / 180; return e + mass * (((v.x / ONE) ** 2 + (v.y / ONE) ** 2 + I * turn * turn) / 2 - g * ((p.y / ONE + s) - 2 * arm)); }, 0);
+    const first = energy(); let most = 0;
+    for (let k = 0; k < 40 * hz; k++) { step(w); most = Math.max(most, energy()); }
+    freeLink(w);
+    assert.ok(most < 1.05 * first, `${hz} ticks, arm ${arm}, mass ${m2}: ${(most / first).toFixed(2)} of its energy`);
+  }
+});
+
+// Each body: its middle, side, mass and hinge. The hinge is outside both boxes it joins, so what swings is the box's mass on a long arm, slow for the
+// pull on it, however little the box itself resists turning: given more inertia for that alone, these gained 3 to 170 times what their weight can give.
+test('box2d: chains whose hinges lie outside both boxes gain no energy in 30 s', async () => {
+  await loadBackend('box2d');
+  for (const [g, bodies] of [
+    [26.18, [[1.14, 4.4, 0.17, 1.41, 0, 0], [4.55, 7.69, 0.95, 0.95, 4.13, 7.29], [2.93, 11.45, 0.87, 1.01, 3.42, 10.33]]],
+    [22.55, [[0.98, 3.07, 0.56, 0.32, 0, 0], [-2.05, 6.81, 0.43, 1.78, -1.65, 6.31], [-4.25, 7.52, 0.55, 1.74, -4.16, 7.49], [-8.05, 10.38, 0.99, 0.2, -7.62, 10.06], [-9.65, 14.64, 0.2, 1.39, -9.49, 14.22]]],
+    [22.06, [[1.83, 2.22, 0.65, 1, 0, 0], [-1.85, 3.39, 0.24, 1, -0.39, 2.92], [-2.63, 8.07, 0.83, 1, -2.61, 7.99], [-0.53, 10.33, 0.75, 1, -1.31, 9.49], [-2.32, 13.75, 0.27, 1, -1.11, 11.43]]],
+  ] as [number, number[][]][]) {
+    const w = parseScene(`world gravity=0,${g} physics=box2d\n${bodies.map(([x, y, s, m, px, py], i) => `entity b${i}\n  pos ${(x! - s! / 2).toFixed(4)} ${(y! - s! / 2).toFixed(4)}\n  box ${s} ${s}\n  rigid density=${(m! / s! / s!).toFixed(4)}\n  joint hinge ${i ? `b${i - 1}` : 'world'} ${(px! - x!).toFixed(4)} ${(py! - y!).toFixed(4)}\n`).join('')}`).world;
+    const at = new Float64Array(13), link = (): any => w.link;
+    // From where it hangs level with the first hinge; what its weight could give it at most is the scale.
+    const energy = (): number => bodies.reduce((e, [, , s, m], i) => { link().world.read(w.ids.get(`b${i}`)!, at); return e + (m! * (at[7]! ** 2 + at[8]! ** 2 + ((s! * s!) / 6) * at[12]! ** 2)) / 2 - m! * g * at[1]!; }, 0);
+    const scale = bodies.reduce((a, b) => a + b[3]!, 0) * g * Math.max(...bodies.map(([x, y]) => Math.hypot(x!, y!)));
+    step(w);
+    const first = energy(); let most = 0;
+    for (let k = 0; k < 1800; k++) { step(w); most = Math.max(most, (energy() - first) / scale); }
+    freeLink(w);
+    assert.ok(most < 0.05, `${bodies.length} boxes: gained ${most.toFixed(2)} of what their weight can give`);
+  }
+});

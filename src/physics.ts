@@ -57,8 +57,6 @@ export interface JointDesc {
   length: number;
   stiff: number;
   damp: number;
-  /** A spring whose stiffness was left out: the mass it moves, that of the two bodies against each other. */
-  moves?: number;
 }
 
 /**
@@ -89,10 +87,10 @@ export interface BackendWorld {
    * hears it right loses a capsule more often, till #382.
    */
   cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift?: boolean): { dist: number; key: number } | null;
-  /** How many groups of bodies `filter` can tell apart; without the two, a rigid body cannot have `pass` or be listed by one yet (src/rigid.ts says so and stops). */
-  groups?: number;
+  /** How many groups of bodies `filter` can tell apart. */
+  groups: number;
   /** From now on this body (one that is there, else nothing happens) meets only what its filter and the other's both let meet. What touched it is woken. */
-  filter?(key: number, as: Lets): void;
+  filter(key: number, as: Lets): void;
   /** Change a dynamic body's motion by an impulse through its centre of mass. */
   /** `at`: the world point it acts on; left out, the centre of mass (no turning). */
   push(key: number, impulse: number[], at?: number[]): void;
@@ -116,7 +114,7 @@ export interface BackendWorld {
   near?: number;
   /** What the solid bodies that `key` touches gave it in the last step, summed: read before the next call. */
   braced?(key: number): number[];
-  /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`. */
+  /** The impulse everything that touched a dynamic body in the last step gave it, summed (pushes along the normals, not friction), written into `out`, and (not Rapier) how deep it is in the deepest of them. */
   contacts(key: number, out: number[]): void;
   /** Centre (3), orientation (4), velocity (3), spin (3) of a body, written into `out`. */
   read(key: number, out: Float64Array): void;
@@ -136,6 +134,16 @@ export interface BackendWorld {
    */
   spaceFixed?(): Int32Array;
   slot?(key: number): number;
+  /**
+   * The world has a `surface`: from now on the friction between two bodies is the root of the product of theirs. Box2D and Box3D
+   * always take it so and have none of this; Rapier takes the mean (src/rigid.ts `sync`). Called again, it does nothing.
+   */
+  mix?(): void;
+  /**
+   * Its contacts with a hull are not to be built on (Rapier: worked out step by step, they come out askew, and on a long thin hull
+   * wrong, so that a crate at rest sank through a wall): a tile map is given it as boxes alone (src/rigid.ts `lay`).
+   */
+  boxes?: true;
   /** Hash of the exact state of every dynamic body: equal hash, identical state. */
   hash(): number;
   /** The whole state, restorable exactly, and its size in bytes. */
@@ -146,7 +154,8 @@ export interface Backend {
   name: string;
   /** How many worlds it holds at once: one more would be none, and a scene on it plain wrong (Box2D) or a crash (Box3D). */
   most?: number;
-  create(gravity: number[], dt: number): BackendWorld;
+  /** `substeps`: how many steps it makes of one `step` (4 unless said), with contacts and joints as stiff as they allow. */
+  create(gravity: number[], dt: number, substeps?: number): BackendWorld;
   /** A new world in a state that `save` returned. */
   restore(state: unknown): BackendWorld;
 }
@@ -200,9 +209,14 @@ export async function loadBackend(name: string, file = 'scene', text?: string, r
   await rigid!.models(file, text, read);
 }
 
+/**
+ * A tile map as the backend has it: what it was made from (rows, solid, size, depth, plane, x, y, z, its surface), how many cells a row
+ * takes, and its bodies, each two numbers (src/rigid.ts `outline`). A new one is made when the map changes, none is written to: a saved link holds the same.
+ */
+export interface Laid { of: unknown[]; wide: number; ids: Int32Array; what: Float64Array }
 /** What ties a world to its backend world: which entity is which kind of body, and which tile maps are in. */
 export interface Link {
-  world: BackendWorld; kinds: Map<number, string>; maps: Set<number>;
+  world: BackendWorld; kinds: Map<number, string>; maps: Map<number, Laid>;
   /** Joints in the backend, by the entity that has the component. */
   joints: Map<number, Tie>;
   /** What the last step read from the backend for each rigid body, so that the next tick need not ask again. Not saved. */
@@ -238,16 +252,22 @@ export interface Link {
   held: Map<number, Int32Array>;
   /** Which bodies go through which, once something in the world has `pass` (src/rigid.ts `passSync`). */
   pass?: Passes;
+  /** The `surface` each solid was made with, of those that had one (src/rigid.ts `skin`; a tile map's is in `Laid.of`). */
+  skins?: Map<number, string>;
 }
 /**
  * The names and #tags some `pass` lists (`refs`), and the groups the backend's bodies are in by them: what of a body is listed,
- * NAME, #TAG or NAME#TAG (`groups`; group 0 is '', nothing). Neither ever shrinks, so that a body's group
- * stays what it is. `of`: the filter of each body that was given one, and of each tile map. All of it is saved but `stamp`.
+ * NAME, #TAG or NAME#TAG (`groups`; group 0 is '', nothing). Both only grow, so that a body's group stays
+ * what it is, until the backend has no number left: then they are made again of what is there. `of`: the filter of each body that was given one, and of each tile map. All of it is saved but `stamp`.
  */
 export interface Passes { refs: Set<string>; groups: string[]; of: Map<number, Lets>; stamp: unknown[] }
 /** What a joint in the backend was made from: a change of `made` needs a new joint, of `drive` does not. */
-export interface Tie { made: unknown[]; drive: unknown[]; to: number | null }
-export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Set<number>; joints: Map<number, Tie>; placed?: Map<number, Float32Array>; pass?: Passes }
+export interface Tie {
+  made: unknown[]; drive: unknown[]; to: number | null;
+  /** What the backend was given, and that it has to be given it again: a body it held was made anew for its `surface`. */
+  desc?: JointDesc; lost?: true;
+}
+export interface SavedLink { bytes: number; state: unknown; kinds: Map<number, string>; maps: Map<number, Laid>; joints: Map<number, Tie>; placed?: Map<number, Float32Array>; pass?: Passes; skins?: Map<number, string> }
 /*pass*/const copyOf = (p: Passes | undefined): Passes | undefined => p && { refs: new Set(p.refs), groups: p.groups.slice(), of: new Map(p.of), stamp: [] };/*/pass*/
 
 /*body*/const placesOf = (m?: Map<number, Float32Array>): Map<number, Float32Array> => new Map([...(m ?? [])].map(([k, v]) => [k, v.slice()]));/*/body*/
@@ -276,11 +296,11 @@ export const physicsHash = (w: World): string => {
 export function saveLink(w: World): SavedLink | null {
   const link = w.link as Link | undefined;
   if (!link) return null;
-  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Set(link.maps), joints: new Map(link.joints)/*body*/, placed: placesOf(link.placed)/*/body*//*pass*/, pass: copyOf(link.pass)/*/pass*/ };
+  return { ...link.world.save(), kinds: new Map(link.kinds), maps: new Map(link.maps), joints: new Map(link.joints)/*body*/, placed: placesOf(link.placed)/*/body*//*pass*/, pass: copyOf(link.pass)/*/pass*//*surface*/, skins: link.skins && new Map(link.skins)/*/surface*/ };
 }
 /** Give a world the physics state that was saved from another copy of it (null: not started). */
 export function restoreLink(w: World, saved: SavedLink | null): void {
-  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Set(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*/ } : undefined;
+  w.link = saved ? { world: backendOf(w).restore(saved.state), kinds: new Map(saved.kinds), maps: new Map(saved.maps), joints: new Map(saved.joints), seen: new Map(), fixed: new Map(), still: new Set(), placed: new Map(/*body*/placesOf(saved.placed)/*/body*/), held: new Map(), order: undefined, tied: undefined/*pass*/, pass: copyOf(saved.pass)/*/pass*//*surface*/, skins: saved.skins && new Map(saved.skins)/*/surface*/ } : undefined;
 }
 /** Release a world's backend memory. A backend lives outside the garbage collector. */
 export function freeLink(w: World): void {

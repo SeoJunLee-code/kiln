@@ -81,6 +81,9 @@ KB_EXPORT( kb_world_create ) int kb_world_create( float gx, float gy, int thread
 {
 	b2WorldDef def = b2DefaultWorldDef();
 	def.gravity = ( b2Vec2 ){ gx, gy };
+	// A contact is a spring: a body under a load sinks in by the load over mass times (2 pi hertz)^2, so a tower of ten crates stood 31 mm
+	// low at Box2D's 30 Hz. 60 needs the contacts pushed three times a sub-step (box2d.patch, solver.c ITERATIONS).
+	def.contactHertz = 60.0f;
 	if ( threaded && g_threads > 1 )
 	{
 		def.workerCount = g_threads;
@@ -118,6 +121,9 @@ KB_EXPORT( kb_world_destroy ) void kb_world_destroy( int w )
 
 KB_EXPORT( kb_world_step ) void kb_world_step( int w, float dt, int substeps )
 {
+	// More sub-steps hold a stiffer contact, and it is the stiffness a stack stands by, not the count (kb_world_create: 60 Hz at 4).
+	if ( substeps != 4 )
+		b2World_SetContactTuning( kbWorld( w ), 15.0f * substeps, 10.0f, 3.0f );
 	b2World_Step( kbWorld( w ), dt, substeps );
 }
 
@@ -130,6 +136,16 @@ KB_EXPORT( kb_world_snapshot ) int kb_world_snapshot( int w, uint8_t* image, int
 KB_EXPORT( kb_world_restore ) int kb_world_restore( int w, const uint8_t* image, int size )
 {
 	return b2World_RestoreFromSnapshot( kbWorld( w ), image, size ) ? 1 : 0;
+}
+
+/// What the next kb_body_filter gives a body, and what a cast is made as: Box2D's category (one bit: the group it is in)
+/// and mask (the groups it meets). The host puts Box2D's defaults back after each use.
+static uint64_t g_category = B2_DEFAULT_CATEGORY_BITS, g_mask = B2_DEFAULT_MASK_BITS;
+
+KB_EXPORT( kb_filter ) void kb_filter( int categoryLow, int categoryHigh, int maskLow, int maskHigh )
+{
+	g_category = (uint64_t)(uint32_t)categoryLow | (uint64_t)(uint32_t)categoryHigh << 32;
+	g_mask = (uint64_t)(uint32_t)maskLow | (uint64_t)(uint32_t)maskHigh << 32;
 }
 
 typedef struct KbCast
@@ -258,8 +274,8 @@ int kb_world_cast_box( int w, float hx, float hy, float ox, float oy, float tx, 
 	{
 		c.twice = 2.0 * B2_LINEAR_SLOP / way;
 	}
-	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, b2DefaultQueryFilter(), kbCastHit,
-					   &c );
+	b2QueryFilter filter = { g_category, g_mask };
+	b2World_CastShape( kbWorld( w ), ( b2Pos ){ ox, oy }, &proxy, ( b2Vec2 ){ tx, ty }, filter, kbCastHit, &c );
 	return c.count;
 }
 
@@ -303,6 +319,32 @@ void kb_body_create( int w, int type, float x, float y, float c, float s, float 
 KB_EXPORT( kb_body_destroy ) void kb_body_destroy( int i, int wg )
 {
 	b2DestroyBody( kbBody( i, wg ) );
+}
+
+/// Gives every shape of the body the filter of kb_filter. What touched it is woken first: a body asleep on something
+/// that no longer holds it has to fall.
+KB_EXPORT( kb_body_filter ) void kb_body_filter( int i, int wg )
+{
+	b2BodyId id = kbBody( i, wg );
+	int touching = b2Body_GetContactCapacity( id ), count = b2Body_GetShapeCount( id );
+	b2ContactData* data = malloc( sizeof( b2ContactData ) * (size_t)( touching + 1 ) );
+	touching = b2Body_GetContactData( id, data, touching );
+	for ( int k = 0; k < touching; ++k )
+	{
+		b2Body_SetAwake( b2Shape_GetBody( data[k].shapeIdA ), true );
+		b2Body_SetAwake( b2Shape_GetBody( data[k].shapeIdB ), true );
+	}
+	free( data );
+	b2ShapeId* shapes = malloc( sizeof( b2ShapeId ) * (size_t)( count + 1 ) );
+	count = b2Body_GetShapes( id, shapes, count );
+	for ( int k = 0; k < count; ++k )
+	{
+		b2Filter filter = b2Shape_GetFilter( shapes[k] );
+		filter.categoryBits = g_category;
+		filter.maskBits = g_mask;
+		b2Shape_SetFilter( shapes[k], filter );
+	}
+	free( shapes );
 }
 
 static b2ShapeDef kbShapeDef( float density, float friction, float restitution )
@@ -445,12 +487,14 @@ KB_EXPORT( kb_body_impulse_center ) void kb_body_impulse_center( int i, int wg, 
 	b2Body_ApplyLinearImpulseToCenter( kbBody( i, wg ), ( b2Vec2 ){ ix, iy }, wake != 0 );
 }
 
-/// The body's contacts (at most 64) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
-/// sum of the normal impulses in the last sub-step, the same over the whole step) in scratch. Returns the count.
+/// The body's contacts (at most 63) as rows of (body A index1, body B index1, type A, type B, normal x, normal y,
+/// sum of the normal impulses in the last sub-step, the same over the whole step) in scratch, and after the last of them how far the deepest
+/// point of any is in (0 or more). Returns the count.
 KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 {
-	b2ContactData data[64];
-	int n = b2Body_GetContactData( kbBody( i, wg ), data, 64 );
+	b2ContactData data[63];
+	int n = b2Body_GetContactData( kbBody( i, wg ), data, 63 );
+	float deep = 0.0f;
 	for ( int k = 0; k < n; ++k )
 	{
 		b2BodyId a = b2Shape_GetBody( data[k].shapeIdA ), b = b2Shape_GetBody( data[k].shapeIdB );
@@ -467,10 +511,12 @@ KB_EXPORT( kb_body_contacts ) int kb_body_contacts( int i, int wg )
 		{
 			last += m->points[p].normalImpulse;
 			total += m->points[p].totalNormalImpulse;
+			deep = -m->points[p].separation > deep ? -m->points[p].separation : deep;
 		}
 		row[6] = last;
 		row[7] = total;
 	}
+	g_scratch[8 * n] = deep;
 	return n;
 }
 
@@ -486,6 +532,10 @@ static void kbFrame( b2JointDef* base, int ai, int awg, int bi, int bwg, const d
 	base->localFrameB.p = ( b2Vec2 ){ (float)f[4], (float)f[5] };
 	base->localFrameB.q = ( b2Rot ){ (float)f[6], (float)f[7] };
 	base->collideConnected = false;
+	// As stiff as a step carries, which box2d.patch says (joint.c b2PrepareJoint: 120 Hz at 60 ticks a second),
+	// at half Box2D's damping ratio of 2.
+	base->constraintHertz = 240.0f;
+	base->constraintDampingRatio = 1.0f;
 }
 
 /// kind: 0 weld, 1 prismatic, 2 revolute, 3 distance. The frames are scratch[0..7]; a distance joint reads
