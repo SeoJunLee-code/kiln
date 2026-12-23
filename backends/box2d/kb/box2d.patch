@@ -1258,10 +1258,30 @@ index 9a4774f..8e819b9 100644
  void b2SolveJoint( b2JointSim* joint, b2StepContext* context, bool useBias );
  
 diff --git a/src/manifold.c b/src/manifold.c
-index 4aa58ad..ff3e0bf 100644
+index 4aa58ad..b7bd9dc 100644
 --- a/src/manifold.c
 +++ b/src/manifold.c
-@@ -555,43 +555,25 @@ static b2LocalManifold b2ClipPolygons( const b2Polygon* polyA, const b2Polygon*
+@@ -148,7 +148,9 @@ b2LocalManifold b2CollidePolygonAndCircle( const b2Polygon* polygonA, const b2Ci
+ 
+ 	for ( int i = 0; i < vertexCount; ++i )
+ 	{
+-		float s = b2Dot( normals[i], b2Sub( center, vertices[i] ) );
++		// Kiln (kb/box2d.patch): from the middle of the edge, not its first vertex, which a mirror image has at the other end.
++		b2Vec2 middle = b2MulSV( 0.5f, b2Add( vertices[i], vertices[i + 1 < vertexCount ? i + 1 : 0] ) );
++		float s = b2Dot( normals[i], b2Sub( center, middle ) );
+ 		if ( s > separation )
+ 		{
+ 			separation = s;
+@@ -220,7 +222,7 @@ b2LocalManifold b2CollidePolygonAndCircle( const b2Polygon* polygonA, const b2Ci
+ 		manifold.normal = normal;
+ 
+ 		// cA is the projection of the circle center onto to the reference edge
+-		b2Vec2 cA = b2MulAdd( center, radiusA - b2Dot( b2Sub( center, v1 ), normal ), normal );
++		b2Vec2 cA = b2MulAdd( center, radiusA - separation, normal );
+ 
+ 		// cB is the deepest point on the circle with respect to the reference edge
+ 		b2Vec2 cB = b2MulSub( center, radiusB, normal );
+@@ -555,43 +557,25 @@ static b2LocalManifold b2ClipPolygons( const b2Polygon* polyA, const b2Polygon*
  
  	b2Vec2 tangent = b2CrossSV( 1.0f, normal );
  
@@ -1314,7 +1334,7 @@ index 4aa58ad..ff3e0bf 100644
  
  	float r1 = poly1->radius;
  	float r2 = poly2->radius;
-@@ -768,7 +750,8 @@ static float b2FindMaxSeparation( int* edgeIndex, const b2Polygon* poly1, const
+@@ -768,7 +752,8 @@ static float b2FindMaxSeparation( int* edgeIndex, const b2Polygon* poly1, const
  
  b2LocalManifold b2CollidePolygons( const b2Polygon* polygonA, const b2Polygon* polygonB, b2Transform xf )
  {
@@ -1324,7 +1344,7 @@ index 4aa58ad..ff3e0bf 100644
  	float linearSlop = B2_LINEAR_SLOP;
  	float speculativeDistance = B2_SPECULATIVE_DISTANCE;
  
-@@ -778,9 +761,7 @@ b2LocalManifold b2CollidePolygons( const b2Polygon* polygonA, const b2Polygon* p
+@@ -778,9 +763,7 @@ b2LocalManifold b2CollidePolygons( const b2Polygon* polygonA, const b2Polygon* p
  	b2Polygon localPolyA;
  	localPolyA.count = polygonA->count;
  	localPolyA.radius = polygonA->radius;

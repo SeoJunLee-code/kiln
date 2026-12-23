@@ -14,7 +14,7 @@ const skip = (backend: string): string | false => backend === 'rapier' && !exist
 const WRONG: Record<string, string[]> = {
   rapier: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate', 'three crates, one on another'],
   box2d: ['plate pacing along x with', 'plate pacing along y', 'lift with a crate'],
-  box3d: ['plate pacing along y', 'lift with a crate', 'three crates, one on another'],
+  box3d: ['plate pacing along y', 'three crates, one on another'],
 };
 
 for (const backend of ['rapier', 'box2d', 'box3d']) {
