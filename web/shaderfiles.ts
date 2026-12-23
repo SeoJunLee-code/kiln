@@ -1,11 +1,13 @@
-// A game's shaders on the page, a part (`shaders`): fetches the .gdshader files the scene names, compiles them with the
-// module `kiln check` uses (src/shader.ts), and keeps for each entity what its shader is given. web/shader2.ts draws with
+// A game's shaders on the page, a part (`shaders`): fetches the .gdshader files the scene names, reads them with the
+// module `kiln check` uses (src/shadertext.ts), and keeps for each entity what its shader is given. web/shader2.ts draws with
 // it in 2D, web/shader3.ts in the 3D view. A shader that is not there, or is wrong, is said once and its entity is drawn
 // as if it had none: the game goes on.
 import { ONE } from '../src/fx.ts';
-import { compile, values } from '../src/shader.ts';
+import { unpack, values } from '../src/shader.ts';
 import type { Shader } from '../src/shader.ts';
 import type { World } from '../src/world.ts';
+// A built game's files hold shaders already read, but on the page of links, whose games are strangers' and are read there.
+/*gdshader*/import { compile } from '../src/shadertext.ts';/*/gdshader*/
 
 /** What an entity's shader is given: four numbers for each uniform that is no texture, and a picture for each that is. `sh` is the same object for the same file. */
 export interface Use { sh: Shader; p: Float32Array; pictures: (HTMLCanvasElement | null)[]; /** Another text when any of it is another. */ key: string; grow: number }
@@ -24,7 +26,7 @@ export function start(at: URL, on: Promise<unknown>[], show: (text: string) => v
 /** Fetches and compiles a file; gives what is wrong with it, which is said, and then the one before stays. */
 const load = (path: string, from: URL): Promise<string | void> => fetch(new URL(path, from)).then(async (r) => {
   if (!r.ok) throw new Error('cannot be read');
-  const sh = compile(await r.text(), path), bad = sh.faults.filter((x) => !x.warn);
+  const text = await r.text(), sh = /*gdshader*/compile ? compile(text, path) : /*/gdshader*/unpack(text), bad = sh.faults.filter((x) => !x.warn);
   if (bad.length) throw new Error(bad.map((x) => `line ${x.line}: ${x.msg}${x.hint ? ` (${x.hint})` : ''}`).join('; '));
   files.set(path, sh);
 }).catch((e) => { const why = `shader ${path}: ${(e as Error).message}`; say(why); return why; }).finally(() => { arrived++; uses.clear(); });

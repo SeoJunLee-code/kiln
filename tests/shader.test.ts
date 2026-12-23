@@ -1,4 +1,4 @@
-// Shaders a game writes (`shader FILE.gdshader`, the part `shaders`): src/shader.ts reads, checks and writes them out,
+// Shaders a game writes (`shader FILE.gdshader`, the part `shaders`): src/shadertext.ts reads, checks and writes them out,
 // web/shader2.ts draws them in 2D and web/shader3.ts in both 3D renderers. Held here: what is wrong is said with its line
 // before anything runs; the three ways of drawing give one picture; no text goes on for ever; no hash moves; a shader that
 // is wrong leaves the game running and says why; a game without one carries nothing of it.
@@ -15,8 +15,9 @@ import { GPU_SWITCHES, openPlayer } from '../src/look.ts';
 import { decodePng } from '../src/png.ts';
 import type { Picture } from '../src/png.ts';
 import { run } from '../src/run.ts';
-import { MOST, compile, values } from '../src/shader.ts';
+import { values } from '../src/shader.ts';
 import { EFFECTS_GUIDE, SHADER_GUIDE } from '../src/shaderguide.ts';
+import { MOST, compile } from '../src/shadertext.ts';
 import { hash } from '../src/sim.ts';
 import { shareLink } from '../src/share.ts';
 import { host, openSite } from './site.ts';
@@ -342,7 +343,7 @@ test('a build carries shaders only for a game that has one, and draws them; a li
   for (const f of readdirSync(join(bare, 'engine'), { recursive: true }) as string[]) if (f.endsWith('.js')) assert.ok(!/shader(files|2|3)\b|gdshader/.test(readFileSync(join(bare, 'engine', f), 'utf8')), f);
   for (const [files, renderers] of [[TWO(undefined, 'shader_type canvas_item;\nvoid fragment() { COLOR.rgb = COLOR.bgr; }\n'), ['']], [THREE(), ['webgpu', 'webgl2']]] as const) {
     const file = game(files), dir = out(), b = build(file, dir);
-    assert.ok(b.parts.includes('shaders'));
+    assert.ok(b.parts.includes('shaders') && !b.written.includes('engine/src/shadertext.js'));
     assert.equal(b.written.includes('engine/web/shader3.js'), files !== undefined && renderers.length > 1);
     const site = await host(dir);
     try {
@@ -357,7 +358,12 @@ test('a build carries shaders only for a game that has one, and draws them; a li
     } finally { site.close(); }
   }
   const link = shareLink(game(TWO()));
-  assert.ok(link.packed.files.has('ident.gdshader') && !link.why, link.why);
+  assert.ok(!link.why, link.why);
+  // As written: the page of links reads it, as it does not trust it.
+  assert.match(Buffer.from(link.packed.files.get('ident.gdshader')!).toString(), /^shader_type canvas_item;/);
+  assert.ok(build(game(TWO()), out(), { edition: 'standard' }).written.includes('engine/src/shadertext.js'));
+  // A wrong one is said by the build too, and leaves the built game running.
+  assert.match(build(game(TWO(undefined, 'shader_type canvas_item;\nvoid fragment() { COLOR = nope; }\n')), out()).warnings.join('\n'), /^W K410 ident\.gdshader:2 'nope' is not known here/m);
 });
 
 test('a shader saved while the game plays is drawn without a restart; one saved wrong leaves the one before', { timeout: 60_000 }, async () => {

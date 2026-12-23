@@ -47,7 +47,7 @@ export function shareLink(sceneFile: string, site = SITE): Link {
       copyFileSync(join(dir, f), join(temp, 'in', f));
     }
     // The build decides what a game's files are when published; the link takes them, not the engine.
-    const b = build(join(temp, 'in', basename(sceneFile)), join(temp, 'out'));
+    const b = build(join(temp, 'in', basename(sceneFile)), join(temp, 'out'), { asWritten: true });
     const cfg = JSON.parse(readFileSync(join(temp, 'out/config.json'), 'utf8'));
     const held = new Map<string, Uint8Array>();
     for (const w of [...new Set(b.written)].filter((w) => w.startsWith('game/')).sort()) {

@@ -13,6 +13,8 @@ import { physicsOf } from './physics.ts';
 import { squeeze } from './squeeze.ts';
 import { lowest, needs, why } from './edition.ts';
 import { parseScene } from './scene.ts';
+import { packed } from './shader.ts';
+import { compile } from './shadertext.ts';
 import type { Edition } from './world.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -247,6 +249,7 @@ export const MARKS = [
   'env',
   'exit',
   'fog',
+  'gdshader',
   'gltf',
   'gltfx',
   'grade',
@@ -378,6 +381,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         scene's light has shadow= (or a sixth value), or a script names a field shadow (.shadow, shadow: or shadow=)
  *   shaders  shaders the game writes (src/shader.ts, web/shaderfiles.ts, web/shader2.ts and, in a game with the part 3d,
  *         web/shader3.ts; its hooks marked in the player, the 3D view and the two renderers): some scene or script has `shader`
+ *   gdshader  the reader of shaders (src/shadertext.ts): only a whole edition (`--edition`) and so the page of links; a build reads a
+ *         game's shaders itself
  *   lod   not a module: each model's levels of detail go with it as a `.lod` file (src/lod.ts): some scene's sky has lod= above 0, or a script names 'lod'
  *   vram  not a module: each model's images go with it compressed, a `.bc` and an `.etc2` file (src/vram.ts): some scene's sky has vram= above 0, or a script names 'vram'
  *   crowd  not a module: the step's faster ways through many movers, many moving solids and many events (src/sim.ts,
@@ -410,7 +415,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'src/shader.ts': 'shaders', 'web/shaderfiles.ts': 'shaders', 'web/shader2.ts': 'shaders', 'web/shader3.ts': 'shaders', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'src/shader.ts': 'shaders', 'src/shadertext.ts': 'gdshader', 'web/shaderfiles.ts': 'shaders', 'web/shader2.ts': 'shaders', 'web/shader3.ts': 'shaders', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['art', 'art'], ['pad', 'pad'], ['shaders', 'shader']];
@@ -609,7 +614,7 @@ function ahead(start: string, scene: string, imports: Map<string, { now: string[
     return [...all].map((f) => `engine/${f.replace(/\.ts$/, '.js')}`);
   };
   const has = (re: RegExp): boolean => re.test(scene), eye = has(/^\s+eye(\s|$)/m), physics = physicsOf(scene);
-  const modules = whole(['web/player.ts', ...imports.get('web/player.ts')!.later.filter((f) => !LATER.has(f)), ...(eye ? ['web/view3.ts', 'web/arm.ts'] : []),
+  const modules = whole(['web/player.ts', ...imports.get('web/player.ts')!.later.filter((f) => !LATER.has(f)), ...(eye ? ['web/view3.ts', 'web/arm.ts', ...(has(/^\s+shader\s/m) ? ['web/shader3.ts'] : [])] : []),
     ...(physics ? ['src/rigid.ts', ...(eye ? [] : ['src/flat.ts']), ...(has(/^\s+rigid\s+(shape=)?(hull|mesh)(\s|$)/m) ? ['src/shapes.ts'] : [])] : [])]);
   const own = physics ? written.filter((f) => f.startsWith(`engine/backends/${physics}/`)) : [];
   modules.push(...own.filter((f) => /\.m?js$/.test(f) && !f.endsWith('/worker.js')));
@@ -617,19 +622,21 @@ function ahead(start: string, scene: string, imports: Map<string, { now: string[
   // One build of the physics, or two: without threads (NAME-compat.wasm) and, for an isolated page, with them.
   const wasm = own.filter((f) => f.endsWith('.wasm')), plain = wasm.find((f) => f.includes('-compat')) ?? wasm[0], threaded = wasm.find((f) => !f.includes('-compat')) ?? plain;
   const list = (l: string[]): string => JSON.stringify([...new Set(l)]);
+  // The scene's own shaders (src/shader.ts), which its first picture is drawn with.
+  const shaders = [...scene.matchAll(/^\s+shader\s+(?:file=)?(\S+\.gdshader)/gm)].map((m) => `game/${m[1]}`).filter((f) => written.includes(f));
   const gpu = eye ? `.concat(navigator.gpu ? ${list(whole(['web/gpu.ts']))} : ${list(whole(['web/gpu.ts', 'web/gl.ts']))})` : '';
   return `<script>
   // Everything the start scene needs, asked for at once and not one after another (src/build.ts \`ahead\`).
   {
     const ask = (href, rel, as) => { const l = document.createElement('link'); l.rel = rel; if (as) { l.as = as; l.crossOrigin = ''; } l.href = href; document.head.append(l); };
     for (const f of new Set(${list(modules)}${gpu})) ask(f, 'modulepreload');
-    if (!/[?&]scene=/.test(location.search)) for (const f of ['config.json', ${JSON.stringify(`game/${start}`)}${wasm.length ? `, ${plain === threaded ? JSON.stringify(plain) : `self.crossOriginIsolated ? ${JSON.stringify(threaded)} : ${JSON.stringify(plain)}`}` : ''}]) ask(f, 'preload', 'fetch');
+    if (!/[?&]scene=/.test(location.search)) for (const f of ['config.json', ${[`game/${start}`, ...new Set(shaders)].map((f) => JSON.stringify(f)).join(', ')}${wasm.length ? `, ${plain === threaded ? JSON.stringify(plain) : `self.crossOriginIsolated ? ${JSON.stringify(threaded)} : ${JSON.stringify(plain)}`}` : ''}]) ask(f, 'preload', 'fetch');
   }
 </script>
 `;
 }
 
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean; ahead?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean; ahead?: boolean; /** Shaders go as the game has them (a link: the page that opens it reads them). */ asWritten?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -698,6 +705,12 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
       if (lowest(list) !== 'lite') throw new Error(`${f} needs Standard (${why(list).join('; ')}); the edition is lite`);
     }
     for (const p of EVERY) if (opts.edition === 'standard' || !STANDARD_PARTS.includes(p)) (p in BACKEND_FILES ? backends : parts).add(p);
+  }
+  // A game's shaders are read here (src/shadertext.ts) and go as what came of it, so that the game needs no reader. Where the reader goes with it (a whole edition), as they are.
+  for (const w of written.filter((w) => w.endsWith('.gdshader'))) {
+    const f = w.slice(5), sh = compile(readFileSync(join(gameDir, f), 'utf8'), f);
+    for (const x of sh.faults) if (!x.warn) warnings.push(`W K410 ${f}:${x.line} ${x.msg}${x.hint ? ` (hint: ${x.hint})` : ''}`);
+    if (!parts.has('gdshader') && !opts.asWritten) writeFileSync(join(outDir, w), packed(sh));
   }
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.

@@ -12,7 +12,8 @@
 // either changes how something is placed, this file changes with it; the picture test is what says so.
 //
 // Not drawn here: particles (dots), the panel beside the game, the 3D lighting (a 3D item has the colour it was given, not
-// the shade it is lit to), a 3D model's own shape and colours (it is its box), the backdrop and shading of `art`.
+// the shade it is lit to), a 3D model's own shape and colours (it is its box), the backdrop and shading of `art`, what a
+// `shader` does (a thing is listed as it is without one).
 // bench/screenagree.ts says how far the list is from the picture over any number of scenes.
 import { artOf, seenAs, titleOf } from './art.ts';
 import { ONE } from './fx.ts';

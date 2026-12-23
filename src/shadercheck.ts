@@ -1,7 +1,8 @@
-// What `kiln check` says of the shaders a scene and its scripts name (src/shader.ts): every fault in the file, with its
+// What `kiln check` says of the shaders a scene and its scripts name (src/shadertext.ts): every fault in the file, with its
 // line, and what a `shader` line asks for that will not be. No browser: the text is read by the module the page runs.
 import type { Diag, Scene } from './scene.ts';
-import { compile, values } from './shader.ts';
+import { values } from './shader.ts';
+import { compile } from './shadertext.ts';
 import type { Shader } from './shader.ts';
 
 const FILE = /[\w./-]+\.gdshader\b/g;
