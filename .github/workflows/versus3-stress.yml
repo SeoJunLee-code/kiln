@@ -1,0 +1,27 @@
+name: versus3-stress
+on:
+  push:
+    branches: [claude/versus-stress-6]
+permissions:
+  contents: read
+jobs:
+  snake:
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        copy: [1, 2]
+        way: [web, godot, kiln, ahead]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
+          node bench/versus3/run.ts setup
+      - run: |
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do (while :; do :; done) & done
+          if [ ${{ matrix.way }} = ahead ]; then node again.ts; else node bench/versus3/run.ts selftest --match '^right snake ${{ matrix.way }}$' --times 35; fi
