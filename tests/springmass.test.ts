@@ -29,12 +29,13 @@ for (const phys of ['box2d', 'box3d']) {
     }
   });
   // (A light ring with a stiff spring: the spring is faster than a sub-step follows, and was held to a rate that could not carry the load.)
-  // Nor does it count what else is on the ring: one more rope, or two slow springs with a trinket each, shake nothing.
+  // Nor does it count what else is on the ring: one more rope, or two slow springs with a trinket each, shake nothing. Two fast ones without
+  // damp= do, and are held; the load's own spring, which has damping, is not (it was until 2026-12-23, and let the load down up to 26 times too far).
   test(`${phys}: a stiff spring holds what hangs from its small ring by a rope`, async () => {
     await loadBackend(phys);
-    for (const stiff of [800, 3000]) for (const more of ['', 'rope', 'spring']) {
+    for (const stiff of [800, 3000]) for (const more of ['', 'rope', 'spring', 'fast']) {
       const w = parseScene(world(phys, 30) + box(phys, 'ring', 0, 1, 1, `  joint spring world ${O(phys)} length=1 stiff=${stiff} damp=${Math.sqrt(stiff * 20).toFixed(1)}\n`.replace(O(phys), phys === 'box2d' ? '0 -1' : '0 -1 0'), 0.1) + box(phys, 'load', 0, 2.5, 20, `  joint rope ring ${O(phys)} length=1.5\n`)
-        + (more ? [-3, 3].slice(more === 'rope' ? 1 : 0).map((x, i) => box(phys, `more${i}`, x, 1, 0.05, `  joint ${more} ring ${O(phys)} length=3${more === 'rope' ? '' : ' stiff=5 damp=1'}\n`)).join('') : '')).world;
+        + (more ? [-3, 3].slice(more === 'rope' ? 1 : 0).map((x, i) => box(phys, `more${i}`, x, 1, 0.05, `  joint ${more === 'rope' ? more : 'spring'} ring ${O(phys)} length=3${more === 'rope' ? '' : more === 'fast' ? ' stiff=3000' : ' stiff=5 damp=1'}\n`)).join('') : '')).world;
       for (let i = 0; i < 900; i++) step(w);
       const low = (w.get(w.ids.get('ring')!, 'pos') as Any).y / ONE - 0.9, want = ((20 + (more ? more === 'rope' ? 0.05 : 0.1 : 0) + (phys === 'box2d' ? 0.04 : 0.008)) * 30) / stiff;
       assert.ok(Math.abs(low / want - 1) < 0.03, `stiff ${stiff}, with ${more || 'nothing'} more: ${low.toFixed(3)} low, not ${want.toFixed(3)}`);
