@@ -25,19 +25,19 @@ out vec3 v_normal;
 out vec3 v_world;
 out vec4 v_shadow;
 flat out vec3 v_color;
-/*paved*/in float a_paved;
+/*3d*/in float a_paved;
 out vec2 v_q;
 flat out float v_seed;
-/*/paved*/void main() {
+/*/3d*/void main() {
   mat3 m = mat3(a_m);
   v_world = (a_m * vec4(a_pos, 1.0)).xyz;
   v_normal = m * (a_normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
   v_shadow = u_light * vec4(v_world, 1.0);
   v_color = a_color;
-  /*paved*/vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
+  /*3d*/vec3 side = abs(a_normal), p = a_pos * vec3(length(m[0]), length(m[1]), length(m[2]));
   v_q = side.y > 0.5 ? p.xz : side.x > 0.5 ? p.zy : p.xy;
   v_seed = a_paved;
-/*/paved*/  gl_Position = u_vp * vec4(v_world, 1.0);
+/*/3d*/  gl_Position = u_vp * vec4(v_world, 1.0);
 }`;
 
 // What the shader text below does, said here: a build ships that text as written, comments and all.
@@ -56,7 +56,7 @@ uniform vec3 u_sun;
 uniform vec4 u_sky;
 uniform sampler2DShadow u_map;
 out vec4 o;
-/*paved*/in highp vec2 v_q;
+/*3d*/in highp vec2 v_q;
 flat in highp float v_seed;
 vec3 paved() {
   highp vec2 i = floor(v_q);
@@ -64,7 +64,7 @@ vec3 paved() {
   highp float t = fract(dot(vec3(i, v_seed), vec3(0.7549, 0.5698, 0.618)));
   return 1.0 + min(v_seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
-/*/paved*/void main() {
+/*/3d*/void main() {
   vec3 n = normalize(v_normal);
   float facing = dot(n, u_sun);
   vec3 s = v_shadow.xyz / v_shadow.w * 0.5 + 0.5;
@@ -78,7 +78,7 @@ vec3 paved() {
   if (s.x < 0.0 || s.x > 1.0 || s.y < 0.0 || s.y > 1.0 || s.z > 1.0) lit = 1.0;
   float sun = max(facing, 0.0) * lit;
   float fill = max(dot(n, normalize(vec3(-0.5, 0.2, -0.6))), 0.0);
-  vec3 c = v_color * /*paved*/paved() * /*/paved*/(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * u_sky.a;
+  vec3 c = v_color * /*3d*/paved() * /*/3d*/(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * u_sky.a;
   float fog = distance(v_world, u_eye.xyz) / u_eye.w;
   fog = min(fog * fog, 0.6);
   o = vec4(mix(c, u_sky.rgb, fog), 1.0);
@@ -103,7 +103,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     }
     // Both programs share one vertex layout; the matrix takes locations 3 to 6.
     ['a_pos', 'a_normal', 'a_color', 'a_m'].forEach((name, i) => gl.bindAttribLocation(prog, i, name));
-    /*paved*/gl.bindAttribLocation(prog, 7, 'a_paved');/*/paved*/
+    /*3d*/gl.bindAttribLocation(prog, 7, 'a_paved');/*/3d*/
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`link: ${gl.getProgramInfoLog(prog)}`);
     return prog;
@@ -167,7 +167,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       const m = (b.mesh && meshes.get(b.mesh)) || /*shaders*/(b.fx?.sh.vertex && bends) || /*/shaders*/box, last = runs[runs.length - 1];
       if (runs.length > from && last[0] === m/*shaders*/ && last[3] === b.fx/*/shaders*/) last[2]++; else runs.push([m, n, 1/*shaders*/, b.fx/*/shaders*/]);
       data.set(b.color, n * 20);
-      /*paved*/data[n * 20 + 3] = b.paved || 0;/*/paved*/
+      /*3d*/data[n * 20 + 3] = b.paved || 0;/*/3d*/
       boxMatrix(data, n++ * 20 + 4, b);
     }
   };
@@ -185,7 +185,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.bindBuffer(gl.ARRAY_BUFFER, instances);/*/shaders*/
       gl.bindVertexArray(m.vao);
       for (let k = 0; k < 5; k++) gl.vertexAttribPointer(2 + k, k ? 4 : 3, gl.FLOAT, false, 80, first * 80 + k * 16);
-      /*paved*/gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);/*/paved*/
+      /*3d*/gl.enableVertexAttribArray(7); gl.vertexAttribDivisor(7, 1); gl.vertexAttribPointer(7, 1, gl.FLOAT, false, 80, first * 80 + 12);/*/3d*/
       gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, count);
       /*shaders*/if (mine) own!.end(fx!);/*/shaders*/
     }

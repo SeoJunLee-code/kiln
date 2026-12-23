@@ -43,8 +43,9 @@ test('proof game (Lite): the build carries the 2D engine only, inside the Lite b
     const b = build(at('level1.kiln'), out);
     assert.deepEqual(b.parts, []);
     // The 2D Lite budget of tests/edition.test.ts (85,000 since PR #37, 2026-12-03; 90,000 since the columnar store, 2026-12-09;
-    // 91,500 since `car` and `race`, 2026-12-16: their fields and the step's calls into the part are in every build).
-    assert.ok(b.engineBytes <= 91_500, `engine bytes ${b.engineBytes}`);
+    // 91,500 since `car` and `race`, 2026-12-16: their fields and the step's calls into the part are in every build;
+    // 92,300 since the default look, src/dress.ts, 2026-12-23).
+    assert.ok(b.engineBytes <= 92_300, `engine bytes ${b.engineBytes}`);
     for (const f of readdirSync(GAME)) assert.ok(b.written.some((w) => w.replace(/\.js$/, '.ts').endsWith(f)), `${f} is missing from the build`);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });

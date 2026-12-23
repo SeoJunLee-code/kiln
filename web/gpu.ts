@@ -87,8 +87,8 @@ struct Varying {
   @builtin(position) clip: vec4f,
   @location(0) normal: vec3f, @location(1) world: vec3f, @location(2) shadow: vec4f, @location(3) color: vec3f,
   @location(4) uv: vec2f,
-  /*paved*/@location(8) q: vec2f, @location(9) @interpolate(flat) seed: f32,
-/*/paved*/};
+  /*3d*/@location(8) q: vec2f, @location(9) @interpolate(flat) seed: f32,
+/*/3d*/};
 const PI = 3.14159265;
 const SKY_LIGHT = vec3f(0.55, 0.62, 0.75);
 const GROUND_LIGHT = vec3f(0.12, 0.11, 0.10);
@@ -138,12 +138,12 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   let specular = fresnel * (d * g / (4.0 * nl * nv + 0.0001));
   return ((1.0 - fresnel) * diffuse / PI + specular) * nl;
 }
-/*paved*/fn paved(f: Varying) -> vec3f {
+/*3d*/fn paved(f: Varying) -> vec3f {
   let i = floor(f.q); let w = fwidth(f.q) + 0.0001; let l = (abs(f.q - i - 0.5) - 0.48) / w + 0.5;
   let t = fract(dot(vec3f(i, f.seed), vec3f(0.7549, 0.5698, 0.618)));
   return 1.0 + min(f.seed, 1.0) * clamp(1.5 - 2.0 * max(w.x, w.y), 0.0, 1.0) * ((t * 0.056 - 0.028) * vec3f(1.0, -0.2, -0.97) - 0.12 * clamp(max(l.x, l.y), 0.0, 1.0));
 }
-/*/paved*/@vertex fn vs(v: Vertex) -> Varying {
+/*/3d*/@vertex fn vs(v: Vertex) -> Varying {
   let world = mat4x4f(v.m0, v.m1, v.m2, v.m3) * vec4f(v.pos, 1.0);
   let stretch = vec3f(dot(v.m0.xyz, v.m0.xyz), dot(v.m1.xyz, v.m1.xyz), dot(v.m2.xyz, v.m2.xyz));
   var o: Varying;
@@ -153,10 +153,10 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
   o.clip = frame.vp * world;
   o.color = v.color.rgb/*tint*/ * pow(v.tint.rgb, vec3f(1.0 / 2.2))/*/tint*/;
   o.uv = v.uv;
-  /*paved*/let side = abs(v.normal); let p = v.pos * sqrt(stretch);
+  /*3d*/let side = abs(v.normal); let p = v.pos * sqrt(stretch);
   o.q = select(select(p.xy, p.zy, side.x > 0.5), p.xz, side.y > 0.5);
   o.seed = v.color.a;
-/*/paved*/  return o;
+/*/3d*/  return o;
 }
 @fragment fn fs(f: Varying, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let base = textureSample(colorMap, textureSampler, f.uv) * material.color;
@@ -197,7 +197,7 @@ fn shine(m: vec3f, v: vec3f, l: vec3f, f0: vec3f, diffuse: vec3f, rough: f32) ->
       let to = frame.lamps[i].at.xyz - f.world;
       lamps += reach(frame.lamps[i], to) * max(dot(n, normalize(to)), 0.0);
     }
-    let c = f.color * /*paved*/paved(f) * /*/paved*/(vec3f(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * frame.sky.a + lamps);
+    let c = f.color * /*3d*/paved(f) * /*/3d*/(vec3f(0.52 + 0.44 * sun + 0.12 * fill - 0.07 * n.z * n.z) * frame.sky.a + lamps);
     return vec4f(mix(c, haze, fog), 1.0);
   }
 
@@ -501,7 +501,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     else {
       boxMatrix(instances, at, b);
       instances[at + 16] = b.color[0]; instances[at + 17] = b.color[1]; instances[at + 18] = b.color[2]; instances[at + 19] = 1;
-      /*paved*/instances[at + 19] = b.paved || 0;/*/paved*/
+      /*3d*/instances[at + 19] = b.paved || 0;/*/3d*/
       if (b.fixed) b.m = instances.slice(at, at + INSTANCE_FLOATS);
     }
     post?.put(b, instances, at, at / INSTANCE_FLOATS);

@@ -74,12 +74,12 @@ export function fit(w: World, b: Bounds, cw: number, ch: number, place: Place): 
 export const hides = (w: World, id: number, me?: number): boolean => me !== undefined && ![0, me].includes(whose(w, id));/*/net*/
 
 /** What makes a box with no `sprite` something of the game, to be seen though nothing says how. */
-const PART = ['solid', 'vel', 'ctrl', 'trigger', 'push', 'body', 'rigid', 'car', 'round', 'poly', 'rot', 'quat', 'parent', 'tag', 'button', 'slider', 'field', 'meter', 'grid', 'tabs', 'list', 'in', 'shader', 'theme'];
+const PART = 'solid vel ctrl trigger push body rigid car round poly rot quat parent tag button slider field meter grid tabs list in shader theme'.split(' ');
 /**
  * Whether a box is only a place, and not drawn: it has no `sprite`, and nothing the engine knows makes it a thing of the game. The box of a label,
- * of a camera, of an entity that only holds a script's numbers. (Drawn, it was a white square in a corner or behind a title: docs/LOOK-DEFAULT-2026-12-23.ko.md.)
+ * of a camera, of an entity that only holds a script's numbers. In 3D (`three`) a label stands over its box, which is the thing it names. (Drawn, it was a white square in a corner or behind a title: docs/LOOK-DEFAULT-2026-12-23.ko.md.)
  */
-export const bare = (w: World, id: number): boolean => !w.has(id, 'sprite') && !PART.some((c) => w.has(id, c));
+export const bare = (w: World, id: number, three = false): boolean => !w.has(id, 'sprite') && !(three && w.has(id, 'label')) && !PART.some((c) => w.has(id, c));
 
 /*crop*//** Where what has `vel` is drawn (`crop`), on the screen: nothing of it is seen outside these boxes. None: anywhere. */
 export const cropsOf = (w: World, rect: (id: number) => number[]): number[][] => w.query('crop', 'box').map(rect);/*/crop*/

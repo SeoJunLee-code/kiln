@@ -310,7 +310,7 @@ function three(world: World, eyeId: number, view: View, scr: Screen, look?: Imag
   for (const id of world.query('pos', 'box')) {
     const b = world.get(id, 'box')!, sp = world.get(id, 'sprite'), color = (sp?.color as string) ?? 'white';
     // A trigger without a sprite is not seen (web/view3.ts): the pit under a level is no floor.
-    if (!sp && (world.has(id, 'trigger') || bare(world, id))) continue;
+    if (!sp && (world.has(id, 'trigger') || bare(world, id, true))) continue;
     // Nor is one a picture stands in place of, or that is the screen's own at its pos.
     if (pictured(world, id) === 1 || held(world, id)) continue;
     const quat = turned(id);

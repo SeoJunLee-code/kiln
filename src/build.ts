@@ -270,7 +270,7 @@ export const MARKS = [
   'parent',
   'pass',
   'pause',
-  'paved',
+  '3d',
   'pose',
   'quat',
   'ray',
@@ -410,8 +410,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *   ray   rays between two places (src/ray.ts, and `ray` in world.ts, marked): a script calls .ray(
  *   make    not a module: a script's spawn gives a prefab's components (marked in world.ts and scene.ts): some scene has
  *         a prefab and some script calls spawn
- *   paved  not a module: slabs on what stands still in a 3D view (src/still.ts, marked in web/view3.ts, the player and the two renderers): a game with
- *         `3d`
+ *   (what a 3D game has in modules a 2D one carries too, its slabs' src/still.ts among them, is marked `3d`)
  *   sign  words and pictures that stand in a 3D scene (src/sign.ts, web/sign.ts; what the view, the renderers, the player and
  *         world.ts have of them is marked), and what is pinned to its own place (`pin pos`, `pin edge`): see `signed`
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
@@ -549,6 +548,7 @@ export function usedParts(file: string, text: string): string[] {
   if (found.includes('ui') || (script ? /['"`]button['"`]/ : /^\s+button(\s|$)/m).test(code)) found.push('hover');
   if (script ? /['"`]crowd['"`]/.test(code) : crowded(code)) found.push('crowd');
   if (script ? /['"`]oneway['"`]/.test(code) : /^\s+oneway(\s|$)/m.test(code)) found.push('oneway');
+  if (script ? /['"`]crop['"`]/.test(code) : /^\s+crop(\s|$)/m.test(code)) found.push('crop');
   if (script ? /['"`]trigger['"`]/.test(code) && /\bexit\b/.test(code) : /^[ \t]+trigger\b([^\n]*[ \t]exit=|([ \t]+(?!#(?![\w-]))[^\s=]+){4})/m.test(code)) found.push('exit');
   if (script && /\.ray\s*\(/.test(code)) found.push('ray');
   if (script ? /['"`](?=a?[wsd])[wasd]+['"`]/.test(code) : /^\s+button\b.*[\s=][wsd](\s|$)/m.test(code)) found.push('letters');
@@ -742,7 +742,6 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   for (const name of backends) { parts.add(name); parts.add('rigid'); }
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
-  if (parts.has('3d')) parts.add('paved');
   if (signed(texts, parts.has('3d'))) parts.add('sign');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game
   // with a backend or that names one of them.

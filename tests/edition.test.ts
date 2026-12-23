@@ -255,12 +255,15 @@ test('edition: the scenes only WebGPU draws are exactly the ones whose drawing i
 // 2026-12-22 (Rapier's WebAssembly as a file, not as base64 text): Standard 4,659,548 → 3,624,377, which is the number without
 // the 1,035,299 bytes that carrying it as base64 added. The budget comes down with it, 4,660,000 → 3,685,000 (about 60,000
 // of room for what is to come), so that the room is not filled again unseen. 2D and 3D are the same bytes and stay.
-const BUDGET = { lite2d: 94_600, lite3d: 137_200, standard: 3_685_000 };
+// 2026-12-23: 2D +1,400, 3D +2,000 for the default look (src/dress.ts; slabs and what moves, src/still.ts, now in every 3D game).
+const BUDGET = { lite2d: 96_600, lite3d: 139_200, standard: 3_685_000 };
 // What a player waits for is the transfer, not the bytes on disk: a static host compresses each
 // file. `build` adds up gzip level 9 of each engine file (2026-11-29). Measured 24,524 (2D) and
 // 37,257 (3D), about 35% of the size on disk; the transfer budgets leave the same room as above.
 // 2026-12-09: +1,000 gzip (2D and 3D; CI measured 33,607 for 2D) and +2,300 bytes (2D and 3D) for the player (keys by name, the pointer and mouse button, a click held for a tick): input every game can read.
-const GZIP = { lite2d: 34_650, lite3d: 52_650 };
+// 2026-12-23: 2D +1,350, 3D +2,950 for how a scene is drawn that says nothing of its look (src/dress.ts: cells, shade, round corners, edges of walls):
+// measured 34,6xx -> 35,9xx in 2D. docs/LOOK-DEFAULT-2026-12-23.ko.md.
+const GZIP = { lite2d: 36_400, lite3d: 55_600 };
 
 // Spaces that must stay: two tokens would become another, or a `/` or a `.` is next to them.
 const close = 'const x = a - -b + +c - --d + ++e, y = a < !b, z = a-- > b, u = 1 .toString(), v = [... k, ...k], q = x / /re/.source .length, w = typeof x === "s" ? .5 : `t`, o = k[0] .toFixed(1) + k .length + x1 .toString();\n';

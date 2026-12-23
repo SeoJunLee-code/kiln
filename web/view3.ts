@@ -218,7 +218,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const unit = (a: number[]): number[] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return a.map((c) => c / l); };
   /*/play*/
   let laid: unknown[] = [], tiles = 0, same = false;
-  /*paved*/const still: View3['still'] = {};/*/paved*/
+  /*3d*/const still: View3['still'] = {};/*/3d*/
   // The things, asked as the simulation asks: the list and each one's components stand until
   // something gains or loses a component.
   const THINGS = ask('pos', 'box');
@@ -299,7 +299,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
               s: flat ? [size, u(t.depth), size] : [size, size, u(t.depth)],
               wall: t.solid.includes(row[c]),
               fixed: true,
-              /*paved*/paved: 1 + (boxes.length % 999),/*/paved*/
+              /*3d*/paved: 1 + (boxes.length % 999),/*/3d*/
               color,
             });
           }
@@ -336,7 +336,7 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       if (fx && (fx.sh.kind !== 'spatial' || TR[i] && !sp)) fx = undefined;/*/shaders*/
       // Nor is one of no colour, or at alpha 0, unless a shader of its own draws it.
       const gone = /*shaders*/!fx && /*/shaders*/(c === NONE/*alpha*/ || sp?.alpha === 0/*/alpha*/);
-      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/hid || /*/sign*/gone || !sp && (TR[i] || bare(world, id)) ? 0 : S[k]); }
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/hid || /*/sign*/gone || !sp && (TR[i] || bare(world, id, true)) ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
         for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
@@ -344,8 +344,8 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       // Without a mesh of its own, something round or a poly is drawn as its outline (the part `round` makes the mesh).
       const mesh = sp?.mesh ? wantMesh(sp.mesh) : PL[i] || RD[i] ? round.mesh?.(world, id, meshAsked, renderer) : undefined;
       if (x.color !== c || x.mesh !== mesh || x.wall !== wall || x.clip !== clip || (clip && x.tick !== world.tick)) same = false;
-      /*paved*/const paved = !mesh && !TR[i] && !still!.moves?.(world, id) ? 1 + (id % 999) : 0;
-      if (x.paved !== paved) { x.paved = paved; same = false; }/*/paved*/
+      /*3d*/const paved = !mesh && !TR[i] && !still!.moves?.(world, id) ? 1 + (id % 999) : 0;
+      if (x.paved !== paved) { x.paved = paved; same = false; }/*/3d*/
       /*shaders*/if (x.fx !== fx) { x.fx = fx; same = false; }/*/shaders*/
       x.color = c; x.mesh = mesh; x.wall = wall; x.clip = clip; x.tick = world.tick; x.hz = world.hz;
       boxes[tiles + i] = x;
@@ -495,5 +495,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*paved*/still, /*/paved*//*sign*/pics, spot: (id) => seenAt(view, wide, canvas3.clientHeight, middle(id)), /*/sign*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*3d*/still, /*/3d*//*sign*/pics, spot: (id) => seenAt(view, wide, canvas3.clientHeight, middle(id)), /*/sign*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }

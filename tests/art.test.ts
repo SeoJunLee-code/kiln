@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ofBoard, ofThing } from '../scripts/contrast.ts';
 import { stats } from '../scripts/firstscreen.ts';
-import { KINDS, PICTURES, boardsOf, movers, pictureOf, titleOf } from '../src/art.ts';
+import { KINDS, PICTURES, boardsOf, pictureOf, titleOf } from '../src/art.ts';
+import { movers } from '../src/still.ts';
 import { build, usedParts } from '../src/build.ts';
 import { findChrome, launch } from '../src/chrome.ts';
 import { command } from '../src/commands.ts';
@@ -175,7 +176,7 @@ test('art: in 3D what stands still has slabs, the same in both renderers; what m
       return r;
     };
     const eye = 'entity cam\n  pos 0 0 0\n  eye 0 -6 5\n', LOOK = 'entity look\n  art hills\n', box = (more = ''): string => `${eye}entity a\n  pos -20 1 -20\n  box 40 1 40\n  sprite color=#4a7043\n${more}`;
-    const plain = (await at(box('  solid\n'))).picture, laid = await at(box('  solid\n') + LOOK);
+    const plain = (await at(box('  solid\n  vel\n'))).picture, laid = await at(box('  solid\n') + LOOK);
     assert.ok(compare(plain, laid.picture, 4).changed > 0.05, 'the ground has no slabs');
     for (const more of ['  vel\n', '  trigger look hit\n']) assert.equal(compare((await at(box(more))).picture, (await at(box(more) + LOOK)).picture).changed, 0, `slabs on a box with ${more}`);
     // One that only a script moves: none from the first picture on, whether it has moved by then or not.
@@ -185,7 +186,7 @@ test('art: in 3D what stands still has slabs, the same in both renderers; what m
     const gpu = await at(box('  solid\n') + LOOK, 'webgpu');
     if (gpu.renderer === 'webgpu') assert.ok(compare(laid.picture, gpu.picture, 8).changed <= 0.005, `WebGPU differs in ${compare(laid.picture, gpu.picture, 8).changed}`);
     // The post effects write the same shader again with parts of their own.
-    const sky = 'entity s\n  sky #87b5e8 bloom=1 ao=1 taa=1\n', both = await at(box('  solid\n') + LOOK + sky, 'webgpu'), bare = await at(box('  solid\n') + sky, 'webgpu');
+    const sky = 'entity s\n  sky #87b5e8 bloom=1 ao=1 taa=1\n', both = await at(box('  solid\n') + LOOK + sky, 'webgpu'), bare = await at(box('  solid\n  vel\n') + sky, 'webgpu');
     if (both.renderer === 'webgpu') assert.ok(compare(both.picture, bare.picture, 4).changed > 0.05, 'no slabs under the post effects');
   } finally { await browser.close(); }
 });

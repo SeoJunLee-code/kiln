@@ -11,8 +11,8 @@ import type { Mods } from '../src/run.ts';
 import { kept, paintOf, parseScene, take } from '../src/scene.ts';
 import { frameOf, hash, labelText, parseInput, step, tileRows } from '../src/sim.ts';
 import { boundsOf, cornersOf, /*crop*/cropsOf, /*/crop*/fit, inOrder, maps, middleOf, num, placed, placeOf, rectOf, wordsOf } from '../src/view2.ts';
-import { back, box, edges } from '../src/dress.ts';
-/*paved*/import { movers } from '../src/still.ts';/*/paved*/
+import { box, edges, many } from '../src/dress.ts';
+/*3d*/import { movers } from '../src/still.ts';/*/3d*/
 import type { Bounds, View2, Words } from '../src/view2.ts';
 /*sign*/import { spots } from '../src/sign.ts';/*/sign*/
 import type { InputScript } from '../src/sim.ts';
@@ -165,7 +165,7 @@ try {
   // A reload (`play`) imports them again from another base.
   let mouse = false;
   // What the scripts say, for the 3D view to know what they move.
-  /*paved*/let scriptText = '';/*/paved*/
+  /*3d*/let scriptText = '';/*/3d*/
   const found = async (text: string, base: URL/*play*/, played = true/*/play*/): Promise<[string, Parameters<typeof useScript>[0]][]> => {
     const out: [string, Parameters<typeof useScript>[0]][] = [];
     /*play*/if (played)/*/play*/ mouse = false;
@@ -174,7 +174,7 @@ try {
       const url = new URL(cfg.built ? m[1].replace(/\.ts$/, '.js') : m[1], base).href;
       // The pointer and the mouse button are input only for a game whose scripts read them.
       /*play*/if (played)/*/play*/ mouse ||= /\bpointer\b|['"`]mouse['"`]/.test(await (await fetch(url)).text());
-      /*paved*/scriptText += `${await (await fetch(url)).text()}\n`;/*/paved*/
+      /*3d*/scriptText += `${await (await fetch(url)).text()}\n`;/*/3d*/
       out.push([m[1], await import(url)]);
     }
     return out;
@@ -466,10 +466,12 @@ try {
     }
   };
 
-  const write = (s: string, q: Words): void => {
+  // `edge`: with a dark edge and the shade that is set, one line of it round the letters.
+  const write = (s: string, q: Words, edge = false): void => {
     g.font = `600 ${q.px}px ui-monospace, Consolas, monospace`;
     g.textAlign = q.align;
     g.textBaseline = q.base;
+    if (edge) { g.strokeStyle = '#14161ab0'; g.lineJoin = 'round'; g.lineWidth = q.px * 0.5; g.strokeText(s, q.x, q.y); }
     g.fillText(s, q.x, q.y);
   };
   // `along`: for a frame between ticks, the share of a tick gone by since the last one (see
@@ -484,7 +486,7 @@ try {
     canvas3.hidden = !use3;
     canvas.hidden = use3 && !hud;
     canvas.style.zIndex = hud ? '1' : '';
-    /*paved*/if (view3?.still) view3.still.moves ??= movers(scriptText);/*/paved*/
+    /*3d*/if (view3?.still) view3.still.moves ??= movers(scriptText);/*/3d*/
     /*sign*/if (view3?.pics) view3.pics.of ??= image/*net*/, view3.pics.me = net?.me()/*/net*/;/*/sign*/
     if (use3) view3!.draw(world, eyeId, along, keep, dots?.boxes(world));
     if (use3 && !hud) return;
@@ -515,13 +517,14 @@ try {
     /*art*/art = ar.artOf(world, share - 1);/*/art*/
     if (!hud) {
     view = fit(world, bounds, cw, ch, place);
-    back(g, cw, ch);
+    g.fillStyle = '#14161a';
+    g.fillRect(0, 0, cw, ch);
     const { scale, ox, oy } = view;
     /*art*/if (art) ar.back(g, art, cw, ch, view.px, view.py, world, image, scale, ox, oy);/*/art*/
     tiles = () => { for (const m of maps(world)) {
       const t = world.get(m, 'tiles')!, [mx, my] = placeOf(world, m);
       const size = ((t.size as number) / ONE) * scale;
-      const paint = paintOf(t.paint as string), lines = tileRows(t), wall = (r: number, c: number): boolean => !!lines[r]?.[c] && (t.solid as string).includes(lines[r][c]);
+      const paint = paintOf(t.paint as string), lines = tileRows(t), wall = (r: number, c: number): boolean => !!lines[r]?.[c] && (t.solid as string).includes(lines[r][c]), rim = edges(m, `${mx * scale + ox} ${my * scale + oy} ${size} ${t.rows} ${t.solid} ${t.paint}`);
       /*art*/const rows = art && tileRows(t), solid = (r: number, c: number): boolean => !!rows?.[r]?.[c] && (t.solid as string).includes(rows[r][c]);/*/art*/
       lines.forEach((row, r) => {
         for (let c = 0; c < row.length; c++) {
@@ -539,10 +542,11 @@ try {
           if (im) g.drawImage(im, x, y, size + 0.5, size + 0.5);
           else {
             g.fillRect(x, y, size + 0.5, size + 0.5);
-            if (wall(r, c)) edges(g, x, y, size, !wall(r - 1, c), !wall(r + 1, c));
+            if (!rim.made && !how?.[0] && wall(r, c)) rim.cell(x, y, size, !wall(r - 1, c), !wall(r + 1, c));
           }
         }
       });
+      rim.draw(g);
     } };
     } else view = { ...view, cw, ch, hud };
     /*ui*/view.cells = L;/*/ui*/
@@ -550,7 +554,8 @@ try {
     /*net*/view.me = net?.me();/*/net*/
     // Pinned entities are the screen's own layer, over the world; over a 3D world, they alone.
     /*crop*/const crops = hud ? [] : cropsOf(world, rect);/*/crop*/
-    const all = world.query('box').length, plain = all < 400/*art*/ && !art/*/art*/;
+    // Not in a scene with a shader of its own, which is given the things as they are said and what is under them.
+    const plain = world.query('box').length < 400/*shaders*/ && !(world.query('shader').length && fx.works())/*/shaders*//*art*/ && !art/*/art*/ && many(world);
     for (const [far, id] of /*shaders*/fx.order(/*/shaders*/inOrder(world, view)/*shaders*/, {
       world, g, dpr, cw, ch, hud, along: share, rect, on: (to) => { g = to; }, under: () => { g.globalAlpha = 1; tiles(); tiles = () => {}; dots?.draw(g, world, view.scale, view.ox, view.oy, image); },
       image: (id) => { const p = world.get(id, 'sprite')?.image as string, im = p ? image(p) : null, an = im && world.get(id, 'anim'), n = Math.max(1, (an?.frames as number) || 1), c = Math.min(n, (an?.cols as number) || n); return im ? [im.naturalWidth / c, im.naturalHeight / Math.ceil(n / c)] : undefined; },
@@ -603,7 +608,7 @@ try {
           [gx, gy] = middleOf(c, x, y, u);
           g.fill();
           /*art*/if (art) { g.closePath(); ar.shape(g, color === 'white' ? art.land : color, y, h, u); }/*/art*/
-        } else if (plain) box(g, world, id, x, y, w, h, u, cw, ch, color !== 'white');
+        } else if (plain) box(g, world, id, x, y, w, h, u, cw, ch, color !== 'white', plain);
         else g.fillRect(x, y, w, h);
         if (/*art*/!art && /*/art*/sp?.glyph) {
           g.fillStyle = '#14161a';
@@ -626,8 +631,7 @@ try {
       /*widgets*/if (wd.rich(g, world, id, r, L.has(id))) continue;/*/widgets*/
       /*ui*/if (ui.label(g, world, id, r, L.has(id))) continue;/*/ui*/
       g.fillStyle = l.color === 'white' ? '#d7dbe2' : (l.color as string);
-      // Three times over: one shade of so wide a blur is too faint to read by on a light floor.
-      for (let n = g.shadowBlur > 5 * dpr ? 3 : 1; n--;) write(labelText(world, id), wordsOf(world, id, r));
+      write(labelText(world, id), wordsOf(world, id, r), g.shadowBlur > 0);
     }
     g.shadowBlur = 0;
     /*art*/if (art) ar.ink(g, false);/*/art*/

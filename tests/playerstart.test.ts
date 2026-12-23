@@ -51,7 +51,7 @@ test('player start: a failure says which stage took the time, in at most about 4
   assert.match(text, /open ms: created=20 attached=25 enabled=40 navigated=60 loaded=170 reached=loaded/);
   assert.match(text, /net: first event @62ms; 10 requests, 9 finished, 0 failed, 1 pending/);
   assert.match(text, /net not finished: src\/world\.ts sent@18 by script:player\.ts got nothing/);
-  assert.match(text, /net graph: 10 static modules of web\/player\.ts; never sent: src\/store\.ts$/m);
+  assert.match(text, /net graph: 11 static modules of web\/player\.ts; never sent: src\/store\.ts, src\/dress\.ts$/m);
   assert.match(text, /net conns: c11 x5 \(reused 3\), c12 x4 \(reused 3\)/);
   assert.match(text, /net timing: \/ req=0\.1 connectStart=0\.3 sendStart=1 receiveHeadersEnd=4/);
   assert.match(text, /sockets: 2; :6001 @3 req=5 bytes=2400 open, :6002 @50 req=4 bytes=1900 closed@200/);
@@ -86,7 +86,7 @@ test('player start: the times line is one JSON object with the stages and the pa
   assert.deepEqual(o.net, { first: 62, sent: 10, done: 9, failed: 0, pending: 1, conns: 2, reused: 6, dropped: 0 });
   assert.equal(o.sockets, 2);
   assert.equal(o.portReused, true);
-  assert.deepEqual(o.neverSent, ['src/store.ts']);
+  assert.deepEqual(o.neverSent, ['src/store.ts', 'src/dress.ts']);
   // An open that failed part way says the last step it passed.
   assert.equal(JSON.parse(startLine({ ...failed(), page: { created: 20, attached: 25, enabled: -1, navigated: -1, loaded: -1 } })).reached, 'attached');
   const ok = startLine({ ...failed(), ok: true });
