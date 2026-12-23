@@ -18,3 +18,8 @@
 **돌릴 것**(main은 e6fbf46, 기준은 main + 2√합, `lab/review-529d/CRITERIA.ko.md`): `review-529c/plans.ts --part R|M|U --seed 1`과 `2`, `strips.ts --part S|C|E|F|W`, `joins.ts`, `groove.ts`, `through.ts --seed 11`~`14 --n 2000`(뚫림 0, 구멍이나 가장자리로 떨어진 판 66f95db 1,389), `ticktime.ts`를 번갈아 13번(p95 main 4.45, 66f95db 5.30). 출력을 한 폴더에 `b3-`(main)와 `n3-`(PR)로 시작하는 이름(`n3-box3d-sS-1`, `b3-box3d-joins-1`)으로 두고 거기서 `compare.mjs`를 돌리면 기준을 넘은 칸만 나온다. 66f95db에서는 넷이었다: 가장자리 E(Box3D, Rapier)와 groove의 잠김 0.2·1칸.
 
 #526의 `same.ts --old`도 66f95db가 아니라 #529의 마지막 head로 한다.
+
+## 더함 (12-23 02:40 UTC): 볼 head는 928f89b다. e3286c7은 건너뛴다
+
+- **66f95db에 대한 내 "병합"은 거둔다.** 만든 쪽에 따르면 검토자 6이 그 판에서 느린 마찰 없는 상자가 0.11~0.20칸 바닥 속으로 꺼지는 것을 찾았다(`sink.ts`). 나는 놓쳤다: `through.ts`는 뚫림과 0.15칸 넘는 박힘만 셌고, `groove.ts`의 잠김은 0.027칸까지만 보였다.
+- 928f89b는 만든 쪽에 따르면 66f95db에서 `LOW` 0.007 → 0.006, `OVER` 0.45 → 0.55다. 내가 확인한 것이 아니다. 겹침이 늘었으니 `ticktime.ts`를 다시 잰다(만든 쪽은 `time.ts`로 1.37배, `ticktime.ts`는 안 돌림).
