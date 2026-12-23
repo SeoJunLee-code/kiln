@@ -90,7 +90,7 @@ index b41aa68..6ee06f4 100644
  //   = invMass1 + invI1 * cross(r1, u)^2 + invMass2 + invI2 * cross(r2, u)^2
  
 +// Kiln: whether a joint is a spring (a rope is not) that turns by over 1.5 radians in a sub-step.
-+static bool b3FastSpring( b3World* world, const b3Joint* joint, float h )
++static bool b3FastSpring( b3World* world, b3Joint* joint, float h )
 +{
 +	if ( joint->type != b3_distanceJoint )
 +	{
