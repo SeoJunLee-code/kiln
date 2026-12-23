@@ -23,3 +23,8 @@
 - 2D 경첩 사슬의 드문 튐(30 Hz, 약 1%)은 #564에도 있다. 이 PR들의 탓이 아니다.
 
 **12-23 09:15 UTC**: 허브가 계획을 바꿨다. #564·#561·#565(·#498)를 물리 줄 10(`session_013tULnRyWgHMHFoxyvsoYq1`)이 한 나무로 합쳐 한 번에 넣는다. 다음 검토는 그 합친 head다. 고칠 것은 만든 이와 물리 줄 10 둘 다에게 보낸다. 볼 것은 위의 "모두 들어간 main에서 볼 것"에 `cross.ts --only 'mesh>tiles'`, `review-lifts2/turn.ts`, `sym.ts`의 튀는 타일과 틱(`time.ts`, `big.ts`, `lab/tile-mesh/pair.py`)을 더한 것.
+
+**#565의 고친 head 81dbe2ea(12-23 09:18 UTC): 아직 아무도 검토하지 않았다.** cbd2dac의 "하나를 고치고 병합"은 이 head에 이어지지 않는다. 만든 쪽의 말(확인할 정보): `pressed.ts` 0 / 10,800, `cross.ts`의 모델·`solid`·타일 → 타일이 모두 0 / 0, 틱 p95 1.00 · 0.95, 전체 시험 실패 0. 고친 곳은 `box3d.patch`의 `mesh_contact.c`·`shape.h`와 `tiles.h`. main 위에 지었고 #564·#561 위는 아니다. 볼 것:
+- 위의 두 자를 새 씨앗으로(`pressed.ts --seed 5`, `cross.ts --seed 4`), `skin.ts` S·L·M.
+- **모서리끼리의 접촉을 미리 만들지 않게 바꾼 것**이 새 위험이다: 빠른 몸이 타일의 가장자리·구멍의 모서리를 때릴 때의 파고듦과 뚫음(`ccd` 있고 없이, 30·60·120 Hz), `edge.ts`, 한 칸 통로에 낌, 세로 지도(`plane=xy`). 이 바뀜이 타일에만 드는지, 모델 바닥(`rigid mesh`)에도 드는지 먼저 읽는다.
+- 앞 head의 자 가운데 `hops.ts`, `joins.ts`, `creep.ts`, `plans.ts`, `mesh.ts`, 해시 넷(1·2·4스레드, compat).
