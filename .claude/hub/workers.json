@@ -1052,8 +1052,15 @@
       "title": "Physics reviewer 4b: the last of the physics line, #533, #534, #535, #539 ($0)",
       "kind": "verify",
       "lane": "review",
-      "state": "active",
+      "state": "done",
       "id": "session_013tULnPPBt3AMvDsxYMxoTg"
+    },
+    {
+      "title": "Physics reviewer 5: the mended #543, then the physics branches together on main before release ($0)",
+      "kind": "verify",
+      "lane": "review",
+      "state": "active",
+      "id": "session_013tULnPuBBGi99MtJfJ3vJD"
     }
   ]
 }
