@@ -195,7 +195,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
     name: 'webgl2',
     /*play*/stats,/*/play*/
     addMesh(name, obj) {
-      const mesh = parseObj(obj);
+      const mesh = typeof obj === 'string' ? parseObj(obj) : obj;
       if (mesh.length) meshes.set(name, upload(mesh));
       fresh = false;
     },

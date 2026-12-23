@@ -1,0 +1,11 @@
+entity name
+  pin center 0 -2
+  font 2
+  label YOU_LOST
+entity again
+  pin center 0 1
+  box 7 1.2
+  sprite color=#2f6bff
+  label Enter_to_play_again
+  button start load:game.kiln key=enter
+expect at 1 again.label.text == Enter_to_play_again

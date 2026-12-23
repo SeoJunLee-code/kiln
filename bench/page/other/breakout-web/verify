@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+// Checks the Breakout game in headless chrome through the DevTools protocol.
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
+const dir = __dirname; let fails = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const srv = http.createServer((q, s) => { let p = q.url.split('?')[0]; if (p === '/') p = '/index.html'; fs.readFile(path.join(dir, p), (e, d) => { if (e) { s.writeHead(404); s.end(); } else { s.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); s.end(d); } }); });
+let chrome; const timer = setTimeout(() => { console.log('timeout'); process.exit(2); }, 150000);
+(async () => {
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port, ud = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-'));
+  chrome = spawn(process.env.CHROME || 'chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=0', '--user-data-dir=' + ud, '--window-size=960,640', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const ws = await new Promise((r, j) => { let b = ''; chrome.stderr.on('data', d => { b += d; const m = b.match(/ws:\/\/[^\s]+/); if (m) r(m[0]); }); chrome.on('exit', () => j(new Error('chrome exited'))); });
+  const tabs = await (await fetch('http://' + ws.split('/')[2] + '/json')).json();
+  const sock = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl); await new Promise(r => sock.onopen = r);
+  let id = 0; const wait = {}; sock.onmessage = m => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d); delete wait[d.id]; } };
+  const send = (method, params = {}) => new Promise(r => { wait[++id] = r; sock.send(JSON.stringify({ id, method, params })); });
+  const ev = async e => { const r = await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+  const VK = { Enter: 13, Space: 32, ArrowLeft: 37, ArrowRight: 39 };
+  const key = (type, k) => send('Input.dispatchKeyEvent', { type, code: k, key: k === 'Space' ? ' ' : k, windowsVirtualKeyCode: VK[k] });
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  await send('Page.enable'); await send('Page.navigate', { url: `http://127.0.0.1:${port}/` }); await sleep(600);
+  const g = e => ev(`(()=>{const G=__game;return ${e}})()`);
+  ok(await g('G.state') === 'title', 'opens on a title page');
+  await key('keyDown', 'Enter'); await key('keyUp', 'Enter'); await sleep(100);
+  ok(await g('G.state') === 'play', 'Enter starts the game');
+  // From here on the clock is ours.
+  await ev('window.requestAnimationFrame=()=>0'); await sleep(60);
+  ok(await g('G.paddle.w===120&&G.paddle.h===16'), 'paddle size');
+  let x = await g('G.paddle.x'); await key('keyDown', 'ArrowLeft'); await g('{for(let i=0;i<30;i++)G.step()}'.replace(/^\{|\}$/g, '') && '(()=>{for(let i=0;i<30;i++)G.step()})()');
+  ok(Math.abs(await g('G.paddle.x') - (x - 240)) < 0.01, 'paddle goes 480 px/s');
+  ok(await g('G.ball.waiting&&Math.abs(G.ball.x-G.paddle.x-60)<0.01'), 'the ball waits on the paddle');
+  await g('(()=>{for(let i=0;i<100;i++)G.step()})()'); ok(await g('G.paddle.x') === 0, 'left edge'); await key('keyUp', 'ArrowLeft');
+  await key('keyDown', 'ArrowRight'); await g('(()=>{for(let i=0;i<200;i++)G.step()})()'); ok(await g('G.paddle.x') === 840, 'right edge'); await key('keyUp', 'ArrowRight');
+  const px = c => ev(`(()=>{__game.draw();const d=document.getElementById('c').getContext('2d').getImageData(0,44,960,400).data,h='${c}';const [r,g,b]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));let n=0;for(let i=0;i<d.length;i+=4)if(d[i]===r&&d[i+1]===g&&d[i+2]===b)n++;return n})()`);
+  ok(await g('G.bricks.length') === 40, '40 bricks');
+  for (const c of ['#e8382f', '#f08a24', '#f2d02c', '#38b84a']) ok(await px(c) > 10 * 80 * 24 * 0.95, 'a row of ' + c);
+  await key('keyDown', 'Space'); await key('keyUp', 'Space');
+  ok(await g('!G.ball.waiting&&G.ball.vy<0&&Math.abs(Math.hypot(G.ball.vx,G.ball.vy)-420)<0.1'), 'Space sends it up at 420');
+  const fly = (x, y, vx, vy, n) => g(`(()=>{Object.assign(G.ball,{x:${x},y:${y},vx:${vx},vy:${vy},waiting:false});for(let i=0;i<${n};i++)G.step()})()`);
+  await fly(20, 300, -420, 0, 4); ok(await g('G.ball.vx') > 0, 'left wall');
+  await fly(940, 300, 420, 0, 4); ok(await g('G.ball.vx') < 0, 'right wall');
+  await fly(10, 20, 0, -420, 4); ok(await g('G.ball.vy') > 0, 'top wall');
+  await fly(500, 215, 0, -420, 6); ok(await g('G.bricks.length===39&&G.score===10&&G.ball.vy>0'), 'a brick goes, 10 points, bounce');
+  await g('G.paddle.x=420'); let was = -999;
+  for (const d of [-50, -20, 20, 50]) { await fly(480 + d, 480, 0, 420, 4); const [vx, vy] = await g('[G.ball.vx,G.ball.vy]'); ok(vy < 0 && vx > was && Math.abs(Math.hypot(vx, vy) - 420) < 0.1 && Math.sign(vx) === Math.sign(d), 'paddle angle at ' + d); was = vx; }
+  for (let i = 2; i >= 0; i--) { await fly(5, 540, 0, 420, 5); ok(await g('G.balls') === i, 'ball lost, left ' + i); if (i) ok(await g('G.ball.waiting'), 'next ball waits'); }
+  ok(await g("G.state==='end'&&!G.won"), 'the third ends it as lost');
+  await key('keyDown', 'Enter'); await key('keyUp', 'Enter'); ok(await g("G.state==='play'&&G.balls===3&&G.score===0&&G.bricks.length===40"), 'Enter plays again');
+  await g('G.bricks=G.bricks.slice(0,1)'); await fly(75, 120, 0, -420, 10); ok(await g("G.state==='end'&&G.won&&G.score===10"), 'all bricks gone wins');
+  console.log(fails ? fails + ' failed' : 'all ok');
+  chrome.kill(); srv.close(); clearTimeout(timer); process.exit(fails ? 1 : 0);
+})().catch(e => { console.log('error', e.message); try { chrome.kill(); } catch {} process.exit(3); });

@@ -40,6 +40,9 @@ export const LINE: Record<Way, string> = {
   godot: 'Make it with the Godot engine, version 4.8: `game` is the project folder, started with `godot --path game`. `godot` is on the PATH, the `godot` tools run the project, press keys, click and take pictures, and `godot-docs` holds the class reference. Node 24 is on the PATH too.',
   kiln: 'Make it with the Kiln engine: `game` holds the scenes, and `game/kiln.json` names the first one when there are several. `kiln` is on the PATH and is also a tool; AGENTS.md is what Kiln writes for an agent. Node 24 is on the PATH too.',
 };
+/** VERSUS3_KILN=page: Kiln's way is a game of one file, made with one tool (src/page). It is the same arm: a set is run with the one or the other, never both. */
+export const PAGE = process.env.VERSUS3_KILN === 'page';
+if (PAGE) LINE.kiln = 'Make it with Kiln: the `game` tool (dir: game) writes game/game.js, plays it, runs its checks and shows it; its description is the whole manual, and it leaves the program `verify` too. `kiln` is on the PATH, and so is Node 24.';
 /** The fourth arm, Kiln alone: the request is written down as checks before there is a game. This paragraph is all that is different. */
 export const FIRST = 'Before you make any of the game, go through REQUEST.md sentence by sentence and write it down as what there is, what the rules are and what happens between things, each as an `expect` line with the input that shows it, in the scene and `.input` files where it belongs; a sentence that no `expect` can say gets a `#` line that says so. Then make the game until they hold. Change an `expect` only when it says something the request does not.';
 export const PROMPT = (way: Way, first = false): string => `Read REQUEST.md and make the game it asks for. Put every file of the game in ./game. ${LINE[way]}${first ? ` ${FIRST}` : ''} Nobody will answer questions; go on until everything under "What done means" holds.`;
@@ -65,8 +68,8 @@ export function prepare(way: Way, game: string, run: string, display?: string): 
   }
   if (way === 'kiln') {
     const k = tools.kiln ?? [process.execPath, fileURLToPath(new URL('../../src/cli.ts', import.meta.url))];
-    put('kiln', k); mcp = { kiln: { command: k[0], args: [...k.slice(1), 'mcp'] } };
-    if (existsSync(join(DEPS, 'AGENTS.md'))) cpSync(join(DEPS, 'AGENTS.md'), join(run, 'AGENTS.md'));
+    put('kiln', k); mcp = { kiln: { command: k[0], args: [...k.slice(1), 'mcp', ...(PAGE ? ['--page'] : [])] } };
+    if (!PAGE && existsSync(join(DEPS, 'AGENTS.md'))) cpSync(join(DEPS, 'AGENTS.md'), join(run, 'AGENTS.md'));
   }
   const files = 'Read,Write,Edit,Glob,Grep,Bash';
   return { mcp: { mcpServers: mcp }, tools: files, allowed: `${files},${Object.keys(mcp).map((m) => `mcp__${m}`).join(',')}`, env: { ...wayEnv(bin), ...(display ? { DISPLAY: display } : {}) } };
