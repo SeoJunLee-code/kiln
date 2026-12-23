@@ -27,8 +27,8 @@ move(x, y), drag(points), mouseDown/mouseUp, wait(s), until(see, s), watch(s, lo
 fork(), search({...}) (bounded by states and game seconds, never by wall clock), pass/fail/unknown.
 p.screen(): read() all visible text, text/has/all/number(regex), shapes(), at/colorAt(x, y),
 buttons() with their labels, lattice() a board of cells, dominant() colour, moved(before),
-changes(before), heard (sounds started). 960x540 pixels, origin top left; in 3D only pinned
-text shows. Use only what a person sees: no entity or component names.
+changes(before), heard (sounds started). 960x540 pixels, origin top left; in 3D a text
+behind a thing is not read. Use only what a person sees: no entity or component names.
 As the page does: every key reaches the game, as its action (arrows, wasd, z/Space, x/b, Enter)
 and by its own name ('p', 'escape', 'minus'...); the page takes none for itself. A click taps the
 buttons under it; the pointer and the mouse button reach a game whose scripts read them (pointer,

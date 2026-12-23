@@ -10,12 +10,13 @@ import './stay.ts';
 import './ui.ts';
 import { steps } from './widgets.ts';
 import { KINDS } from './art.ts';
+import { signFaults } from './signcheck.ts';
 import { samplesOf } from '../web/audio.ts';
 import { SOUNDS, TRACKS } from '../web/synth.ts';
 import { padError } from './pad.ts';
 import type { Fault } from './assetcheck.ts';
 
-const PLACES = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
+const PLACES = ['pos', 'edge', 'top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'];
 
 // A component that does nothing unless these are on the same entity.
 const NEEDS: Record<string, string[]> = {
@@ -227,7 +228,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
       if (n < 1 || (an.fps as number) < 1 || idle < 0 || idle >= n) warn('K320', `anim on '${name}' has frames=${n} fps=${an.fps} idle=${idle}: frames and fps start at 1, and idle must leave at least one frame for moving`, 'e.g. anim 4 idle=1');
       else if (!sp.image) warn('K321', `'${name}' has 'anim' but its sprite has no image, so there are no frames to show`, `add image=SHEET.png to the sprite of '${name}'`);
       else if (idle && !w.has(id, 'vel')) warn('K322',`anim on '${name}' has idle=${idle} but '${name}' has no 'vel', so it never shows the moving frames`, `add vel to '${name}', or drop idle`);
-      if (w.query('eye').length) warn('K323', `'${name}' has 'anim', but the scene is drawn in 3D, where sprites are boxes or meshes`);
+      if (w.query('eye').length && sp.mesh) warn('K323', `'${name}' has 'anim', but its sprite is a mesh in this 3D scene, and only an image has frames`, 'a model moves by clip (guide 3d)');
       const clips = an.clips ? clipsOf(an.clips as string) : new Map<string, Clip>();
       if (typeof clips !== 'string') {
         for (const [c, clip] of clips) {
@@ -317,11 +318,12 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     }
     if (pn) {
       if (!PLACES.includes(pn.where as string)) warn('K329', `pin on '${name}' has where=${pn.where}, which is not a place on the screen, so it is drawn in the centre`, suggest(pn.where as string, PLACES) ?? `valid: ${PLACES.join(' ')}`);
-      if (w.has(id, 'pos')) warn('K330', `'${name}' has 'pin' and 'pos': it is drawn where pin says, while collisions and triggers still use pos`, `drop pos from '${name}', or drop pin`);
+      const own = pn.where === 'pos' || pn.where === 'edge';
+      if (own && !w.has(id, 'pos') && !w.has(id, 'parent')) warn('K310', `'${name}' has 'pin ${pn.where}' but no 'pos' or 'parent', so there is no place it is at`, `add pos, or parent NAME 0 -1 0 to follow NAME`);
+      if (w.has(id, 'pos') && !own) warn('K330', `'${name}' has 'pin' and 'pos': it is drawn where pin says, while collisions and triggers still use pos`, `drop pos from '${name}', or drop pin`);
       if (!w.has(id, 'box') && !w.has(id, 'label') && !w.has(id, 'grid')) warn('K310', `'${name}' has 'pin' but no 'box' or 'label', so there is nothing to draw`);
     }
     menus(w, id, name, warn, exists);
-    if (w.has(id, 'label') && !pn && !w.has(id, 'in') && w.query('eye').length) warn('K331', `'${name}' has 'label' but no 'pin', and the scene is drawn in 3D, where only pinned text shows`, `add pin top-left (or another place on the screen) to '${name}'`);
     const so = w.get(id, 'sound');
     if (so) {
       if (id !== w.query('sound')[0]) warn('K327', `'${name}' has 'sound', but '${w.names[w.query('sound')[0]]}' has one already and only the first is used`, 'put every EVENT:FILE pair on one sound line');
@@ -463,6 +465,7 @@ export function lint(scene: Scene, file: string, exists?: (name: string) => bool
     if (mine) warn('K355', `line ${e.line}: 'expect ${e.text}' is met by any car's lap, a car the computer drives too`, `expect ${m[1]} lap of ${mine} ${e.text.slice(m[1].length + 5)}`);
   }
   if (!scene.expects.length) warn('K300', `no expect lines: nothing says what "working" means`, 'add e.g. expect reach hero exit by 600');
+  for (const f of signFaults(scene)) warn('K331', f.say, f.fix);
   return out;
 }
 

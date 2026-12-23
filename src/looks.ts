@@ -26,7 +26,7 @@ const ACROSS = 12;
 interface Text { id: number; text: string; x: number; y: number; w: number; h: number; size: number; pinned: boolean }
 /** The labels on the screen, in pixels of VIEW, their size in units. Left out: what a grid, a tab or a pause menu places or hides, and rich text. */
 function texts(w: World, s: Screen): Text[] {
-  return s.items.filter((i) => i.kind === 'text' && w.has(i.id, 'label') && i.text === labelText(w, i.id) && i.text.trim() && !['in', 'menu', 'page', 'field', 'rich', 'parent'].some((c) => w.has(i.id, c)))
+  return s.items.filter((i) => i.kind === 'text' && i.depth === undefined && w.has(i.id, 'label') && i.text === labelText(w, i.id) && i.text.trim() && !['in', 'menu', 'page', 'field', 'rich', 'parent'].some((c) => w.has(i.id, c)))
     .map((i) => ({ id: i.id, text: i.text!, x: i.x, y: i.y, w: i.w, h: i.h, size: i.size! / (i.pinned ? Math.min(s.width, s.height) / ACROSS : s.layout!.scale), pinned: !!i.pinned }));
 }
 
