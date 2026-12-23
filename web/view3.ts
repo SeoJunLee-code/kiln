@@ -4,8 +4,11 @@
 import type { Light, Model } from './gltf.ts';
 import type { Box3, Lamp, Renderer3, Stats } from './mesh.ts';
 /*spot*/import { aimAt, aimOf } from './mesh.ts';/*/spot*/
+/*sign*/import { lookAt } from './mesh.ts';/*/sign*/
 import { ONE } from '../src/fx.ts';
 import { paintOf } from '../src/scene.ts';
+/*sign*/import { camOf, held, pictured, seenAt } from '../src/sign.ts';
+import type { Cam } from '../src/sign.ts';/*/sign*/
 import { ask, find, round, tileRows } from '../src/sim.ts';
 import type { Vals, World } from '../src/world.ts';
 /*shaders*/import { arrived, say, timeOf, useOf, wholes } from './shaderfiles.ts';
@@ -34,6 +37,10 @@ export interface View3 {
   read: Renderer3['read'];
   /** The part `paved`: which entities move (src/art.ts `movers`), put here by the player. */
   still?: { moves?: (w: World, id: number) => boolean };
+  /** The part `sign`: a file's picture, null until it is there (the player's own cache), and in a network game whose page this is (src/view2.ts `hides`), put here by the player. */
+  pics?: { of?: (path: string) => HTMLImageElement | null; me?: number };
+  /** The part `sign`: where on the last frame the middle of an entity is (src/sign.ts `seenAt`). */
+  spot?(id: number): number[];
   /** Under `play`: files of the game saved again (their addresses): models made from them are read again. What could not be read. */
   renew?(files: Set<string>): Promise<string[]>;
   /** Under `play`: what the renderer's last frame took. */
@@ -62,6 +69,22 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
   const renderer = made;
   // The camera's arm (web/arm.ts): only a build with the part `arm` keeps this line.
   /*arm*/const arm = await part(import('./arm.ts'));/*/arm*/
+  /*sign*/// Words and pictures that stand in the scene (web/sign.ts).
+  const sign = await part(import('./sign.ts')), pics: View3['pics'] = {};
+  let signs: ReturnType<typeof import('./sign.ts').makeSigns> | undefined, view: Cam, wide = 0, middle: (id: number) => number[];
+  // A picture on another site is asked for by leave of that site: without it no renderer may take it, and its box is drawn.
+  const lent = new Map<string, HTMLImageElement>(), picture = (path: string): HTMLImageElement | null => {
+    if (!/^https?:/.test(path)) return pics!.of?.(path) ?? null;
+    let im = lent.get(path);
+    if (!im) {
+      const made = im = new Image();
+      loading.push(new Promise<void>((done) => { made.onload = () => done(); made.onerror = () => { console.error(`image ${path}: its site does not let a 3D scene use it; put the file beside the scene`); done(); }; }));
+      made.crossOrigin = 'anonymous';
+      made.src = path;
+      lent.set(path, made);
+    }
+    return im.complete && im.naturalWidth > 0 ? im : null;
+  };/*/sign*/
 
   // Mesh files asked for so far. Each is fetched once and handed to the renderer when it
   // arrives; until then (or if it fails) the entity is drawn as its box. One that arrives
@@ -303,7 +326,9 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       let x = r.x;
       if (!x) { x = r.x = { p: [], s: [], color: WHITE }; same = false; }
       // A trigger without a sprite is not seen: its box has no size.
-      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, TR[i] && !sp ? 0 : S[k]); }
+      /*sign*/// Nor is one with a picture in its place, once that is there, nor what is the screen's own at its pos.
+      const bare = (sp?.image && pictured(world, id) === 1 && picture(sp.image)) || held(world, id);/*/sign*/
+      for (let k = 0; k < 3; k++) { put(x.p, k, OUT[k]); put(x.s, k, /*sign*/bare || /*/sign*/TR[i] && !sp ? 0 : S[k]); }
       if (Q[i] || R[i]) {
         const q = (x.q ??= []), half = (OUT[3] * Math.PI) / 360, sin = Math.sin(half);
         for (let k = 0; k < 4; k++) put(q, k, Q[i] ? OUT[3 + k] : k > 2 ? Math.cos(half) : k === NOW[4] ? sin : 0);
@@ -414,6 +439,17 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
       const all = [...now.wholes, ...(now.sky ? [now.sky] : [])];
       by.push(arrived, ...all.map(of), [...all, ...boxes.flatMap((b) => b.fx ?? [])].some((u) => u.sh.reads.has('TIME')) ? now.time : 0);
     }/*/shaders*/
+    /*sign*/view = camOf(eye, lookAt([eye[0], -eye[1], eye[2]], [target[0], -target[1], target[2]]));
+    wide = e.fov;
+    middle = mid;
+    if (sign && renderer.signs) {
+      const [quads, n] = (signs ??= sign.makeSigns(rgb, picture)).make(world, view, (id) => {
+        const c = mid(id), a = (OUT[3] * Math.PI) / 360;
+        return { c, s: [...S], q: world.has(id, 'quat') ? OUT.slice(3, 7) : world.has(id, 'rot') ? [0, 1, 2, 3].map((k) => (k > 2 ? Math.cos(a) : k === NOW[4] ? Math.sin(a) : 0)) : undefined };
+      }, eye, lit, renderer.name === 'webgpu' ? lamps : [], pics!.me);
+      renderer.signs(sign, quads);
+      by.push(n);
+    }/*/sign*/
     if (keep && same && !renderer.more?.() && by.length === drawn.length && by.every((x, i) => x === drawn[i])) return;
     drawn = by;
     /*play*/if (renderer.stats) renderer.stats.frames = (renderer.stats.frames ?? 0) + 1;/*/play*/
@@ -455,5 +491,5 @@ export async function makeView3(canvas3: HTMLCanvasElement, game: URL, loading: 
     return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   };
   /*/play*/
-  return { name: renderer.name, draw, key, stick, /*paved*/still, /*/paved*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
+  return { name: renderer.name, draw, key, stick, /*paved*/still, /*/paved*//*sign*/pics, spot: (id) => seenAt(view, wide, canvas3.clientHeight, middle(id)), /*/sign*//*arm*/walk, /*/arm*//*play*/stats: renderer.stats, pick, ground, renew, /*/play*/read: renderer.read?.bind(renderer) };
 }

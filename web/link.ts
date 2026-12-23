@@ -63,6 +63,9 @@ export function fragment(zlib: Uint8Array): string {
   return `1.${btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.k`;
 }
 
+/** What goes after the `#` for a game, made in a browser: the page a link opens gives a changed game a link of its own (web/share.ts). `kiln share` packs with Node's zlib, a little tighter; both read the same. */
+export const pack = async (g: Packed): Promise<string> => fragment(await through(layout(g), new CompressionStream('deflate')));
+
 /** The game in a link's `#` part (with or without the #). Throws, in words for the person who opened it, when it is not whole and well formed. */
 export async function unpack(hash: string): Promise<Packed> {
   const s = hash.replace(/^#/, '');

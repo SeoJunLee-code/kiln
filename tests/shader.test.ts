@@ -154,6 +154,9 @@ entity d
   has(/^W K312 .*shader on 'c' uses 'none\.gdshader', which is not next to the scene/m);
   has(/^W K411 .*shader on 'd': s\.gdshader is shader_type spatial, and what is drawn in 2D takes canvas_item/m);
   has(/^fail errors=2$/m);
+  // In 3D a picture stands in place of its box, which is then not drawn.
+  const deep = game({ 'a.kiln': 'world hz=60\nentity a\n  pos 0 0 0\n  box 1 1 1\n  eye 0 -2 5\n  sprite image=tile.svg\n  shader s.gdshader\n', 'tile.svg': TILE, 's.gdshader': 'shader_type spatial;\nvoid fragment() { }\n' });
+  assert.match((await command('check', { file: deep })).text, /^W K411 .*shader on 'a' does nothing: in 3D its picture is drawn in place of its box/m);
 });
 
 // Every function and turn of the language, each a square of a chart: the numbers they give are what the pixels show.
@@ -227,6 +230,7 @@ entity same
   box 2 2 2
   sprite color=#ff8800
   shader ident.gdshader
+  label words
 entity water
   pos 0 -0.2 -1
   box 4 1 4

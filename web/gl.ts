@@ -158,7 +158,9 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
   let all: boolean | undefined;/*/play*/
   /*shaders*/// Shaders the game writes (web/shader3.ts), once the part is loaded; `bends`: a box a vertex() bends.
   let own: ShadersGl | undefined, bends: Mesh | undefined, given: (at: (name: string) => WebGLUniformLocation | null, light: boolean) => void = () => {};
-  /*/shaders*/const list = (boxes: Box3[]): void => {
+  /*/shaders*//*sign*/// Words and pictures in the scene (web/sign.ts): what draws them, and what of them there is.
+  let sign: ReturnType<typeof import('./sign.ts').signsGl> | undefined, quads: import('./sign.ts').Quads;/*/sign*/
+  const list = (boxes: Box3[]): void => {
     const from = runs.length;
     for (const b of boxes) {
       const m = (b.mesh && meshes.get(b.mesh)) || /*shaders*/(b.fx?.sh.vertex && bends) || /*/shaders*/box, last = runs[runs.length - 1];
@@ -203,6 +205,7 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       fresh = false;
       return own;
     },/*/shaders*/
+    /*sign*/signs(part, q) { sign ??= part.signsGl(gl); quads = q; },/*/sign*/
     draw(boxes, eye, target, fovDeg, _, sky, same) {
       /*play*/const began = performance.now();
       stats.bytes = 0;/*/play*/
@@ -262,7 +265,8 @@ export function makeRenderer3(canvas: HTMLCanvasElement): Renderer3 | null {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, map);
       gl.uniform1i(at(main, 'u_map'), 0);
-            pass(split, runs.length/*shaders*/, true/*/shaders*/);
+      pass(split, runs.length/*shaders*/, true/*/shaders*/);
+      /*sign*/sign?.(quads, vp);/*/sign*/
       /*shaders*/own?.whole();/*/shaders*/
       /*play*/stats.cpu = performance.now() - began;/*/play*/
     },

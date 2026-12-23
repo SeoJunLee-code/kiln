@@ -26,15 +26,15 @@ A row whose Kiln cell says **gated** and then names a part in brackets is
 Such a row does not close a gate by itself and is counted apart from the rows
 gated in full (rule added 2026-11-27).
 
-Counted on 2026-12-22, 69 rows: **42 gated in full, 14 gated in part, 5 works,
-7 none**, and one row that is a number (platforms). By the edition column of
+Counted on 2026-12-22, 69 rows: **42 gated in full, 15 gated in part, 5 works,
+6 none**, and one row that is a number (platforms). By the edition column of
 the tables:
 
 | Edition | gated in full | gated in part | works | none | number | rows |
 |---|---|---|---|---|---|---|
 | all | 17 | 5 | 4 | 0 | 0 | 26 |
 | Lite | 18 | 1 | 0 | 1 | 0 | 20 |
-| Standard | 7 | 8 | 1 | 4 | 1 | 21 |
+| Standard | 7 | 9 | 1 | 3 | 1 | 21 |
 | — | 0 | 0 | 0 | 2 | 0 | 2 |
 
 The edition of a row is the lowest edition whose gate needs it. `all` is the
@@ -57,7 +57,7 @@ because what the row is named for cannot be held by CI: frames a second on the r
 the time of a tick, and three that only new agent runs measure. A stored run replayed is a test
 kept beside such a row, not a measurement of it. The same day five rows at none were added, for
 what most of Godot's own demos need and Kiln lacks; [`GODOT-DEMOS.ko.md`](GODOT-DEMOS.ko.md) goes
-through those demos one by one.
+through those demos one by one. Two of the five are built since: text and pictures in a 3D scene the same day, the game's own shaders on 2026-12-23.
 
 Three kinds of check, because they fail differently:
 
@@ -158,7 +158,7 @@ Neither engine was built for this; these rows are why Kiln exists.
 | Post effects, temporal upscaling | Standard | yes | yes | yes | **gated** (tone mapping, bloom, screen-space ambient occlusion, temporal upscaling, colour grading with vignette, height fog with sun scatter and depth of field, all WebGPU only; the occlusion takes away only the ambient share of the light, by luminance (one channel, not per color); the upscaling follows the camera's motion from depth, not things that move themselves (kept in the spread of the samples round each pixel instead); grading is brightness, contrast and saturation, not a 3D LUT; depth of field is a gather over a disc by each point's blur, not bokeh shapes; not SSR, SSIL or volumetric fog) | `sky bloom=`, `sky ao=`, `sky taa=` (the part `web/post.ts`, shipped only to a game that names one): reference images (`glow3d`, `nook3d`, `fence3d`: a picture is drawn as a full round of sample places from a thrown-away history, so it does not depend on the frames before), the pass chains and their textures in `tests/graph.test.ts`, the part left out of a 3D build without them in `tests/edition.test.ts`. Grading, height fog and depth of field (`sky bright= contrast= sat= vignette=`, `sky fogheight=`, `sky dof= dofrange= dofblur=`) are the parts `grade`, `fog` and `dof`, marked in `web/post.ts`, `web/gpu.ts`, `web/view3.ts` and `src/world.ts`: their maths against hand-worked values, the scene fields, `check` (K348) and builds without them in `tests/postparts.test.ts`, dof's pass in `tests/graph.test.ts`, reference images `tests/images/parts/{grade,fog,dof}@30.webgpu.png`, the test games held in `tests/gamesize.test.ts`. The WebGL2 fallback draws without them (it keeps its plain fog) |
 | Shaders the game writes (materials, sprites, whole screen, compute) | Standard | yes | yes | yes | **gated** (a subset of Godot 4's shading language for a 2D thing, a 3D material and its corners, the sky and the whole view: one text, the same picture in 2D, on WebGPU and on WebGL2; `check` says what is wrong by line without a browser, and refuses a text that could run without end; missing: compute, `light()`, reading the depth or, in a 3D material, the screen) | `tests/shader.test.ts` (80 expressions and a scene of materials, compared by pixel), [`spriteshaders`](../proof/demos/spriteshaders/README.md), [`screenshaders`](../proof/demos/screenshaders/README.md), [`skyshaders`](../proof/demos/skyshaders/README.md) |
 | A view inside a view: split screen, a 2D screen in a 3D scene | Standard | yes | yes | yes | none | 15 of Godot's 140 official demos need it ([`GODOT-DEMOS.ko.md`](GODOT-DEMOS.ko.md), "화면 속 화면"). One camera draws the whole page |
-| Text and 2D pictures placed in a 3D scene | Standard | yes | yes | yes | none | 10 of Godot's 140 official demos need it ([`GODOT-DEMOS.ko.md`](GODOT-DEMOS.ko.md), "3D 안의 글자·그림"). `label` is drawn in 3D only with `pin`, `sprite image=` only in 2D |
+| Text and 2D pictures placed in a 3D scene | Standard | yes | yes | yes | **gated** (words over a thing or on its box, pictures and sheets facing the camera or on a box, hidden by depth, the same in WebGPU and WebGL2; what follows a thing on the screen's layer, held at the edge of the view: `pin pos`, `pin edge`; missing: letters with depth, a picture's shadow and light a pixel at a time, one that turns about one axis only) | `tests/sign.test.ts` (both renderers' pictures compared, and `bench/screenagree.ts` holding the display list to them), [`proof/demos/waypoints`](../proof/demos/waypoints/README.md) |
 | Lights and shadows in 2D | Standard | yes | yes | yes | none | 3 of Godot's 140 official demos need it ([`GODOT-DEMOS.ko.md`](GODOT-DEMOS.ko.md), "2D 조명"). Lamps light only 3D scenes |
 
 ## Simulation and world
@@ -211,7 +211,7 @@ Runs at 60 fps on an integrated GPU with WebGPU. Bars: Godot for 3D features, Un
 
 | Condition | State | Left |
 |---|---|---|
-| Rows | 7 in full, 8 in part, 1 works, 4 none (since 2026-12-22: XR, a view inside a view, text in 3D, lights in 2D), and platforms | the four at none, and the parts each row names in brackets (parallel simulation: in part since 2026-12-17, headless and opt-in) |
+| Rows | 7 in full, 9 in part, 1 works, 3 none (since 2026-12-22: XR, a view inside a view, lights in 2D), and platforms | the three at none, and the parts each row names in brackets (parallel simulation: in part since 2026-12-17, headless and opt-in) |
 | glTF sample scenes within image tolerance of their references | 18 Khronos sample models load with what each holds and are held to reference pictures like the examples (`tests/gltfsamples.test.ts`, `tests/images/gltf`, 2026-12-16); all 18 right against Khronos's own screenshots (SimpleMaterial paler gold than theirs) | none drawn wrong; points and lines are small solids, not one pixel wide ([`README`](../tests/gltf-samples/README.md)) |
 | A third-person demo at 60 fps on the reference PC | a reference game of three levels, won headless from title to end ([`proof/standard`](../proof/standard/PLAN.ko.md), `tests/standard.test.ts`) | the frame rate measured by [`bench/PROTOCOL.md`](../bench/PROTOCOL.md) on the reference PC (its character is made in Blender since 2026-12-16: [`proof/standard/blender/hero.py`](../proof/standard/blender/hero.py)). Each CI job records the three levels' frame times in headless Chrome with WebGL2 (`bench/ciframes.ts`, evidence record) and holds the engine's work inside a 60 fps frame (`tests/profile.test.ts`); on software GL (SwiftShader, 2026-12-17) that work is about 1 ms, but frames come every 34 ms, and without the 80×80 fall trigger, which 3D draws as a box though it has no sprite, every 16.7 ms |
 | Budgets | bytes gated (3,685,000 for the examples' build; 4,660,000 until 2026-12-22, when Rapier's WebAssembly stopped going as base64 text) | allocation per tick: none is the Standard budget; rigid bodies at rest allocate nothing, one that keeps moving about 200 bytes a tick inside the Rapier bindings, and network snapshots allocate (`nav` walkers planning at every cell: 23 bytes a tick, held under the same ceiling as the rest since 2026-12-16, `tests/alloc.test.ts`); memory after loading gated since 2026-12-22 (`tests/startbudget.test.ts`); first frame not measured on the reference PC |

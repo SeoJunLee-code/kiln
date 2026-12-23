@@ -276,6 +276,7 @@ export const MARKS = [
   'rules',
   'shade',
   'shaders',
+  'sign',
   'sparks',
   'spot',
   'stay',
@@ -403,6 +404,8 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  *         a prefab and some script calls spawn
  *   paved  not a module: slabs on what stands still in a 3D view (marked in web/view3.ts and the two renderers): a game with
  *         both `3d` and `art`
+ *   sign  words and pictures that stand in a 3D scene (src/sign.ts, web/sign.ts; what the view, the renderers, the player and
+ *         world.ts have of them is marked), and what is pinned to its own place (`pin pos`, `pin edge`): see `signed`
  *   pause  not a module: a pause the game makes itself (the actions pause and resume, the component `menu`, the world's
  *         `paused`; marked in world.ts, scene.ts, the step and the player): some scene has `menu` or a trigger, button,
  *         timer or when whose action is pause or resume, or a script names 'menu', 'pause', 'resume' or .paused
@@ -415,7 +418,7 @@ const toJs = (code: string): string => stripTypeScriptTypes(code).replace(IMPORT
  * Scripts can add components while the game runs, so the test is on what the folder
  * holds, not on what one scene says at tick 0.
  */
-const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'src/shader.ts': 'shaders', 'src/shadertext.ts': 'gdshader', 'web/shaderfiles.ts': 'shaders', 'web/shader2.ts': 'shaders', 'web/shader3.ts': 'shaders', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/inspect.ts': 'play only' };
+const PARTS: Record<string, string> = { 'web/view3.ts': '3d', 'web/gpu.ts': '3d', 'web/gl.ts': '3d', 'web/gltf.ts': 'gltf', 'web/meshopt.ts': 'meshopt', 'web/post.ts': 'post', 'web/sky.ts': 'env', 'web/cascade.ts': 'cascade', 'web/cluster.ts': 'cluster', 'web/cull.ts': 'cull', 'web/shade.ts': 'shade', 'src/shader.ts': 'shaders', 'src/shadertext.ts': 'gdshader', 'web/shaderfiles.ts': 'shaders', 'web/shader2.ts': 'shaders', 'web/shader3.ts': 'shaders', 'web/audio.ts': 'audio', 'web/synth.ts': 'synth', 'src/rigid.ts': 'rigid', 'src/shapes.ts': 'shapes', 'src/flat.ts': 'flat', 'src/nav.ts': 'nav', 'src/kin.ts': 'parent', 'src/pose.ts': 'pose', 'src/stay.ts': 'stay', 'src/ui.ts': 'ui', 'src/widgets.ts': 'widgets', 'src/art.ts': 'art', 'src/rules.ts': 'rules', 'src/clips.ts': 'clips', 'src/car.ts': 'car', 'src/round.ts': 'round', 'src/turnbox.ts': 'turnbox', 'web/netplay.ts': 'net', 'web/particles.ts': 'particles', 'src/pad.ts': 'pad', 'src/ray.ts': 'ray', 'src/letters.ts': 'letters', 'web/arm.ts': 'arm', 'web/sign.ts': 'sign', 'src/sign.ts': 'sign', 'web/inspect.ts': 'play only' };
 
 // The components that bring a part: a component line in a scene, or a quoted name in a script.
 const NAMED: [part: string, names: string][] = [['3d', 'eye'], ['audio', 'sound'], ['nav', 'nav|navcost|navlink'], ['parent', 'parent'], ['particles', 'particles'], ['rules', 'timer|when'], ['car', 'car|race'], ['round', 'round|poly'], ['stay', 'global|save|stay'], ['ui', 'grid|in|wrap|focus|slider|field|theme|font|meter'], ['widgets', 'tabs|page|list|tween|slice|rich'], ['caret', 'field'], ['art', 'art'], ['pad', 'pad'], ['shaders', 'shader']];
@@ -557,6 +560,18 @@ export function usedParts(file: string, text: string): string[] {
 }
 
 /**
+ * Whether a game has words or pictures that stand in a 3D scene, or something pinned to its own place on the screen (the
+ * part `sign`): a scene with an eye has an entity or prefab with a label or a sprite's image and no pin (nor is it a cell of
+ * a grid); a script of a 3D game makes a label or names an image; or some scene or script says `pin pos`, `pin edge` or `flat`.
+ */
+export function signed(files: [file: string, text: string][], three: boolean): boolean {
+  const code = files.map(([f, t]) => [f, codeOf(f, t)] as const), scripts = code.filter(([f]) => f.endsWith('.ts')).map(([, t]) => t).join('\n'), any = /['"`]eye['"`]/.test(scripts);
+  if (/\bwhere\s*[:=]\s*['"`](pos|edge)['"`]|\bflat\s*[:=](?!=)/.test(scripts) || (three && /\blabel\s*:|['"`]label['"`]\s*,\s*[^)\s]|\bimage\s*[:=](?!=)/.test(scripts))) return true;
+  return code.some(([f, t]) => f.endsWith('.kiln') && (/^[ \t]+pin[ \t]+(where=)?(pos|edge)(\s|$)|^[ \t]+(sprite|label)\b.*[ \t]flat=|^[ \t]+label([ \t]+(?!#(?![\w-]))\S+){3}/m.test(t)
+    || (three && (any || /^\s+eye(\s|$)/m.test(t)) && t.split(/^(?=\S)/m).some((b) => /^[ \t]+(label\s|sprite\b.*\.(svg|png|jpe?g|webp|gif)([?\s]|$))/im.test(b) && !/^\s+(pin|in)(\s|$)/m.test(b)))));
+}
+
+/**
  * Write a folder that any static web host can serve (the developer's side panel is hidden
  * unless `panel`): the player, the engine modules it
  * needs, and every file next to the scene (scenes, scripts, images).
@@ -597,7 +612,7 @@ const ISOLATE = `<script>
 
 const PLAYER_TAG = '<script type="module" src="engine/web/player.js"></script>';
 /** What the player asks for later than its start: the 3D view (by a scene with an eye), a session, sound, play's panel. */
-const LATER = new Set(['web/view3.ts', 'web/netplay.ts', 'web/audio.ts', 'web/synth.ts', 'web/inspect.ts']);
+export const LATER = new Set(['web/view3.ts', 'web/netplay.ts', 'web/audio.ts', 'web/synth.ts', 'web/inspect.ts']);
 /**
  * The page's half of a quick start (2026-12-22): a script that asks at once for all that the start scene needs. Without it
  * the browser learns of each file only from the one before, a dozen times over: the player, its modules, config.json, the
@@ -636,7 +651,7 @@ function ahead(start: string, scene: string, imports: Map<string, { now: string[
 `;
 }
 
-export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean; ahead?: boolean; /** Shaders go as the game has them (a link: the page that opens it reads them). */ asWritten?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
+export function build(sceneFile: string, outDir: string, opts: { panel?: boolean; edition?: Edition; scriptMs?: number; isolate?: boolean; ahead?: boolean; /** The player keeps what `play` does when a file changes: the page of `kiln share` (src/share.ts), never a game's own build. */ live?: boolean; /** Shaders go as the game has them (a link: the page that opens it reads them). */ asWritten?: boolean } = {}): { written: string[]; skipped: string[]; remote: string[]; warnings: string[]; parts: string[]; engineBytes: number; engineGzip: number; manifest: string } {
   const written: string[] = [];
   // engineGzip: what a host that compresses each file sends (gzip level 9), the transfer a player waits for.
   let engineBytes = 0, engineGzip = 0;
@@ -716,6 +731,7 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   // Particles in a 3D view are drawn by what is marked `sparks`.
   if (parts.has('3d') && parts.has('particles')) parts.add('sparks');
   if (parts.has('3d') && parts.has('art')) parts.add('paved');
+  if (signed(texts, parts.has('3d'))) parts.add('sign');
   // A mark that is not a part, so a game's parts read the same: the definitions of rigid bodies (`body`), carried by a game
   // with a backend or that names one of them.
   const marks = new Set(parts);
@@ -733,7 +749,8 @@ export function build(sceneFile: string, outDir: string, opts: { panel?: boolean
   const imports = new Map<string, { now: string[]; later: string[] }>();
   while (todo.length) {
     const rel = todo.pop()!;
-    const js = unplay(rel, stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8')), marks);
+    const code = stripTypeScriptTypes(readFileSync(join(ROOT, rel), 'utf8'));
+    const js = unplay(rel, opts.live && (rel === 'web/player.ts' || rel === 'web/shaderfiles.ts') ? code.replace(/\/\*\/?play\*\//g, '') : code, marks);
     const path = (m: RegExpMatchArray): string => posix.normalize(posix.join(posix.dirname(rel), `${m[2]}.ts`));
     imports.set(rel, { now: [...js.matchAll(IMPORT)].map(path), later: [...js.matchAll(LAZY)].map(path) });
     for (const dep of Object.values(imports.get(rel)!).flat()) {

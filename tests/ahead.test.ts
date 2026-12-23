@@ -64,7 +64,7 @@ for (const [i, g] of GAMES.entries()) test(`ahead: ${g.name}: the page lists wha
   if (g.wasm) assert.ok(quick.listed.some((f) => f.includes(g.wasm!)), quick.listed.join(' '));
 });
 
-test('ahead: a page opened on another scene asks for no scene ahead, and the page of links lists nothing', { skip }, async () => {
+test('ahead: a page opened on another scene asks for no scene ahead, and the page of links only engine files', { skip }, async () => {
   const src = join(temp, 'two'), out = join(temp, 'two-out');
   mkdirSync(src);
   for (const f of ['a.kiln', 'b.kiln']) cpSync(root('examples/maze.kiln'), join(src, f));
@@ -73,5 +73,9 @@ test('ahead: a page opened on another scene asks for no scene ahead, and the pag
   assert.ok(!other.files.includes('game/a.kiln') && other.files.includes('game/b.kiln') && !other.listed.some((f) => /^game\/|\.json$/.test(f)), other.files.join(' '));
   assert.deepEqual(other.errors, []);
   sharePlayer(join(temp, 'share'));
-  for (const f of ['index.html', 'frame.html']) assert.ok(!readFileSync(join(temp, 'share', f), 'utf8').includes('modulepreload'), f);
+  // The empty game it is built from is not a link's: what is asked for early there is the engine (src/share.ts), before a game is known.
+  const [page, frame] = ['index.html', 'frame.html'].map((f) => readFileSync(join(temp, 'share', f), 'utf8')), lists = [...frame.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(!page.includes('modulepreload'));
+  assert.ok(lists.length > 10 && lists.every((f) => /^engine\/(web|src)\/\w+\.js$/.test(f)), lists.join(' '));
+  assert.ok(!frame.includes('none.kiln'));
 });
