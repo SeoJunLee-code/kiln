@@ -48,7 +48,7 @@ interface Held { handle: number; a: number; b: number }
 /** The colliders of a body: one for its shape, its triangles, or one for each piece of its hull (a piece with no volume is left out). */
 function collidersOf(b: BodyDesc): any[] {
   // Met from either side, as drawn: a bowl holds a ball whichever way its triangles were wound.
-  if (b.mesh) return [R.ColliderDesc.trimesh(new Float32Array(b.mesh.pts), new Uint32Array(b.mesh.tris))];
+  if (b.mesh) return [R.ColliderDesc.trimesh(new Float32Array(b.mesh.pts), new Uint32Array(b.mesh.tris), R.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED)];
   const made = (b.hull ?? []).map((at) => R.ColliderDesc.convexHull(new Float32Array(at))).filter(Boolean);
   return made.length ? made : [colliderOf(b)];
 }

@@ -132,6 +132,27 @@ test('pass: more kinds than a backend tells apart is said, not guessed', { skip:
   assert.throws(() => run(many(16, 'rapier'), 2), (e: { diags?: { code: string; msg: string }[] }) => e.diags?.[0].code === 'K141' && /more than 15 kinds of bodies/.test(e.diags[0].msg));
 });
 
+test('pass: a run that lists more kinds over its time than a backend tells apart at once goes on', () => {
+  for (const b of BACKENDS) {
+    // Every tick the ghost is of a new kind, which the gate lists; the crate, on the gate too, is of none and stays up.
+    const text = `world hz=60 gravity=0,20 physics=${b}\nentity floor\n  pos -10 20\n  box 40 1\n  solid\nentity gate\n  pos 0 10\n  box 9 1\n  solid\n  pass #t\nentity ghost\n  pos 1 5\n  box 1 1\n  rigid\n  tag t\nentity crate\n  pos 6 9\n  box 1 1\n  rigid\n`;
+    const w = parseScene(text).world, id = (n: string): number => w.ids.get(n)!;
+    let snap: ReturnType<typeof save> | undefined;
+    const go = (from: number, to: number): string => {
+      for (let t = from; t < to; t++) {
+        if (t === 100 && !snap) snap = save(w);
+        w.add(id('ghost'), 'tag', { name: `t${t}` }); w.add(id('gate'), 'pass', { what: `#t${t}` });
+        step(w);
+      }
+      return hash(w);
+    };
+    const once = go(0, 200);
+    near(at(w, 'ghost').y, 19, `${b} ghost`); near(at(w, 'crate').y, 9, `${b} crate`);
+    restore(w, snap!);
+    assert.equal(go(100, 200), once, b);
+  }
+});
+
 test('pass: check says how to write a name that is a #tag, a tag nothing has, a pair that never blocked, and Godot\'s words', async () => {
   const warn = (await command('check', { scene: 'prefab shot\n  box 1 1\n  pass foe\nentity a\n  pos 0 0\n  box 1 1\n  solid\n  tag foe\n  pass hero,foe\nentity hero\n  pos 3 0\n  box 1 1\n  vel\n  pass #coin,#fo\nentity c\n  pos 5 0\n  box 1 1\n  tag coin\n' })).text;
   assert.match(warn, /^W K386 .*pass on 'shot' lists 'foe', but no entity has that name.*write 'pass #foe'/m);

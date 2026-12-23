@@ -423,16 +423,22 @@ function passSync(w: World, link: Link): void {
   const now = [w.version, changes.n, pass?.writes, tags?.writes];
   if (now.every((v, i) => v === stamp[i])) return;
   Object.assign(stamp, now);
-  for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
   const names = tags?.cols[tags.schema.at.get('name')!], hashed = new Map<string, string>();
-  for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  const list = (): void => {
+    for (const p of pass?.values() ?? []) for (const r of refsOf(p.what as string)) refs.add(r);
+    for (const r of refs) if (r[0] === '#') hashed.set(r.slice(1), r);
+  };
+  list();
   // A body's group is what of it some `pass` lists: NAME, #TAG or NAME#TAG.
   const groupOf = (id: number): number => {
     const n = w.names[id]!, r = names ? tags!.at(id) : -1, by = (refs.has(n) ? n : '') + (r < 0 ? '' : hashed.get(names![r]) ?? ''), g = groups.indexOf(by);
     return g < 0 ? groups.push(by) - 1 : g;
   };
   const fail = (msg: string, hint: string): never => { throw new KilnFail([{ code: 'K141', file: 'scene', line: 0, msg, hint }]); };
-  const all = [...new Set([...kinds.keys(), ...maps])], group = all.map(groupOf);
+  const all = [...new Set([...kinds.keys(), ...maps])];
+  let group = all.map(groupOf);
+  // No number is left: what nothing lists or is any more gives its up, and the rest are numbered again.
+  if (groups.length > world.groups) { refs.clear(); hashed.clear(); groups.length = 1; list(); group = all.map(groupOf); }
   if (groups.length > world.groups) fail(`pass lists more than ${world.groups - 1} kinds of bodies, the most physics=${w.physics} can tell apart`, 'list a #tag that many share, not each by its name');
   all.forEach((id, i) => {
     const had = of.get(id), own = pass?.has(id) ? refsOf(w.get(id, 'pass')!.what as string) : [];
