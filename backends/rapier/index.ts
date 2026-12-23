@@ -68,7 +68,7 @@ function colliderOf(b: BodyDesc): any {
  * `fresh` holds the dynamic bodies added since the last step: Rapier's scene queries only
  * see a body once a step has run, so a cast asks those few one by one.
  */
-function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, joints: Map<number, Held>): BackendWorld {
+function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, joints: Map<number, Held>/*surface*/, mixed = false/*/surface*/): BackendWorld {
   // Calls made every tick go to Rapier's own sets with these, made once, so that they make no
   // objects: its friendlier calls make a vector for each value handed over and free it after.
   const raw = world.bodies.raw, gravity = R.VectorOps.intoRaw(world.gravity), A = R.VectorOps.intoRaw(STILL), B = R.VectorOps.intoRaw(STILL);
@@ -140,7 +140,24 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
     }
     return r!;
   };
+  // The root of a product is the product of the roots: `mix`. (Only a game with the part `surface` carries it, src/build.ts.)
+  /*surface*/
+  const rooted = (b: any): void => {
+    for (let n = 0; n < b.numColliders(); n++) {
+      const c = b.collider(n);
+      c.setFriction(Math.sqrt(Math.max(0, c.friction())));
+      c.setFrictionCombineRule(R.CoefficientCombineRule.Multiply);
+    }
+  };
+  /*/surface*/
   return {
+    /*surface*/
+    mix(): void {
+      if (mixed) return;
+      mixed = true;
+      world.forEachRigidBody(rooted);
+    },
+    /*/surface*/
     addBody(key: number, b: BodyDesc): void {
       const desc = (b.kind === 'dynamic' ? R.RigidBodyDesc.dynamic() : b.kind === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
         .setTranslation(b.at[0], b.at[1], b.at[2])
@@ -154,6 +171,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
       const made = world.createRigidBody(desc);
       // The bouncier of two touching things decides: `bounce=0.8` then means what it says on any floor.
       for (const shape of collidersOf(b)) world.createCollider(shape.setDensity(b.density).setRestitution(b.bounce).setRestitutionCombineRule(R.CoefficientCombineRule.Max).setFriction(b.friction), made);
+      /*surface*/if (mixed) rooted(made);/*/surface*/
       handles.set(key, made.handle);
       keys.set(made.handle, key);
       if (b.kind === 'dynamic') { fresh.add(key); dynamic = null; }
@@ -366,7 +384,7 @@ function wrap(world: any, handles: Map<number, number>, fresh: Set<number>, join
     save(): { bytes: number; state: unknown } {
       settle();
       const snapshot: Uint8Array = world.takeSnapshot();
-      return { bytes: snapshot.length, state: { snapshot, handles: new Map(handles), fresh: new Set(fresh), joints: new Map(joints) } };
+      return { bytes: snapshot.length, state: { snapshot, handles: new Map(handles), fresh: new Set(fresh), joints: new Map(joints)/*surface*/, mixed/*/surface*/ } };
     },
     free(): void { gravity.free(); A.free(); B.free(); world.free(); },
   };
@@ -382,8 +400,8 @@ const backend: Backend = {
     return wrap(world, new Map(), new Set(), new Map());
   },
   restore(state: unknown): BackendWorld {
-    const { snapshot, handles, fresh, joints } = state as { snapshot: Uint8Array; handles: Map<number, number>; fresh: Set<number>; joints: Map<number, Held> };
-    return wrap(R.World.restoreSnapshot(snapshot), new Map(handles), new Set(fresh), new Map(joints));
+    const { snapshot, handles, fresh, joints/*surface*/, mixed/*/surface*/ } = state as { snapshot: Uint8Array; handles: Map<number, number>; fresh: Set<number>; joints: Map<number, Held>; mixed: boolean };
+    return wrap(R.World.restoreSnapshot(snapshot), new Map(handles), new Set(fresh), new Map(joints)/*surface*/, mixed/*/surface*/);
   },
 };
 export default backend;
