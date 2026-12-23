@@ -456,6 +456,13 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     item('play-through', played.code === 0, played.code === 0 ? `${path}${/^round /m.test(played.text) ? ' (and round again)' : ''}` : `from ${first}: ${last}`, body(played.text));
   } else item('play-through', checked.code !== 2, scenes.length > 1 ? 'not run: check failed' : `one scene, ${first}`);
 
+  // The game's own checks of its screen (guide prove), played as a person would.
+  const own = join(dir, 'checks.ts');
+  if (checked.code !== 2 && existsSync(own)) {
+    const { prove, rowLines } = await import('./prove.ts'), r = await prove(dir, own), bad = r.rows.filter((x) => x.v === 'fail' || x.v === 'unknown');
+    item('checks.ts', !r.error && !bad.length && r.rows.length > 0, r.error ? 'not run' : `${r.rows.length - bad.length} of ${r.rows.length} rows hold on the screen`, rowLines({ ...r, rows: r.error ? [] : bad }));
+  }
+
   // A written spec beside the game (SPEC.md here, one folder up, or where the command runs): what it names that no file mentions.
   const specFile = specOf(dir);
   if (specFile) {
@@ -492,7 +499,7 @@ async function finished(target: string, edition?: string, nears?: CmdArgs['nears
     lines.push(...tellLooks(notes));
   }
   // Said first, for an `ok` is where an agent stops reading (src/proof/asked.ts). It stops nothing.
-  if (ask) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
+  if (ask && !(ask.none && items.some((i) => i.name === 'checks.ts'))) lines.unshift(`${open.length ? 'not done, and' : 'ok done, but'} ${ask.first}`, ...(open.length ? [] : ask.more.map((l) => `  ${l}`)));
   lines.push(open.length ? `fail done open=${open.map((i) => i.name).join(',')}` : `ok done scenes=${scenes.length} first=${first} (${ask && !ask.none ? 'the first line says what of the request is not tested; ' : ''}no one has looked at the screen yet: look, or a person)`);
   return { text: lines.join('\n') + '\n', code: open.length ? 1 : 0 };
 }

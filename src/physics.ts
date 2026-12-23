@@ -202,7 +202,7 @@ export async function loadBackend(name: string, file = 'scene', text?: string, r
   } catch (e) {
     throw new KilnFail([{
       code: 'K130', file, line: 0, msg: `physics backend '${name}' could not be loaded: ${(e as Error).message.split('\n')[0]}`,
-      hint: name === 'box2d' ? 'it needs nothing installed: is backends/box2d/kbox2d.wasm there?' : `install it once: npm ci --prefix backends/${name}`,
+      hint: name === 'box2d' ? 'it needs nothing installed: is backends/box2d/kbox2d.wasm there?' : `${name === 'rapier' ? 'take physics=rapier out of the world line: Box3D and Box2D come with Kiln. To have Rapier: ' : 'install it once: '}npm ci --prefix backends/${name}`,
     }]);
   }
   // And the models its rigid bodies take their shape from (rigid.ts: only a game with rigid bodies carries that).

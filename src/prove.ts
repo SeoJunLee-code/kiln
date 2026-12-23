@@ -14,12 +14,12 @@
 // docs/PROVE-2026-12-09.ko.md: the design, the check format, what was measured.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { format } from 'node:util';
 import { ONE } from './fx.ts';
 import { cloneWorld } from './solve.ts';
 import { listen, meant } from './letters.ts';
 import { startScene } from './gamemap.ts';
-import { loadMods } from './load.ts';
+import { importFile, loadMods } from './load.ts';
 import { freeLink, loadBackend, physicsOf, restoreLink, saveLink } from './physics.ts';
 import type { SavedLink } from './physics.ts';
 import type { Mods } from './run.ts';
@@ -35,7 +35,7 @@ import './round.ts';
 import './rules.ts';
 import './car.ts';
 import './clips.ts';
-import { arrive, back, more, stored, write } from './stay.ts';
+import { arrive, back, more, saves, stored, write } from './stay.ts';
 import type { Store } from './stay.ts';
 
 /** The player page's keys (web/player.ts KEYS; tests/prove.test.ts holds the two the same). */
@@ -522,7 +522,8 @@ export class Player {
     this.muted = false;
     this.awake = false;
     this.pointer = undefined;
-    this.reset(this.game.entry, undefined);
+    // What `save` wrote is on the player's disk, and is there when the program is opened again.
+    this.reset(this.game.entry, this.page === 'v2' && this.store.size ? saves(this.store) : undefined);
     return this;
   }
 
@@ -682,8 +683,8 @@ export class Player {
 
   // ---- verdicts
 
-  pass(why: string): Verdict { return { v: 'pass', why, evidence: this.evidence() }; }
-  fail(why: string): Verdict { return { v: 'fail', why, evidence: this.evidence() }; }
+  pass(why = ''): Verdict { return { v: 'pass', why, evidence: this.evidence() }; }
+  fail(why = ''): Verdict { return { v: 'fail', why, evidence: this.evidence() }; }
   unknown(why: string): Verdict { return { v: 'unknown', why, evidence: this.evidence() }; }
 }
 
@@ -749,7 +750,7 @@ export class Checks {
 }
 
 export interface RowResult { n: number; v: Verdict['v']; why: string; ms: number; evidence?: Evidence }
-export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; printed?: number; rows: RowResult[]; error?: string; errors: string[] }
+export interface ProveResult { game: string; checks: string; ms: number; view: View; page: Page; printed?: number; said?: string[]; rows: RowResult[]; error?: string; errors: string[] }
 
 /**
  * What in a check module's text reaches past the keys and the screen: the world, the game's files,
@@ -771,10 +772,14 @@ export async function prove(dir: string, checksFile: string, o: { view?: View; o
   // the verdicts' output (and --json), and counted.
   const was = { log: console.log, info: console.info, debug: console.debug, warn: console.warn };
   let printed = 0;
-  console.log = console.info = console.debug = console.warn = () => { printed++; };
+  const said: string[] = [];
+  console.info = console.debug = console.warn = () => { printed++; };
+  // What the checks themselves print is for who wrote them: from the row that runs, unless it is the game's script that speaks.
+  console.log = (...a: unknown[]) => { printed++; if (said.length < 40 && !/[\\/]src[\\/]sim\.[jt]s/.test(new Error().stack ?? '')) said.push(format(...a)); };
   try {
     const r = await proveQuiet(dir, checksFile, o);
     if (printed) r.printed = printed;
+    if (said.length) r.said = said;
     return r;
   } finally { Object.assign(console, was); }
 }
@@ -790,7 +795,7 @@ async function proveQuiet(dir: string, checksFile: string, o: { view?: View; onl
   }
   const past = reachesPast(readFileSync(checksFile, 'utf8'));
   if (past.length) { out.error = `the checks reach past the keys and the screen: ${past.join('; ')}`; out.ms = performance.now() - t0; return out; }
-  const mod = await import(pathToFileURL(resolve(checksFile)).href);
+  const mod = await importFile(resolve(checksFile));
   const c = new Checks(game, view, page);
   (mod.default as (c: Checks) => void)(c);
   for (const r of c.rows.sort((a, b) => a.n - b.n)) {
@@ -840,6 +845,9 @@ export async function replay(ev: Evidence, dir: string): Promise<{ ok: boolean; 
   return { ok, lines };
 }
 
+/** What the checks printed, and a line for each row. */
+export const rowLines = (r: ProveResult): string[] => [...(r.said ?? []).flatMap((t) => t.split('\n').map((l) => `log: ${l}`)), ...(r.error ? [`E ${r.error}`] : r.rows.map((x) => `${x.v.padEnd(7)} ${String(x.n).padStart(2)}  ${x.why}${x.evidence ? `  [tick ${x.evidence.end.tick} hash ${x.evidence.end.hash}]` : ''}`))];
+
 /** `kiln prove DIR CHECKS.ts`: one line a row, the verdicts, and evidence in --out. */
 export async function proveCommand(args: string[]): Promise<{ text: string; code: number }> {
   const flag = (n: string): string | undefined => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
@@ -866,9 +874,9 @@ export async function proveCommand(args: string[]): Promise<{ text: string; code
     for (const row of r.rows) if (row.evidence) writeFileSync(join(outDir, `row-${row.n}.json`), JSON.stringify(row, null, 1) + '\n');
   }
   if (args.includes('--json')) return { text: JSON.stringify({ ...r, rows: r.rows.map(({ evidence, ...x }) => ({ ...x, hash: evidence?.end.hash })) }, null, 1) + '\n', code: r.error ? 2 : 0 };
-  const lines = r.error ? [`E ${r.error}`] : r.rows.map((x) => `${x.v.padEnd(7)} ${String(x.n).padStart(2)}  ${x.why}${x.evidence ? `  [tick ${x.evidence.end.tick} hash ${x.evidence.end.hash}]` : ''}`);
+  const lines = rowLines(r);
   const count = (v: string): number => r.rows.filter((x) => x.v === v).length;
-  lines.push(`${r.error ? 'fail' : 'ok'} prove rows=${r.rows.length} pass=${count('pass')} fail=${count('fail')} unknown=${count('unknown')} human=${count('human')} ms=${Math.round(r.ms)}`);
+  lines.push(`${r.error || count('fail') || count('unknown') ? 'fail' : 'ok'} prove rows=${r.rows.length} pass=${count('pass')} fail=${count('fail')} unknown=${count('unknown')} human=${count('human')} ms=${Math.round(r.ms)}`);
   return { text: lines.join('\n') + '\n', code: r.error ? 2 : count('fail') || count('unknown') ? 1 : 0 };
 }
 

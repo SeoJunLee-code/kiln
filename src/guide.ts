@@ -359,7 +359,7 @@ solids and triggers; movers need poly turned (guide shapes).
 Light it by the sky (light=1: day): without WebGPU no light, grading, fogheight or dof is
 drawn. On top: light orange range=6 on what glows (32 nearest; sky lamps=300: 300).
 Dusk (black there): light=0.3.
-First person: hide the player so; entity head: parent player 0 -0.6 0, eye 0 0 0.1.
+First person: eye 0 -0.6 0 on the player, inside its box (then not drawn; the view is level).
 A script turns eye.turn (+: left); ahead is x -sin, z -cos (k.sinCos: guide script).
 A character (glTF clips idle run jump):
 entity hero
@@ -605,6 +605,8 @@ VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-po
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
 const [sin, cos] = k.sinCos(deg)   all fx; guide 3d
 RULES  no floats, Math.sin, Math.random, Date; state in components, not variables.
+rand() begins alike each time a scene opens: for another deal mix in w.tick of the key that starts it,
+or a saved count of games (guide levels).
 console.log shows in the reply.
 IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
 export default (k) => {
@@ -720,7 +722,7 @@ This page is enough for most 2D games. Write the whole game with the first apply
 new DIR --from NAME (MCP from=) first when near: platformer, runner, race, editor
 
 SCENE
-world hz=60 gravity=X,Y[,Z] [seed=N] [physics=rapier] [players=N]  optional
+world hz=60 gravity=X,Y[,Z] [seed=N] [players=N]  optional
 entity NAME      then components, indented 2 spaces
   COMPONENT value value name=value  positional or by name; [x=..]: optional
 prefab NAME      components, for w.spawn, tiles spawn= or like NAME
@@ -774,6 +776,12 @@ expect count NAME OP VALUE at N   how many by N
 expect at N A.comp.field OP VALUE  OP: < <= > >= == !=; text: == "Game Over"; A.pos.x - B.pos.x == 8
 # check 5  above expects: check 5 of SPEC.md or CHECKS.md (guide checks)
 
+checks.ts beside the scenes  what a person sees, played by keys; done runs it. More: guide prove
+export default (c) => { c.row(1, (p) => {
+  p.tap('Enter').wait(0.5).hold('ArrowRight', 1);  const s = p.screen();   // 960x540 pixels
+  return s.has('Score 0') && s.shapes().some((i) => i.color === '#ff2020' && i.x > 500) ? p.pass() : p.fail(s.read());
+}); };
+
 INPUT  one per line: TICK ACTION down|up  actions: left right up down a b enter; keys by name
        (c..z 0..9 escape space tab shift minus plus); mouse; TICK pointer X Y; ui: TICK NAME tap
 NAME.input is played by test; NAME.CASE.input is another play, with expects of its own in it.
@@ -785,7 +793,7 @@ test   judge expects. --follow: into the scene a load: opens (guide levels). --b
 run    no judging; --ticks N
 look   what the player sees in a window of 960x540 (--size WxH): --tick N --input FILE. MCP detail=low (half size; then changes only) | full | x,y,w,h | text (no browser)
 solve  find an input meeting reach/gone/event, keeping never; --out FILE; --budget S (45); --input FILE: go on from it
-done   check, expects, test, loads, play-through
+done   check, expects, test, loads, play-through, checks.ts
 play   (CLI) in a browser
 test/run/apply take --view (ASCII), --top (3D floor plan), --observe (positions),
 --events, --watch ball.pos,lives.tally.n [--at 0,60].
@@ -795,7 +803,7 @@ schema components (COMP, COMP.a,b: just those)
 tune   S ball.vel.y --min 0 --max 9: value passing every expect; --write
 vary   S --set foe.pace.speed=2,3 [--solve]: a table of outcomes
 diff   --against B.input|B.kiln|REV: first tick two runs part
-prove  DIR checks.ts: the spec's screen checks (guide prove)
+prove  DIR checks.ts alone
 map    what uses what; --focus NAME
 fuzz   random keys, mouse (--runs N --seed S): throws, escapes, broken nevers
 profile ms per tick stage; --trace FILE
@@ -810,11 +818,11 @@ fix {"edits":[..]}  sure fixes: give them to apply as is
 W CODE file message  runs, but a part does nothing
 
 WORKFLOW  (guide recipes: tested games to copy)
-1. apply the scene with expects saying what "working" means; fix what it reports
-   (and solve's) before opening a look picture.
-2. solve (apply solve=true writes NAME.input). A failure names the open goal, draws
+1. apply everything at once: scenes, scripts, expects that say what "working" means, an input
+   for each scene that waits for a key. Fix what it reports before opening a picture.
+2. A level: solve (apply solve=true writes NAME.input). A failure names the open goal, draws
    the furthest try: fix the level there.
-3. done.
+3. done, then look at each scene once; stop when both are right.
 
 MORE  only for what is not above: \`guide TOPIC\` (MCP: topic=a,b,c at once)
 ${topicIndex()}
@@ -896,5 +904,6 @@ export function recipeText(name: string): string | null {
   const scripts = [...text.matchAll(/^use\s+\.\/(\S+)/gm)].map((m) => `--- ${m[1]}\n${readFileSync(new URL(m[1], EXAMPLES), 'utf8').trimEnd()}`);
   const input = new URL(`${name}.input`, EXAMPLES);
   const steps = existsSync(input) ? readFileSync(input, 'utf8').trim().split('\n').length : 0;
-  return `--- ${name}.kiln\n${text.trimEnd()}\n${scripts.join('\n')}${scripts.length ? '\n' : ''}--- (${name}.input: ${steps} lines; its own files may name images, meshes or sounds you have to make)\n`;
+  // Rapier is not in the package: the physics that comes with Kiln plays these scenes too.
+  return `--- ${name}.kiln\n${text.replace(/^(world .*) physics=rapier\b/m, '$1').trimEnd()}\n${scripts.join('\n')}${scripts.length ? '\n' : ''}--- (${name}.input: ${steps} lines; its own files may name images, meshes or sounds you have to make)\n`;
 }
