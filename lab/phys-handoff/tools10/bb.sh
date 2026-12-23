@@ -1,0 +1,1 @@
+. /tmp/claude-0/s/030897038898/scratchpad/env.sh; for a in "0.5 ball" "0.2 ball" "0.5 capsule" "0.5 ball 0.0003" "0.5 ball 0.002" "0.5 ball 0.003" "0.4 ball 0.004" "0.5 capsule 0.002" "0.5 box 0.002" "0.5 cylinder 0.002"; do echo "$a: $(KILN_BOX3D_DIR=$1 node $S/tools/balls.ts $W/one $a | tail -2 | tr '\n' ' ')"; done

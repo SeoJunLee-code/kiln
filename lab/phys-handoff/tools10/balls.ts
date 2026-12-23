@@ -1,0 +1,6 @@
+const R = process.argv[2] + '/'; const { parseScene } = await import(R + 'src/scene.ts'), { step } = await import(R + 'src/sim.ts'), P = await import(R + 'src/physics.ts'); await P.loadBackend('box3d');
+const plan = Array(16).fill('#'.repeat(16)); let t = `world hz=60 gravity=0,20 physics=box3d\nentity view\n  pos 0 -20 0\n  eye 0 -20 40\nentity floor\n  pos 0 0 0\n  tiles solid=#~ plane=xz depth=1\n${plan.map((r: string) => `    ${r}\n`).join('')}`;
+const at: number[][] = []; const d = +(process.argv[3] ?? .5), kind = process.argv[4] ?? 'ball'; for (let i = 1; i < 30; i++) for (let j = 1; j < 30; j++) { const x = i * .5 + (+(process.argv[5] ?? 0)), z = j * .5 + (+(process.argv[5] ?? 0)); if ((i + j * 2) % 3) continue; t += `entity b${at.length}\n  pos ${x - d / 2} ${-d} ${z - d / 2}\n  box ${d} ${d} ${d}\n  rigid ${kind}\n`; at.push([x, z]); }
+const w = parseScene(t).world; for (let k = 0; k < 240; k++) step(w);
+let n = 0; const G: Record<string, number> = {}; at.forEach(([x, z], i) => { const id = w.ids.get(`b${i}`), p = w.get(id, 'pos'), dx = p.x / 65536 + d / 2 - x, dz = p.z / 65536 + d / 2 - z; if (Math.hypot(dx, dz) > .003) { n++; if (n < 14) console.log(x, z, dx.toFixed(4), dz.toFixed(4)); } });
+console.log('moved', n, 'of', at.length);

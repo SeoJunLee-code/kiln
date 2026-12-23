@@ -1,0 +1,74 @@
+lift.hero2 $V/review-536b/hero.ts --root {R} --on box2d --n 120 --seed 41
+lift.hero3 $V/review-536b/hero.ts --root {R} --on box3d --n 120 --seed 41
+lift.drop2 $V/review-both/meet.ts --root {R} --on box2d --part drop --n 300 --seed 2
+lift.drop3 $V/review-both/meet.ts --root {R} --on box3d --part drop --n 300 --seed 2
+lift.down2 $V/review-both/meet.ts --root {R} --on box2d --part down --n 300 --seed 2
+lift.down3 $V/review-both/meet.ts --root {R} --on box3d --part down --n 300 --seed 2
+lift.off2 $V/review-both/meet.ts --root {R} --on box2d --part off --n 300 --seed 2
+lift.off3 $V/review-both/meet.ts --root {R} --on box3d --part off --n 300 --seed 2
+lift.lip2a $W/lifts/lab/lift-hero/lip.ts --root {R} --on box2d --side 0.01
+lift.lip2b $W/lifts/lab/lift-hero/lip.ts --root {R} --on box2d --side 0.02
+lift.lip2h $W/lifts/lab/lift-hero/lip.ts --root {R} --on box2d --side 0.01 --hand
+lift.lip3a $W/lifts/lab/lift-hero/lip.ts --root {R} --on box3d --side 0.01
+lift.grav2 $V/review-both/gravity.ts --root {R} --on box2d --n 60
+lift.grav3 $V/review-both/gravity.ts --root {R} --on box3d --n 60
+sink.D2 $V/review-sink/floor.ts --root {R} --on box2d --part D
+sink.D3 $V/review-sink/floor.ts --root {R} --on box3d --part D
+sink.G2 $V/review-sink/floor.ts --root {R} --on box2d --part G
+sink.G3 $V/review-sink/floor.ts --root {R} --on box3d --part G
+sink.J2 $V/review-sink/floor.ts --root {R} --on box2d --part J
+sink.J3 $V/review-sink/floor.ts --root {R} --on box3d --part J
+sink.slide2 $W/lifts/lab/floor-sink/slide.ts --physics box2d --root {R}
+sink.slide3 $W/lifts/lab/floor-sink/slide.ts --physics box3d --root {R}
+mir.one2 $W/mir/lab/mirror/mirror.ts --on box2d --root {R} --part one --n 300 --bounce 0.9 --shape box,ball,capsule
+mir.one3 $W/mir/lab/mirror/mirror.ts --on box3d --root {R} --part one --n 300 --bounce 0.9 --shape box,ball,capsule
+mir.tile2 $W/mir/lab/mirror/mirror.ts --on box2d --root {R} --part one --n 300 --bounce 0,0.9 --shape box,ball --floor tiles
+mir.tile3 $W/mir/lab/mirror/mirror.ts --on box3d --root {R} --part one --n 300 --bounce 0,0.5,0.9 --shape box,ball,capsule --floor tiles
+mir.heap2 $W/mir/lab/mirror/mirror.ts --on box2d --root {R} --part heap --n 100 --bounce 0.9
+mir.pegs2 $W/mir/lab/mirror/mirror.ts --on box2d --root {R} --part pegs --n 100 --bounce 0.9
+mir.sym2 $V/review-mirror/sym.ts --root {R} --on box2d --n 200
+mir.sym3 $V/review-mirror/sym.ts --root {R} --on box3d --n 100
+mir.shove2 $V/review-mirror/shove.ts --root {R} --on box2d
+mir.shove3 $V/review-mirror/shove.ts --root {R} --on box3d
+mir.stand2 $V/review-mirror/stand.ts --root {R} --on box2d
+mir.stand3 $V/review-mirror/stand.ts --root {R} --on box3d
+tile.hops $V/review-529f/hops.ts --root {R} --on box3d --n 1500
+tile.joins $V/review-529b/joins.ts --root {R} --on box3d
+tile.creep $V/review-529f/creep.ts --root {R} --on box3d --n 1000
+tile.plansM $V/review-529c/plans.ts --root {R} --on box3d --part M
+tile.plansR $V/review-529c/plans.ts --root {R} --on box3d --part R
+tile.plansU $V/review-529c/plans.ts --root {R} --on box3d --part U
+tile.edge $V/review-529d/edge.ts --root {R} --on box3d
+tile.hole $V/review-529d/hole.ts --root {R} --on box3d
+tile.grounds $W/loss/lab/tile-mesh/grounds.ts {R}
+tile.hard $W/loss/lab/tile-mesh/hard.ts {R}
+tile.cart $W/loss/lab/tile-mesh/cart.ts {R}
+bars.4 $W/loss/lab/tile-mesh/bars.ts {R} 4
+bars.8 $W/loss/lab/tile-mesh/bars.ts {R} 8
+bars.16 $W/loss/lab/tile-mesh/bars.ts {R} 16
+bars.4m $W/loss/lab/tile-mesh/bars.ts {R} 4 --meet
+terr.F $V/review-543/mesh.ts --root {R} --on box3d --part F
+bury.F2 $V/review-545b/walker.ts --root {R} --on box2d --part F --n 500
+bury.F3 $V/review-545b/walker.ts --root {R} --on box3d --part F --n 500
+bury.W2 $V/review-545b/walker.ts --root {R} --on box2d --part W --n 1000
+bury.W3 $V/review-545b/walker.ts --root {R} --on box3d --part W --n 1000
+bury.J2 $V/review-545b/walker.ts --root {R} --on box2d --part J --n 500
+bury.J3 $V/review-545b/walker.ts --root {R} --on box3d --part J --n 500
+bars.one4 $W/loss/lab/tile-mesh/bars.ts {R} 4 --joint ball --bars 1
+bars.one8 $W/loss/lab/tile-mesh/bars.ts {R} 8 --joint ball --bars 1
+bars.one16 $W/loss/lab/tile-mesh/bars.ts {R} 16 --joint ball --bars 1
+new.pressed1 $V/review-losses/pressed.ts --roots {R} --n 100 --seed 11
+new.pressed2 $V/review-losses/pressed.ts --roots {R} --n 100 --seed 12
+new.skinS $V/review-losses/skin.ts --root {R} --part S
+new.skinL $V/review-losses/skin.ts --root {R} --part L
+new.skinLl $V/review-losses/skin.ts --root {R} --part L --lift
+new.skinC $V/review-losses/skin.ts --root {R} --part C
+new.skinM $V/review-losses/skin.ts --root {R} --part M --n 20
+new.cross1 $V/review-losses/cross.ts --roots {R} --seed 21
+new.cross2 $V/review-losses/cross.ts --roots {R} --seed 22
+new.cross3 $V/review-losses/cross.ts --roots {R} --seed 23
+new.turn2 $V/review-lifts2/turn.ts --roots {R} --on box2d
+new.turn3 $V/review-lifts2/turn.ts --roots {R} --on box3d
+new.slip2 $V/review-lifts2/slip.ts --roots {R} --on box2d
+new.slip3 $V/review-lifts2/slip.ts --roots {R} --on box3d
+sink.K3 $V/review-sink/floor.ts --root {R} --on box3d --part D --n 1000 --seed 5

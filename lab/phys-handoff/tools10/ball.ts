@@ -1,0 +1,5 @@
+const R = process.argv[2] + '/'; const { parseScene } = await import(R + 'src/scene.ts'), { step } = await import(R + 'src/sim.ts'), P = await import(R + 'src/physics.ts'); await P.loadBackend('box3d');
+const plan = Array.from({ length: 16 }, (_, z) => Array.from({ length: 16 }, (_, x) => ((x * 7 + z * 5) % 13 === 0 ? '.' : (x * x + 3 * z + x * z) % 5 < 2 ? '~' : '#')).join(''));
+console.log(plan.slice(0, 3).map((r: string) => r.slice(4, 12)).join('\n'));
+const w = parseScene(`world hz=60 gravity=0,20 physics=box3d\nentity view\n  pos 0 -20 0\n  eye 0 -20 40\nentity floor\n  pos 0 0 0\n  surface friction=0.05 chars=~\n  tiles solid=#~ plane=xz depth=1\n${plan.map((r: string) => `    ${r}\n`).join('')}entity b\n  pos 7.25 -0.5 0.75\n  box 0.5 0.5 0.5\n  rigid ball\n`).world, id = w.ids.get('b');
+for (let t = 0; t < 240; t++) { step(w); if (t < 6 || t % 40 === 0) { const p = w.get(id, 'pos'), v = w.get(id, 'vel'); console.log(t, ((p.x / 65536) + .25).toFixed(5), (p.y / 65536 + .5).toFixed(5), (p.z / 65536 + .25).toFixed(5), 'v', v.x, v.y, v.z); } }

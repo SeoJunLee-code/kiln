@@ -1,0 +1,3 @@
+# q.sh "TREE TREE.." [PATTERN] : every ruler of jobs.txt on each tree, four at a time; out/NAME.TREE.txt (one that is there is not run again)
+. /tmp/claude-0/s/030897038898/scratchpad/env.sh; V=$W/rev/lab; mkdir -p $S/out; cd $S
+for t in $1; do grep -E "${2:-.}" $S/tools/jobs.txt | while read -r n c; do [ -s $S/out/$n.$t.txt ] || { c=${c//\{R\}/$W/$t}; c=${c//\$V/$V}; c=${c//\$W/$W}; echo "s=\$(date +%s); timeout 900 node $c > $S/out/$n.$t.tmp 2>&1; echo \"exit \$? \$((\$(date +%s)-s)) s\" >> $S/out/$n.$t.tmp; mv $S/out/$n.$t.tmp $S/out/$n.$t.txt"; }; done; done | xargs -P 4 -d '\n' -I{} bash -c '{}'
