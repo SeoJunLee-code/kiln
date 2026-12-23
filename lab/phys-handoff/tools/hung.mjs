@@ -1,0 +1,6 @@
+// a ring of 1 hung from the world by a rope-like ball joint, a crate of 20 on a spring under it, stiff=800: how far it hangs below the rest length, against m g / k
+const [root, phys, dd] = process.argv.slice(2); const { parseScene } = await import(root + '/src/scene.ts'), { step } = await import(root + '/src/sim.ts'), { loadBackend } = await import(root + '/src/physics.ts'); await loadBackend(phys); const f = phys === 'box2d', F = 65536, o = [];
+for (const [ring, crate, k] of [[1, 20, 800], [1, 1, 40], [20, 1, 40], [.1, 50, 5000], [1, 20, 30000]]) for (const hz of [60]) { const z = f ? '' : ' -0.5', d = f ? '' : ' 1';
+  const w = parseScene(`world hz=${hz} gravity=0,30 physics=${phys}\n${f ? '' : 'entity view\n  pos 0 -20 0\n  eye 0 -20 40\n'}entity ring\n  pos -0.5 -0.5${z}\n  box 1 1${d}\n  rigid density=${ring}\n  joint ball world 0 0${f ? '' : ' 0'}\nentity crate\n  pos -0.5 2.5${z}\n  box 1 1${d}\n  rigid density=${crate}\n  joint spring ring 0 0${f ? '' : ' 0'} length=3 stiff=${k} damp=${(2 * Math.sqrt(k * crate) * .5).toFixed(2)}\n`).world;
+  for (let i = 0; i < 20 * hz; i++) step(w); o.push(`${ring}/${crate} k=${k}: ${(w.get(w.ids.get('crate'), 'pos').y / F - 2.5).toFixed(3)} (${(crate * 30 / k).toFixed(3)})`); }
+console.log(root.split('/').pop().padEnd(4), phys, o.join(' | ')); process.exit();

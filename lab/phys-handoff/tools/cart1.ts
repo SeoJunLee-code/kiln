@@ -1,0 +1,5 @@
+const [root, sp] = [process.argv[2], +process.argv[3]]; const { textOf } = await import('/home/user/kiln/bench/physversus/kiln.ts'), { sceneOf } = await import('/home/user/kiln/bench/physversus/scenes.ts');
+const { parseScene } = await import(root + '/src/scene.ts'), { step } = await import(root + '/src/sim.ts'), { loadBackend } = await import(root + '/src/physics.ts'); await loadBackend('box3d');
+const s = structuredClone(sceneOf('cart')); for (const h of s.hinges) if (h.motor) h.motor = [h.motor[0] * sp, h.motor[1]]; const w = parseScene(textOf(s, 'box3d')).world, id = w.ids.get('cart'); const o: string[] = [];
+for (let k = 1; k <= 600; k++) { step(w); if ([2, 5, 10, 20, 30, 45, 60, 90, 120, 200, 300, 400, 500, 600].includes(k)) { const q = w.get(id, 'quat'), v = w.get(id, 'vel'); o.push(`t${k} z=${((w.get(id, 'pos').z + 26214.4) / 65.536).toFixed(1)} yaw=${(2 * Math.asin(q.y / 65536) * 57.3).toFixed(3)} vx=${(v.x / 65536).toFixed(2)} vz=${(v.z/65.536).toFixed(1)}`); } }
+console.log(root, sp, '\n  ' + o.join('\n  ')); process.exit();

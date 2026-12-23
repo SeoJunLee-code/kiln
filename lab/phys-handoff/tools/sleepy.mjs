@@ -1,0 +1,10 @@
+// sleepy.mjs ROOT N : per doll the tick it sleeps for good (1500 = never); for dolls awake at 500: which part is fastest, its speed, spin and how it moves
+import { readFileSync } from 'node:fs';
+const [root, n] = process.argv.slice(2); let src = readFileSync('/tmp/h/lab/c1-handoff/wtd.mjs', 'utf8'); src = src.slice(src.indexOf('let t='), src.indexOf('const go=')).replace('process.env.OFF', 'OFF');
+const { parseScene } = await import(root + '/src/scene.ts'), { step } = await import(root + '/src/sim.ts'), { loadBackend } = await import(root + '/src/physics.ts'); await loadBackend('box3d');
+const make = new Function('OFF', 'kind', 'let t;' + src.replace(/^let t=/, 't=').replace(',n=0;', ';let n=0;') + ';return t'), F = 65536, last = [], who = {}, ex = [];
+for (let k = 0; k < +n; k++) { const w = parseScene(make(k * 60, 'dolls')).world, P = ['t', 'h', 'la', 'ra', 'lh', 'rh', 'll', 'rl', 'lf', 'rf'], ids = Array.from({ length: 60 }, (_, d) => P.map((p) => w.ids.get(`d${d}${p}`))), at = Array(60).fill(1500);
+  for (let i = 0; i < 1500; i++) { step(w); for (let d = 0; d < 60; d++) { const a = ids[d].some((x) => !w.link.world.asleep(x)); if (!a) { if (at[d] === 1500) at[d] = i; } else at[d] = 1500; }
+    if (i === 500) for (let d = 0; d < 60; d++) if (at[d] === 1500) { let m = 0, b = 0, s = 0; P.forEach((p, j) => { const v = w.get(ids[d][j], 'vel'), q = w.get(ids[d][j], 'quat'), sp = Math.hypot(v.x, v.y, v.z) / F, om = Math.hypot(q.sx ?? 0, q.sy ?? 0, q.sz ?? 0) / F; const e = om + 57 * sp; if (e > m) { m = e; b = j; s = [sp, om]; } }); who[P[b]] = (who[P[b]] ?? 0) + 1; ex.push(`${k}:${d}${P[b]} v=${s[0].toFixed(3)} spin=${s[1].toFixed(1)}deg/s`); } }
+  last.push(...at); }
+last.sort((a, b) => a - b); const q = (p) => last[Math.min(last.length - 1, Math.floor(p * last.length))]; console.log(root.split('/').pop().padEnd(5), 'sleeps at 25/50/75/90/95%', q(.25), q(.5), q(.75), q(.9), q(.95), 'never', last.filter((x) => x === 1500).length, '/', last.length, JSON.stringify(who), '\n  ', ex.slice(0, 8).join(' | ')); process.exit();

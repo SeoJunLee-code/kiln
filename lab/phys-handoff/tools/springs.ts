@@ -1,0 +1,18 @@
+// node springs.ts ROOT PHYS HZ N : random springs (chains, stars round a light hub, with stiffness 1 to 1e5, mass 0.05 to 20, damping often 0), 10 s.
+// blown: no number or faster than 5 times what all its energy could give the lightest body; energy: most in the last second over the start's.
+const [root, PH, HZ, N] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
+const { parseScene } = await import(root + '/src/scene.ts'), { step } = await import(root + '/src/sim.ts'), { loadBackend, freeLink } = await import(root + '/src/physics.ts'); await loadBackend(PH);
+let q = 11; const r = (): number => { q = (q + 0x6d2b79f5) >>> 0; let t = q; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const F = 65536, three = PH !== 'box2d', st = new Float64Array(13); let blown = 0; const grow: number[] = [], kept: number[] = []; const bad: string[] = [];
+for (let c = 0; c < N; c++) {
+  const star = r() < 0.4, n = 2 + Math.floor(r() * 10), K = 10 ** (r() * 4.5), damp = r() < 0.6 ? 0 : r() * 0.3 * Math.sqrt(K), off = r() < 0.3 ? 0.2 : 0, L = 3; const m: number[] = [], P: number[][] = [];
+  let t = `world hz=${HZ} gravity=0,0 physics=${PH}\n${three ? 'entity view\n  pos 0 -20 0\n  eye 0 -20 40\n' : ''}`;
+  for (let i = 0; i < n; i++) { const d = i || !star ? 10 ** (r() * 2.6 - 1.3) : 0.05 + r(), a = (i * 2 * Math.PI) / Math.max(1, n - 1), s = L * (0.7 + 0.6 * r()); P[i] = star ? (i ? [Math.cos(a) * s, Math.sin(a) * s] : [0, 0]) : [i ? P[i - 1][0] + s : 0, r() * 0.4]; m[i] = d * (three ? 0.064 : 0.16);
+    t += `entity b${i}\n  pos ${(P[i][0] - .2).toFixed(4)} ${(P[i][1] - .2).toFixed(4)}${three ? ' -0.2' : ''}\n  box 0.4 0.4${three ? ' 0.4' : ''}\n  rigid density=${d.toFixed(4)}\n${i ? `  joint spring b${star ? 0 : i - 1} ${off} 0${three ? ' 0' : ''} length=${L} stiff=${K.toFixed(3)}${damp ? ` damp=${damp.toFixed(3)}` : ''}\n` : ''}`; }
+  const w = parseScene(t).world, ids = m.map((_, i) => w.ids.get(`b${i}`)); let E0 = 0, last = 0, b = false, most = 0;
+  const energy = (): number => { let e = 0; const X = ids.map((id: number) => { const p = w.get(id, 'pos'), v = w.get(id, 'vel') ?? { x: 0, y: 0 }; return [p.x / F, p.y / F, (p.z ?? 0) / F, v.x / F, v.y / F, (v.z ?? 0) / F]; }); X.forEach((x, i) => { const s = x[3] ** 2 + x[4] ** 2 + x[5] ** 2; most = Math.max(most, Math.sqrt(s)); e += 0.5 * m[i] * s; if (i) { const o = X[star ? 0 : i - 1]; e += 0.5 * K * (Math.hypot(x[0] - o[0], x[1] - o[1], x[2] - o[2]) - L) ** 2; } }); return e; };
+  E0 = energy(); const cap = 5 * Math.sqrt((2 * E0) / Math.min(...m)) + 1;
+  for (let k = 0; k < 10 * HZ && !b; k++) { step(w); const e = energy(); if (k >= 9 * HZ) last = Math.max(last, e); if (most > cap || !Number.isFinite(e)) b = true; if (k % 60 === 0) { w.link.world.read(ids[0], st); if (!st.every(Number.isFinite)) b = true; } }
+  freeLink(w); if (b) { blown++; bad.push(`${star ? 'star' : 'chain'}${n} K=${K.toFixed(0)} damp=${damp.toFixed(1)} off=${off}`); } else if (!off) { if (last > 1.2 * E0 && process.env.V) console.log(c, star ? 'star' : 'chain', n, 'K', K.toFixed(0), 'damp', damp.toFixed(2), 'm', m.map((x) => x.toFixed(3)).join(' '), 'x', (last / E0).toFixed(2)); grow.push(last / E0); if (!damp) kept.push(last / E0); }
+}
+const Q = (a: number[], p: number): string => a.sort((x, y) => x - y)[Math.floor(p * (a.length - 1))].toFixed(2); console.log(`${root.split('/').pop()!.padEnd(5)} ${PH} ${HZ} Hz: blown ${blown} / ${N}; energy left, most: ${Q(grow, 1)}, 99% ${Q(grow, .99)}; without damping, median ${Q(kept, .5)} ${bad.slice(0, 4).join('; ')}`); process.exit();

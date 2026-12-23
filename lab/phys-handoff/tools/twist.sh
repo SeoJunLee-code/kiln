@@ -1,0 +1,2 @@
+. /opt/tools/env.sh; rm -rf /opt/w/t$1; git -C /home/user/kiln worktree prune; git -C /home/user/kiln worktree add -q --detach /opt/w/t$1 claude/springs; cd /opt/w/t$1; ln -s /home/user/kiln/backends/rapier/node_modules backends/rapier/node_modules
+(cd /opt/k3deps/box3d; git checkout -q -- .; git clean -qfd; git apply /tmp/s3.patch; python3 /opt/tools/twist.py $2; git add -N .; git diff) > /tmp/t$1.patch; cp /tmp/t$1.patch backends/box3d/k3/box3d.patch; bash backends/box3d/k3/build.sh 2>&1 | grep -E "wrote.*wasm|rror"

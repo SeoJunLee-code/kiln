@@ -1,0 +1,6 @@
+const [root]=process.argv.slice(2);const {parseScene}=await import(root+'/src/scene.ts'),{step}=await import(root+'/src/sim.ts'),{loadBackend,freeLink}=await import(root+'/src/physics.ts');await loadBackend('box2d');const ONE=65536;
+for(const n of [2,3,4])for(const arm of [2,3,4])for(const up of [0.2,0.8])for(const g of [20,40]){
+ const s=.15,x=i=>(i+1)*arm*Math.cos(up),y=i=>-(i+1)*arm*Math.sin(up),h=arm/2;let t=`world hz=60 gravity=0,${g} physics=box2d\nentity far\n  pos 0 500\n  box 1 1\n  solid\n`;
+ for(let i=0;i<n;i++){const o=i?h:arm;t+=`entity b${i}\n  pos ${(x(i)-s).toFixed(4)} ${(y(i)-s).toFixed(4)}\n  box 0.3 0.3\n  rigid density=${i%2?3:1}\n  joint hinge ${i?`b${i-1}`:'world'} ${(-o*Math.cos(up)).toFixed(4)} ${(o*Math.sin(up)).toFixed(4)}\n`}
+ const w=parseScene(t).world,I=2*s*s/3,E=()=>{let e=0;for(let i=0;i<n;i++){const m=i%2?3:1,id=w.ids.get('b'+i),p=w.get(id,'pos'),v=w.get(id,'vel')??{x:0,y:0},q=w.get(id,'quat'),tu=((q?.sz??0)/ONE)*Math.PI/180;const out=new Float64Array(13);w.link?.world.read(id,out);e+=m*(((v.x/ONE)**2+(v.y/ONE)**2+I*out[12]**2)/2-g*(p.y/ONE+s-n*arm*1.5))}return e};
+ const first=E();let most=0;for(let k=0;k<2400;k++){step(w);most=Math.max(most,E())}freeLink(w);console.log(n,arm,up,g,(most/first).toFixed(3))}
