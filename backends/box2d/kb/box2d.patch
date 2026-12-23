@@ -528,7 +528,7 @@ index 9a4774f..8e819b9 100644
  void b2SolveJoint( b2JointSim* joint, b2StepContext* context, bool useBias );
  
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 8df95fb..b8f7818 100644
+index 8df95fb..2cc2425 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
 @@ -958,7 +958,8 @@ static void b2PrepareStepContext( b2World* world, b2StepContext* context )
@@ -552,6 +552,16 @@ index 8df95fb..b8f7818 100644
  				b2BeginCollide( context );
  
  				if ( context->treeStaged && ( context->batchTaskCount > 0 || context->solveSkipped ) )
+@@ -3275,7 +3280,8 @@ b2TreeStats b2World_CastShape( b2WorldId worldId, b2Pos origin, const b2ShapePro
+ 	b2AABB box = b2OffsetAABB( localBox, origin );
+ 	b2BoxCastInput treeInput = { box, translation, 1.0f };
+ 
+-	for ( int i = 0; i < b2_bodyTypeCount; ++i )
++	// Kiln (kb/box2d.patch): the dynamic bodies alone. The glue passes over what a cast meets of the others, once each had been cast against in full.
++	for ( int i = b2_dynamicBody; i < b2_bodyTypeCount; ++i )
+ 	{
+ 		b2TreeStats treeResult = b2DynamicTree_CastBox( world->broadPhase.trees + i, &treeInput, filter.maskBits,
+ 														ShapeCastCallback, &worldContext );
 diff --git a/src/revolute_joint.c b/src/revolute_joint.c
 index b0c4415..4290db1 100644
 --- a/src/revolute_joint.c

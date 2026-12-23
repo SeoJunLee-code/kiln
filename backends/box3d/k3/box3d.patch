@@ -536,7 +536,7 @@ index 20f293b..fe9fff7 100644
  											 b3Vec3 rhs )
  {
 diff --git a/src/physics_world.c b/src/physics_world.c
-index 9e696a3..1a7b846 100644
+index 9e696a3..9db809c 100644
 --- a/src/physics_world.c
 +++ b/src/physics_world.c
 @@ -1128,7 +1128,8 @@ static void b3PrepareStepContext( b3World* world, b3StepContext* context )
@@ -560,6 +560,16 @@ index 9e696a3..1a7b846 100644
  				b3BeginCollide( context );
  
  				if ( context->treeStaged && ( context->batchTaskCount > 0 || context->solveSkipped ) )
+@@ -3747,7 +3752,8 @@ b3TreeStats b3World_CastShape( b3WorldId worldId, b3Pos origin, const b3ShapePro
+ 	b3AABB localBox = b3MakeAABB( proxy->points, proxy->count, proxy->radius );
+ 	b3BoxCastInput treeInput = { b3OffsetAABB( localBox, origin ), translation, 1.0f };
+ 
+-	for ( int i = 0; i < b3_bodyTypeCount; ++i )
++	// Kiln (k3/box3d.patch): the dynamic bodies alone. The glue passes over what a cast meets of the others, once each had been cast against in full.
++	for ( int i = b3_dynamicBody; i < b3_bodyTypeCount; ++i )
+ 	{
+ 		b3TreeStats treeResult = b3DynamicTree_BoxCast( world->broadPhase.trees + i, &treeInput, filter.maskBits, false,
+ 														b3ShapeCastCallback, &worldContext );
 diff --git a/src/revolute_joint.c b/src/revolute_joint.c
 index c37502e..c9af27c 100644
 --- a/src/revolute_joint.c
