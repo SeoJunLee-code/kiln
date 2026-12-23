@@ -70,8 +70,10 @@ function turnOf(w: World, id: number, to: number[] = [0, 0, 0, 1]): number[] {
   }
   if (!r || !r.angle) return put4(to, 0, 0, 0, 1);
   // Half the angle from the integer table, so every machine builds the same collider.
-  const [s, c] = sinCos24((r.angle as number) >> 1, SC);
-  const sin = s / 16777216;
+  // A turn back is the turn there with its sine turned round: the table's own answers for the two differ by a hair, and a scene and
+  // its mirror image then came apart.
+  const back = (r.angle as number) < 0, [s, c] = sinCos24(Math.abs(r.angle as number) >> 1, SC);
+  const sin = (back ? -s : s) / 16777216;
   return put4(to, r.axis === 'x' ? sin : 0, r.axis === 'y' ? sin : 0, r.axis === 'z' ? sin : 0, c / 16777216);
 }
 
@@ -911,9 +913,9 @@ const SWEEP = { half: [0, 0, 0], from: [0, 0, 0], dir: [0, 0, 0], thin: [0, 0, 0
  * way, returns how far it can go instead and which entity stopped it, and gives that body a
  * shove: the two meet like lumps of clay (the body ends up no faster than the mover),
  * weighted by their masses, the mover's being its box volume. For one that hangs (it has no `body`), what
- * lies on it goes with it and is not in its way.
+ * lies on it goes with it and is not in its way. `on` is what it stands on, or -1: a rigid body under its feet takes the shove back.
  */
-export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: Clear): { go: number; id: number } | null {
+export function sweep(w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: Clear, on = -1): { go: number; id: number } | null {
   const { world, pass } = w.link as Link, as = pass?.of.get(id), hangs = !w.has(id, 'body');
   const sign = want > 0 ? 1 : -1, half = SWEEP.half, from = SWEEP.from, dir = SWEEP.dir, thin = SWEEP.thin;
   for (let k = 0; k < 3; k++) { half[k] = thin[k] = size[k] / ONE / 2; from[k] = cur[k] / ONE + half[k]; dir[k] = k === a ? sign : 0; }
@@ -952,7 +954,12 @@ export function sweep(w: World, cur: number[], size: number[], a: number, want: 
   // A mover that is only being moved aside (pace 0) does not strike what it comes up against.
   if (pace !== 0 && closing > 0) {
     const mine = half[0] * half[1] * half[2] * 8, its = world.mass(hit.key);
-    world.push(hit.key, AXES[a].map((x) => (x * sign * closing * mine * its) / (mine + its)));
+    const shove = AXES[a].map((x) => (x * sign * closing * mine * its) / (mine + its));
+    // It pushes off from what it stands on. Left out, a crate walked against from its own top took the hero along ever faster, and so did
+    // a plank on ice with a crate on it that the hero walked into (295 units in 6 seconds).
+    const off = on >= 0 && a !== 1 && w.gy > 0 && (w.link as Link).kinds.get(on) === 'dynamic';
+    if (!off || on !== hit.key) world.push(hit.key, shove);
+    if (off && on !== hit.key) world.push(on, shove.map((x) => -x));
   }
   return { go: go * sign, id: hit.key };
 }

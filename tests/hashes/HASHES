@@ -1,2 +1,2 @@
-tests/joints2d.kiln tick=600 hash=b393b634 expects=pass
-tests/joints3d.kiln tick=600 hash=a9d933f8 expects=pass
+tests/joints2d.kiln tick=600 hash=666f98d9 expects=pass
+tests/joints3d.kiln tick=600 hash=cdf6815a expects=pass

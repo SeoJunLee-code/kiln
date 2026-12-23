@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { freeLink, loadBackend } from '../src/physics.ts';
 import { parseScene } from '../src/scene.ts';
-import { step } from '../src/sim.ts';
+import { parseInput, step } from '../src/sim.ts';
 
 const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const skip = (backend: string): string | false => backend === 'rapier' && !existsSync(here('../backends/rapier/node_modules')) ? 'npm ci --prefix backends/rapier' : false;
@@ -85,6 +85,24 @@ for (const phys of ['box2d', 'box3d', 'rapier']) {
       const deep = phys === 'rapier' ? 0.2 : 0.05;
       assert.ok(head < deep && side < deep, `lift at ${speed}: ${head.toFixed(3)} into the hero, ${side.toFixed(3)} into the lift`);
       assert.ok(Math.abs(last) < 0.03, `lift at ${speed}: the crate ends ${last.toFixed(3)} over the hero's head`);
+    }
+  });
+}
+
+// What a hero shoves takes that much from what it stands on. Before, a plank on ice with a crate on it that the hero walked into went off
+// ever faster, 295 units in 6 seconds, and so did a tilted crate that the hero on its top walked against.
+for (const phys of ['rapier', 'box2d', 'box3d']) {
+  test(`${phys}: a hero on a plank on ice does not drive it by pushing what is on it`, { skip: skip(phys) }, async () => {
+    await loadBackend(phys);
+    const z = (v: number): string => (phys === 'box2d' ? '' : ` ${v}`);
+    for (const turn of [1, -1]) {
+      const at = (x: number, wide: number): number => (turn > 0 ? x : -x - wide);
+      const w = parseScene(`world gravity=0,30 physics=${phys}\n${z(0) && 'entity view\n  pos 0 -5 20\n  eye 0 0 0\n'}entity g\n  pos -300 10${z(-10)}\n  box 600 1${z(20)}\n  solid\n  surface friction=0\nentity plank\n  pos ${at(0, 6)} 9.5${z(0)}\n  box 6 0.5${z(2)}\n  rigid\nentity hero\n  pos ${at(1, 0.8)} 8.5${z(0.6)}\n  box 0.8 1${z(0.8)}\n  vel\n  body\n  ctrl 4 12\nentity c\n  pos ${at(3, 1)} 8.5${z(0.5)}\n  box 1 1${z(1)}\n  rigid friction=0.6 density=6\n`).world;
+      const x = (n: string): number => (w.get(w.ids.get(n)!, 'pos')!.x as number) / 65536, keys = parseInput(`10 ${turn > 0 ? 'right' : 'left'} down`);
+      let fast = 0;
+      for (let n = 0; n < 240; n++) { const was = x('hero'); step(w, keys); fast = Math.max(fast, Math.abs(x('hero') - was) * 60); }
+      freeLink(w);
+      assert.ok(fast < 6, `at 4 a second it walked, and went at ${fast.toFixed(1)}`);
     }
   });
 }
