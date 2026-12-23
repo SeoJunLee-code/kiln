@@ -1,0 +1,4 @@
+heroes3:--sub:8          p545   first    45.0 p50    5.48 p95    7.91 ms   x1.00 x1.00 x1.00 sum x1.00
+heroes3:--sub:8          b555   first    67.2 p50    7.77 p95   12.23 ms   x1.49 x1.41 x1.58 sum x1.41
+small3:--sub:8           p545   first    38.2 p50    1.12 p95    2.33 ms   x1.00 x1.00 x1.00 sum x1.00
+small3:--sub:8           b555   first    50.2 p50    1.65 p95    2.98 ms   x1.64 x1.37 x1.15 sum x1.32

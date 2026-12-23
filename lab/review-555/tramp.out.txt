@@ -1,0 +1,120 @@
+solid size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.47 vx 0.51 x 0.57
+  t70 down 7.20 up 6.45 vx 0.38 x 0.96
+  t110 down 6.55 up 5.86 vx 0.20 x 1.21
+  t146 down 5.80 up 5.20 vx 0.07 x 1.33
+  t178 down 5.14 up 4.60 vx 0.06 x 1.36
+  t206 down 4.40 up 3.94 vx -0.04 x 1.39
+  t231 down 4.06 up 3.63 vx 0.12 x 1.38
+again size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.47 vx 0.51 x 0.57
+  t70 down 7.20 up 6.45 vx 0.41 x 0.96
+  t110 down 6.55 up 5.86 vx 0.21 x 1.23
+  t146 down 5.80 up 5.20 vx 0.07 x 1.35
+  t178 down 5.14 up 4.60 vx 0.06 x 1.39
+  t206 down 4.40 up 3.94 vx -0.04 x 1.42
+  t231 down 4.06 up 3.63 vx 0.12 x 1.41
+tiles size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.47 vx 0.30 x 0.57
+  t70 down 7.20 up 6.45 vx -0.90 x 0.77
+  t110 down 6.55 up 5.87 vx -0.37 x 0.18
+  t146 down 5.80 up 5.19 vx -0.13 x -0.04
+  t178 down 5.14 up 4.60 vx -0.05 x -0.11
+  t206 down 4.40 up 3.94 vx 0.04 x -0.13
+  t231 down 4.06 up 3.64 vx -0.12 x -0.12
+b555 box2d bounce=0.9 size all: mean way solid 2.23 again 2.19 tiles 0.85; median 2.09 2.08 1.04; tiles shorter 248 longer 38 (again: 58, 59) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+b555 box2d bounce=0.5 size all: mean way solid 1.52 again 1.52 tiles 1.47; median 1.48 1.47 1.43; tiles shorter 137 longer 39 (again: 0, 2) of 300; highest bounce / fall, mean 0.24 0.24 0.24
+b555 box2d bounce=0.7 size all: mean way solid 1.77 again 1.77 tiles 1.48; median 1.70 1.74 1.49; tiles shorter 235 longer 31 (again: 11, 17) of 300; highest bounce / fall, mean 0.48 0.48 0.48
+b555 box2d friction=0.05 size all: mean way solid 1.87 again 1.87 tiles 1.87; median 1.67 1.67 1.66; tiles shorter 33 longer 34 (again: 0, 1) of 300; highest bounce / fall, mean 0.01 0.01 0.01
+b555 box2d bounce=0.9 size 0.5: mean way solid 2.24 again 2.19 tiles 0.86; median 2.09 2.08 1.05; tiles shorter 248 longer 37 (again: 60, 61) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+b555 box2d bounce=0.9 size 1: mean way solid 2.21 again 2.20 tiles 0.87; median 2.07 2.08 1.05; tiles shorter 246 longer 40 (again: 59, 60) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+b555 box2d bounce=0.9 size 2: mean way solid 2.22 again 2.19 tiles 0.86; median 2.07 2.08 1.05; tiles shorter 248 longer 39 (again: 56, 61) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+solid size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.47 vx 0.39 x 0.57
+  t70 down 7.20 up 6.41 vx -0.13 x 0.85
+  t109 down 6.26 up 5.61 vx 0.44 x 0.79
+  t144 down 5.73 up 5.13 vx 0.13 x 1.04
+  t175 down 4.87 up 4.36 vx -0.06 x 1.10
+  t202 down 4.30 up 3.86 vx 0.04 x 1.07
+  t226 down 3.81 up 3.41 vx 0.01 x 1.09
+again size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.47 vx 0.39 x 0.57
+  t70 down 7.20 up 6.42 vx -0.10 x 0.85
+  t109 down 6.24 up 5.59 vx 0.42 x 0.80
+  t144 down 5.74 up 5.14 vx 0.12 x 1.04
+  t175 down 4.86 up 4.35 vx -0.06 x 1.10
+  t202 down 4.31 up 3.86 vx 0.04 x 1.08
+  t226 down 3.80 up 3.41 vx 0.01 x 1.09
+tiles size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.47 vx 0.34 x 0.57
+  t70 down 7.20 up 6.45 vx 0.00 x 0.82
+  t110 down 6.55 up 5.87 vx -0.12 x 0.82
+  t146 down 5.80 up 5.20 vx -0.04 x 0.75
+  t178 down 5.14 up 4.60 vx -0.07 x 0.73
+  t206 down 4.40 up 3.94 vx 0.04 x 0.70
+  t230 down 3.73 up 3.34 vx 0.14 x 0.72
+p526 box2d bounce=0.9 size all: mean way solid 2.12 again 2.17 tiles 0.85; median 1.99 2.04 1.05; tiles shorter 225 longer 58 (again: 62, 75) of 300; highest bounce / fall, mean 0.79 0.79 0.79
+solid size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.53 vx 0.55 x 0.57
+  t70 down 7.14 up 0.16 vx -1.15 x 0.96
+  t88 down 2.05 up 0.03 vx -0.14 x 0.75
+  t106 down 1.92 up 0.55 vx 0.97 x 0.80
+  t113 down 1.45 up 0.80 vx 0.51 x 0.91
+  t133 down 1.08 up 0.17 vx 0.23 x 1.01
+again size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.53 vx 0.55 x 0.57
+  t70 down 7.14 up 0.15 vx -1.15 x 0.96
+  t88 down 2.05 up 0.00 vx -0.15 x 0.74
+  t105 down 1.56 up 1.40 vx 0.88 x 0.80
+  t119 down 1.27 up 0.52 vx 0.60 x 1.02
+  t130 down 1.18 up 0.24 vx 0.52 x 1.06
+  t136 down 1.43 up 0.45 vx -0.05 x 1.11
+tiles size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.53 vx 0.21 x 0.56
+  t70 down 7.14 up 0.13 vx 2.03 x 0.74
+  t110 down 1.34 up 1.81 vx 0.75 x 2.17
+  t131 down 1.24 up 0.40 vx -0.30 x 2.37
+b555 box3d bounce=0.9 size all: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box3d bounce=0.5 size all: mean way solid 1.48 again 1.48 tiles 1.54; median 1.42 1.42 1.49; tiles shorter 46 longer 138 (again: 3, 8) of 300; highest bounce / fall, mean 0.25 0.25 0.25
+b555 box3d bounce=0.7 size all: mean way solid 1.51 again 1.51 tiles 1.85; median 1.45 1.45 1.81; tiles shorter 72 longer 200 (again: 44, 49) of 300; highest bounce / fall, mean 0.49 0.49 0.49
+b555 box3d friction=0.05 size all: mean way solid 1.87 again 1.87 tiles 1.87; median 1.67 1.67 1.66; tiles shorter 42 longer 45 (again: 0, 1) of 300; highest bounce / fall, mean 0.01 0.01 0.01
+b555 box3d bounce=0.9 size 0.5: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box3d bounce=0.9 size 1: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box3d bounce=0.9 size 2: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+solid size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.53 vx 0.55 x 0.57
+  t70 down 7.14 up 0.16 vx -1.15 x 0.96
+  t88 down 2.05 up 0.03 vx -0.14 x 0.75
+  t106 down 1.92 up 0.55 vx 0.97 x 0.80
+  t113 down 1.45 up 0.80 vx 0.51 x 0.91
+  t133 down 1.08 up 0.17 vx 0.23 x 1.01
+again size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.53 vx 0.55 x 0.57
+  t70 down 7.14 up 0.15 vx -1.15 x 0.96
+  t88 down 2.05 up 0.00 vx -0.15 x 0.74
+  t105 down 1.56 up 1.40 vx 0.88 x 0.80
+  t119 down 1.27 up 0.52 vx 0.60 x 1.02
+  t130 down 1.18 up 0.24 vx 0.52 x 1.06
+  t136 down 1.43 up 0.45 vx -0.05 x 1.11
+tiles size 1 d 0.71 v 1.34 up 1.68
+  t25 down 8.33 up 7.53 vx 0.21 x 0.56
+  t70 down 7.14 up 0.13 vx 2.03 x 0.74
+  t110 down 1.34 up 1.81 vx 0.75 x 2.17
+  t131 down 1.24 up 0.40 vx -0.30 x 2.37
+p526 box3d bounce=0.9 size all: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box2d bounce=0.9  right size all: mean way solid 2.23 again 2.19 tiles 0.85; median 2.09 2.08 1.04; tiles shorter 248 longer 38 (again: 58, 59) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+b555 box2d bounce=0.9  left size all: mean way solid 0.86 again 0.83 tiles 2.23; median 1.10 1.01 2.08; tiles shorter 37 longer 250 (again: 80, 49) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+b555 box2d plain bounce=0.9 right size all: mean way solid 2.23 again 2.19 tiles 0.85; median 2.09 2.08 1.04; tiles shorter 248 longer 38 (again: 58, 59) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+b555 box2d plain bounce=0.9 left size all: mean way solid 0.86 again 0.83 tiles 2.23; median 1.10 1.01 2.08; tiles shorter 37 longer 250 (again: 80, 49) of 300; highest bounce / fall, mean 0.80 0.80 0.80
+main box2d plain bounce=0.9 right size all: mean way solid 2.12 again 2.17 tiles 1.75; median 1.99 2.04 1.48; tiles shorter 171 longer 116 (again: 62, 75) of 300; highest bounce / fall, mean 0.79 0.79 0.76
+main box2d plain bounce=0.9 left size all: mean way solid 0.87 again 0.83 tiles 1.82; median 1.08 1.05 1.73; tiles shorter 82 longer 205 (again: 71, 60) of 300; highest bounce / fall, mean 0.79 0.80 0.78
+p529 box2d plain bounce=0.9 right size all: mean way solid 2.12 again 2.17 tiles 0.85; median 1.99 2.04 1.05; tiles shorter 225 longer 58 (again: 62, 75) of 300; highest bounce / fall, mean 0.79 0.79 0.79
+p529 box2d plain bounce=0.9 left size all: mean way solid 0.87 again 0.83 tiles 2.12; median 1.08 1.05 1.95; tiles shorter 61 longer 219 (again: 71, 60) of 300; highest bounce / fall, mean 0.79 0.80 0.79
+b555 box3d bounce=0.9  right size all: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box3d bounce=0.9  left size all: mean way solid 2.36 again 2.29 tiles 0.58; median 2.10 2.09 0.64; tiles shorter 266 longer 29 (again: 122, 114) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box3d plain bounce=0.9 right size all: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+b555 box3d plain bounce=0.9 left size all: mean way solid 2.36 again 2.29 tiles 0.58; median 2.10 2.09 0.64; tiles shorter 266 longer 29 (again: 122, 114) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+main box3d plain bounce=0.9 right size all: mean way solid 1.39 again 1.42 tiles 2.00; median 1.34 1.30 1.75; tiles shorter 95 longer 195 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.79
+main box3d plain bounce=0.9 left size all: mean way solid 2.36 again 2.29 tiles 1.78; median 2.10 2.09 1.67; tiles shorter 155 longer 137 (again: 122, 114) of 300; highest bounce / fall, mean 0.81 0.81 0.80
+p529 box3d plain bounce=0.9 right size all: mean way solid 1.39 again 1.42 tiles 2.93; median 1.34 1.30 2.66; tiles shorter 63 longer 231 (again: 122, 126) of 300; highest bounce / fall, mean 0.81 0.81 0.81
+p529 box3d plain bounce=0.9 left size all: mean way solid 2.36 again 2.29 tiles 0.58; median 2.10 2.09 0.64; tiles shorter 266 longer 29 (again: 122, 114) of 300; highest bounce / fall, mean 0.81 0.81 0.81

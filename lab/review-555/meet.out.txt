@@ -1,0 +1,286 @@
+b555 box2d sub 16 B: plain capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain slider: tiles against solid: short 2, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  19: 0.35 for 0.40; 23: 0.51 for 0.58
+b555 box2d sub 16 B: plain pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 B: plain stack: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain slider: tiles against solid: short 7, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  2: 0.31 for 0.35; 5: 0.32 for 0.35
+b555 box2d sub 4 B: plain pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 B: plain stack: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain slider: tiles against solid: short 5, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  5: 0.33 for 0.38; 10: 0.50 for 0.57
+b555 box2d sub 8 B: plain pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 B: plain stack: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 B: plain stack: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 B: plain stack: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 B: plain stack: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 D: tiles: over 0.02 into the hero 2/300, over 0.1 0, worst 0.026, through the floor 0, touched at all 145  
+b555 box2d sub 4 D: solid: over 0.02 into the hero 2/300, over 0.1 0, worst 0.026, through the floor 0, touched at all 145  
+b555 box2d sub 8 D: tiles: over 0.02 into the hero 1/300, over 0.1 0, worst 0.021, through the floor 0, touched at all 117  
+b555 box2d sub 8 D: solid: over 0.02 into the hero 1/300, over 0.1 0, worst 0.021, through the floor 0, touched at all 117  
+main box2d sub 4 D: tiles: over 0.02 into the hero 276/300, over 0.1 223, worst 0.845, through the floor 0, touched at all 289  1: 0.21; 2: 0.27; 4: 0.40
+main box2d sub 4 D: solid: over 0.02 into the hero 276/300, over 0.1 224, worst 0.845, through the floor 0, touched at all 289  1: 0.21; 2: 0.27; 4: 0.40
+p545 box2d sub 4 D: tiles: over 0.02 into the hero 2/300, over 0.1 0, worst 0.026, through the floor 0, touched at all 145  
+p545 box2d sub 4 D: solid: over 0.02 into the hero 2/300, over 0.1 0, worst 0.026, through the floor 0, touched at all 145  
+b555 box3d sub 4 D: tiles: over 0.02 into the hero 6/300, over 0.1 0, worst 0.042, through the floor 0, touched at all 191  
+b555 box3d sub 4 D: solid: over 0.02 into the hero 6/300, over 0.1 0, worst 0.042, through the floor 0, touched at all 191  
+b555 box3d sub 8 D: tiles: over 0.02 into the hero 3/300, over 0.1 0, worst 0.042, through the floor 0, touched at all 141  
+b555 box3d sub 8 D: solid: over 0.02 into the hero 3/300, over 0.1 0, worst 0.042, through the floor 0, touched at all 141  
+main box3d sub 4 D: tiles: over 0.02 into the hero 275/300, over 0.1 228, worst 0.845, through the floor 0, touched at all 288  1: 0.21; 2: 0.27; 4: 0.40
+main box3d sub 4 D: solid: over 0.02 into the hero 275/300, over 0.1 228, worst 0.845, through the floor 0, touched at all 288  1: 0.21; 2: 0.27; 4: 0.40
+p545 box3d sub 4 D: tiles: over 0.02 into the hero 6/300, over 0.1 0, worst 0.042, through the floor 0, touched at all 191  
+p545 box3d sub 4 D: solid: over 0.02 into the hero 6/300, over 0.1 0, worst 0.042, through the floor 0, touched at all 191  
+b555 box2d sub 16 I: friction=0.05 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 slider: tiles against solid: short 2, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  4: 0.22 for 0.25; 16: 0.29 for 0.33
+b555 box2d sub 16 I: friction=0.05 pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: bounce=0.9 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: bounce=0.9 crate: tiles against solid: short 19, long 3, rests elsewhere 0, another height of bounce 4, awake only on tiles 2, bad 0 of 24  0: 2.02 for 4.90; 1: 2.78 for 0.99
+b555 box2d sub 16 I: bounce=0.9 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: bounce=0.9 spring: tiles against solid: short 19, long 6, rests elsewhere 0, another height of bounce 4, awake only on tiles 3, bad 0 of 24  0: 5.78 for 2.88; 1: 1.37 for 0.77
+b555 box2d sub 16 I: bounce=0.9 rope: tiles against solid: short 20, long 4, rests elsewhere 0, another height of bounce 4, awake only on tiles 2, bad 0 of 24  0: 0.86 for 4.00; 1: 2.77 for -3.76
+b555 box2d sub 16 I: bounce=0.9 balljoint: tiles against solid: short 16, long 6, rests elsewhere 3, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 2.75 for 3.60; 1: 2.44 for 1.95
+b555 box2d sub 16 I: bounce=0.9 hinge: tiles against solid: short 13, long 3, rests elsewhere 8, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 1.60 for 1.81; 1: 3.02 for 3.63
+b555 box2d sub 16 I: bounce=0.9 fixed: tiles against solid: short 17, long 3, rests elsewhere 0, another height of bounce 3, awake only on tiles 0, bad 0 of 24  0: 0.86 for 1.17; 1: 0.19 for 1.59
+b555 box2d sub 16 I: bounce=0.9 slider: tiles against solid: short 12, long 8, rests elsewhere 0, another height of bounce 2, awake only on tiles 0, bad 0 of 24  0: 0.41 for 1.48; 2: 2.45 for 3.06
+b555 box2d sub 16 I: bounce=0.9 pass: tiles against solid: short 19, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 1, bad 0 of 24  0: -1.06 for 5.80; 1: 1.15 for 4.85
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 crate: tiles against solid: short 4, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 3.23 for 3.74; 3: 1.24 for 1.57
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 spring: tiles against solid: short 7, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  2: 0.59 for 0.73; 4: 1.08 for 0.91
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 rope: tiles against solid: short 5, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  2: 1.17 for 1.44; 4: 1.06 for 1.22
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 balljoint: tiles against solid: short 2, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  4: 1.93 for 1.65; 5: 0.53 for 0.76
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 hinge: tiles against solid: short 4, long 4, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.41 for 1.13; 11: 0.58 for 0.53
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 fixed: tiles against solid: short 5, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 0.65 for 0.88; 6: 0.93 for 0.74
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 slider: tiles against solid: short 5, long 4, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.79 for 0.92; 2: 2.10 for 2.46
+b555 box2d sub 16 I: friction=0.05 bounce=0.5 pass: tiles against solid: short 7, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 3.68 for 4.22; 3: 1.43 for 1.64
+b555 box2d sub 4 I: friction=0.05 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: bounce=0.9 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: bounce=0.9 crate: tiles against solid: short 18, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 2.96 for 2.67; 1: 0.92 for 1.21
+b555 box2d sub 4 I: bounce=0.9 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: bounce=0.9 spring: tiles against solid: short 22, long 1, rests elsewhere 0, another height of bounce 1, awake only on tiles 1, bad 0 of 24  0: 2.94 for 6.20; 1: 0.41 for 0.71
+b555 box2d sub 4 I: bounce=0.9 rope: tiles against solid: short 16, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.50 for 3.43; 1: -0.12 for 5.78
+b555 box2d sub 4 I: bounce=0.9 balljoint: tiles against solid: short 11, long 6, rests elsewhere 4, another height of bounce 0, awake only on tiles 1, bad 0 of 24  0: 3.67 for 4.70; 1: 1.90 for 2.48
+b555 box2d sub 4 I: bounce=0.9 hinge: tiles against solid: short 6, long 6, rests elsewhere 1, another height of bounce 0, awake only on tiles 1, bad 0 of 24  0: 2.03 for 1.82; 3: 1.21 for 1.55
+b555 box2d sub 4 I: bounce=0.9 fixed: tiles against solid: short 9, long 9, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 1.00 for 0.82; 1: 0.99 for 0.67
+b555 box2d sub 4 I: bounce=0.9 slider: tiles against solid: short 15, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 3.06 for 3.85; 2: 1.52 for 3.54
+b555 box2d sub 4 I: bounce=0.9 pass: tiles against solid: short 16, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 0.32 for 4.55; 2: 3.52 for 4.42
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 spring: tiles against solid: short 3, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  6: 0.72 for 0.81; 9: 0.93 for 0.82
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 rope: tiles against solid: short 0, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  9: 1.24 for 1.11
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 balljoint: tiles against solid: short 1, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  5: 0.57 for 0.67
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 hinge: tiles against solid: short 0, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.43 for 1.25; 13: 1.81 for 1.53
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 fixed: tiles against solid: short 2, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 0.69 for 0.80; 11: 0.55 for 0.42
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 slider: tiles against solid: short 2, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  6: 1.93 for 2.16; 20: 1.86 for 2.08
+b555 box2d sub 4 I: friction=0.05 bounce=0.5 pass: tiles against solid: short 2, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  16: 0.85 for 0.95; 20: 1.58 for 1.99
+b555 box2d sub 8 I: friction=0.05 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 slider: tiles against solid: short 1, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  15: 0.24 for 0.27
+b555 box2d sub 8 I: friction=0.05 pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: bounce=0.9 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: bounce=0.9 crate: tiles against solid: short 17, long 4, rests elsewhere 0, another height of bounce 1, awake only on tiles 1, bad 0 of 24  0: 0.24 for 4.92; 1: 2.01 for 1.23
+b555 box2d sub 8 I: bounce=0.9 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: bounce=0.9 spring: tiles against solid: short 18, long 5, rests elsewhere 0, another height of bounce 3, awake only on tiles 2, bad 0 of 24  0: 3.86 for 0.66; 1: 0.96 for 1.34
+b555 box2d sub 8 I: bounce=0.9 rope: tiles against solid: short 19, long 4, rests elsewhere 0, another height of bounce 4, awake only on tiles 0, bad 0 of 24  0: 1.93 for 3.71; 2: -1.15 for 4.35
+b555 box2d sub 8 I: bounce=0.9 balljoint: tiles against solid: short 11, long 5, rests elsewhere 4, another height of bounce 0, awake only on tiles 2, bad 0 of 24  0: 2.67 for 3.74; 1: 2.63 for 2.04
+b555 box2d sub 8 I: bounce=0.9 hinge: tiles against solid: short 14, long 6, rests elsewhere 7, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 1.90 for 1.63; 1: 2.88 for 2.36
+b555 box2d sub 8 I: bounce=0.9 fixed: tiles against solid: short 11, long 8, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 1.07 for 1.27; 1: 0.25 for 1.13
+b555 box2d sub 8 I: bounce=0.9 slider: tiles against solid: short 14, long 6, rests elsewhere 1, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.53 for 1.37; 1: 3.12 for 3.92
+b555 box2d sub 8 I: bounce=0.9 pass: tiles against solid: short 19, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 1, bad 0 of 24  0: 0.67 for 5.02; 1: -0.06 for 4.57
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 crate: tiles against solid: short 1, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.24 for 1.53; 15: 0.87 for 0.73
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 spring: tiles against solid: short 4, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  2: 0.60 for 0.70; 6: 0.69 for 0.90
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 rope: tiles against solid: short 1, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  2: 1.17 for 1.40; 14: 2.45 for 2.22
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 balljoint: tiles against solid: short 1, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  4: 1.78 for 1.58; 5: 0.53 for 0.73
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 hinge: tiles against solid: short 2, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.55 for 1.29; 13: 1.54 for 1.78
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 fixed: tiles against solid: short 3, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 0.62 for 0.84; 8: 2.15 for 1.78
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 slider: tiles against solid: short 1, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  9: 0.88 for 1.02; 18: 1.65 for 1.49
+b555 box2d sub 8 I: friction=0.05 bounce=0.5 pass: tiles against solid: short 5, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.44 for 1.64; 5: 1.64 for 1.84
+b555 box3d sub 16 I: friction=0.05 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: bounce=0.9 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: bounce=0.9 crate: tiles against solid: short 4, long 18, rests elsewhere 0, another height of bounce 4, awake only on tiles 0, bad 0 of 24  0: 3.49 for -1.09; 1: 2.36 for 1.37
+b555 box3d sub 16 I: bounce=0.9 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: bounce=0.9 spring: tiles against solid: short 6, long 14, rests elsewhere 0, another height of bounce 2, awake only on tiles 0, bad 0 of 24  0: 7.09 for 2.62; 1: 1.49 for 0.80
+b555 box3d sub 16 I: bounce=0.9 rope: tiles against solid: short 1, long 18, rests elsewhere 0, another height of bounce 3, awake only on tiles 0, bad 0 of 24  0: 4.84 for 3.70; 1: 7.54 for 0.82
+b555 box3d sub 16 I: bounce=0.9 balljoint: tiles against solid: short 3, long 13, rests elsewhere 3, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 3.23 for 3.82; 1: 1.72 for 2.09
+b555 box3d sub 16 I: bounce=0.9 hinge: tiles against solid: short 6, long 7, rests elsewhere 7, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 1.94 for 1.58; 1: rests -0.277,-0.277 for -0.294,-0.390
+b555 box3d sub 16 I: bounce=0.9 fixed: tiles against solid: short 2, long 12, rests elsewhere 0, another height of bounce 3, awake only on tiles 0, bad 0 of 24  1: 1.15 for 0.72; 3: 2.77 for 2.34
+b555 box3d sub 16 I: bounce=0.9 slider: tiles against solid: short 1, long 14, rests elsewhere 0, another height of bounce 1, awake only on tiles 0, bad 0 of 24  0: 0.76 for 1.00; 1: 3.52 for 2.79
+b555 box3d sub 16 I: bounce=0.9 pass: tiles against solid: short 7, long 15, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 4.57 for 2.97; 1: 5.32 for 2.53
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 crate: tiles against solid: short 0, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 1.51 for 1.33; 8: 1.74 for 1.56
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 spring: tiles against solid: short 2, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 4.16 for 3.54; 4: 1.35 for 0.80
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 rope: tiles against solid: short 0, long 6, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 2.69 for 1.79; 5: 2.11 for 1.92
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 balljoint: tiles against solid: short 1, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  5: 0.55 for 0.65
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 hinge: tiles against solid: short 0, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.67 for 1.17; 6: 3.80 for 3.31
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 fixed: tiles against solid: short 4, long 4, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 0.65 for 0.78; 6: 1.01 for 0.76
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 slider: tiles against solid: short 2, long 6, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.82 for 0.94; 4: 0.90 for 0.76
+b555 box3d sub 16 I: friction=0.05 bounce=0.5 pass: tiles against solid: short 0, long 6, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  6: 2.56 for 2.32; 11: 1.79 for 1.53
+b555 box3d sub 4 I: friction=0.05 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: bounce=0.9 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: bounce=0.9 crate: tiles against solid: short 1, long 17, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 3.68 for 0.80; 2: 2.31 for 1.92
+b555 box3d sub 4 I: bounce=0.9 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: bounce=0.9 spring: tiles against solid: short 5, long 18, rests elsewhere 0, another height of bounce 1, awake only on tiles 0, bad 0 of 24  0: 5.15 for 1.92; 1: 1.06 for 0.96
+b555 box3d sub 4 I: bounce=0.9 rope: tiles against solid: short 2, long 18, rests elsewhere 0, another height of bounce 0, awake only on tiles 1, bad 0 of 24  0: 3.41 for 1.76; 1: 4.09 for 0.73
+b555 box3d sub 4 I: bounce=0.9 balljoint: tiles against solid: short 3, long 17, rests elsewhere 4, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 4.68 for 3.69; 1: 2.97 for 1.97
+b555 box3d sub 4 I: bounce=0.9 hinge: tiles against solid: short 5, long 14, rests elsewhere 7, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 0.65 for 3.14; 3: rests -0.256,-0.256 for -0.294,-0.293
+b555 box3d sub 4 I: bounce=0.9 fixed: tiles against solid: short 4, long 12, rests elsewhere 1, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.96 for 0.74; 2: 2.22 for 2.01
+b555 box3d sub 4 I: bounce=0.9 slider: tiles against solid: short 1, long 15, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.67 for 0.38; 2: 2.68 for 2.27
+b555 box3d sub 4 I: bounce=0.9 pass: tiles against solid: short 3, long 19, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 4.07 for 0.45; 1: 4.00 for 2.75
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 crate: tiles against solid: short 0, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  15: 0.90 for 0.79
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 spring: tiles against solid: short 1, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  6: 0.68 for 0.81; 9: 1.04 for 0.85
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 rope: tiles against solid: short 0, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 2.16 for 1.79; 9: 1.29 for 1.14
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 balljoint: tiles against solid: short 1, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  5: 0.57 for 0.67; 14: 0.74 for 0.65
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 hinge: tiles against solid: short 0, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  3: 1.59 for 1.35; 13: 1.96 for 1.55
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 fixed: tiles against solid: short 2, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 0.69 for 0.79; 11: 0.57 for 0.44
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 slider: tiles against solid: short 0, long 1, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  21: 1.37 for 1.18
+b555 box3d sub 4 I: friction=0.05 bounce=0.5 pass: tiles against solid: short 1, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  16: 0.84 for 0.96; 21: 1.14 for 0.95
+b555 box3d sub 8 I: friction=0.05 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 crate: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 spring: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 rope: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 balljoint: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 hinge: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 fixed: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 slider: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 pass: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: bounce=0.9 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: bounce=0.9 crate: tiles against solid: short 3, long 15, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 1.78 for 1.50; 1: 2.81 for 1.12
+b555 box3d sub 8 I: bounce=0.9 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: bounce=0.9 spring: tiles against solid: short 3, long 17, rests elsewhere 0, another height of bounce 3, awake only on tiles 0, bad 0 of 24  0: 5.82 for 3.08; 1: 1.03 for 0.68
+b555 box3d sub 8 I: bounce=0.9 rope: tiles against solid: short 6, long 18, rests elsewhere 0, another height of bounce 3, awake only on tiles 0, bad 0 of 24  0: 3.82 for 4.49; 1: 6.25 for 1.43
+b555 box3d sub 8 I: bounce=0.9 balljoint: tiles against solid: short 4, long 11, rests elsewhere 6, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 2.54 for 3.16; 3: 5.71 for 4.09
+b555 box3d sub 8 I: bounce=0.9 hinge: tiles against solid: short 8, long 6, rests elsewhere 5, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 2.27 for 1.60; 1: 3.60 for 4.06
+b555 box3d sub 8 I: bounce=0.9 fixed: tiles against solid: short 1, long 13, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 1.33 for 0.88; 5: 5.36 for 2.46
+b555 box3d sub 8 I: bounce=0.9 slider: tiles against solid: short 2, long 19, rests elsewhere 0, another height of bounce 1, awake only on tiles 0, bad 0 of 24  1: 3.86 for 2.78; 3: 4.65 for 3.37
+b555 box3d sub 8 I: bounce=0.9 pass: tiles against solid: short 1, long 19, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 3.05 for 2.57; 1: 5.09 for 2.79
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 capsule: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 crate: tiles against solid: short 0, long 4, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  10: 1.87 for 1.69; 15: 1.15 for 0.72
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 ball: tiles against solid: short 0, long 0, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 spring: tiles against solid: short 0, long 4, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  4: 1.12 for 0.91; 9: 0.89 for 0.80
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 rope: tiles against solid: short 1, long 5, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  1: 2.66 for 1.87; 2: 1.22 for 1.37
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 balljoint: tiles against solid: short 2, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  5: 0.53 for 0.70; 10: 1.33 for 1.49
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 hinge: tiles against solid: short 0, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  6: 3.62 for 3.25; 17: 1.25 for 0.91
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 fixed: tiles against solid: short 1, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  8: 2.16 for 1.88; 11: 0.68 for 0.47
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 slider: tiles against solid: short 3, long 2, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  0: 0.82 for 0.96; 9: 0.90 for 1.05
+b555 box3d sub 8 I: friction=0.05 bounce=0.5 pass: tiles against solid: short 1, long 3, rests elsewhere 0, another height of bounce 0, awake only on tiles 0, bad 0 of 24  6: 2.61 for 2.26; 11: 1.67 for 1.50
+b555 box2d sub 4 L: plain 1 crates, substeps 4: deepest into the lift 0.026, into each other 0.000, most turned 0 deg, fell off 0
+b555 box2d sub 4 L: plain 1 crates, substeps 8: deepest into the lift 0.013, into each other 0.000, most turned 0 deg, fell off 0
+b555 box2d sub 4 L: plain 1 crates, substeps 16: deepest into the lift 0.007, into each other 0.000, most turned 0 deg, fell off 0
+b555 box2d sub 4 L: plain 3 crates, substeps 4: deepest into the lift 0.035, into each other 0.003, most turned 4 deg, fell off 0
+b555 box2d sub 4 L: plain 3 crates, substeps 8: deepest into the lift 0.019, into each other 0.010, most turned 4 deg, fell off 0
+b555 box2d sub 4 L: plain 3 crates, substeps 16: deepest into the lift 0.009, into each other 0.008, most turned 9 deg, fell off 0
+b555 box2d sub 4 L: bounce=0.5 1 crates, substeps 4: deepest into the lift 0.026, into each other 0.000, most turned 1 deg, fell off 0
+b555 box2d sub 4 L: bounce=0.5 1 crates, substeps 8: deepest into the lift 0.022, into each other 0.000, most turned 1 deg, fell off 0
+b555 box2d sub 4 L: bounce=0.5 1 crates, substeps 16: deepest into the lift 0.014, into each other 0.000, most turned 1 deg, fell off 0
+b555 box2d sub 4 L: bounce=0.5 3 crates, substeps 4: deepest into the lift 0.037, into each other 0.004, most turned 3 deg, fell off 0
+b555 box2d sub 4 L: bounce=0.5 3 crates, substeps 8: deepest into the lift 0.022, into each other 0.182, most turned 179 deg, fell off 1
+b555 box2d sub 4 L: bounce=0.5 3 crates, substeps 16: deepest into the lift 0.014, into each other 0.003, most turned 179 deg, fell off 1
+b555 box3d sub 4 L: plain 1 crates, substeps 4: deepest into the lift 0.026, into each other 0.000, most turned 0 deg, fell off 0
+b555 box3d sub 4 L: plain 1 crates, substeps 8: deepest into the lift 0.013, into each other 0.000, most turned 0 deg, fell off 0
+b555 box3d sub 4 L: plain 1 crates, substeps 16: deepest into the lift 0.007, into each other 0.000, most turned 0 deg, fell off 0
+b555 box3d sub 4 L: plain 3 crates, substeps 4: deepest into the lift 0.046, into each other 0.022, most turned 4 deg, fell off 0
+b555 box3d sub 4 L: plain 3 crates, substeps 8: deepest into the lift 0.021, into each other 0.009, most turned 4 deg, fell off 0
+b555 box3d sub 4 L: plain 3 crates, substeps 16: deepest into the lift 0.011, into each other 0.012, most turned 5 deg, fell off 0
+b555 box3d sub 4 L: bounce=0.5 1 crates, substeps 4: deepest into the lift 0.026, into each other 0.000, most turned 2 deg, fell off 0
+b555 box3d sub 4 L: bounce=0.5 1 crates, substeps 8: deepest into the lift 0.026, into each other 0.000, most turned 3 deg, fell off 0
+b555 box3d sub 4 L: bounce=0.5 1 crates, substeps 16: deepest into the lift 0.017, into each other 0.000, most turned 5 deg, fell off 0
+b555 box3d sub 4 L: bounce=0.5 3 crates, substeps 4: deepest into the lift 0.046, into each other 0.005, most turned 3 deg, fell off 0
+b555 box3d sub 4 L: bounce=0.5 3 crates, substeps 8: deepest into the lift 0.022, into each other 0.003, most turned 1 deg, fell off 0
+b555 box3d sub 4 L: bounce=0.5 3 crates, substeps 16: deepest into the lift 0.011, into each other 0.001, most turned 2 deg, fell off 0
