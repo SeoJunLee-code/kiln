@@ -1,0 +1,8 @@
+5 left down
+100 left up
+expect at 35 paddle.pos.x == 180
+expect at 90 paddle.pos.x == 0
+expect at 90 ball.pos.x == 51
+110 right down
+300 right up
+expect at 290 paddle.pos.x == 840

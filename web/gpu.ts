@@ -666,7 +666,7 @@ export async function makeRendererGpu(canvas: HTMLCanvasElement, offscreen = fal
     /*vram*/vram: device.features.has('texture-compression-bc') ? 'bc' : device.features.has('texture-compression-etc2') ? 'etc2' : '',/*/vram*/
     /*play*/stats,/*/play*/
     addMesh(name, obj) {
-      const data = parseObj(obj);
+      const data = typeof obj === 'string' ? parseObj(obj) : obj;
       if (data.length) meshes.set(name, [upload(withUv(data), PLAIN)]);
       fresh = 0;
     },

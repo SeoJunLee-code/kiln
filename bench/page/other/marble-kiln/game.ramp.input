@@ -1,0 +1,3 @@
+30 up down
+400 up up
+expect at 60 marble.pos.z < -0.6

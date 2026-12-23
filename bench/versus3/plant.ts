@@ -9,7 +9,7 @@ import type { Way } from './player.ts';
 import { score } from './score.ts';
 
 export interface Planted { file: string; line: number; from: string; to: string }
-const SOURCE: Record<Way, RegExp> = { web: /\.(m?js|html)$/, godot: /\.gd$/, kiln: /\.(kiln|ts)$/ };
+const SOURCE: Record<Way, RegExp> = { web: /\.(m?js|html)$/, godot: /\.gd$/, kiln: /\.(kiln|ts)$|(^|[/\\])game\.js$/ };
 
 /** The game's own source: not its tests, not a library (a file of more than 120,000 letters, or with lines of more than 1,000). */
 export function sources(dir: string, way: Way): string[] {
@@ -18,13 +18,15 @@ export function sources(dir: string, way: Way): string[] {
   return out.filter((f) => { const t = readFileSync(join(dir, f), 'utf8'); return t.length < 120000 && !t.split('\n').some((l) => l.length > 1000); });
 }
 
-/** Every one-line defect the rule knows for a text. */
-export function defects(file: string, text: string): Planted[] {
+/** Every one-line defect the rule knows for a text. Only in Kiln's way is a `check(` at the start of a line a test: in a web game it is a line like any other. */
+export function defects(file: string, text: string, way?: Way): Planted[] {
   const out: Planted[] = [], lines = text.split('\n'), kiln = file.endsWith('.kiln');
   let wait = false;
   lines.forEach((l, i) => {
     const bare = l.trim();
+    // A scene's `expect` and a game.js's `check(` are its tests, with the lines that stand in from them or close them.
     if (kiln && /^\S/.test(l)) wait = /^expect\b/.test(l);
+    if (way === 'kiln' && file.endsWith('game.js') && /^[^\s})\]]/.test(l)) wait = /^check\(/.test(l);
     if (!bare || wait || /^(\/\/|#(?![0-9a-f]{3,8}\b)|\/?\*|<|import\b|export \{|extends\b|use \.\/)/.test(bare)) return;
     const add = (to: string): void => { if (to !== l) out.push({ file, line: i + 1, from: l, to }); };
     // Numbers that stand alone: not part of a name or of a colour.
@@ -40,7 +42,7 @@ export function defects(file: string, text: string): Planted[] {
 export interface Caught { planted: number; caught: number; tried: number; all: (Planted & { breaks: number; caught: boolean })[] }
 /** Plant until `want` defects are met or `most` were tried. `ask` is the way's own check of a folder: true when it says something is wrong. */
 export async function plant(game: string, way: Way, dir: string, kept: number[], ask: (dir: string) => boolean, o: { seed: string; want?: number; most?: number; /** Begin no more after so many. */ minutes?: number; tools?: Parameters<typeof score>[3] extends { tools?: infer T } | undefined ? T : never }): Promise<Caught> {
-  const began = performance.now(), next = rng(o.seed), by = new Map(sources(dir, way).map((f) => [f, defects(f, readFileSync(join(dir, f), 'utf8'))])), out: Caught = { planted: 0, caught: 0, tried: 0, all: [] }, want = o.want ?? 5, most = o.most ?? 40;
+  const began = performance.now(), next = rng(o.seed), by = new Map(sources(dir, way).map((f) => [f, defects(f, readFileSync(join(dir, f), 'utf8'), way)])), out: Caught = { planted: 0, caught: 0, tried: 0, all: [] }, want = o.want ?? 5, most = o.most ?? 40;
   // The same chance for every line that can be wrong, however many ways it can be.
   const left = [...by.values()].flatMap((d) => [...Map.groupBy(d, (p) => p.line).values()]);
   const one = async (): Promise<void> => {

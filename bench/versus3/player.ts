@@ -325,7 +325,8 @@ async function ready(way: Way, game: string, tools: Tools, rate: number): Promis
     return godotInstalled(game, godot, rate);
   }
   if (way === 'web') { if (!existsSync(join(game, 'index.html'))) throw new Error('no index.html in the game folder'); return pageInstalled(game, rate, () => {}); }
-  const scene = startScene(game).scene;
+  // A game of one file (src/page) is built from its folder.
+  const scene = existsSync(join(game, 'game.js')) ? '.' : startScene(game).scene;
   if (!scene) throw new Error(startScene(game).error ?? 'no scene to start with');
   const out = mkdtempSync(join(tmpdir(), 'versus3-kiln-')), kiln = tools.kiln ?? [process.execPath, resolve(import.meta.dirname, '../../src/cli.ts')];
   mkdirSync(out, { recursive: true });

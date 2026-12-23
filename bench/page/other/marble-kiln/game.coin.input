@@ -1,0 +1,5 @@
+30 left down
+70 left up
+75 up down
+220 up up
+expect event fall by 1500
