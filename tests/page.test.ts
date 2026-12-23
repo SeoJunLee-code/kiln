@@ -63,7 +63,9 @@ test('page: what is wrong is said with its line, and nothing is called right', (
   const bad = judge('let n = 0\nfunction step() { n++; if (n > 30) nope() }\nfunction draw() { rect(0, 0, 10, 10, "#f00") }\ncheck("two red squares", p => { p.eq(p.see("#f00").length, 2) })', undefined, 1000);
   assert.match(bad.checks[0].why!, /is 1, should be 2/); assert.equal(bad.own[0].line, 2); assert.match(bad.own[0].why, /nope is not defined/);
   assert.match(judge('function draw() { rect(1, 2 }', undefined, 100).broken!.why, /SyntaxError/);
-  const wide = judge('function title() { text("a title that is much too long to be read by anyone at all", 480, 100, 80) }\nfunction draw() {}', undefined, 1000); assert.match(wide.own[0].why!, /over the edge/);
+  const wide = judge('function title() { text("a title that is much too long to be read by anyone at all", 480, 100, 80) }\nfunction draw() {}', undefined, 1000); assert.match(wide.own[0].why!, /over the edge/); assert.equal(wide.own[0].note, 'look');
+  // No time to finish a check is not the game's fault.
+  const slow = judge('let n = 0\nfunction step() { for (let i = 0; i < 1e6; i++) n++ }\nfunction draw() {}\ncheck("c", p => { p.wait(100000) })', undefined, 1); assert.equal(slow.checks[0].note, 'late');
 });
 
 test('page: slips are single, and none is put into a check', () => {
