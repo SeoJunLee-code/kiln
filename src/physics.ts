@@ -280,8 +280,8 @@ export function physicsSync(w: World): void {
   const backend = w.link ? null : backendOf(w);
   rigid!.sync(w, backend);
 }
-export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: (id: number, cur: number[], size: number[], a: number, want: number) => number): { go: number; id: number } | null =>
-  rigid!.sweep(w, cur, size, a, want, pace, id, clear);
+export const physicsSweep = (w: World, cur: number[], size: number[], a: number, want: number, pace: number, id: number, clear: (id: number, cur: number[], size: number[], a: number, want: number) => number, on = -1): { go: number; id: number } | null =>
+  rigid!.sweep(w, cur, size, a, want, pace, id, clear, on);
 /*body*/export const physicsRise = (w: World, cur: number[], size: number[], a: number, want: number, id: number, clear: (id: number, cur: number[], size: number[], a: number, want: number) => number): number => rigid!.rise(w, cur, size, a, want, id, clear);/*/body*/
 export const physicsStep = (w: World, nudge: (id: number, a: number, want: number) => number): void => rigid!.advance(w, nudge);
 
