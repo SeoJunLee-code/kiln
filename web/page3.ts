@@ -16,9 +16,9 @@ void main() {
   if (face > 0.0) for (int i = 0; i < 4; i++) lit += texture(u_map, vec3(s.xy + vec2(i & 1, i >> 1) * 1.6 / size - 0.8 / size, s.z)) / 4.0;
   if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) lit = 1.0;
   vec3 c = pow(v_c.rgb, vec3(2.2)), sky = pow(u_sky, vec3(2.2));
-  float around = 0.30 + 0.16 * n.y + 0.07 * n.x * n.x, near = 0.42 * max(dot(n, e), 0.0) / (1.0 + 0.045 * d * d);
+  float around = 0.44 + 0.14 * n.y + 0.08 * n.x * n.x, near = 0.42 * max(dot(n, e), 0.0) / (1.0 + 0.045 * d * d);
   vec3 h = normalize(u_sun + e); float shine = pow(max(dot(n, h), 0.0), 60.0) * 0.10 * lit * step(0.0, face);
-  vec3 l = c * (around + near + 0.85 * max(face, 0.0) * lit) + shine;
+  vec3 l = c * (around + near + 0.74 * max(face, 0.0) * lit) + shine;
   l = mix(l, sky, clamp((d / u_far - 0.35) * 0.9, 0.0, 0.75));
   o = vec4(pow(l, vec3(1.0 / 2.2)), 1.0);
 }`;

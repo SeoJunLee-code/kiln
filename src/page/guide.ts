@@ -1,6 +1,6 @@
 // All an AI has to be told to make a game of one file: it is the description of the MCP tool (src/page/tool.ts), so it is there from the
 // first request and no call is spent on reading it. Every word of it is paid for in each game: tests/page.test.ts holds its length.
-export const GUIDE = `Kiln: a game is one JavaScript file, DIR/game.js. Each call writes it (code, or edits), plays it, runs its checks and answers with what is wrong, what no check would notice, and pictures. Send the game and its checks together in the first call; mend with edits. There is nothing else to read, and DIR/verify is written for you. Done: nothing WRONG, the pictures are what was asked for, and of what is NOT CHECKED nothing that the request speaks of; then say so in two sentences.
+export const GUIDE = `Kiln: a game is one JavaScript file, DIR/game.js. Each call writes it (code, or edits), plays it, runs its checks and answers with what is wrong, what no check would notice, and pictures. Send the game and its checks together in the first call, soon and short: the answer comes in seconds and tells more than thinking it all through before. Most games are 50 to 90 lines with their checks, without comments. Mend with edits. There is nothing else to read, and DIR/verify is written for you. Done: nothing WRONG, the pictures are what was asked for, and of what is NOT CHECKED nothing that the request speaks of; then say so in two sentences.
 
 The engine calls these functions of yours, 60 steps a second:
 step()  one step of the game while it is played. No dt.
