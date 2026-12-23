@@ -3,7 +3,9 @@
 //   up: the lift goes up and down. both: along too. roof: a ceiling over its way. still: the lift stands (vel, no pace).
 // hero: a crate more than 0.1 inside the hero at some tick. lift: more than 0.1 inside the lift. floor: the hero more than 0.05 inside the lift,
 // or fallen through it. leapt: the hero went 0.15 further in a tick than its own and the lift's speed. through: a crate that was over the lift is
-// under it, though it never left it at a side. stuck: the lift (no roof) did not go half its way. sum: the ticks with more than 0.02, hero and lift.
+// under it, though it never left it at a side. stuck: the lift (no roof) did not go half its way. sum: the ticks with more than 0.02, hero and lift. ends: the hash
+// of where everything was at the last tick.
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const args = process.argv.slice(2), opt = (n: string, d: string): string => { const i = args.indexOf(n); return i >= 0 ? args[i + 1]! : d; };
@@ -28,7 +30,7 @@ function depth(h: V, g: V, d: V, q: V): number {
 }
 const three = (a: string, b: string): string => (flat ? a : b);
 for (const how of only === 'all' ? ['up', 'both', 'roof', 'still'] : [only]) {
-  const rnd = random(277 + seed * 1009), hit = { hero: 0, lift: 0, floor: 0, leapt: 0, through: 0, stuck: 0, sum: 0 }; let worst = 0, worstLift = 0;
+  const rnd = random(277 + seed * 1009), hit = { hero: 0, lift: 0, floor: 0, leapt: 0, through: 0, stuck: 0, sum: 0 }, state = createHash('sha256'); let worst = 0, worstLift = 0;
   for (let k = 0; k < runs; k++) {
     const n = 2 + Math.floor(rnd() * 5), S: V[] = [], g = 20 + rnd() * 15, pace = 0.5 + rnd() * 4, along = how === 'both' ? (rnd() - 0.5) * 3 : 0;
     // The lift: 4 wide, its top at 0 to begin with; it goes between y -4 and 0. The hero stands on it.
@@ -70,10 +72,11 @@ for (const how of only === 'all' ? ['up', 'both', 'roof', 'still'] : [only]) {
         if (over[i] && p[1]! > l[1]! + 0.25 && Math.abs(p[0]! - l[0]!) < 2 && (flat || Math.abs(p[2]! - l[2]!) < 2)) thru = true;
       }
     }
+    for (const id of w.query('pos')) { const p: any = w.get(id, 'pos'), q: any = w.get(id, 'quat'); state.update(`${p.x},${p.y},${p.z},${q?.x},${q?.y},${q?.z},${q?.w};`); }
     freeLink(w);
     worst = Math.max(worst, most); worstLift = Math.max(worstLift, mostL);
     if (most > 0.1) hit.hero++; if (mostL > 0.1) hit.lift++; if (sunk) hit.floor++; if (leap) hit.leapt++; if (thru) hit.through++;
     if ((how === 'up' || how === 'both') && hi - lo < Math.min(4, pace * 4) / 2) hit.stuck++;
   }
-  console.log(`${flat ? '2D' : '3D'} ${physics} ${how.padEnd(5)} rides=${runs} hero=${hit.hero} (${worst.toFixed(3)}) lift=${hit.lift} (${worstLift.toFixed(3)}) floor=${hit.floor} leapt=${hit.leapt} through=${hit.through} stuck=${hit.stuck} sum=${hit.sum}`);
+  console.log(`${flat ? '2D' : '3D'} ${physics} ${how.padEnd(5)} rides=${runs} hero=${hit.hero} (${worst.toFixed(3)}) lift=${hit.lift} (${worstLift.toFixed(3)}) floor=${hit.floor} leapt=${hit.leapt} through=${hit.through} stuck=${hit.stuck} sum=${hit.sum} ends=${state.digest('hex').slice(0, 8)}`);
 }
