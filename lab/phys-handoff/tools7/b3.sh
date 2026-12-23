@@ -1,0 +1,1 @@
+t=$1; o=$2; m=$3; shift 3; d=$(mktemp -d); ls $m $t/src/*.c | xargs -P4 -I{} sh -c "clang-18 -O2 -w -DNDEBUG -ffp-contract=off -msse4.1 -std=gnu17 $* -I$t/include -I$t/src -c {} -o $d/\$(basename {} .c).o" ; clang-18 $d/*.o -lm -lpthread -o $o; rm -rf $d
