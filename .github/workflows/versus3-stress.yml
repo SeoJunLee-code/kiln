@@ -1,0 +1,32 @@
+name: versus3-stress
+on:
+  push:
+    branches: [claude/versus-stress]
+permissions:
+  contents: read
+jobs:
+  right:
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [web, godot, kiln]
+        game: [snake, memory-cards, bowling, pinball, frogger, first-person-maze]
+        busy: [0, 12]
+        exclude:
+          - { game: bowling, busy: 0 }
+          - { game: frogger, busy: 0 }
+          - { game: first-person-maze, busy: 0 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q xvfb libgl1-mesa-dri mesa-vulkan-drivers
+          node bench/versus3/run.ts setup
+      - run: |
+          for i in $(seq 1 ${{ matrix.busy }}); do (while :; do :; done) & done
+          case ${{ matrix.game }} in snake|memory-cards|pinball) n=30;; first-person-maze) n=2;; *) n=6;; esac
+          node bench/versus3/run.ts selftest --match "^right ${{ matrix.game }} ${{ matrix.way }}$" --times $n
