@@ -605,8 +605,6 @@ VALUES  pos vel are {x, y, z}, box {w, h, d}; tag is {name}. type fx is fixed-po
 k.fx(1.5), k.mul(a, b), k.div(a, b), k.fmtFx(v) text, k.tickShare(perSecond, w.tick, w.hz)
 const [sin, cos] = k.sinCos(deg)   all fx; guide 3d
 RULES  no floats, Math.sin, Math.random, Date; state in components, not variables.
-rand() begins alike each time a scene opens: for another deal mix in w.tick of the key that starts it,
-or a saved count of games (guide levels).
 console.log shows in the reply.
 IDIOMS  a runner; entities game (game), hud (pos label), hero (pos box), #rock (pos box vel)
 export default (k) => {
@@ -766,6 +764,8 @@ One spawned prefab keeps its name (hero); more are coin1, coin2: use a #tag.
 
 SCRIPTS  for rules components cannot say: use ./file.ts
 ${TOPICS.script.text}
+DEAL  rand() begins alike each time a scene opens: for another deal mix in w.tick of the key that starts it,
+or a saved count of games (guide levels).
 
 EXPECT  A, B: entity names or #tags; N: a tick
 expect reach A B by N   A overlaps B by N
