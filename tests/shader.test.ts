@@ -29,8 +29,8 @@ after(async () => { await browser?.close(); });
 /** A game folder with these files; the first is its scene. */
 const game = (files: Record<string, string>): string => { const d = mkdtempSync(join(tmpdir(), 'kiln-shader-')); for (const [f, t] of Object.entries(files)) writeFileSync(join(d, f), t); return join(d, Object.keys(files)[0]); };
 interface Shot { pic: Picture; hash: string; errors: string[]; renderer: string }
-const shot = async (file: string, renderer = '', tick = 20, size = [320, 240]): Promise<Shot> => {
-  const p = await openPlayer(file, { browser, closePage: true, width: size[0], height: size[1], ...(renderer ? { query: `renderer=${renderer}` } : {}) });
+const shot = async (file: string, renderer = '', tick = 20, size = [320, 240], on = browser): Promise<Shot> => {
+  const p = await openPlayer(file, { browser: on, closePage: true, width: size[0], height: size[1], ...(renderer ? { query: `renderer=${renderer}` } : {}) });
   try {
     const r = await p.page.eval<{ png: string; hash: string; renderer: string }>(`(async () => { const hash = kiln.runTo(${tick}); return { ...await kiln.shot(), hash }; })()`);
     return { pic: decodePng(Buffer.from(r.png.slice(r.png.indexOf(',') + 1), 'base64')), hash: r.hash, renderer: r.renderer, errors: p.page.errors() };
@@ -370,6 +370,17 @@ test('a build carries shaders only for a game that has one, and draws them; a li
   assert.ok(build(game(TWO()), out(), { edition: 'standard' }).written.includes('engine/src/shadertext.js'));
   // A wrong one is said by the build too, and leaves the built game running.
   assert.match(build(game(TWO(undefined, 'shader_type canvas_item;\nvoid fragment() { COLOR = nope; }\n')), out()).warnings.join('\n'), /^W K410 ident\.gdshader:2 'nope' is not known here/m);
+});
+
+test('a browser without WebGL2: a game with no shader never hears of it; one with a shader is drawn without, and says so', { timeout: 60_000 }, async () => {
+  const none = await launch({ args: ['--disable-3d-apis'] });
+  try {
+    const bare = { ...TWO(), 'a.kiln': TWO()['a.kiln'].replaceAll('  shader ident.gdshader\n', '') };
+    const [plain, wanted] = [await shot(game(bare), '', 20, [320, 240], none), await shot(game(TWO(undefined, 'shader_type canvas_item;\nvoid fragment() { COLOR.rgb = COLOR.bgr; }\n')), '', 20, [320, 240], none)];
+    assert.deepEqual(plain.errors, []);
+    assert.deepEqual(wanted.errors, ['shaders need WebGL2, which this browser has not: the game is drawn without them']);
+    assert.equal(apart(plain.pic, wanted.pic, 1), 0);
+  } finally { await none.close(); }
 });
 
 test('2D: a picture another site does not lend leaves its entity plain, and the game goes on', { timeout: 60_000 }, async () => {

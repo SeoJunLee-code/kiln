@@ -198,8 +198,16 @@ export interface Hooks {
 export function makeShader2() {
   const out = document.createElement('canvas');
   let plain = document.createElement('canvas'), s = plain.getContext('2d')!;
-  let gl = out.getContext('webgl2', { antialias: false, premultipliedAlpha: true }), brush = gl && painter(gl), sheet: WebGLTexture | null = null, view: WebGLTexture | null = null;
-  if (!gl) say('shaders need WebGL2, which this browser has not: the game is drawn without them');
+  let gl: WebGL2RenderingContext | null = null, brush: ReturnType<typeof painter> | null = null, asked = false, sheet: WebGLTexture | null = null, view: WebGLTexture | null = null;
+  /** The GPU, asked for when a shader is first to be drawn: a game without one never does. */
+  const ready = (): boolean => {
+    if (!asked) {
+      asked = true;
+      gl = out.getContext('webgl2', { antialias: false, premultipliedAlpha: true });
+      if (gl) brush = painter(gl); else say('shaders need WebGL2, which this browser has not: the game is drawn without them');
+    }
+    return !!gl;
+  };
   // A GPU that gives up on a shader takes the context with it: what is drawn from then on is plain.
   out.addEventListener('webglcontextlost', () => { gl = brush = null; say('the GPU was lost while it drew shaders: the game is drawn without them'); });
   interface Cell { id: number; use: Use; k: number; x: number; y: number; w: number; h: number; ox: number; oy: number; r: number[]; turned: boolean }
@@ -264,8 +272,8 @@ export function makeShader2() {
       mode = '';
       page = new Map();
       const uses = new Map<number, Use>(), all = h.hud ? [] : wholes(h.world);
-      if (gl) for (const [, id] of list) { const u = useOf(h.world, id); if (u?.sh.kind === 'canvas_item' && !far(id, u)) uses.set(id, u); }
-      if (!uses.size && !all.length) return yield* list;
+      for (const [, id] of list) { const u = useOf(h.world, id); if (u?.sh.kind === 'canvas_item' && !far(id, u)) uses.set(id, u); }
+      if ((!uses.size && !all.length) || !ready()) return yield* list;
       let work = 0;
       for (const [id, u] of uses) { const [, , w, hh] = h.rect(id); work += u.sh.cost * Math.min(w * hh, 4 * h.cw * h.ch) * h.dpr ** 2; }
       const scale = share(work), alone = (u: Use): boolean => u.sh.reads.has('SCREEN_TEXTURE');
