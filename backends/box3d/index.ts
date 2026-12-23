@@ -17,6 +17,7 @@ interface K3 {
   _k3_world_create(gx: number, gy: number, gz: number, workers: number): number; _k3_world_destroy(w: number): void; _k3_world_workers(w: number, n: number): void; _k3_threads?(n: number): void;
   _k3_world_step(w: number, dt: number, sub: number): void;
   _k3_block_update(w: number): void; _k3_block_update_slot(w: number, slot: number): void; _k3_block_data(w: number): number; _k3_block_fixed(w: number): number; _k3_block_count(w: number): number;
+  _k3_filter(categoryLow: number, categoryHigh: number, maskLow: number, maskHigh: number): void; _k3_body_filter(h: number): void;
   _k3_body_create(w: number, type: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number,
     vx: number, vy: number, vz: number, wx: number, wy: number, wz: number, damp: number, spinDamp: number, bullet: number, walker: number): number;
   _k3_body_slot(h: number): number; _k3_body_destroy(h: number): void;
@@ -90,6 +91,11 @@ function fnv(bytes: Uint8Array, h = 0x811c9dc5): number {
 const BRACED = [0, 0, 0];
 const NONE: { key: number; j: number[] }[] = [];
 const DYNAMIC = 2;
+/** What the next filter given or cast made is (k3/glue.c); without `as`, Box3D's own default, which meets everything. */
+const filterBy = (as?: Lets): void => {
+  if (as) M._k3_filter(as.group < 32 ? 1 << as.group : 0, as.group < 32 ? 0 : 1 << (as.group - 32), as.low, as.high);
+  else M._k3_filter(-1, -1, -1, -1);
+};
 
 /** A hull's points into the scratch buffer, and the shape made from them. */
 function hullShape(h: number, pts: number[], b: BodyDesc): void {
@@ -184,11 +190,10 @@ function wrap(st: State): BackendWorld {
       s[S + 10] = j.frameA[0]; s[S + 11] = j.frameA[1]; s[S + 12] = j.frameA[2]; s[S + 13] = j.frameA[3];
       s[S + 14] = j.length || 0.005; // (Box3D makes no joint of length 0: one that holds a body where it is.)
       if (j.kind === 'spring') {
-        // Kiln's stiffness and damping (per unit of length and of speed) as Box3D's frequency and damping ratio, by this body's mass
-        // (without stiff=, by the mass it moves).
-        const m = j.moves || M._k3_body_mass(h(j.a)) || 1;
-        s[S + 15] = Math.sqrt(Math.max(0, j.stiff) / m) / (2 * Math.PI);
-        s[S + 16] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff * m)) : 0;
+        // Kiln's stiffness and damping (per unit of length and of speed) as the frequency and damping ratio of a mass of 1 (k3/box3d.patch
+        // makes them those of what the spring moves).
+        s[S + 15] = Math.sqrt(Math.max(0, j.stiff)) / (2 * Math.PI);
+        s[S + 16] = j.stiff > 0 ? j.damp / (2 * Math.sqrt(j.stiff)) : 0;
       }
       const a = j.b === null ? -1 : h(j.b);
       st.joints.set(key, { j: M._k3_joint_create(world, kind, a, h(j.a), st.ground ?? -1), kind, a: j.a, b: j.b ?? Number.NaN });
@@ -224,7 +229,16 @@ function wrap(st: State): BackendWorld {
       M._k3_body_set_target(hb, at[0], at[1], at[2], q[0], q[1], q[2], q[3], st.dt);
       moving.add(key);
     },
-    cast(half: number[], at: number[], dir: number[], max: number, _as?: Lets, lift = false): { dist: number; key: number } | null {
+    groups: 64,
+    filter(key: number, as: Lets): void {
+      const hb = handles.get(key);
+      if (hb === undefined) return;
+      filterBy(as);
+      M._k3_body_filter(hb);
+      filterBy();
+    },
+    cast(half: number[], at: number[], dir: number[], max: number, as?: Lets, lift = false): { dist: number; key: number } | null {
+      if (as) filterBy(as);
       // The box is cast `NEAR` smaller all round, so that what Box3D takes for touched is what touches the box: with the box as it is,
       // it met bodies that lay beside or under it a few thousandths off, and a hero on a row of crates stopped at the next one for good.
       // The face ahead then stops `NEAR - SLOP` too late (exact for a face met head on), which the way is made longer by and the answer less.
@@ -233,6 +247,7 @@ function wrap(st: State): BackendWorld {
       const late = Math.max(0, (dir[0] ? x : dir[1] ? y : z) - SLOP), way = max + late + (lift ? 0 : 2 * SLOP);
       // The dynamic bodies' hits, each shortening the sweep; the nearest counts, the lowest key among equals. An overlap at the start is 0.
       const n = M._k3_world_cast_box(world, half[0] - x, half[1] - y, half[2] - z, at[0], at[1], at[2], dir[0] * way, dir[1] * way, dir[2] * way, dir[0], dir[1], dir[2], +!lift), s = f64();
+      if (as) filterBy();
       let found: { dist: number; key: number } | null = null;
       for (let i = 0; i < n; i++) {
         const dist = Math.max(0, s[S + 2 * i + 1] * way - late), key = keyOf.get(s[S + 2 * i])!;
