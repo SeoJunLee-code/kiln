@@ -1,8 +1,21 @@
 diff --git a/src/body.h b/src/body.h
-index e7b7139..9efedd4 100644
+index e7b7139..6acd1d6 100644
 --- a/src/body.h
 +++ b/src/body.h
-@@ -49,6 +49,14 @@ enum b2BodyFlags
+@@ -11,6 +11,12 @@
+ #include "box2d/math_functions.h"
+ #include "box2d/types.h"
+ 
++// Kiln (kb/box2d.patch): how deep a body may be in what stands still at the end of a step. A contact is made when two shapes are
++// B2_SPECULATIVE_DISTANCE apart, so a box that fell 0.24 in the step before it touched was drawn up to 0.22 inside the floor.
++#ifndef B2_KILN_SINK
++#define B2_KILN_SINK 0.1f
++#endif
++
+ enum b2BodyFlags
+ {
+ 	// This body has fixed rotation
+@@ -49,6 +55,18 @@ enum b2BodyFlags
  
  	b2_bodyEnableContactRecycling = 0x00001000,
  
@@ -14,10 +27,14 @@ index e7b7139..9efedd4 100644
 +	b2_nearWalker = 0x00004000,
 +	b2_onlyWalkers = 0x00008000,
 +
++	// Kiln (kb/box2d.patch): too slow to be swept against everything, but fast enough to end B2_KILN_SINK inside what stands still:
++	// it is swept against what it ends that deep in. Only on b2BodySim.
++	b2_maySink = 0x00010000,
++
  	// These flags are transient per time step. These may be different across b2Body, b2BodySim, and b2BodyState.
  	b2_bodyTransientFlags = b2_isSpeedCapped | b2_hadTimeOfImpact,
  };
-@@ -228,6 +236,12 @@ static inline b2Sweep b2MakeRelativeSweep( const b2BodySim* bodySim, b2Pos base
+@@ -228,6 +246,12 @@ static inline b2Sweep b2MakeRelativeSweep( const b2BodySim* bodySim, b2Pos base
  	return s;
  }
  
@@ -609,7 +626,7 @@ index b0c4415..4290db1 100644
  						  float drawScale )
  {
 diff --git a/src/solver.c b/src/solver.c
-index 6c54282..5b10003 100644
+index 6c54282..008a02b 100644
 --- a/src/solver.c
 +++ b/src/solver.c
 @@ -26,8 +26,12 @@
@@ -783,7 +800,7 @@ index 6c54282..5b10003 100644
  
  	int shapeId = fastBody->headShapeId;
  	while ( shapeId != B2_NULL_INDEX )
-@@ -475,12 +554,19 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
+@@ -475,12 +554,27 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
  
  		b2AABB sweptBox = b2AABB_Union( box1, box2 );
  
@@ -791,6 +808,14 @@ index 6c54282..5b10003 100644
 +		if ( onlyWalkers == false )
 +		{
 +			b2DynamicTree_OverlapAABB( staticTree, sweptBox, B2_DEFAULT_MASK_BITS, b2ContinuousQueryCallback, &context );
++		}
++		else if ( fastBodySim->flags & b2_maySink )
++		{
++			// Only what it ends deep in, by their bounds: the next tile of a floor it slides over is none. (Its own bounds are
++			// more than twice as wide: a smaller body is fast by its safety factor.)
++			b2Vec2 sink = { B2_KILN_SINK, B2_KILN_SINK };
++			b2AABB inner = { b2Add( box2.lowerBound, sink ), b2Sub( box2.upperBound, sink ) };
++			b2DynamicTree_OverlapAABB( staticTree, inner, B2_DEFAULT_MASK_BITS, b2ContinuousQueryCallback, &context );
 +		}
  
 -		if ( isBullet )
@@ -805,7 +830,7 @@ index 6c54282..5b10003 100644
  			b2DynamicTree_OverlapAABB( dynamicTree, sweptBox, B2_DEFAULT_MASK_BITS, b2ContinuousQueryCallback,
  									   &context );
  		}
-@@ -488,6 +574,12 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
+@@ -488,6 +582,12 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
  
  	const float speculativeDistance = B2_SPECULATIVE_DISTANCE;
  
@@ -818,7 +843,7 @@ index 6c54282..5b10003 100644
  	if ( context.fraction < 1.0f )
  	{
  		// Handle time of impact event
-@@ -541,7 +633,7 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
+@@ -541,7 +641,7 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
  
  				// Regular bodies mark the hierarchy as enlarged using atomic operations.
  				// Bullets are handled separately at a later stage.
@@ -827,7 +852,7 @@ index 6c54282..5b10003 100644
  				{
  					b2BroadPhase_MarkProxyMoved( &world->broadPhase, shape->proxyKey, fatAABB );
  				}
-@@ -584,7 +676,7 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
+@@ -584,7 +684,7 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext*
  				fatAABB.upperBound.y = shape->aabb.upperBound.y + margin;
  				*shapeFatAABB = fatAABB;
  
@@ -836,7 +861,7 @@ index 6c54282..5b10003 100644
  				{
  					b2BroadPhase_MarkProxyMoved( &world->broadPhase, shape->proxyKey, fatAABB );
  				}
-@@ -679,6 +771,11 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -679,6 +779,11 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  		// cache miss here, however I need the shape list below
  		b2Body* body = bodies + sim->bodyId;
  		body->bodyMoveIndex = simIndex;
@@ -848,16 +873,16 @@ index 6c54282..5b10003 100644
  		moveEvents[simIndex].transform = sim->transform;
  		moveEvents[simIndex].bodyId = (b2BodyId){ sim->bodyId + 1, worldId, body->generation };
  		moveEvents[simIndex].userData = body->userData;
-@@ -694,7 +791,7 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -694,7 +799,7 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  		// Clear the transient flags (fast, speed capped, had TOI). These flags are conditionally set
  		// as part of the code below.
  		body->flags &= ~b2_bodyTransientFlags;
 -		sim->flags &= ~( b2_isFast | b2_bodyTransientFlags );
-+		sim->flags &= ~( b2_isFast | b2_nearWalker | b2_onlyWalkers | b2_bodyTransientFlags );
++		sim->flags &= ~( b2_isFast | b2_nearWalker | b2_onlyWalkers | b2_maySink | b2_bodyTransientFlags );
  
  		// The body state flag knows about speed capping (used for debug draw).
  		body->flags |= ( state->flags & b2_isSpeedCapped );
-@@ -707,14 +804,20 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
+@@ -707,14 +812,21 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
  
  			float safetyFactor = body->safetyFactor;
  			float maxMotion = b2MaxFloat( maxDeltaPosition, maxVelocity * timeStep );
@@ -865,9 +890,10 @@ index 6c54282..5b10003 100644
 +			bool canSweep = body->type == b2_dynamicBody && enableContinuous;
 +			bool isFastBody = canSweep && maxMotion > safetyFactor * sim->minExtent;
 +			bool nearWalker = canSweep && maxMotion > speculativeDistance && b2ComesByWalker( stepContext, sim );
-+			if ( isFastBody || nearWalker )
++			bool maySink = canSweep && maxMotion > B2_KILN_SINK;
++			if ( isFastBody || nearWalker || maySink )
  			{
-+				sim->flags |= ( nearWalker ? b2_nearWalker : 0 ) | ( isFastBody ? 0 : b2_onlyWalkers );
++				sim->flags |= ( nearWalker ? b2_nearWalker : 0 ) | ( isFastBody ? 0 : b2_onlyWalkers ) | ( maySink ? b2_maySink : 0 );
 +
  				// This flag is used for debug draw and contact recycling.
  				sim->flags |= b2_isFast;
@@ -880,7 +906,7 @@ index 6c54282..5b10003 100644
  				{
  					int bulletIndex = b2AtomicFetchAddInt( &stepContext->bulletBodyCount, 1 );
  					stepContext->bulletBodies[bulletIndex] = simIndex;
-@@ -947,7 +1050,7 @@ static void b2ExecuteBlock( b2SolverStage* stage, b2StepContext* context, b2Solv
+@@ -947,7 +1059,7 @@ static void b2ExecuteBlock( b2SolverStage* stage, b2StepContext* context, b2Solv
  		case b2_stageSolve:
  			if ( blockType == b2_graphContactBlock )
  			{
@@ -889,7 +915,7 @@ index 6c54282..5b10003 100644
  			}
  			else if ( blockType == b2_graphJointBlock )
  			{
-@@ -956,6 +1059,17 @@ static void b2ExecuteBlock( b2SolverStage* stage, b2StepContext* context, b2Solv
+@@ -956,6 +1068,17 @@ static void b2ExecuteBlock( b2SolverStage* stage, b2StepContext* context, b2Solv
  			}
  			break;
  
@@ -907,7 +933,7 @@ index 6c54282..5b10003 100644
  		case b2_stageIntegratePositions:
  			b2IntegratePositionsTask( block, context );
  			break;
-@@ -1147,6 +1261,7 @@ static void b2SolverTask( void* taskContext )
+@@ -1147,6 +1270,7 @@ static void b2SolverTask( void* taskContext )
  		profile->prepareConstraints += b2GetProfileMillisecondsAndReset( context->world, &ticks );
  
  		int graphSyncIndex = 1;
@@ -915,7 +941,7 @@ index 6c54282..5b10003 100644
  		int subStepCount = context->subStepCount;
  		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
  		{
-@@ -1183,19 +1298,35 @@ static void b2SolverTask( void* taskContext )
+@@ -1183,19 +1307,35 @@ static void b2SolverTask( void* taskContext )
  			for ( int j = 0; j < ITERATIONS; ++j )
  			{
  				// Overflow constraints have lower priority. Typically these are dynamic-vs-dynamic.
@@ -953,7 +979,7 @@ index 6c54282..5b10003 100644
  			profile->solveImpulses += b2GetProfileMillisecondsAndReset( context->world, &ticks );
  
  			// Integrate positions
-@@ -1369,6 +1500,14 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1369,6 +1509,14 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  		b2AtomicStoreInt( &stepContext->bulletBodyCount, 0 );
  		stepContext->bulletBodies = b2StackAlloc( &world->stack, awakeBodyCount * sizeof( int ), "bullet bodies" );
  
@@ -968,7 +994,7 @@ index 6c54282..5b10003 100644
  		b2ConstraintGraph* graph = &world->constraintGraph;
  		b2GraphColor* colors = graph->colors;
  
-@@ -1531,7 +1670,7 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1531,7 +1679,7 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  		stageCount += 1;
  		// b2_stageWarmStart
  		stageCount += activeColorCount;
@@ -977,7 +1003,7 @@ index 6c54282..5b10003 100644
  		stageCount += ITERATIONS * activeColorCount;
  		// b2_stageIntegratePositions
  		stageCount += 1;
-@@ -1541,6 +1680,8 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1541,6 +1689,8 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  		stageCount += activeColorCount;
  		// b2_stageStoreImpulses
  		stageCount += 1;
@@ -986,7 +1012,7 @@ index 6c54282..5b10003 100644
  
  		b2SolverStage* stages = b2StackAlloc( &world->stack, stageCount * sizeof( b2SolverStage ), "stages" );
  		b2SyncBlock* bodyBlocks = b2StackAlloc( &world->stack, bodyDim.count * sizeof( b2SyncBlock ), "body blocks" );
-@@ -1548,6 +1689,14 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1548,6 +1698,14 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  			b2StackAlloc( &world->stack, contactPrepareDim.count * sizeof( b2SyncBlock ), "contact blocks" );
  		b2SyncBlock* jointBlocks =
  			b2StackAlloc( &world->stack, jointPrepareDim.count * sizeof( b2SyncBlock ), "joint blocks" );
@@ -1001,7 +1027,7 @@ index 6c54282..5b10003 100644
  		b2SyncBlock* graphBlocks =
  			b2StackAlloc( &world->stack, graphBlockCount * sizeof( b2SyncBlock ), "graph blocks" );
  
-@@ -1586,7 +1735,9 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1586,7 +1744,9 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  		stage = b2InitStage( stage, b2_stageIntegrateVelocities, bodyBlocks, bodyDim.count, UINT8_MAX );
  		stage = b2InitColorStages( stage, b2_stageWarmStart, 1, activeColorCount, graphColorBlocks, graphBlockCounts,
  								   activeColorIndices );
@@ -1012,7 +1038,7 @@ index 6c54282..5b10003 100644
  								   graphBlockCounts, activeColorIndices );
  		stage = b2InitStage( stage, b2_stageIntegratePositions, bodyBlocks, bodyDim.count, UINT8_MAX );
  		stage = b2InitColorStages( stage, b2_stageRelax, RELAX_ITERATIONS, activeColorCount, graphColorBlocks,
-@@ -1595,6 +1746,22 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1595,6 +1755,22 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  								   activeColorIndices );
  		stage = b2InitStage( stage, b2_stageStoreImpulses, contactBlocks, contactPrepareDim.count, UINT8_MAX );
  
@@ -1035,7 +1061,7 @@ index 6c54282..5b10003 100644
  		B2_ASSERT( (int)( stage - stages ) == stageCount );
  
  		B2_ASSERT( workerCount <= B2_MAX_WORKERS );
-@@ -1608,6 +1775,7 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
+@@ -1608,6 +1784,7 @@ bool b2BeginSolve( b2World* world, b2StepContext* stepContext )
  		stepContext->wideContactCount = wideContactCount;
  		stepContext->bodyBlocks = bodyBlocks;
  		stepContext->contactBlocks = contactBlocks;
@@ -1043,7 +1069,7 @@ index 6c54282..5b10003 100644
  		stepContext->jointBlocks = jointBlocks;
  		stepContext->graphBlocks = graphBlocks;
  		stepContext->overflowContacts = overflowContacts;
-@@ -1685,6 +1853,7 @@ void b2BeginFinalize( b2World* world, b2StepContext* stepContext )
+@@ -1685,6 +1862,7 @@ void b2BeginFinalize( b2World* world, b2StepContext* stepContext )
  void b2BeginBullets( b2World* world, b2StepContext* stepContext )
  {
  	b2StackFree( &world->stack, stepContext->graphBlocks );
