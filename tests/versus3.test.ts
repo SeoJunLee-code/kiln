@@ -63,6 +63,14 @@ test('versus3: colours are told by hue, light or dark, and grey is none', () => 
   assert.deepEqual(patches(p, 200).map((q) => [q.colour, q.x, q.w, q.area]), [['blue', 100, 40, 1600], ['blue', 200, 40, 1600], ['orange', 300, 40, 1600]]);
 });
 
+test('versus3: the workflow spends money for fake=no alone, and does then', () => {
+  // GitHub's && and || give back a side, and '' is false, as in JavaScript: `x && '' || 'y'` is always 'y' (12-23: a paid run that was a rehearsal).
+  const yml = readFileSync(root('.github/workflows/versus3.yml'), 'utf8'), said = (name: string, inputs: object): unknown => new Function('inputs', `return ${new RegExp(`^  ${name}: \\$\\{\\{ (.*) \\}\\}$`, 'm').exec(yml)![1]}`)(inputs);
+  assert.equal(said('FAKE', { fake: 'no' }), ''); for (const fake of ['yes', '', undefined, 'No', 'false']) assert.equal(said('FAKE', { fake }), '--rehearse', String(fake));
+  assert.deepEqual([said('PLANT', { fake: 'no' }), said('PLANT', { fake: 'yes' }), said('FIRST', { first: 'yes' }), said('FIRST', { first: 'no' }), said('SET', {}), said('REP', { rep: '2' })], ['5', '1', '--first', '', 'step', '2']);
+  assert.doesNotMatch(yml, /\$\{\{[^}]*&& ''[^}]*\}\}/);
+});
+
 test('versus3: a run ends with its last answer; what it left running is ended and is nobody\'s time', { skip: process.platform !== 'linux' && 'reads /proc' }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'versus3-agent-')), agent = join(dir, 'agent.mjs');
   // It answers, is called back once by a command of its own, answers again, and stays open behind a server that never ends.
