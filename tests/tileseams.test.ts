@@ -224,6 +224,8 @@ test('tiles, 3D: every place of the top of a floor plan is under the level part 
         // (The rim is 0.05 of a cell in.)
         if (![-0.06, 0, 0.06].every((a) => [-0.06, 0, 0.06].every((b) => full(x + a, z + b)))) continue;
         assert.ok(level.some(([x0, x1, z0, z1]) => x >= x0 - 1e-6 && x <= x1 + 1e-6 && z >= z0 - 1e-6 && z <= z1 + 1e-6), `${says}nothing level at ${x}, ${z}`);
+        // Away from the rim well inside one: where two level parts only met, a slow crate tipped into the floor as it went from one to the next.
+        if ([-0.11, 0, 0.11].every((a) => [-0.11, 0, 0.11].every((b) => full(x + a, z + b)))) assert.ok(level.some(([x0, x1, z0, z1]) => x > x0 + 0.04 && x < x1 - 0.04 && z > z0 + 0.04 && z < z1 - 0.04), `${says}only the edge of a level part at ${x}, ${z}`);
       }
       const fresh = laid(true);
       sync(world(), fresh.backend);

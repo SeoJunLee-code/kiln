@@ -445,11 +445,12 @@ const UNDER = 0.1, INTO = 4;
 const RIM = [0.015, 0.05];
 /**
  * How wide the edge of a broad face slopes away where it meets others, and how low it is at its end; and how far one goes on into the
- * next, which is also how far a strip reaches from the edge it lies over: its own slope, and as much level as that one slopes away under
- * it. In cells, found by measuring (lab/tile-seams/README.ko.md). No further than that: a crate at rest touches every piece it lies on, and
- * each contact is solved.
+ * next, which is also how far a strip reaches from the edge it lies over: its own slope, as much level as that one slopes away under it,
+ * and a tenth of a cell where both are level. (Where the two level parts only met, a crate that came over was held by the one behind it
+ * while it still lay on the slope of the one ahead, and tipped into the floor for some ticks.) In cells, found by measuring
+ * (lab/tile-seams/README.ko.md). No further than that: a crate at rest touches every piece it lies on, and each contact is solved.
  */
-const SLOPE = 0.2, LOW = 0.007, OVER = 2 * SLOPE + RIM[1];
+const SLOPE = 0.2, LOW = 0.006, OVER = 2 * SLOPE + RIM[1] + 0.1;
 /**
  * The bodies that make up the solid cells of a tile map: cells[i] is 1 where solid, `wide` to a row, with a border of empty ones.
  *
