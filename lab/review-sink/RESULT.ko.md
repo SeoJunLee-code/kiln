@@ -62,3 +62,17 @@
 ## 다시 해 보기
 
 `node lab/review-sink/tip.ts --root DIR --mesh --many 300`, `lab/review-sink/cost.sh OLD NEW box3d terrain 500 16 5`, `lab/review-sink/run.sh D|L|S|H|G|J|B|V N SEED ROOT...`, 스레드는 `KILN_PHYS_THREADS=1|2|4 node floor.ts --part T`
+
+---
+
+# 새 head c2f41cc3 (05:20 UTC): 병합
+
+**판정: 병합**(#545 다음, 세 OS의 CI가 초록이면). 말한 고침 (가)가 그대로 들어갔다: 엔진의 바뀐 곳은 `onlySink`인 몸이 mesh와 height field를 건너뛰는 것 하나다.
+
+- 지형 모델 위 500개의 틱: #545의 p95 **1.001배**(전에 1.088), p50 1.002, 씨앗 16 × 3.
+- `solid`에 닿을 때 0.1 넘게 0 · 0 · 0 / 300 그대로. 모델 바닥 98 · 99 · 54로 #545와 같다(글에 적혀 있다).
+- c9ca06d9와 다른 해시: 모델 없는 장면 0 / 200씩. 300개 장면은 Box2D 0e692126, Box3D 6c9eafe8(1 묶음의 기본 스레드, 4스레드, compat), 히어로가 있는 것 0d1033df, 8078a742로 모두 전과 같다. 앞 판의 나머지 판정이 이어진다.
+- `mesh.ts` F·T는 #545와 글자까지 같다. H(모델 위 더미)에서 15초 뒤 움직이는 몸의 수는 한두 개씩 다르고 땅 밑으로 간 것은 0이다.
+- 본문과 Changelog가 모델 바닥, 원기둥과 원뿔, 이어 붙인 비탈을 말한다.
+
+확인하지 못한 것: 전체 시험과 세 OS(CI가 도는 중), `wasm3d`(CI).
